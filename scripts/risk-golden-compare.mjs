@@ -1,29 +1,57 @@
 // The pure part of the risk golden runner (scripts/risk-golden.mjs): what one
-// answer of aml_address_risk or aml_token_risk says, and whether it meets the
-// expect block of its golden case. No read, no network: the unit test
+// answer of aml_address_risk, aml_token_risk or aml_volume_origin says, and
+// whether it meets the expect block of its golden case. No read, no network: the unit test
 // tests/risk-golden-compare.test.ts holds it.
 
-/** The three kinds of a golden set, and the tool each one asks. */
-export const GOLDEN_KINDS = /** @type {const} */ (['address', 'pool', 'token'])
+/** The four kinds of a golden set: address asks aml_address_risk, pool and token aml_token_risk, volume aml_volume_origin. */
+export const GOLDEN_KINDS = /** @type {const} */ (['address', 'pool', 'token', 'volume'])
 
 /** The fewest cases a set must hold before a run counts, by kind. */
-export const DEFAULT_MIN = { address: 20, pool: 10, token: 20 }
+export const DEFAULT_MIN = { address: 20, pool: 10, token: 20, volume: 9 }
 
 /** The expect keys each kind may name; a key not listed here is a mistake in the data file. */
 export const EXPECT_KEYS = {
   address: ['word', 'set_by', 'rules_word', 'model_word', 'reasons', 'kind', 'hub'],
   pool: ['asked_as', 'word', 'set_by', 'is_manager', 'providers_min', 'hub'],
   token: ['asked_as', 'word', 'set_by', 'raised_by', 'founder', 'factory_name', 'pools_found', 'pools_found_min', 'hub'],
+  volume: ['resolved_by', 'token', 'stop', 'swaps', 'wallets', 'net_usd', 'top_10_volume_share', 'from_utc_day', 'to_utc_day'],
 }
+
+/**
+ * How far a volume value may stand from its expected value, by key: swaps and
+ * wallets are counts and match exactly; net_usd within 1 USD or 0.1 % of the
+ * expected value, whichever is larger; the top 10 share within 0.005. Every
+ * other key matches exactly.
+ */
+export const VOLUME_TOLERANCE = {
+  net_usd: (expected) => Math.max(1, 0.001 * Math.abs(expected)),
+  top_10_volume_share: () => 0.005,
+}
+
+/** The UTC day of a UTC time text, or null. */
+const dayOf = (text) => (typeof text === 'string' && /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null)
 
 /**
  * The values one answer gives for the expect keys of its kind, and the rows
  * shown beside the result line: card risk, label kinds, model level and score.
  *
- * @param {'address' | 'pool' | 'token'} kind
+ * @param {'address' | 'pool' | 'token' | 'volume'} kind
  * @param {Record<string, any>} answer the structured answer of the tool
  */
 export function valuesOf(kind, answer) {
+  if (kind === 'volume') {
+    return {
+      resolved_by: answer?.resolution?.resolved_by ?? null,
+      token: answer?.token ?? null,
+      stop: answer?.resolution?.stopped ?? null,
+      swaps: answer?.totals?.swaps ?? null,
+      wallets: answer?.totals?.wallets ?? null,
+      net_usd: answer?.totals?.net_usd ?? null,
+      top_10_volume_share: answer?.concentration?.top_10_volume_share ?? null,
+      from_utc_day: dayOf(answer?.window?.from_utc),
+      to_utc_day: dayOf(answer?.window?.to_utc),
+    }
+  }
   const risk = answer?.risk ?? {}
   if (kind === 'address') {
     return {
@@ -61,7 +89,8 @@ export function valuesOf(kind, answer) {
  * Compares one answer with the expect block of its case. Only the keys the
  * block names are compared: `reasons` passes when every listed word is among
  * the answer's reason words, a `*_min` key when the value is at least the
- * number, any other key when the value is equal (null included).
+ * number, a volume key of VOLUME_TOLERANCE when the value is a number within
+ * its tolerance, any other key when the value is equal (null included).
  *
  * @returns {{ ok: boolean, mismatches: Array<{ key: string, got: unknown, expected: unknown }> }}
  */
@@ -84,6 +113,13 @@ export function compareCase(kind, expect, answer) {
       continue
     }
     const got = values[key]
+    const tolerance = kind === 'volume' ? VOLUME_TOLERANCE[key] : undefined
+    if (tolerance && typeof expected === 'number') {
+      if (typeof got !== 'number' || Math.abs(got - expected) > tolerance(expected)) {
+        mismatches.push({ key, got, expected })
+      }
+      continue
+    }
     if (got !== expected) mismatches.push({ key, got, expected })
   }
   return { ok: mismatches.length === 0, mismatches }
@@ -106,11 +142,20 @@ export function resultLine(address, result, values, ms, expect = {}) {
   const failed = result.mismatches.length
     ? ` failed=${result.mismatches.map(({ key, got }) => `${key}:${JSON.stringify(got)}`).join(',')}`
     : ''
-  return `${result.ok ? 'ok' : 'FAIL'} ${address} word=${values.word} expected=${expected} ms=${ms}${failed}`
+  // A volume answer carries no word: its line leads with the swaps instead.
+  const lead = 'swaps' in values && !('word' in values) ? `swaps=${values.swaps}` : `word=${values.word}`
+  return `${result.ok ? 'ok' : 'FAIL'} ${address} ${lead} expected=${expected} ms=${ms}${failed}`
 }
 
 /** The rows read, shown under the result line. */
 export function rowsLine(kind, values) {
+  if (kind === 'volume') {
+    return (
+      `  resolved_by=${values.resolved_by} token=${values.token} stop=${values.stop} ` +
+      `swaps=${values.swaps} wallets=${values.wallets} net_usd=${values.net_usd} ` +
+      `top_10=${values.top_10_volume_share} window=${values.from_utc_day}..${values.to_utc_day}`
+    )
+  }
   const base =
     `  card=${values.rules_word} reasons=${values.reasons.join('|') || '-'} ` +
     `model=${values.model_word} score=${values.score}`
@@ -123,7 +168,9 @@ export function rowsLine(kind, values) {
 
 /**
  * Why a data file cannot run, or null: an unknown kind, a case with no full
- * address, or an expect key its kind does not know.
+ * address, or an expect key its kind does not know. A volume case names its
+ * token by `input` (what a user writes: a ticker or a contract) or `address`,
+ * and may pin its window with `as_of` (YYYY-MM-DD).
  */
 export function dataProblem(data, kind) {
   if (!GOLDEN_KINDS.includes(kind)) return `kind must be one of ${GOLDEN_KINDS.join(', ')}`
@@ -131,7 +178,16 @@ export function dataProblem(data, kind) {
   const cases = data[kind]
   if (!Array.isArray(cases)) return `the data file has no "${kind}" list`
   for (const [index, entry] of cases.entries()) {
-    if (typeof entry?.address !== 'string' || !/^0x[0-9a-f]{40}$/.test(entry.address)) {
+    if (kind === 'volume') {
+      const named = entry?.input ?? entry?.address
+      if (typeof named !== 'string' || named.trim() === '') return `volume[${index}]: names no input or address`
+      if (entry.address !== undefined && !/^0x[0-9a-f]{40}$/.test(entry.address)) {
+        return `volume[${index}]: address is not a lowercase 0x address`
+      }
+      if (entry.as_of !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(entry.as_of)) {
+        return `volume[${index}]: as_of is not a YYYY-MM-DD day`
+      }
+    } else if (typeof entry?.address !== 'string' || !/^0x[0-9a-f]{40}$/.test(entry.address)) {
       return `${kind}[${index}]: address is not a lowercase 0x address`
     }
     for (const key of Object.keys(entry.expect ?? {})) {

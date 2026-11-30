@@ -2,16 +2,19 @@
 // The risk golden runner: asks the risk tools about every case of one golden
 // set, against a live graph, and says which answers meet their case.
 //
-//   RISK_GOLDEN_TOKEN_FILE=<file> npx tsx scripts/risk-golden.mjs <address|pool|token> [--min N] [--json]
+//   RISK_GOLDEN_TOKEN_FILE=<file> npx tsx scripts/risk-golden.mjs <address|pool|token|volume> [--min N] [--json]
 //
 // Runs under tsx: it imports the TypeScript sources of the tools directly
 // (src/mcp/address-risk.ts, src/mcp/token-risk.ts), so no build is needed.
 // `address` cases go to handleAmlAddressRisk, `pool` and `token` cases to
-// handleAmlTokenRisk, with the packaged registries of registry/.
+// handleAmlTokenRisk, with the packaged registries of registry/, and `volume`
+// cases to handleAmlVolumeOrigin (src/mcp/volume-origin.ts).
 //
-// - Data: scripts/risk-golden.json, `{ network, address: [...], pool: [...], token: [...] }`.
-//   Each case is `{ address, note, expect }`; only the expect keys present are
-//   compared (scripts/risk-golden-compare.mjs).
+// - Data: scripts/risk-golden.json, `{ network, address: [...], pool: [...], token: [...], volume: [...] }`.
+//   Each case is `{ address, note, expect }`; a volume case is
+//   `{ input | address, as_of, note, expect }`, where input is what a user
+//   writes (a ticker or a contract) and as_of pins its 30 days. Only the
+//   expect keys present are compared (scripts/risk-golden-compare.mjs).
 // - Graph: every graph_query_batch is a JSON-RPC `tools/call` POST to
 //   RISK_GOLDEN_ENDPOINT (default https://mcp-staging.chain-insights.ai/mcp),
 //   with `Authorization: Bearer <token>`. The token is read from the file named
@@ -21,7 +24,7 @@
 //   the rows read under it, then `N of M`. With --json the lines go to stderr
 //   and the full results to stdout, for the evidence file.
 // - Exit 1 when a case fails, or the set holds fewer cases than --min
-//   (default 20 address, 10 pool, 20 token).
+//   (default 20 address, 10 pool, 20 token, 9 volume).
 //
 // Not part of T1 and not in the npm package (package.json `files` holds no
 // scripts/). Its pure part has a unit test: tests/risk-golden-compare.test.ts.
@@ -73,6 +76,7 @@ const endpoint = process.env['RISK_GOLDEN_ENDPOINT'] ?? 'https://mcp-staging.cha
 
 const { handleAmlAddressRisk } = await import(join(repoRoot, 'src/mcp/address-risk.ts'))
 const { handleAmlTokenRisk } = await import(join(repoRoot, 'src/mcp/token-risk.ts'))
+const { handleAmlVolumeOrigin } = await import(join(repoRoot, 'src/mcp/volume-origin.ts'))
 
 const card = { document: readJson('registry', 'address-card.json'), source: 'packaged' }
 const exchanges = { document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged' }
@@ -122,15 +126,24 @@ const cases = data[kind]
 const results = []
 for (const entry of cases) {
   const started = Date.now()
-  const tool = kind === 'address' ? handleAmlAddressRisk : handleAmlTokenRisk
-  const answer = await tool({ network: data.network, address: entry.address }, deps)
+  const named = entry.input ?? entry.address
+  const answer =
+    kind === 'volume'
+      ? await handleAmlVolumeOrigin(
+          { network: data.network, token: named, ...(entry.as_of ? { as_of: entry.as_of } : {}) },
+          deps
+        )
+      : await (kind === 'address' ? handleAmlAddressRisk : handleAmlTokenRisk)(
+          { network: data.network, address: entry.address },
+          deps
+        )
   const ms = Date.now() - started
   const structured = answer.isError ? null : answer.structuredContent
   const compared = structured
     ? compareCase(kind, entry.expect, structured)
     : { ok: false, mismatches: [{ key: 'answer', got: answer.content?.[0]?.text ?? 'error', expected: 'an answer' }] }
   const values = valuesOf(kind, structured)
-  say(resultLine(entry.address, compared, values, ms, entry.expect))
+  say(resultLine(named, compared, values, ms, entry.expect))
   say(structured ? rowsLine(kind, values) : `  error: ${answer.content?.[0]?.text ?? ''}`)
   results.push({ ...entry, ok: compared.ok, mismatches: compared.mismatches, ms, answer: structured })
 }
