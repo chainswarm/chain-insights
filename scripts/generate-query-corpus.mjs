@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates tests/fixtures/graph-query-corpus.json: every graph query the
-// risk tools (aml_address_risk, aml_token_risk) can emit, and every
+// risk tools (aml_address_risk, aml_token_risk, aml_volume_origin) can emit, and every
 // documented recipe, in PRODUCTION SHAPE — each with the exact `USE <scope>`
 // prefix it is sent with. The
 // the upstream pipeline's internal corpus test runs
@@ -69,6 +69,32 @@ for (const side of ['adders', 'removers']) {
 for (const side of ['added', 'removed']) {
   add('tokenPoolsQuery', { address: ADDR, side }, tokenPoolsQuery(ADDR, side))
   add('tokenProvidersQuery', { address: ADDR, side }, tokenProvidersQuery(ADDR, side))
+}
+
+// The reads of aml_volume_origin, on the same fixed address.
+const {
+  biggestPoolsQuery,
+  firstPayerQuery,
+  liquidityTotalQuery,
+  poolTokenPartiesQuery,
+  tokenLookupQuery,
+  walletNodesQuery,
+} = await import(join(repoRoot, 'src/mcp/volume-origin.ts'))
+for (const lookup of ['TokenWindow', 'TokenDay', 'TokenWallet', 'TokenNetBuyer', 'TokenNetSeller']) {
+  add('tokenLookupQuery', { address: ADDR, lookup }, tokenLookupQuery(lookup, ADDR))
+}
+for (const lookup of ['TokenWindow', 'TokenDay', 'TokenWallet', 'TokenNetBuyer', 'TokenNetSeller']) {
+  add('tokenLookupQuery', { address: ADDR, lookup, as_of: '2026-11-29' }, tokenLookupQuery(lookup, ADDR, '2026-11-29'))
+}
+add('tokenLookupQuery', { address: ADDR, lookup: 'TokenWindow', columns: 'swaps' }, tokenLookupQuery('TokenWindow', ADDR, null, ['swaps']))
+add('walletNodesQuery', { addresses: 1 }, walletNodesQuery([ADDR]))
+for (const side of ['added', 'removed']) {
+  add('liquidityTotalQuery', { address: ADDR, side }, liquidityTotalQuery(ADDR, side))
+}
+add('biggestPoolsQuery', { address: ADDR }, biggestPoolsQuery(ADDR))
+add('firstPayerQuery', { address: ADDR }, firstPayerQuery(ADDR))
+for (const side of ['adders', 'removers']) {
+  add('poolTokenPartiesQuery', { address: ADDR, side }, poolTokenPartiesQuery(ADDR, ADDR, side))
 }
 
 // Documented-recipe demand curve (corpus v2, MemGQL retirement wave): the

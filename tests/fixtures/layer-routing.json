@@ -980,6 +980,13 @@
    "source": "skills/chain-insights-virtuals/reference.md"
   },
   {
+   "id": "skill-volume-origin-1",
+   "layer": "topology",
+   "anchor": "address",
+   "query": "USE topology MATCH (a:Address) WHERE a.address IN [\"0x39dbed3a2bd333467115de45665cc57f813c4571\"] RETURN a.address AS address, labels(a) AS node_labels, a.is_contract AS is_contract, a.behaviour_kind AS behaviour_kind, a.behaviour_group AS behaviour_group LIMIT 1",
+   "source": "skills/chain-insights-volume-origin/SKILL.md"
+  },
+  {
    "id": "hint-1",
    "layer": "topology",
    "anchor": "probe",

@@ -18,7 +18,7 @@ Exit codes are contract. Scripts and agent harnesses may rely on them.
 
 ### MCP tool names
 
-The public MCP surface is these eighteen tools:
+The public MCP surface is these nineteen tools:
 
 - `graph_query`
 - `graph_query_batch`
@@ -31,6 +31,7 @@ The public MCP surface is these eighteen tools:
 - `aml_exchange_deposit_check`
 - `aml_address_risk`
 - `aml_token_risk`
+- `aml_volume_origin`
 - `meta_rules`
 - `meta_help`
 - `meta_usage_status`
@@ -39,7 +40,7 @@ The public MCP surface is these eighteen tools:
 - `wallet_topup`
 - `subscription_topup`
 
-`graph_expand` is the nineteenth tool the proxy registers. The view calls it
+`graph_expand` is the twentieth tool the proxy registers. The view calls it
 when you click in a picture; hosts keep it out of the model's tool list. It
 is not part of the public surface.
 

@@ -98,6 +98,7 @@ The proxy:
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, model score, partners     |
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
+| `aml_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
 | `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
@@ -532,6 +533,48 @@ flowchart LR
 `cia workflow aml-token-risk --network robinhood --address 0x...` run the same
 screen in a terminal.
 
+`aml_volume_origin` says who made one token's DEX volume over the last 30 UTC
+days and today, and who is net buying or selling it. It takes `network` and
+`token`: the ticker as the user wrote it (`$PONS`, `PONS`) or the contract.
+The optional `as_of` (a UTC day, `YYYY-MM-DD`, at most 365 days back) pins
+the 30 days that end on that day; it rides on the anchor of every facts
+lookup, and `window` gives the days the server read.
+
+- A ticker is resolved in code, by the same Asset read as
+  `meta_token_lookup`. "Verified" means listed (`verification_source` names
+  `coingecko`, `uniswap` or `rhj_assets`) when any contract is, else verified
+  by DEX pools alone. Then: the one verified contract; with two or more verified,
+  the busiest when it made 90 % or more of their swaps in the window
+  (`verified_busiest`, the others listed with their swaps); with none
+  verified, the oldest contract traded in the window. Otherwise no volume and
+  the candidates (`resolution.stopped`). A given
+  contract is read as given, and `copy_of_verified` says when a verified
+  token with the same symbol is another contract.
+- Every total and share denominator is a full sum the graph server makes:
+  `TokenWindow` (one row, every swap of the window) and `TokenDay` (each day
+  in full), and one sum over every liquidity link of the token. A list only
+  names wallets: `TokenWallet` (the 50 biggest by volume), `TokenNetBuyer`
+  and `TokenNetSeller` (25 each, ranked by net over the whole window).
+- The rule set `volume-origin@v1` gives each of the 50 biggest wallets one
+  kind by the first rule that matches: `contract_trader`, `bot_farm`,
+  `volume_ring`, `round_trip`, `high_frequency`, `spread`. Every other
+  wallet is `tail`: the total minus the classified wallets, never guessed.
+- Liquidity cycling is lifetime: the share of all liquidity added that a
+  party took back within 10 % at one of the 10 biggest pools, over 50 or
+  more events.
+- At most four `graph_query_batch` calls after the ticker lookup: the five
+  facts lookups; the wallets' nodes (25 a read), the liquidity sums and the
+  10 biggest pools; then the first payers of the 20 biggest plain wallets
+  and the parties of the 10 biggest pools, sent together. A read that is
+  refused or times out is named in `not_read`, never shown as zero.
+- The answer states shares and wallets: no word for the token, no trade
+  call. The skill `chain-insights-volume-origin` and the tool description
+  carry the word rules.
+
+`cia mcp call aml_volume_origin network=robinhood token=PONS` and
+`cia workflow aml-volume-origin --network robinhood --token PONS [--as-of 2026-11-29]` run the same
+read in a terminal.
+
 ## Host parity
 
 **A rule a host never loads does not exist for that host.** Each host loads a
@@ -549,6 +592,7 @@ different part of what this package ships:
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
+| volume origin `aml_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 
 The scout agent pins the CLI by version in its image and copies only
 `chain-insights-cypher` and `chain-insights-virtuals` into its project, yet asks
@@ -569,10 +613,10 @@ The rule:
    `door: <tool>, <tool>` for a skill with two doors.
    `chain-insights-aml-exchange` has two: `meta_exchange_lookup` for an
    exchange by name and `aml_exchange_deposit_check` for one address.
-   The risk skills `chain-insights-address-risk` and
-   `chain-insights-token-risk` open on `aml_address_risk` and
-   `aml_token_risk`. Their question is one address, token or pool, so they
-   name no exchange.
+   The risk skills `chain-insights-address-risk`,
+   `chain-insights-token-risk` and `chain-insights-volume-origin` open on
+   `aml_address_risk`, `aml_token_risk` and `aml_volume_origin`. Their
+   question is one address, token or pool, so they name no exchange.
 2. Each door's description carries the rule the skill opens with, and names
    the skill's trigger words.
 3. The skill names the door as its first step.
