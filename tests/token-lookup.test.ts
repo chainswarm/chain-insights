@@ -34,7 +34,7 @@ const TCITY_SYMBOL_READ =
 
 // The description as design.md lists it to hosts, character for character.
 const DESIGN_DESCRIPTION =
-  'Call this first when a question names a token by its ticker or name and gives no contract (TCITY, USDG, SPCX). It returns the contracts on the network that carry that symbol, verified first, then oldest first, with the count of all of them and, when more than 25 match, the newest ones too. Tickers collide: never treat the first row as the token. When several match, name them and ask, or pick by the evidence the user gave. Zero candidates means no contract carries the symbol: say so, and do not search the web.'
+  'Call this first when a question names a token by its ticker or name and gives no contract (TCITY, USDG, SPCX). It returns the contracts on the network that carry that symbol, verified first, then oldest first, every one of them with the count of all of them. Tickers collide: never treat the first row as the token. When several match, name them and ask, or pick by the evidence the user gave. Zero candidates means no contract carries the symbol: say so, and do not search the web.'
 
 type Row = Record<string, unknown>
 
@@ -163,6 +163,11 @@ const TCITY_CREATORS: Creators = {
   [CLONE_A]: { factory: CLONE_CREATOR, creator: CLONE_CREATOR },
   [CLONE_B]: { factory: CLONE_CREATOR, creator: CLONE_CREATOR },
 }
+
+const NOT_PAGED = refusal('facts_offset_forbidden: SKIP is not supported', {
+  code: 'facts_offset_forbidden',
+  class: 'refused',
+})
 
 describe('meta_token_lookup for TCITY', () => {
   it('sends the facts Asset read by symbol, then one batch of creator reads', async () => {
@@ -301,7 +306,7 @@ describe('meta_token_lookup for TCITY', () => {
 
   // The CIA case of 2026-11-19: 88 contracts carry the ticker, the verified
   // one is the 72nd by age, and 16 were made after it. The oldest 25 hide all 16.
-  it('counts every match, lists the newest, and says how many came after the verified contract', async () => {
+  it('on a server that does not page: counts every match, lists the newest, and says how many came after the verified contract', async () => {
     const DAY = 86_400_000
     const VERIFIED_AT = 1_792_000_000_000
     const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
@@ -316,14 +321,16 @@ describe('meta_token_lookup for TCITY', () => {
     const oldestPage = counted([verified, ...older.slice(0, 25)])
     const newestPage = [...later].reverse().concat(verified, older.slice(-8).reverse())
     const { queryCalls, batchCalls, structured } = await run(
-      { queries: [queryAnswer(oldestPage), queryAnswer(newestPage)] },
+      { queries: [queryAnswer(oldestPage), NOT_PAGED, queryAnswer(newestPage)] },
       { network: 'robinhood', symbol: 'CIA' }
     )
     expect(queryCalls.map((call) => call.query)).toEqual([
       assetQuery('symbol', 'CIA', 'counted'),
+      assetQuery('symbol', 'CIA', 'counted', 0),
       assetQuery('symbol', 'CIA', 'newest'),
     ])
-    expect(queryCalls[1]!.query).toMatch(/ ORDER BY t\.first_seen_timestamp DESC LIMIT 25$/)
+    expect(structured.truncated).toBe(true)
+    expect(queryCalls[2]!.query).toMatch(/ ORDER BY t\.first_seen_timestamp DESC LIMIT 25$/)
     expect(structured.matches).toBe(88)
     expect(structured.candidates).toHaveLength(25)
     expect(structured.first_seen_after_verified).toEqual({
@@ -357,7 +364,7 @@ describe('meta_token_lookup for TCITY', () => {
       assetRow(address(900 + i), VERIFIED_AT + 1_000_000 - i)
     )
     const { structured } = await run(
-      { queries: [queryAnswer([verified, ...oldest]), queryAnswer(newestPage)] },
+      { queries: [queryAnswer([verified, ...oldest]), NOT_PAGED, queryAnswer(newestPage)] },
       { network: 'robinhood', symbol: 'CIA' }
     )
     expect(structured.first_seen_after_verified).toEqual({
@@ -368,6 +375,71 @@ describe('meta_token_lookup for TCITY', () => {
     expect(structured.hint).toContain(
       'At least 25 of them were first seen after the verified contract'
     )
+  })
+
+  // USDG on 2026-11-30: more than 25 contracts carry it, and the answer must
+  // hold every one of them, a record of every copy.
+  it('reads every match page by page when more match than the first read lists', async () => {
+    const VERIFIED_AT = 1_792_000_000_000
+    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
+    const all = [
+      { ...assetRow(address(100_000), VERIFIED_AT, true), match_count: 620 },
+      ...Array.from({ length: 619 }, (_, i) => ({
+        ...assetRow(address(i + 1), VERIFIED_AT + (i + 1) * 1000),
+        match_count: 620,
+      })),
+    ]
+    const { queryCalls, batchCalls, structured } = await run(
+      {
+        queries: [
+          queryAnswer(all.slice(0, 26)),
+          queryAnswer(all.slice(0, 500)),
+          queryAnswer(all.slice(500)),
+        ],
+      },
+      { network: 'robinhood', symbol: 'USDG' }
+    )
+    expect(queryCalls.map((call) => call.query)).toEqual([
+      assetQuery('symbol', 'USDG', 'counted'),
+      assetQuery('symbol', 'USDG', 'counted', 0),
+      assetQuery('symbol', 'USDG', 'counted', 500),
+    ])
+    expect(queryCalls[1]!.query).toMatch(/ SKIP 0 LIMIT 500$/)
+    expect(queryCalls[2]!.query).toMatch(/ SKIP 500 LIMIT 500$/)
+    expect(structured.truncated).toBe(false)
+    expect(structured.matches).toBe(620)
+    expect(structured.newest).toEqual([])
+    expect(structured.candidates.map((c) => c.contract)).toEqual(all.map((r) => r.contract))
+    expect(structured.first_seen_after_verified).toEqual({
+      verified_contract: address(100_000),
+      count: 619,
+      at_least: false,
+    })
+    expect(batchCalls).toHaveLength(31)
+    expect(structured.hint).toContain('620 contracts on robinhood carry "USDG"')
+    expect(structured.hint).not.toContain('a part')
+  })
+
+  it('falls back to the two lists when the server sends the same page again', async () => {
+    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
+    const rows = Array.from({ length: 500 }, (_, i) => ({
+      ...assetRow(address(i + 1), 1_792_000_000_000 + i),
+      match_count: 1000,
+    }))
+    // A server that ignores SKIP: every page is the first one.
+    const { queryCalls, structured } = await run(
+      { queries: [queryAnswer(rows.slice(0, 26)), queryAnswer(rows)] },
+      { network: 'robinhood', symbol: 'PEPE' }
+    )
+    expect(queryCalls.map((call) => call.query)).toEqual([
+      assetQuery('symbol', 'PEPE', 'counted'),
+      assetQuery('symbol', 'PEPE', 'counted', 0),
+      assetQuery('symbol', 'PEPE', 'counted', 500),
+      assetQuery('symbol', 'PEPE', 'newest'),
+    ])
+    expect(structured.truncated).toBe(true)
+    expect(structured.matches).toBe(1000)
+    expect(structured.candidates).toHaveLength(25)
   })
 
   it('answers a contract address with no graph call', async () => {
