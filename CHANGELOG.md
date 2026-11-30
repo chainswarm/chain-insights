@@ -5,6 +5,19 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.94.1] - 2026-11-30 — a golden set for aml_volume_origin
+
+### Added
+
+- The risk golden runner (`scripts/risk-golden.mjs`) has a fourth kind,
+  `volume`: ten tokens asked of `aml_volume_origin` with their 30 days pinned
+  by `as_of`, among them tickers (PONS, CASHCAT, ORBIO, AI) and contracts
+  (USDG, WETH and five more). Each case's expected totals come from a plain
+  SQL sum with no limit over the same days.
+  - Swaps and wallets must match exactly, `net_usd` within 0.1 % or 1 USD,
+    the share of the 10 biggest wallets within 0.005; the contract chosen,
+    how it was chosen and the window's days must be equal.
+
 ## [0.94.0] - 2026-11-30 — aml_volume_origin: who made a token's volume
 
 ### Added

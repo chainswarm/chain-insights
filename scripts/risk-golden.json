@@ -477,5 +477,161 @@
         "pools_found_min": 12
       }
     }
+  ],
+  "volume": [
+    {
+      "input": "$PONS",
+      "as_of": "2026-11-29",
+      "note": "PONS, the one verified contract of the ticker; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "verified",
+        "token": "0x39dbed3a2bd333467115de45665cc57f813c4571",
+        "stop": null,
+        "swaps": 1478380,
+        "wallets": 36472,
+        "net_usd": -5633676,
+        "top_10_volume_share": 0.5944,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+      "as_of": "2026-11-29",
+      "note": "USDG, the busiest token; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "given_address",
+        "token": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+        "stop": null,
+        "swaps": 28259324,
+        "wallets": 274929,
+        "net_usd": -225918693,
+        "top_10_volume_share": 0.8152,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+      "as_of": "2026-11-29",
+      "note": "WETH; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "given_address",
+        "token": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+        "stop": null,
+        "swaps": 22093556,
+        "wallets": 391534,
+        "net_usd": -121317069,
+        "top_10_volume_share": 0.6677,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "CASHCAT",
+      "as_of": "2026-11-29",
+      "note": "CASHCAT by its ticker; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "verified",
+        "token": "0x020bfc650a365f8bb26819deaabf3e21291018b4",
+        "stop": null,
+        "swaps": 703142,
+        "wallets": 22717,
+        "net_usd": -1822766,
+        "top_10_volume_share": 0.5724,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "0x255979302fd6a5e2ff6dce0d8b018f51e06e243a",
+      "as_of": "2026-11-29",
+      "note": "UNIWALL, few wallets for its swaps; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "given_address",
+        "token": "0x255979302fd6a5e2ff6dce0d8b018f51e06e243a",
+        "stop": null,
+        "swaps": 366820,
+        "wallets": 1258,
+        "net_usd": -508881,
+        "top_10_volume_share": 0.7822,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "ORBIO",
+      "as_of": "2026-11-29",
+      "note": "ORBIO by its ticker, volume spread wide; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "verified",
+        "token": "0xaa07a0e9209e16ac99708c3ec70159c6ef3128a3",
+        "stop": null,
+        "swaps": 239429,
+        "wallets": 17514,
+        "net_usd": -257422,
+        "top_10_volume_share": 0.2007,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "0x56910d4409f3a0c78c64dd8d0545ff0705389870",
+      "as_of": "2026-11-29",
+      "note": "Index, net buying; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "given_address",
+        "token": "0x56910d4409f3a0c78c64dd8d0545ff0705389870",
+        "stop": null,
+        "swaps": 61176,
+        "wallets": 5622,
+        "net_usd": 17931,
+        "top_10_volume_share": 0.206,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "0x6b000c1e7c0249abd861cc3a6234e682c11ad30b",
+      "as_of": "2026-11-29",
+      "note": "ATTN, 77 wallets; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "given_address",
+        "token": "0x6b000c1e7c0249abd861cc3a6234e682c11ad30b",
+        "stop": null,
+        "swaps": 38128,
+        "wallets": 77,
+        "net_usd": 750,
+        "top_10_volume_share": 0.3346,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "0x0b7c6c138dc75622f4200d157b13fb93e6bd94fa",
+      "as_of": "2026-11-29",
+      "note": "MOW, about one swap per wallet; plain SUM over robinhood.core_dex_swaps current reading, 2026-10-31..2026-11-29, as_of 2026-11-29",
+      "expect": {
+        "resolved_by": "given_address",
+        "token": "0x0b7c6c138dc75622f4200d157b13fb93e6bd94fa",
+        "stop": null,
+        "swaps": 26013,
+        "wallets": 25501,
+        "net_usd": -1229673,
+        "top_10_volume_share": 0.0018,
+        "from_utc_day": "2026-10-31",
+        "to_utc_day": "2026-11-29"
+      }
+    },
+    {
+      "input": "AI",
+      "as_of": "2026-11-29",
+      "note": "AI: two verified contracts, 0x2e8c31162b855a2ffa90f6f8634643ad6f111e18 made 587,434 swaps and 0x1e0aaaf3fdb5c0de3574d215e7081177ec0f96a3 made 23; the busiest is picked",
+      "expect": {
+        "resolved_by": "verified_busiest",
+        "token": "0x2e8c31162b855a2ffa90f6f8634643ad6f111e18",
+        "stop": null
+      }
+    }
   ]
 }

@@ -24,7 +24,8 @@ bash "$AP1000_SANDBOX" <worktree> -- bash ci/t1.sh   # AP1000 test-sandbox.sh
 ```
 
 The risk golden runner asks the risk tools about known addresses, pools and
-tokens on a live graph. It is not a test of T1 and is not in the package;
+tokens on a live graph, and `aml_volume_origin` about the volume of known
+tokens (kind `volume`). It is not a test of T1 and is not in the package;
 its compare rule is (`tests/risk-golden-compare.test.ts`):
 
 ```bash
@@ -34,7 +35,17 @@ RISK_GOLDEN_TOKEN_FILE=<file> npx tsx scripts/risk-golden.mjs token --json > evi
 The cases live in `scripts/risk-golden.json`. Each names only the expect keys
 it checks. A count that grows with the chain is a `*_min` key: a token's pool
 count is `pools_found_min`, never an exact `pools_found`. A run fails when a case fails or the set holds fewer cases than
-`--min` (20 address, 10 pool, 20 token by default).
+`--min` (20 address, 10 pool, 20 token, 9 volume by default).
+
+A `volume` case names its token as a user writes it (`input`: a ticker or a
+contract) and pins its 30 days with `as_of`. Its expected totals come from a
+plain SQL sum with no limit over the same days. Swaps and wallets must match
+exactly, `net_usd` within 0.1 % or 1 USD, whichever is larger, and the share
+of the 10 biggest wallets within 0.005:
+
+```bash
+RISK_GOLDEN_TOKEN_FILE=<file> npx tsx scripts/risk-golden.mjs volume --json > evidence.json
+```
 
 `.github/workflows/verify.yml` runs the same files, by hand and before a
 release. No pull request runs a test. There is no start-up smoke: the
