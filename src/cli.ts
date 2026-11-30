@@ -259,6 +259,73 @@ async function runRiskToolCli(
   }
 }
 
+/** The proxy's volume origin tool, run with the CLI's own graph session. Every argument is checked before the session opens. */
+async function runVolumeOriginCli(args: {
+  network: unknown
+  token: unknown
+  as_of?: unknown
+}): Promise<{ text: string; isError: boolean }> {
+  type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
+  const session = lazyGraphSession('chain-insights-cli-aml-volume-origin')
+  try {
+    const { handleAmlVolumeOrigin } = await import('./mcp/volume-origin.js')
+    const result = await handleAmlVolumeOrigin(
+      {
+        network: args.network,
+        token: args.token,
+        ...(args.as_of === undefined ? {} : { as_of: args.as_of }),
+      },
+      {
+        graphQueryBatch: async (batchArgs) =>
+          (await (await session.client()).callTool({
+            name: 'graph_query_batch',
+            arguments: batchArgs,
+          })) as Answer,
+        describeFailure: (err: unknown) => (err as Error).message,
+      }
+    )
+    return { text: result.content[0]?.text ?? '', isError: result.isError }
+  } finally {
+    await session.close()
+  }
+}
+
+function addVolumeOriginWorkflowCommand(parent: Command, networksCommand: string): void {
+  parent.addCommand(
+    createCliCommand('aml-volume-origin')
+      .description(
+        "CIA workflow: who made a token's DEX volume over the last 30 days and who is net buying it: shares by wallet kind, growth, net flow per day and wallet, liquidity cycling"
+      )
+      .requiredOption(
+        '--token <token>',
+        'The token as written: a ticker ($PONS or PONS) or the full token contract address'
+      )
+      .requiredOption(
+        '--network <network>',
+        `Network to query. Run \`${networksCommand}\` for supported networks.`
+      )
+      .option('--as-of <day>', 'Pin the 30 days that end on this UTC day, YYYY-MM-DD; the latest 30 days when left out')
+      .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
+      .action(async (opts: { token: string; network: string; asOf?: string }) => {
+        try {
+          const result = await runVolumeOriginCli({
+            network: opts.network,
+            token: opts.token,
+            ...(opts.asOf === undefined ? {} : { as_of: opts.asOf }),
+          })
+          if (result.isError) {
+            console.error(result.text)
+            process.exit(1)
+          }
+          console.log(result.text)
+        } catch (err) {
+          console.error((err as Error).message)
+          process.exit(1)
+        }
+      })
+  )
+}
+
 function addRiskWorkflowCommand(
   parent: Command,
   networksCommand: string,
@@ -357,6 +424,7 @@ const workflowCommand = program.command('workflow').description('Run a high-leve
 
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_address_risk')
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_token_risk')
+addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
 
 program
   .command('status')
@@ -924,6 +992,8 @@ const mcpCommand = program
             await import('./mcp/address-risk.js')
           const { AML_TOKEN_RISK_DESCRIPTION, AML_TOKEN_RISK_TITLE, AML_TOKEN_RISK_TOOL } =
             await import('./mcp/token-risk.js')
+          const { AML_VOLUME_ORIGIN_DESCRIPTION, AML_VOLUME_ORIGIN_TITLE, AML_VOLUME_ORIGIN_TOOL } =
+            await import('./mcp/volume-origin.js')
           console.log('')
           console.log(
             formatToolsTable(
@@ -933,6 +1003,7 @@ const mcpCommand = program
                 { name: AML_DEPLOYER_SCREEN_TOOL, description: `${AML_DEPLOYER_SCREEN_TITLE}. ${AML_DEPLOYER_SCREEN_DESCRIPTION}` },
                 { name: AML_ADDRESS_RISK_TOOL, description: `${AML_ADDRESS_RISK_TITLE}. ${AML_ADDRESS_RISK_DESCRIPTION}` },
                 { name: AML_TOKEN_RISK_TOOL, description: `${AML_TOKEN_RISK_TITLE}. ${AML_TOKEN_RISK_DESCRIPTION}` },
+                { name: AML_VOLUME_ORIGIN_TOOL, description: `${AML_VOLUME_ORIGIN_TITLE}. ${AML_VOLUME_ORIGIN_DESCRIPTION}` },
               ],
               'Local proxy tool'
             )
@@ -1071,6 +1142,18 @@ mcpCommand.addCommand(
             )
           )
           console.log(result.content[0]?.text ?? '')
+          if (result.isError) process.exitCode = 1
+          return
+        }
+
+        if (tool === 'aml_volume_origin') {
+          // The proxy's local tool, run here with the CLI's own graph session.
+          const result = await runVolumeOriginCli({
+            network: args['network'],
+            token: args['token'],
+            ...(args['as_of'] === undefined ? {} : { as_of: String(args['as_of']) }),
+          })
+          console.log(result.text)
           if (result.isError) process.exitCode = 1
           return
         }

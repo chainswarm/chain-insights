@@ -21,6 +21,13 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     description: 'Screen one token or pool: its founder, factory, gas wallets and pools, each with its own risk word.',
     command: 'cia workflow aml-token-risk',
   },
+  {
+    name: 'aml-volume-origin',
+    tool: 'aml_volume_origin',
+    network: 'robinhood',
+    description: "Who made a token's DEX volume over the last 30 days and who is net buying it, by wallet kind.",
+    command: 'cia workflow aml-volume-origin',
+  },
 ]
 
 const NAME_WIDTH = 22

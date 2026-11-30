@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Chain Insights Volume Origin'
+  short_description: "Who made a token's trading volume over 30 days, and who is net buying it"
+  default_prompt: 'Load chain-insights-cypher first. For whether a token volume is real, wash trading, bots, a pump, whales or net buying, call aml_volume_origin with the network and the token as the user wrote it ($PONS, PONS or the contract); the tool picks the verified contract. Say which contract and how it was chosen first, lead with the biggest share, always name the tail, and say liquidity cycling is lifetime. Never call a token safe, fake, manipulated, organic or a scam, never give a buy, sell or hold call, and name a part in not_read as not read.'

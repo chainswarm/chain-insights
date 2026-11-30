@@ -44,7 +44,11 @@ import { readRegistry, repoRoot } from './dex-registry.js'
 const CORE_SKILL = 'chain-insights-cypher'
 
 /** The skills of one screened subject, whose door is a risk tool: no exchange names to trigger on. */
-export const SCREEN_SKILLS = ['chain-insights-address-risk', 'chain-insights-token-risk'] as const
+export const SCREEN_SKILLS = [
+  'chain-insights-address-risk',
+  'chain-insights-token-risk',
+  'chain-insights-volume-origin',
+] as const
 
 function protocolSkills(root: string): string[] {
   return readdirSync(join(root, 'skills'), { withFileTypes: true })
@@ -224,6 +228,7 @@ describe('host parity', () => {
       'chain-insights-dex-vault',
       'chain-insights-token-risk',
       'chain-insights-virtuals',
+      'chain-insights-volume-origin',
     ])
     expect(hostParityProblems()).toEqual([])
   })
@@ -232,6 +237,7 @@ describe('host parity', () => {
     const doors: Record<(typeof SCREEN_SKILLS)[number], string> = {
       'chain-insights-address-risk': 'aml_address_risk',
       'chain-insights-token-risk': 'aml_token_risk',
+      'chain-insights-volume-origin': 'aml_volume_origin',
     }
     for (const name of SCREEN_SKILLS) {
       const text = readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8')

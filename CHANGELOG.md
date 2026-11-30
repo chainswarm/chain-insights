@@ -5,6 +5,39 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-11-30 — aml_volume_origin: who made a token's volume
+
+### Added
+
+- `aml_volume_origin`, a local tool of the proxy: who made one token's DEX
+  volume over the last 30 UTC days and today, and who is net buying or
+  selling it. It takes the token as the user wrote it: `$PONS`, `PONS` or
+  the contract.
+  - A ticker resolves in code. A listed contract (CoinGecko, Uniswap or the
+    Robinhood list) counts as verified before one verified by DEX pools
+    alone. Then: the one verified contract; with several
+    verified, the busiest when it made 90 % or more of their swaps; with
+    none verified, the oldest contract traded in the window; else no volume
+    and the candidates.
+    `resolution` says how; `copy_of_verified` marks a given contract that
+    carries a verified token's symbol.
+  - The 50 biggest wallets get one kind each by the rule set
+    `volume-origin@v1` (`contract_trader`, `bot_farm`, `volume_ring`,
+    `round_trip`, `high_frequency`, `spread`); every other wallet is the
+    `tail`, counted, never guessed.
+  - Growth (last 7 days against the 7 before), concentration, bought, sold
+    and net per day, the 25 biggest net buyers and net sellers, and
+    liquidity added and taken back (lifetime).
+  - `as_of` (a UTC day, at most 365 days back) pins the 30 days that end on
+    that day; left out, the latest 30 days.
+  - Every total and share denominator is a full sum the graph server makes;
+    a list only names wallets. A part not read is named in `not_read`.
+- `cia workflow aml-volume-origin` and `cia mcp call aml_volume_origin` run
+  it in a terminal.
+- The skill `chain-insights-volume-origin`, door `aml_volume_origin`: which
+  contract first, the biggest share, the tail, no verdict word and no trade
+  call, and how to check a claim about net buying.
+
 ## [0.93.9] - 2026-11-30 — meta_token_lookup lists every contract of a ticker
 
 ### Fixed
