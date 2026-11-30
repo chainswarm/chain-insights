@@ -5,6 +5,21 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.93.9] - 2026-11-30 — meta_token_lookup lists every contract of a ticker
+
+### Fixed
+
+- `meta_token_lookup` lists every contract that carries a ticker, read page
+  by page (`SKIP` and `LIMIT 500`), when more than 25 match. It listed the
+  oldest 25 and the newest 25, so most copies of a busy ticker such as USDG
+  were missing from the answer and the count was unknown.
+  - A server that does not page yet is read as before: two lists, marked
+    `truncated`, with the hint that they are a part.
+  - `first_seen_after_verified` counts every contract first seen after the
+    verified one, never "at least".
+- The tool description and the `chain-insights-cypher` skill say the list is
+  complete, and a part only when `truncated` is true.
+
 ## [0.93.8] - 2026-11-27 — the skills and docs teach the marks the graph serves
 
 ### Fixed

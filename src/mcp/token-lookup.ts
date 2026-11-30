@@ -9,9 +9,12 @@
  * verified first, then oldest first. The proxy keeps that order.
  *
  * The read also asks the server how many contracts match. When more match than
- * the 25 listed, a second read brings the newest: a copy of a verified token is
- * made after it, so the oldest 25 alone hide exactly the copies. A server that
- * does not count yet is read the old way, and the answer says the list is a part.
+ * the 25 of the first read, the proxy reads every one of them, page by page
+ * (SKIP and LIMIT): a copy of a verified token is made after it, so the oldest
+ * 25 alone hide exactly the copies, and a record of every copy is the point.
+ * A server that does not page yet is read the old way: the newest 25 beside the
+ * oldest, and the answer says the lists are a part. A server that does not count
+ * yet is read the oldest way, and the answer says the list is a part.
  *
  * Tickers collide on purpose: clones reuse a symbol to borrow its trust. The
  * tool never picks one. The description below is the contract with every
@@ -28,8 +31,8 @@ export const META_TOKEN_LOOKUP_TITLE = 'Token by ticker or name'
 export const META_TOKEN_LOOKUP_DESCRIPTION =
   'Call this first when a question names a token by its ticker or name and gives no contract ' +
   '(TCITY, USDG, SPCX). It returns the contracts on the network that carry that symbol, ' +
-  'verified first, then oldest first, with the count of all of them and, when more than 25 match, ' +
-  'the newest ones too. Tickers collide: never treat the first row as the token. ' +
+  'verified first, then oldest first, every one of them with the count of all of them. ' +
+  'Tickers collide: never treat the first row as the token. ' +
   'When several match, name them and ask, or pick by the evidence the user gave. Zero candidates ' +
   'means no contract carries the symbol: say so, and do not search the web.'
 export const META_TOKEN_LOOKUP_ANNOTATIONS = {
@@ -45,6 +48,8 @@ export const ROWS_READ = CANDIDATES_MAX + 1
 /** The graph server admits at most 20 members in one graph_query_batch. */
 export const CREATOR_BATCH_MAX = 20
 export const SYMBOL_MAX = 64
+/** The rows of one page when the proxy reads every match. */
+export const PAGE_ROWS = 500
 
 export const ADDRESS_INPUT_HINT = 'an address is already an anchor: read it on USE topology'
 
@@ -148,8 +153,18 @@ function textResult(structured: MetaTokenLookupResult): MetaTokenLookupToolResul
 export function assetQuery(
   key: 'symbol' | 'name',
   value: string,
-  form: 'plain' | 'counted' | 'newest' = 'plain'
+  form: 'plain' | 'counted' | 'newest' = 'plain',
+  skip?: number
 ): string {
+  if (skip !== undefined) {
+    return (
+      `USE facts MATCH (t:Asset {${key}: "${value}"}) ` +
+      'RETURN t.asset_contract AS contract, t.asset_symbol AS symbol, t.name AS name, ' +
+      't.token_standard AS token_standard, t.decimals AS decimals, t.verified AS verified, ' +
+      't.verification_source AS verification_source, t.first_seen_timestamp AS first_seen_timestamp, ' +
+      `t.match_count AS match_count SKIP ${skip} LIMIT ${PAGE_ROWS}`
+    )
+  }
   return (
     `USE facts MATCH (t:Asset {${key}: "${value}"}) ` +
     'RETURN t.asset_contract AS contract, t.asset_symbol AS symbol, t.name AS name, ' +
@@ -267,11 +282,12 @@ async function readAssets(
   network: string,
   key: 'symbol' | 'name',
   value: string,
-  form: 'plain' | 'counted' | 'newest'
+  form: 'plain' | 'counted' | 'newest',
+  skip?: number
 ): Promise<Read> {
   let answer: GraphAnswer
   try {
-    answer = await deps.graphQuery({ network, query: assetQuery(key, value, form) })
+    answer = await deps.graphQuery({ network, query: assetQuery(key, value, form, skip) })
   } catch (err) {
     return { kind: 'failed', text: deps.describeFailure(err) }
   }
@@ -280,6 +296,36 @@ async function readAssets(
   const refusal = refusalOf(answer)
   if (answer.isError === true && refusal.transient) return { kind: 'failed', text: refusal.text }
   return { kind: 'not_served', refusal }
+}
+
+/**
+ * Every contract that carries the key, page by page, in the server's order:
+ * verified first, then oldest first. Null when the server does not page (it
+ * refuses SKIP, a page fails, or a page repeats one already read): the caller
+ * then answers with the lists it has and calls them a part.
+ */
+async function readAllPages(
+  deps: TokenToolDependencies,
+  network: string,
+  key: 'symbol' | 'name',
+  value: string,
+  expected: number
+): Promise<TokenCandidate[] | null> {
+  const all: TokenCandidate[] = []
+  const seen = new Set<string>()
+  for (let skip = 0; ; skip += PAGE_ROWS) {
+    const page = await readAssets(deps, network, key, value, 'counted', skip)
+    if (page.kind !== 'rows') return null
+    for (const row of page.rows) {
+      const candidate = candidateOf(row)
+      if (!candidate) continue
+      // A server that ignores SKIP sends the first page again: that is no paging.
+      if (seen.has(candidate.contract)) return null
+      seen.add(candidate.contract)
+      all.push(candidate)
+    }
+    if (page.rows.length < PAGE_ROWS || all.length >= expected) return all
+  }
 }
 
 /**
@@ -500,13 +546,27 @@ export async function handleMetaTokenLookup(
   }
 
   const total = read.rows.length
-  const truncated = total > CANDIDATES_MAX
-  const candidates = read.rows
-    .slice(0, CANDIDATES_MAX)
-    .map(candidateOf)
-    .filter((candidate): candidate is TokenCandidate => candidate !== null)
   const counted = form === 'counted' ? numberOrNull(read.rows[0]?.match_count) : null
-  const matches = counted !== null && counted >= total ? counted : truncated ? null : total
+  // More match than the first read lists: read every one of them, page by page.
+  const everyPage =
+    total > CANDIDATES_MAX && form === 'counted'
+      ? await readAllPages(deps, network, matchedOn, symbol, counted ?? Number.MAX_SAFE_INTEGER)
+      : null
+  const truncated = everyPage === null && total > CANDIDATES_MAX
+  const candidates =
+    everyPage ??
+    read.rows
+      .slice(0, CANDIDATES_MAX)
+      .map(candidateOf)
+      .filter((candidate): candidate is TokenCandidate => candidate !== null)
+  const matches =
+    everyPage !== null
+      ? Math.max(counted ?? 0, everyPage.length)
+      : counted !== null && counted >= total
+        ? counted
+        : truncated
+          ? null
+          : total
 
   // More match than are listed: the newest page. A failed or refused page
   // leaves the answer as the oldest list, which the hint calls a part.
