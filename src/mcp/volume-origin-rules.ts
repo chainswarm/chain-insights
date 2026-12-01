@@ -1,5 +1,5 @@
 /**
- * The rule set of aml_volume_origin, `volume-origin@v1`: pure and synchronous.
+ * The rule set of trade_volume_origin, `volume-origin@v1`: pure and synchronous.
  *
  * Two functions and their types, no read, no clock:
  *
@@ -21,7 +21,7 @@
  * The tool states, the host judges: no word for the whole token here.
  */
 
-export const AML_VOLUME_ORIGIN_SCHEMA = 'chain-insights.aml-volume-origin.v1' as const
+export const TRADE_VOLUME_ORIGIN_SCHEMA = 'chain-insights.trade-volume-origin.v1' as const
 export const VOLUME_ORIGIN_RULES = 'volume-origin@v1' as const
 
 /** The thresholds of volume-origin@v1. A change is a new version, never an edit in place. */
@@ -555,8 +555,8 @@ export interface Totals {
   source: string
 }
 
-export interface AmlVolumeOriginResult {
-  schema: typeof AML_VOLUME_ORIGIN_SCHEMA
+export interface TradeVolumeOriginResult {
+  schema: typeof TRADE_VOLUME_ORIGIN_SCHEMA
   network: string
   /** The contract read; null when the resolution stopped. */
   token: string | null
@@ -576,9 +576,9 @@ export const TOTALS_SOURCE =
   'full sums over every swap of the window (TokenWindow, TokenDay) and one sum over every liquidity link of the token; never a sum of listed rows'
 
 /** The answer of a resolution that stopped: candidates, no volume. */
-export function stoppedResult(network: string, resolution: Resolution, notRead: NotRead[] = []): AmlVolumeOriginResult {
+export function stoppedResult(network: string, resolution: Resolution, notRead: NotRead[] = []): TradeVolumeOriginResult {
   return {
-    schema: AML_VOLUME_ORIGIN_SCHEMA,
+    schema: TRADE_VOLUME_ORIGIN_SCHEMA,
     network,
     token: null,
     resolution,
@@ -752,7 +752,7 @@ export function cyclersOf(adders: readonly PoolParty[], removers: readonly PoolP
 }
 
 /** The answer, from the rows the shell read. Pure. */
-export function decide(input: DecideInput): AmlVolumeOriginResult {
+export function decide(input: DecideInput): TradeVolumeOriginResult {
   const { window: w } = input
   // The window's last day: the server's, else the pinned day, else today. Growth counts back from it.
   const today = w.to_date ?? input.as_of ?? input.today
@@ -778,7 +778,7 @@ export function decide(input: DecideInput): AmlVolumeOriginResult {
     volume_usd: totals.volume_usd,
     unpriced_swaps: w.unpriced_swaps,
   }
-  const result: AmlVolumeOriginResult = {
+  const result: TradeVolumeOriginResult = {
     ...stoppedResult(input.network, input.resolution),
     token: input.token,
     window: windowOut,

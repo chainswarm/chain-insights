@@ -621,6 +621,6 @@ describe('decide(): sums before limits', () => {
     expect(out.net_flow).toBeNull()
     expect(out.not_read).toEqual([])
     expect(out.rules).toBe('volume-origin@v1')
-    expect(out.schema).toBe('chain-insights.aml-volume-origin.v1')
+    expect(out.schema).toBe('chain-insights.trade-volume-origin.v1')
   })
 })

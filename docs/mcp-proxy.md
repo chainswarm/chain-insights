@@ -98,7 +98,7 @@ The proxy:
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, model score, partners     |
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
-| `aml_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
+| `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
 | `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
@@ -533,7 +533,7 @@ flowchart LR
 `cia workflow aml-token-risk --network robinhood --address 0x...` run the same
 screen in a terminal.
 
-`aml_volume_origin` says who made one token's DEX volume over the last 30 UTC
+`trade_volume_origin` says who made one token's DEX volume over the last 30 UTC
 days and today, and who is net buying or selling it. It takes `network` and
 `token`: the ticker as the user wrote it (`$PONS`, `PONS`) or the contract.
 The optional `as_of` (a UTC day, `YYYY-MM-DD`, at most 365 days back) pins
@@ -571,8 +571,8 @@ lookup, and `window` gives the days the server read.
   call. The skill `chain-insights-volume-origin` and the tool description
   carry the word rules.
 
-`cia mcp call aml_volume_origin network=robinhood token=PONS` and
-`cia workflow aml-volume-origin --network robinhood --token PONS [--as-of 2026-11-29]` run the same
+`cia mcp call trade_volume_origin network=robinhood token=PONS` and
+`cia workflow trade-volume-origin --network robinhood --token PONS [--as-of 2026-11-29]` run the same
 read in a terminal.
 
 ## Host parity
@@ -592,7 +592,7 @@ different part of what this package ships:
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
-| volume origin `aml_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
+| volume origin `trade_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 
 The scout agent pins the CLI by version in its image and copies only
 `chain-insights-cypher` and `chain-insights-virtuals` into its project, yet asks
@@ -615,7 +615,7 @@ The rule:
    exchange by name and `aml_exchange_deposit_check` for one address.
    The risk skills `chain-insights-address-risk`,
    `chain-insights-token-risk` and `chain-insights-volume-origin` open on
-   `aml_address_risk`, `aml_token_risk` and `aml_volume_origin`. Their
+   `aml_address_risk`, `aml_token_risk` and `trade_volume_origin`. Their
    question is one address, token or pool, so they name no exchange.
 2. Each door's description carries the rule the skill opens with, and names
    the skill's trigger words.

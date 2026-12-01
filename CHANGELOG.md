@@ -5,6 +5,16 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-01 — aml_volume_origin is now trade_volume_origin
+
+### Changed
+
+- The tool `aml_volume_origin` is renamed `trade_volume_origin`: `trade_` names
+  tools about trading, `aml_` tools about fraud. The answer schema is
+  `chain-insights.trade-volume-origin.v1` and the CLI command is
+  `cia workflow trade-volume-origin`. The old name is gone; a host that called
+  it calls the new one. The golden kind `volume` asks the new name.
+
 ## [0.94.1] - 2026-11-30 — a golden set for aml_volume_origin
 
 ### Added

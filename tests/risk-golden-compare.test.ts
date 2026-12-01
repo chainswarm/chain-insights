@@ -45,7 +45,7 @@ const tokenAnswer = {
 
 const PONS = '0x39dbed3a2bd333467115de45665cc57f813c4571'
 
-/** An aml_volume_origin answer, in the shape the tool returns. */
+/** An trade_volume_origin answer, in the shape the tool returns. */
 const volumeAnswer = {
   token: PONS,
   resolution: { resolved_by: 'verified', stopped: null },

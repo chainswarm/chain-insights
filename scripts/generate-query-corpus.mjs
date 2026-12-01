@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates tests/fixtures/graph-query-corpus.json: every graph query the
-// risk tools (aml_address_risk, aml_token_risk, aml_volume_origin) can emit, and every
+// risk tools (aml_address_risk, aml_token_risk, trade_volume_origin) can emit, and every
 // documented recipe, in PRODUCTION SHAPE — each with the exact `USE <scope>`
 // prefix it is sent with. The
 // the upstream pipeline's internal corpus test runs
@@ -71,7 +71,7 @@ for (const side of ['added', 'removed']) {
   add('tokenProvidersQuery', { address: ADDR, side }, tokenProvidersQuery(ADDR, side))
 }
 
-// The reads of aml_volume_origin, on the same fixed address.
+// The reads of trade_volume_origin, on the same fixed address.
 const {
   biggestPoolsQuery,
   firstPayerQuery,

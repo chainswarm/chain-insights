@@ -13,10 +13,10 @@ Holds the workflow catalogue (`workflows.ts`) and the truth proposal payload
 runs and its command. The screening itself is done by the proxy's local
 tools: `aml_address_risk` (`src/mcp/address-risk.ts`) for one address and
 `aml_token_risk` (`src/mcp/token-risk.ts`) for a token or a pool, and
-`aml_volume_origin` (`src/mcp/volume-origin.ts`, rule set in
+`trade_volume_origin` (`src/mcp/volume-origin.ts`, rule set in
 `src/mcp/volume-origin-rules.ts`) for who made a token's volume. The CLI runs
 the same tools for `cia workflow aml-address-risk`,
-`cia workflow aml-token-risk` and `cia workflow aml-volume-origin`.
+`cia workflow aml-token-risk` and `cia workflow trade-volume-origin`.
 
 ## Reads
 
@@ -26,7 +26,7 @@ the same tools for `cia workflow aml-address-risk`,
 ## Flow
 
 ```text
-cia workflow aml-address-risk | aml-token-risk | aml-volume-origin
+cia workflow aml-address-risk | aml-token-risk | trade-volume-origin
   -> CIA_WORKFLOWS entry (workflows.ts)
   -> the proxy's local tool, with the CLI's own graph session
   -> facts and measures, as JSON

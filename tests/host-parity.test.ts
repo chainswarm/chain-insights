@@ -237,7 +237,7 @@ describe('host parity', () => {
     const doors: Record<(typeof SCREEN_SKILLS)[number], string> = {
       'chain-insights-address-risk': 'aml_address_risk',
       'chain-insights-token-risk': 'aml_token_risk',
-      'chain-insights-volume-origin': 'aml_volume_origin',
+      'chain-insights-volume-origin': 'trade_volume_origin',
     }
     for (const name of SCREEN_SKILLS) {
       const text = readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8')

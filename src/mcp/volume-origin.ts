@@ -1,5 +1,5 @@
 /**
- * aml_volume_origin: who made a token's DEX volume, and who is net buying it.
+ * trade_volume_origin: who made a token's DEX volume, and who is net buying it.
  *
  * A local tool of the proxy: the shell around the pure rule set
  * (src/mcp/volume-origin-rules.ts). The input is what the user wrote, $PONS,
@@ -46,7 +46,7 @@ import {
   parseTokenInput,
   resolve,
   stoppedResult,
-  type AmlVolumeOriginResult,
+  type TradeVolumeOriginResult,
   type AssetRow,
   type DayRow,
   type FirstPayer,
@@ -59,10 +59,10 @@ import {
   type WindowRow,
 } from './volume-origin-rules.js'
 
-export { AML_VOLUME_ORIGIN_SCHEMA, VOLUME_ORIGIN_RULES } from './volume-origin-rules.js'
+export { TRADE_VOLUME_ORIGIN_SCHEMA, VOLUME_ORIGIN_RULES } from './volume-origin-rules.js'
 
-export const AML_VOLUME_ORIGIN_TOOL = 'aml_volume_origin' as const
-export const AML_VOLUME_ORIGIN_TITLE = 'Token volume origin'
+export const TRADE_VOLUME_ORIGIN_TOOL = 'trade_volume_origin' as const
+export const TRADE_VOLUME_ORIGIN_TITLE = 'Token volume origin'
 
 export const VOLUME_ORIGIN_ANSWER_RULE =
   'State the shares and name the wallets; you write the judgement, and never call a token safe, fake, manipulated, organic or a scam, ' +
@@ -70,7 +70,7 @@ export const VOLUME_ORIGIN_ANSWER_RULE =
   'Say "tokens worth about N USD", with USD after the number. Always name the tail (every wallet outside the 50 biggest, counted, never guessed). ' +
   'Liquidity cycling is lifetime, never the 30 days. A behaviour kind describes automation, not risk.'
 
-export const AML_VOLUME_ORIGIN_DESCRIPTION =
+export const TRADE_VOLUME_ORIGIN_DESCRIPTION =
   'Answers who made one token\'s DEX volume over the last 30 days and who is net buying or selling it: is the volume real or organic, wash trading, bots, a pump, whales, net buying. ' +
   'Pass token as the user wrote it: $PONS, PONS or the 0x contract. The tool picks the verified contract itself (tickers collide, copies reuse a symbol); a listing (coingecko, uniswap, rhj_assets) wins over a contract verified by DEX pools alone, and resolution.verification_source names the source of the contract read; resolution says how it chose: verified, verified_busiest (several verified contracts, and this one made 90 percent or more of their swaps; the others are listed with their swaps), oldest_traded (no verified contract, the oldest one traded) or given_address, and copy_of_verified true means a given address is not the verified token of its symbol: say so first. ' +
   'When resolution.stopped is set there is no volume (two or more verified contracts with no clear busiest, none traded, no contract): name the candidates in full and ask which one. ' +
@@ -80,12 +80,12 @@ export const AML_VOLUME_ORIGIN_DESCRIPTION =
   'Every total and every share comes from a full sum over the window (totals), never from a cut list. A part in not_read was not read: never zero, never none. ' +
   VOLUME_ORIGIN_ANSWER_RULE
 
-export const AML_VOLUME_ORIGIN_ANNOTATIONS = {
+export const TRADE_VOLUME_ORIGIN_ANNOTATIONS = {
   readOnlyHint: true,
   idempotentHint: true,
   openWorldHint: false,
 } as const
-export const AML_VOLUME_ORIGIN_ARGS = ['network', 'token', 'as_of'] as const
+export const TRADE_VOLUME_ORIGIN_ARGS = ['network', 'token', 'as_of'] as const
 
 /** The graph server admits at most 20 reads in one batch, and 25 addresses in one list read. */
 export const BATCH_MEMBER_LIMIT = 20
@@ -104,7 +104,7 @@ export interface VolumeOriginDependencies {
   now?: () => Date
 }
 
-export type AmlVolumeOriginToolResult = {
+export type TradeVolumeOriginToolResult = {
   content: Array<{ type: 'text'; text: string }>
   structuredContent?: Record<string, unknown>
   isError: boolean
@@ -364,11 +364,11 @@ function partiesOf(pool: string, rows: Array<Record<string, unknown>>): PoolPart
 
 type Batch = Array<{ id: string; query: string }>
 
-function errorResult(text: string): AmlVolumeOriginToolResult {
+function errorResult(text: string): TradeVolumeOriginToolResult {
   return { content: [{ type: 'text', text }], isError: true }
 }
 
-function textResult(structured: AmlVolumeOriginResult): AmlVolumeOriginToolResult {
+function textResult(structured: TradeVolumeOriginResult): TradeVolumeOriginToolResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
     structuredContent: structured as unknown as Record<string, unknown>,
@@ -473,9 +473,9 @@ async function resolveToken(
   network: string,
   input: TokenInput,
   asOf: string | null
-): Promise<Chosen | AmlVolumeOriginToolResult> {
+): Promise<Chosen | TradeVolumeOriginToolResult> {
   if (input.form === 'address') {
-    // The copy check needs the symbol, which the window read brings: see handleAmlVolumeOrigin.
+    // The copy check needs the symbol, which the window read brings: see handleTradeVolumeOrigin.
     const resolved = resolve({ input, assets: [], contracts_with_symbol: null })
     if (resolved.step !== 'read') return errorResult('The token lookup did not settle on a contract.')
     return { token: resolved.token, resolution: resolved.resolution, notes: [] }
@@ -519,11 +519,11 @@ async function resolveToken(
   return { token: resolved.token, resolution: resolved.resolution, notes }
 }
 
-/** aml_volume_origin, {network, token}. Every argument is checked before a read is sent. */
-export async function handleAmlVolumeOrigin(
+/** trade_volume_origin, {network, token}. Every argument is checked before a read is sent. */
+export async function handleTradeVolumeOrigin(
   args: unknown,
   deps: VolumeOriginDependencies
-): Promise<AmlVolumeOriginToolResult> {
+): Promise<TradeVolumeOriginToolResult> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
