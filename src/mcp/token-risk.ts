@@ -163,12 +163,21 @@ const SUBJECT_COLUMNS = [
 export type AskedAs = 'token' | 'pool' | 'address'
 export type RaisedBy = 'token' | 'founder' | 'pool'
 
+/** The Head read of the block the holder table is filled through; null on a server that does not serve it. */
+const HOLDERS_HEAD_QUERY = 'USE chain MATCH (h:Head) RETURN h.holders_through_block AS holders_through_block'
+
 /** The holders part when the Holder read answered no row: the holder table has not reached the token. */
-const HOLDERS_NOT_FILLED = {
-  part: 'holders',
-  code: 'not_filled',
-  reason: 'the holder table holds no balance of this token yet: it is still being filled from the first block, so its holders are not known',
-} as const
+export function holdersNotFilled(filledThrough: number | null) {
+  const where =
+    filledThrough === null
+      ? 'it is still being filled from the first block'
+      : `it is filled from the first block through block ${filledThrough} so far`
+  return {
+    part: 'holders',
+    code: 'not_filled',
+    reason: `the holder table holds no balance of this token yet: ${where}, so its holders are not known`,
+  } as const
+}
 
 export interface TokenRisk {
   word: RiskWord
@@ -829,6 +838,7 @@ async function answerToken(
     // The buy check: facts a host may cite, none of which changes the word.
     { id: 'contract', query: contractPowersQuery(address) },
     { id: 'holders', query: holdersQuery(address) },
+    { id: 'holders_head', query: HOLDERS_HEAD_QUERY },
     { id: 'first_adders', query: firstAddersQuery(address) },
   ]
   const members2 = await sendBatch(deps, network, second)
@@ -889,10 +899,15 @@ async function answerToken(
   else {
     // No read serves a token's total supply yet: the top-10 share is left out.
     const holders = holderShareOf(memberRows(members2.get('holders')), null)
+    // The whole table's fill height, when the server serves it: every listed balance holds
+    // every transfer through it. A server without it leaves the rows' own lowest height.
+    const filledThrough = notReadOf('holders', 'holders_head', members2)
+      ? null
+      : numberOrNull(memberRows(members2.get('holders_head'))[0]?.holders_through_block)
     // A token with no balance row is one the holder table has not reached yet: an empty
     // list would read as "no holders", so the part is named as not read instead.
-    if (holders.top.length === 0) notRead.push(HOLDERS_NOT_FILLED)
-    else result.holders = holders
+    if (holders.top.length === 0) notRead.push(holdersNotFilled(filledThrough))
+    else result.holders = filledThrough === null ? holders : { ...holders, through_block: filledThrough }
   }
 
   // The pools: every pool address of the grouped reads, the biggest detailed;

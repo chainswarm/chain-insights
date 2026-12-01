@@ -176,6 +176,16 @@ describe('aml_token_risk: the buy check', () => {
     expect(structured.not_read).toEqual([expect.objectContaining({ part: 'holders', code: 'not_filled' })])
   })
 
+  it('the holder fill height from Head: the reason names it, and a listed holders part holds it', async () => {
+    const empty = await call(answers({ holders: [], holders_head: [{ holders_through_block: 7000 }] }))
+    expect(empty.structured.not_read).toEqual([
+      expect.objectContaining({ part: 'holders', code: 'not_filled', reason: expect.stringContaining('through block 7000') }),
+    ])
+    const listed = await call(answers({ holders_head: [{ holders_through_block: 7000 }] }))
+    expect(listed.structured.holders?.through_block).toBe(7000)
+    expect(listed.structured.not_read).toEqual([])
+  })
+
   it('the holder read refused by an older server: holders is absent and not_read names holders', async () => {
     const { structured } = await call(answers({ holders: { ok: false, error: 'facts_no_anchor: Holder is not served' } }))
     expect('holders' in structured).toBe(false)
