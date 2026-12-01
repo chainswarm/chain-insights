@@ -38,6 +38,12 @@ itself, because tickers collide and copies reuse a symbol.
 
 ## Say which contract first
 
+Your first sentence to the user names the contract the tool read, in full,
+and how the tool chose it, before any share: "The tool read the verified
+PONS, 0x39dbed3a2bd333467115de45665cc57f813c4571, the one verified contract
+of that symbol." A plan written before the answer says that this is its
+first sentence, and says nothing yet about the volume.
+
 `resolution` says how the tool chose. A contract verified by a listing
 (CoinGecko, Uniswap or the Robinhood list) counts before one verified only
 because DEX pools price it; `verification_source` names the source of the
@@ -107,7 +113,10 @@ USE topology MATCH (a:Address) WHERE a.address IN ["0x39dbed3a2bd333467115de4566
   `facts_query_cpu_limit` was too big for the server's limits: say "this
   token could not be read in one window". When the part is `window`, the
   answer holds no volume: say that, which is not "no volume". Do not send
-  the same call again: it meets the same limit.
+  the same call again, or another window of this token (an `as_of` day):
+  each meets the same limit. Say nothing to the user about sending again,
+  not even that you did not, and never quote this skill; say what the
+  answer holds.
 
 ## How to word it
 
