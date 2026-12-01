@@ -266,10 +266,10 @@ async function runVolumeOriginCli(args: {
   as_of?: unknown
 }): Promise<{ text: string; isError: boolean }> {
   type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
-  const session = lazyGraphSession('chain-insights-cli-aml-volume-origin')
+  const session = lazyGraphSession('chain-insights-cli-trade-volume-origin')
   try {
-    const { handleAmlVolumeOrigin } = await import('./mcp/volume-origin.js')
-    const result = await handleAmlVolumeOrigin(
+    const { handleTradeVolumeOrigin } = await import('./mcp/volume-origin.js')
+    const result = await handleTradeVolumeOrigin(
       {
         network: args.network,
         token: args.token,
@@ -292,7 +292,7 @@ async function runVolumeOriginCli(args: {
 
 function addVolumeOriginWorkflowCommand(parent: Command, networksCommand: string): void {
   parent.addCommand(
-    createCliCommand('aml-volume-origin')
+    createCliCommand('trade-volume-origin')
       .description(
         "CIA workflow: who made a token's DEX volume over the last 30 days and who is net buying it: shares by wallet kind, growth, net flow per day and wallet, liquidity cycling"
       )
@@ -992,7 +992,7 @@ const mcpCommand = program
             await import('./mcp/address-risk.js')
           const { AML_TOKEN_RISK_DESCRIPTION, AML_TOKEN_RISK_TITLE, AML_TOKEN_RISK_TOOL } =
             await import('./mcp/token-risk.js')
-          const { AML_VOLUME_ORIGIN_DESCRIPTION, AML_VOLUME_ORIGIN_TITLE, AML_VOLUME_ORIGIN_TOOL } =
+          const { TRADE_VOLUME_ORIGIN_DESCRIPTION, TRADE_VOLUME_ORIGIN_TITLE, TRADE_VOLUME_ORIGIN_TOOL } =
             await import('./mcp/volume-origin.js')
           console.log('')
           console.log(
@@ -1003,7 +1003,7 @@ const mcpCommand = program
                 { name: AML_DEPLOYER_SCREEN_TOOL, description: `${AML_DEPLOYER_SCREEN_TITLE}. ${AML_DEPLOYER_SCREEN_DESCRIPTION}` },
                 { name: AML_ADDRESS_RISK_TOOL, description: `${AML_ADDRESS_RISK_TITLE}. ${AML_ADDRESS_RISK_DESCRIPTION}` },
                 { name: AML_TOKEN_RISK_TOOL, description: `${AML_TOKEN_RISK_TITLE}. ${AML_TOKEN_RISK_DESCRIPTION}` },
-                { name: AML_VOLUME_ORIGIN_TOOL, description: `${AML_VOLUME_ORIGIN_TITLE}. ${AML_VOLUME_ORIGIN_DESCRIPTION}` },
+                { name: TRADE_VOLUME_ORIGIN_TOOL, description: `${TRADE_VOLUME_ORIGIN_TITLE}. ${TRADE_VOLUME_ORIGIN_DESCRIPTION}` },
               ],
               'Local proxy tool'
             )
@@ -1146,7 +1146,7 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'aml_volume_origin') {
+        if (tool === 'trade_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.
           const result = await runVolumeOriginCli({
             network: args['network'],

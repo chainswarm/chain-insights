@@ -8,7 +8,7 @@
 // (src/mcp/address-risk.ts, src/mcp/token-risk.ts), so no build is needed.
 // `address` cases go to handleAmlAddressRisk, `pool` and `token` cases to
 // handleAmlTokenRisk, with the packaged registries of registry/, and `volume`
-// cases to handleAmlVolumeOrigin (src/mcp/volume-origin.ts).
+// cases to handleTradeVolumeOrigin (src/mcp/volume-origin.ts).
 //
 // - Data: scripts/risk-golden.json, `{ network, address: [...], pool: [...], token: [...], volume: [...] }`.
 //   Each case is `{ address, note, expect }`; a volume case is
@@ -76,7 +76,7 @@ const endpoint = process.env['RISK_GOLDEN_ENDPOINT'] ?? 'https://mcp-staging.cha
 
 const { handleAmlAddressRisk } = await import(join(repoRoot, 'src/mcp/address-risk.ts'))
 const { handleAmlTokenRisk } = await import(join(repoRoot, 'src/mcp/token-risk.ts'))
-const { handleAmlVolumeOrigin } = await import(join(repoRoot, 'src/mcp/volume-origin.ts'))
+const { handleTradeVolumeOrigin } = await import(join(repoRoot, 'src/mcp/volume-origin.ts'))
 
 const card = { document: readJson('registry', 'address-card.json'), source: 'packaged' }
 const exchanges = { document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged' }
@@ -129,7 +129,7 @@ for (const entry of cases) {
   const named = entry.input ?? entry.address
   const answer =
     kind === 'volume'
-      ? await handleAmlVolumeOrigin(
+      ? await handleTradeVolumeOrigin(
           { network: data.network, token: named, ...(entry.as_of ? { as_of: entry.as_of } : {}) },
           deps
         )

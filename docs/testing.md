@@ -24,7 +24,7 @@ bash "$AP1000_SANDBOX" <worktree> -- bash ci/t1.sh   # AP1000 test-sandbox.sh
 ```
 
 The risk golden runner asks the risk tools about known addresses, pools and
-tokens on a live graph, and `aml_volume_origin` about the volume of known
+tokens on a live graph, and `trade_volume_origin` about the volume of known
 tokens (kind `volume`). It is not a test of T1 and is not in the package;
 its compare rule is (`tests/risk-golden-compare.test.ts`):
 

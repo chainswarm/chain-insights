@@ -113,7 +113,7 @@ Never touches:
 | `aml_exchange_deposit_check`| Check an address: an exchange deposit, of which exchange, swept into which wallet  |
 | `aml_address_risk`          | Screen an address: who it is, its risk word with reasons, model score, risky partners |
 | `aml_token_risk`            | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word |
-| `aml_volume_origin`         | Who made a token's last 30 days of trading volume, and who is net buying it        |
+| `trade_volume_origin`         | Who made a token's last 30 days of trading volume, and who is net buying it        |
 | `meta_usage_status`         | Check the caller's daily free-tier graph query allowance                           |
 | `meta_subscription_status`  | Check your wallet's subscription: days left, today's allowance, payments pending   |
 | `meta_rules`                | Read the answer rules when the `chain-insights-cypher` skill is not loaded         |

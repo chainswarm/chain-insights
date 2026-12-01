@@ -22,11 +22,11 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow aml-token-risk',
   },
   {
-    name: 'aml-volume-origin',
-    tool: 'aml_volume_origin',
+    name: 'trade-volume-origin',
+    tool: 'trade_volume_origin',
     network: 'robinhood',
     description: "Who made a token's DEX volume over the last 30 days and who is net buying it, by wallet kind.",
-    command: 'cia workflow aml-volume-origin',
+    command: 'cia workflow trade-volume-origin',
   },
 ]
 

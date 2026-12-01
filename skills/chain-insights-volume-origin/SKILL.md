@@ -1,6 +1,6 @@
 ---
 name: chain-insights-volume-origin
-door: aml_volume_origin
+door: trade_volume_origin
 description: Use for who made a token's trading volume (volume-origin) — a question that asks whether a token's volume is real or organic, about wash trading, bots, a pump, whales or net buying, or "is it real" about a token's trading.
 ---
 
@@ -17,14 +17,14 @@ hold even when it cannot load:
 
 ## The one call
 
-Call `aml_volume_origin` with `network` and `token` as the user wrote it:
+Call `trade_volume_origin` with `network` and `token` as the user wrote it:
 the ticker with or without its dollar sign, such as `PONS`, or the full
 contract. Add `as_of` (a UTC day, `YYYY-MM-DD`) only when the user asks
 about the 30 days that end on a past day. Do not call `meta_token_lookup` first. The tool picks the contract
 itself, because tickers collide and copies reuse a symbol.
 
 ```
-  question ──▶ aml_volume_origin (token as written)
+  question ──▶ trade_volume_origin (token as written)
                     │
         ┌───────────┴────────────┐
    a volume                resolution.stopped
@@ -123,7 +123,7 @@ A behaviour kind describes automation, not risk. Say it in plain words.
 
 ## Check a claim: "whales bought +530K of PONS"
 
-1. Call `aml_volume_origin` with `PONS`.
+1. Call `trade_volume_origin` with `PONS`.
 2. Read `net_flow.days` for the days the claim names. Add the `net_usd` of
    those days. Compare that sum with the claim.
 3. Read `net_flow.net_buyers`: who the biggest net buyers are, their net,

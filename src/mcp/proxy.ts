@@ -126,11 +126,11 @@ import {
   type TokenRiskDependencies,
 } from './token-risk.js'
 import {
-  AML_VOLUME_ORIGIN_ANNOTATIONS,
-  AML_VOLUME_ORIGIN_DESCRIPTION,
-  AML_VOLUME_ORIGIN_TITLE,
-  AML_VOLUME_ORIGIN_TOOL,
-  handleAmlVolumeOrigin,
+  TRADE_VOLUME_ORIGIN_ANNOTATIONS,
+  TRADE_VOLUME_ORIGIN_DESCRIPTION,
+  TRADE_VOLUME_ORIGIN_TITLE,
+  TRADE_VOLUME_ORIGIN_TOOL,
+  handleTradeVolumeOrigin,
   type VolumeOriginDependencies,
 } from './volume-origin.js'
 
@@ -148,7 +148,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   AML_EXCHANGE_DEPOSIT_CHECK_TOOL,
   AML_ADDRESS_RISK_TOOL,
   AML_TOKEN_RISK_TOOL,
-  AML_VOLUME_ORIGIN_TOOL,
+  TRADE_VOLUME_ORIGIN_TOOL,
   'wallet_balance',
   'wallet_topup',
   SUBSCRIPTION_TOPUP_TOOL,
@@ -257,7 +257,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [AML_EXCHANGE_DEPOSIT_CHECK_TOOL]: AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION,
   [AML_ADDRESS_RISK_TOOL]: AML_ADDRESS_RISK_DESCRIPTION,
   [AML_TOKEN_RISK_TOOL]: AML_TOKEN_RISK_DESCRIPTION,
-  [AML_VOLUME_ORIGIN_TOOL]: AML_VOLUME_ORIGIN_DESCRIPTION,
+  [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
   meta_usage_status: "Return the caller's public free graph_query quota for the current UTC day.",
   meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
   meta_help: 'Show a short guide to Chain Insights tools and workflow.',
@@ -1595,7 +1595,7 @@ export async function createProxy(): Promise<void> {
     async (args) => handleAmlTokenRisk(args, tokenRiskDependencies)
   )
 
-  // aml_volume_origin: one token, as the user wrote it, becomes who made its
+  // trade_volume_origin: one token, as the user wrote it, becomes who made its
   // last 30 days of DEX volume and who is net buying it: shares by wallet kind,
   // growth, net flow per day and wallet, liquidity cycling. Facts lookups and
   // topology reads in at most four batches, billed as any read. No verdict.
@@ -1605,10 +1605,10 @@ export async function createProxy(): Promise<void> {
     describeFailure: dexDependencies.describeFailure,
   }
   server.registerTool(
-    AML_VOLUME_ORIGIN_TOOL,
+    TRADE_VOLUME_ORIGIN_TOOL,
     {
-      title: AML_VOLUME_ORIGIN_TITLE,
-      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_VOLUME_ORIGIN_TOOL],
+      title: TRADE_VOLUME_ORIGIN_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_VOLUME_ORIGIN_TOOL],
       inputSchema: {
         network: NETWORK_SCHEMA,
         token: z
@@ -1620,9 +1620,9 @@ export async function createProxy(): Promise<void> {
           .optional()
           .describe('A UTC day, YYYY-MM-DD, at most 365 days back: pins the 30 days that end on that day. Leave it out for the latest 30 days.'),
       },
-      annotations: AML_VOLUME_ORIGIN_ANNOTATIONS,
+      annotations: TRADE_VOLUME_ORIGIN_ANNOTATIONS,
     },
-    async (args) => handleAmlVolumeOrigin(args, volumeOriginDependencies)
+    async (args) => handleTradeVolumeOrigin(args, volumeOriginDependencies)
   )
 
   // One reader for the tool and for the browser page's free-credits meter.

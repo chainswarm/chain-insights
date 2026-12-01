@@ -31,7 +31,7 @@ The public MCP surface is these nineteen tools:
 - `aml_exchange_deposit_check`
 - `aml_address_risk`
 - `aml_token_risk`
-- `aml_volume_origin`
+- `trade_volume_origin`
 - `meta_rules`
 - `meta_help`
 - `meta_usage_status`
