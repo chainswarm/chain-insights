@@ -170,6 +170,12 @@ describe('aml_token_risk: the buy check', () => {
     )
   })
 
+  it('no holder row yet: holders is absent and not_read names holders with code not_filled, never an empty list', async () => {
+    const { structured } = await call(answers({ holders: [] }))
+    expect('holders' in structured).toBe(false)
+    expect(structured.not_read).toEqual([expect.objectContaining({ part: 'holders', code: 'not_filled' })])
+  })
+
   it('the holder read refused by an older server: holders is absent and not_read names holders', async () => {
     const { structured } = await call(answers({ holders: { ok: false, error: 'facts_no_anchor: Holder is not served' } }))
     expect('holders' in structured).toBe(false)

@@ -134,7 +134,7 @@ export const AML_TOKEN_RISK_DESCRIPTION =
   'A token answer also carries three facts for a buyer, each named in not_read when its read fails, none of which changes risk.word or set_by: ' +
   'contract is what the code lets its owner do (capabilities: such as the owner can mint new tokens, block an address, pause transfers, set a fee, replace the code; observed: what the chain shows it did; classified false: not classified yet, never safe); ' +
   'liquidity_pull is, per pool, the first liquidity adder and the share of what it added that it took back out after the pool first traded (removed_share, with removed_after_first_trade_utc the time of its last removal; 0 when every removal came before the first trade, null when the first trade is not known); ' +
-  'holders is the 10 top holders with their balances in base units, and top10_share only when the total supply is known. ' +
+  'holders is the 10 top holders with their balances in base units, and top10_share only when the total supply is known; a token the holder table has not reached yet has no holders part and is named in not_read with code not_filled: say its holders are not known yet, never that it has none. ' +
   'Say each in plain words as a fact: an owner who can mint, liquidity pulled, a few top holders; never call it a scam or a rug pull. ' +
   'A part listed in not_read was not read: it is never "none found". ' +
   `${TOKEN_RISK_READING_RULE} ` +
@@ -162,6 +162,13 @@ const SUBJECT_COLUMNS = [
 
 export type AskedAs = 'token' | 'pool' | 'address'
 export type RaisedBy = 'token' | 'founder' | 'pool'
+
+/** The holders part when the Holder read answered no row: the holder table has not reached the token. */
+const HOLDERS_NOT_FILLED = {
+  part: 'holders',
+  code: 'not_filled',
+  reason: 'the holder table holds no balance of this token yet: it is still being filled from the first block, so its holders are not known',
+} as const
 
 export interface TokenRisk {
   word: RiskWord
@@ -879,8 +886,14 @@ async function answerToken(
   else result.contract = contractPowersOf(memberRows(members2.get('contract')))
   const holdersMissing = notReadOf('holders', 'holders', members2)
   if (holdersMissing) notRead.push(holdersMissing)
-  // No read serves a token's total supply yet: the top-10 share is left out.
-  else result.holders = holderShareOf(memberRows(members2.get('holders')), null)
+  else {
+    // No read serves a token's total supply yet: the top-10 share is left out.
+    const holders = holderShareOf(memberRows(members2.get('holders')), null)
+    // A token with no balance row is one the holder table has not reached yet: an empty
+    // list would read as "no holders", so the part is named as not read instead.
+    if (holders.top.length === 0) notRead.push(HOLDERS_NOT_FILLED)
+    else result.holders = holders
+  }
 
   // The pools: every pool address of the grouped reads, the biggest detailed;
   // the parties of each pool from the providers rows.
@@ -946,7 +959,7 @@ async function answerToken(
     })
     poolQueries.push({ id: poolId(index, 'deployment'), query: deploymentQuery(listing.pool) })
   })
-  // The liquidity pull of the biggest pools with their own address, sent beside the pool reads.
+  // The liquidity pull of the biggest pools with their own address, sent after the pool reads.
   const addersMissing = notReadOf('liquidity_pull', 'first_adders', members2)
   if (addersMissing) notRead.push(addersMissing)
   const firstAdders = addersMissing ? null : firstAddersOf(memberRows(members2.get('first_adders')))
@@ -961,10 +974,12 @@ async function answerToken(
     { id: `pull${index}_removal`, query: removalQuery(address, pool, adder.address) },
     { id: `pull${index}_trade`, query: firstTradeQuery(pool) },
   ])
-  const [poolMembers, pullMembers] = await Promise.all([
-    poolQueries.length > 0 ? sendBatch(deps, network, poolQueries) : new Map<string, Member>(),
-    pullQueries.length > 0 ? sendBatch(deps, network, pullQueries) : new Map<string, Member>(),
-  ])
+  // One batch at a time: the hosted free tier lets a caller hold one request open, and a
+  // second request sent beside it is asked to pay while the first holds the day's units.
+  const poolMembers =
+    poolQueries.length > 0 ? await sendBatch(deps, network, poolQueries) : new Map<string, Member>()
+  const pullMembers =
+    pullQueries.length > 0 ? await sendBatch(deps, network, pullQueries) : new Map<string, Member>()
   if (firstAdders) {
     result.liquidity_pull = await liquidityPullsOf({
       deps,

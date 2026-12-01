@@ -3,6 +3,17 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.96.3] - 2026-12-01
+
+### Fixed
+
+- `aml_token_risk`: a token the holder table has not reached yet no longer
+  answers an empty `holders` list, which read as "no holders". `holders` is
+  absent and `not_read` names `holders` with code `not_filled`.
+- `aml_token_risk` and `trade_volume_origin` send their graph batches one
+  after the other. The hosted free tier lets a caller hold one request open,
+  so a batch sent beside another was asked to pay while free units remained.
+
 ## [0.96.2] - 2026-12-01
 
 ### Changed

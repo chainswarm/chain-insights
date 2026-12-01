@@ -624,12 +624,14 @@ export async function handleTradeVolumeOrigin(
     return errorResult(`The volume read failed: ${refusal.reason} This is not "no volume".`)
   }
   const window = windowRowOf(memberRows(windowMember)[0])
-  // A given address: the Asset rows of its symbol say whether a verified token holds the symbol. Sent beside batch 2.
-  const copyCheck =
+  // A given address: the Asset rows of its symbol say whether a verified token holds the symbol.
+  // Sent after batch 2, never beside it: the hosted free tier lets a caller hold one request
+  // open, and a second request sent beside it is asked to pay.
+  const copyCheck = () =>
     input.form === 'address'
       ? copyCheckOf(deps, network, input, textOrNull(memberRows(windowMember)[0]?.symbol))
       : Promise.resolve(null)
-  const applyCopyCheck = (copied: Awaited<typeof copyCheck>): void => {
+  const applyCopyCheck = (copied: Awaited<ReturnType<typeof copyCheck>>): void => {
     if (copied && 'resolution' in copied) resolution = copied.resolution
     else if (copied) notRead.push(copied)
   }
@@ -669,7 +671,7 @@ export async function handleTradeVolumeOrigin(
     not_read: notRead,
   }
   if (window.swaps === 0) {
-    applyCopyCheck(await copyCheck)
+    applyCopyCheck(await copyCheck())
     return textResult(decide({ ...base, resolution }))
   }
 
@@ -688,8 +690,8 @@ export async function handleTradeVolumeOrigin(
     { id: 'liquidity_removed', query: liquidityTotalQuery(token, 'removed') },
     { id: 'pools', query: biggestPoolsQuery(token) },
   ])
-  const [members2, copied] = await Promise.all([members2Pending, copyCheck])
-  applyCopyCheck(copied)
+  const members2 = await members2Pending
+  applyCopyCheck(await copyCheck())
   const nodes = new Map<string, WalletNode>()
   chunks.forEach((chunk, at) => {
     const id = `nodes${at}`
@@ -727,23 +729,21 @@ export async function handleTradeVolumeOrigin(
     .filter((pool): pool is string => pool !== null)
     .slice(0, RULES_V1.pools)
 
-  // Batches 3 and 4, together: the first payers of the biggest plain wallets, and the parties of the biggest pools.
+  // Batches 3 and 4, one after the other: the first payers of the biggest plain wallets, and the parties of the biggest pools.
   const payerWallets = firstPayerWallets(wallets ?? [], nodes)
-  const [members3, members4] = await Promise.all([
-    sendBatch(
-      deps,
-      network,
-      payerWallets.map((wallet, at) => ({ id: `payer${at}`, query: firstPayerQuery(wallet) }))
-    ),
-    sendBatch(
-      deps,
-      network,
-      pools.flatMap((pool, at) => [
-        { id: `adders${at}`, query: poolTokenPartiesQuery(pool, token, 'adders') },
-        { id: `removers${at}`, query: poolTokenPartiesQuery(pool, token, 'removers') },
-      ])
-    ),
-  ])
+  const members3 = await sendBatch(
+    deps,
+    network,
+    payerWallets.map((wallet, at) => ({ id: `payer${at}`, query: firstPayerQuery(wallet) }))
+  )
+  const members4 = await sendBatch(
+    deps,
+    network,
+    pools.flatMap((pool, at) => [
+      { id: `adders${at}`, query: poolTokenPartiesQuery(pool, token, 'adders') },
+      { id: `removers${at}`, query: poolTokenPartiesQuery(pool, token, 'removers') },
+    ])
+  )
   const firstPayers = new Map<string, FirstPayer>()
   const payersUnread = payerWallets.filter((wallet, at) => {
     if (!memberAnswered(members3.get(`payer${at}`))) return true

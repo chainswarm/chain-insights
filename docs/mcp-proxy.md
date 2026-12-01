@@ -593,7 +593,13 @@ flowchart LR
   - A part whose read fails or is refused is absent and named in `not_read`
     (`contract`, `liquidity_pull` with its `pool` for one pool, `holders`).
     A server that does not serve the `Holder` read yet refuses it: then
-    `holders` is absent and `not_read` names `holders`.
+    `holders` is absent and `not_read` names `holders`. A `Holder` read with
+    no row means the holder table has not reached the token yet: `holders` is
+    absent and `not_read` names `holders` with code `not_filled`, never an
+    empty list that reads as "no holders".
+  - The tool sends its graph batches one after the other, never two at once:
+    the hosted free tier lets a caller hold one request open, and a request
+    sent beside it is asked to pay.
 - `not_read` names every part that did not answer (`pools`,
   `pool_removals`, `founder`, `factory`, `gas_wallets`, a pool's `pool`,
   `contract`, `liquidity_pull`, `holders`, and more), with its code: the code the refusal names, such as
