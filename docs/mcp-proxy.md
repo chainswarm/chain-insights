@@ -596,7 +596,10 @@ flowchart LR
     `holders` is absent and `not_read` names `holders`. A `Holder` read with
     no row means the holder table has not reached the token yet: `holders` is
     absent and `not_read` names `holders` with code `not_filled`, never an
-    empty list that reads as "no holders".
+    empty list that reads as "no holders". Its reason names the block the
+    holder table is filled through, read from the chain head
+    (`holders_through_block`), when the server serves it; a listed `holders`
+    part gives that block as `through_block`.
   - The tool sends its graph batches one after the other, never two at once:
     the hosted free tier lets a caller hold one request open, and a request
     sent beside it is asked to pay.

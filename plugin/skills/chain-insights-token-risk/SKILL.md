@@ -85,7 +85,8 @@ pull:
 A part listed in `not_read` (`contract`, `liquidity_pull`, `holders`) was
 not read: say so, never "none found". `holders` with code `not_filled` means
 the holder table has not reached the token yet: say its holders are not
-known yet, never that it has none.
+known yet, never that it has none. When its reason names a block, say the
+holder table is filled through that block so far.
 
 ## A hub
 

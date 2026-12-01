@@ -3,6 +3,15 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.96.4] - 2026-12-01
+
+### Changed
+
+- `aml_token_risk` reads the block the holder table is filled through from
+  the chain head (`holders_through_block`). A `not_filled` holders entry
+  names that block, and a listed `holders` part gives it as
+  `through_block`. A server that does not serve it keeps the old answer.
+
 ## [0.96.3] - 2026-12-01
 
 ### Fixed
