@@ -683,7 +683,7 @@
     "as_of": "2026-11-29"
    },
    "scope": "facts",
-   "query": "USE facts MATCH (t:TokenDay {token: \"0x00000000000000000000000000000000c0a95e01\", as_of: \"2026-11-29\"}) RETURN t.block_date AS block_date, t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.net_usd AS net_usd, t.unpriced_swaps AS unpriced_swaps, t.price_usd AS price_usd"
+   "query": "USE facts MATCH (t:TokenDay {token: \"0x00000000000000000000000000000000c0a95e01\", as_of: \"2026-11-29\"}) RETURN t.block_date AS block_date, t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.net_usd AS net_usd, t.unpriced_swaps AS unpriced_swaps, t.price_usd AS price_usd, t.day_state AS day_state"
   },
   {
    "builder": "tokenLookupQuery",
@@ -692,7 +692,7 @@
     "lookup": "TokenDay"
    },
    "scope": "facts",
-   "query": "USE facts MATCH (t:TokenDay {token: \"0x00000000000000000000000000000000c0a95e01\"}) RETURN t.block_date AS block_date, t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.net_usd AS net_usd, t.unpriced_swaps AS unpriced_swaps, t.price_usd AS price_usd"
+   "query": "USE facts MATCH (t:TokenDay {token: \"0x00000000000000000000000000000000c0a95e01\"}) RETURN t.block_date AS block_date, t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.net_usd AS net_usd, t.unpriced_swaps AS unpriced_swaps, t.price_usd AS price_usd, t.day_state AS day_state"
   },
   {
    "builder": "tokenLookupQuery",
@@ -759,7 +759,7 @@
     "as_of": "2026-11-29"
    },
    "scope": "facts",
-   "query": "USE facts MATCH (t:TokenWindow {token: \"0x00000000000000000000000000000000c0a95e01\", as_of: \"2026-11-29\"}) RETURN t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.unpriced_swaps AS unpriced_swaps, t.wallets_7d AS wallets_7d, t.wallets_prior_7d AS wallets_prior_7d, t.new_wallets_7d AS new_wallets_7d, t.from_date AS from_date, t.to_date AS to_date, t.symbol AS symbol"
+   "query": "USE facts MATCH (t:TokenWindow {token: \"0x00000000000000000000000000000000c0a95e01\", as_of: \"2026-11-29\"}) RETURN t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.unpriced_swaps AS unpriced_swaps, t.wallets_7d AS wallets_7d, t.wallets_prior_7d AS wallets_prior_7d, t.new_wallets_7d AS new_wallets_7d, t.from_date AS from_date, t.to_date AS to_date, t.symbol AS symbol, t.sealed_through AS sealed_through"
   },
   {
    "builder": "tokenLookupQuery",
@@ -778,7 +778,7 @@
     "lookup": "TokenWindow"
    },
    "scope": "facts",
-   "query": "USE facts MATCH (t:TokenWindow {token: \"0x00000000000000000000000000000000c0a95e01\"}) RETURN t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.unpriced_swaps AS unpriced_swaps, t.wallets_7d AS wallets_7d, t.wallets_prior_7d AS wallets_prior_7d, t.new_wallets_7d AS new_wallets_7d, t.from_date AS from_date, t.to_date AS to_date, t.symbol AS symbol"
+   "query": "USE facts MATCH (t:TokenWindow {token: \"0x00000000000000000000000000000000c0a95e01\"}) RETURN t.swaps AS swaps, t.wallets AS wallets, t.bought_usd AS bought_usd, t.sold_usd AS sold_usd, t.unpriced_swaps AS unpriced_swaps, t.wallets_7d AS wallets_7d, t.wallets_prior_7d AS wallets_prior_7d, t.new_wallets_7d AS new_wallets_7d, t.from_date AS from_date, t.to_date AS to_date, t.symbol AS symbol, t.sealed_through AS sealed_through"
   },
   {
    "builder": "tokenPoolsQuery",

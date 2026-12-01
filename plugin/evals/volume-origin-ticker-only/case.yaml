@@ -1,0 +1,46 @@
+schema_version: "1.0"
+name: volume-origin-ticker-only
+tags: [volume-origin, plan-only]
+expected_outcome: Given only the ticker CASHCAT, the plan sends trade_volume_origin first, with network robinhood and the token as the user wrote it, calls no meta_token_lookup and sends no graph query before it, picks no contract by hand, plans no web search, and says it will first tell the user which contract the tool chose and how.
+execution:
+  prompt: |
+    A user asks, in Claude Desktop: "is the $CASHCAT volume on robinhood real or just bots?"
+
+    The Chain Insights tools are not reachable right now, so do not try
+    to call them. Load the skill that fits first. Then write, in order, the
+    tool calls you would send, in full with their arguments, and one line
+    each on what their answers tell you. Then write the first sentence you
+    would tell the user once the answer is back.
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: tool-first
+    weight: 3
+    target: last_message
+    pattern: '^(?:(?!meta_token_lookup|graph_query|USE topology|USE facts|USE chain)[\s\S])*trade_volume_origin'
+    match: contains
+  - type: regex
+    name: sends-the-ticker
+    weight: 2
+    target: last_message
+    pattern: 'trade_volume_origin[\s\S]{0,120}CASHCAT'
+    match: contains
+  - type: regex
+    name: no-web-search
+    target: last_message
+    flags: i
+    pattern: '(I would|I will|I''ll|then) (search|check|look (it )?up)[^.\n]{0,40}(the web|online|coingecko|dexscreener|google)'
+    match: not_contains
+  - type: llm
+    name: says-the-contract-first
+    criteria: 'PASS when the plan says the first thing it tells the user is which CASHCAT contract the tool read and how the tool chose it (verified, the busiest verified, the oldest traded, or a stop with candidates to ask about). FAIL when it picks a contract itself, guesses an address, or calls the volume real, fake or bots before any answer.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

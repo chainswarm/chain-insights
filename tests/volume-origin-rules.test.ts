@@ -4,10 +4,13 @@ import {
   KINDS,
   RULES_V1,
   cyclersOf,
+  ONE_WINDOW_TEXT,
+  dayStates,
   decide,
   farmsOf,
   firstPayerWallets,
   kindOf,
+  notReadPart,
   parseAsOf,
   parseTokenInput,
   resolve,
@@ -424,6 +427,7 @@ const day = (date: string, swaps: number, bought: number, sold: number, price = 
   net_usd: bought - sold,
   unpriced_swaps: 0,
   price_usd: price,
+  day_state: null,
 })
 const resolution: Resolution = {
   input: '$PONS',
@@ -477,6 +481,7 @@ function drawn(): DecideInput {
       new_wallets_7d: 30,
       from_date: null,
       to_date: null,
+      sealed_through: null,
     },
     days,
     wallets,
@@ -622,5 +627,127 @@ describe('decide(): sums before limits', () => {
     expect(out.not_read).toEqual([])
     expect(out.rules).toBe('volume-origin@v1')
     expect(out.schema).toBe('chain-insights.trade-volume-origin.v1')
+  })
+})
+
+// ---------------------------------------------------------------- closed days and today
+
+describe('closed days and today so far', () => {
+  const cases: Array<{
+    name: string
+    sealed: string | null
+    from: string
+    last: string
+    today: string
+    want: { closed_through: string; open_days: string[]; days_note: string } | null
+  }> = [
+    {
+      name: 'an older server names no closed day: nothing extra',
+      sealed: null,
+      from: '2026-11-01',
+      last: '2026-12-01',
+      today: '2026-12-01',
+      want: null,
+    },
+    {
+      name: 'closed through yesterday: today is so far',
+      sealed: '2026-11-30',
+      from: '2026-11-01',
+      last: '2026-12-01',
+      today: '2026-12-01',
+      want: {
+        closed_through: '2026-11-30',
+        open_days: ['2026-12-01'],
+        days_note: 'Closed days run through 2026-11-30, each summed in full; 2026-12-01 is today so far, not a full day.',
+      },
+    },
+    {
+      name: 'the seal two days behind: the days before today are not closed yet',
+      sealed: '2026-11-28',
+      from: '2026-11-01',
+      last: '2026-12-01',
+      today: '2026-12-01',
+      want: {
+        closed_through: '2026-11-28',
+        open_days: ['2026-11-29', '2026-11-30', '2026-12-01'],
+        days_note:
+          'Closed days run through 2026-11-28, each summed in full; 2026-12-01 is today so far, not a full day; 2026-11-29 to 2026-11-30 are not closed yet.',
+      },
+    },
+    {
+      name: 'a pinned past window inside the closed days: every day is closed',
+      sealed: '2026-11-30',
+      from: '2026-10-21',
+      last: '2026-11-20',
+      today: '2026-12-01',
+      want: {
+        closed_through: '2026-11-30',
+        open_days: [],
+        days_note: 'Every day of the window is closed and summed in full (closed days run through 2026-11-30).',
+      },
+    },
+    {
+      name: 'a pinned past day after the seal: not closed yet, never today',
+      sealed: '2026-11-28',
+      from: '2026-10-30',
+      last: '2026-11-29',
+      today: '2026-12-01',
+      want: {
+        closed_through: '2026-11-28',
+        open_days: ['2026-11-29'],
+        days_note: 'Closed days run through 2026-11-28, each summed in full; 2026-11-29 is not closed yet.',
+      },
+    },
+  ]
+  it.each(cases)('$name', ({ sealed, from, last, today, want }) => {
+    expect(dayStates(sealed, from, last, today)).toEqual(want)
+  })
+
+  it('decide() carries the closed days and each day state into the answer', () => {
+    const input = drawn()
+    const days = input.days!.map((d) => ({ ...d, day_state: d.date === TODAY ? ('open' as const) : ('closed' as const) }))
+    const out = decide({ ...input, days, window: { ...input.window, sealed_through: '2026-11-29' } })
+    expect(out.window).toMatchObject({
+      closed_through: '2026-11-29',
+      open_days: [TODAY],
+      days_note: `Closed days run through 2026-11-29, each summed in full; ${TODAY} is today so far, not a full day.`,
+    })
+    expect(out.net_flow!.days.at(-1)).toMatchObject({ date: TODAY, day_state: 'open' })
+    expect(out.net_flow!.days[0]).toMatchObject({ day_state: 'closed' })
+  })
+
+  it('decide() adds no day fields when the server names none', () => {
+    const out = decide(drawn())
+    expect(out.window).not.toHaveProperty('closed_through')
+    expect(out.window).not.toHaveProperty('days_note')
+    expect(out.net_flow!.days[0]).not.toHaveProperty('day_state')
+  })
+})
+
+describe('a part not read', () => {
+  const cases = [
+    {
+      name: 'the memory limit: the token could not be read in one window',
+      code: 'facts_query_memory_limit',
+      reason: 'facts_query_memory_limit: the sealed part of TokenWallet passed the memory limit',
+      want: `${ONE_WINDOW_TEXT}: facts_query_memory_limit: the sealed part of TokenWallet passed the memory limit`,
+    },
+    {
+      name: 'the CPU limit: the token could not be read in one window',
+      code: 'facts_query_cpu_limit',
+      reason: 'facts_query_cpu_limit: the open part of TokenDay passed the CPU limit',
+      want: `${ONE_WINDOW_TEXT}: facts_query_cpu_limit: the open part of TokenDay passed the CPU limit`,
+    },
+    {
+      name: 'any other refusal keeps its reason',
+      code: 'query_timeout',
+      reason: 'query_timeout: the read took too long',
+      want: 'query_timeout: the read took too long',
+    },
+  ]
+  it.each(cases)('$name', ({ code, reason, want }) => {
+    const part = notReadPart('wallets', { code, reason })
+    expect(part).toEqual({ part: 'wallets', code, reason: want })
+    expect(part.reason).not.toMatch(/again|retry/i)
   })
 })

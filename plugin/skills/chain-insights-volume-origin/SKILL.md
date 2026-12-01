@@ -71,6 +71,13 @@ USE topology MATCH (a:Address) WHERE a.address IN ["0x39dbed3a2bd333467115de4566
 - `totals` and `window` are full sums over every swap of the last 30 UTC
   days and today. They are the numbers to quote for swaps, wallets, volume
   and net.
+- `window.closed_through` is the last closed day. Every day through it is
+  summed in full and will not change. A day after it is in
+  `window.open_days`, and its `net_flow.days` row has `day_state` `open`:
+  it is still being written. The last open day is today so far, never a
+  full day. `window.days_note` says it in one sentence. Say it beside the
+  numbers: "closed days through 30 November; 1 December is today so far".
+  When `closed_through` is absent, say nothing about closed days.
 - `mix` gives the 50 biggest wallets by volume one kind each, by the first
   rule that matches, in this order:
   1. `contract_trader`: a contract, or a contract that trades with itself.
@@ -96,6 +103,11 @@ USE topology MATCH (a:Address) WHERE a.address IN ["0x39dbed3a2bd333467115de4566
   over 50 or more events.
 - `not_read` names a part that was not read. Say it was not read; never
   say none, and never show it as 0.
+- A `not_read` part with code `facts_query_memory_limit` or
+  `facts_query_cpu_limit` was too big for the server's limits: say "this
+  token could not be read in one window". When the part is `window`, the
+  answer holds no volume: say that, which is not "no volume". Do not send
+  the same call again: it meets the same limit.
 
 ## How to word it
 

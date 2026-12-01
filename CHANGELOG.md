@@ -3,9 +3,23 @@
 
 All notable changes to Chain Insights are recorded here.
 
-## [Unreleased]
+## [0.96.0] - 2026-12-01
 
 ### Added
+
+- `trade_volume_origin`: the answer says which days are closed and which
+  day is today so far. `window.closed_through` names the last closed day,
+  `window.open_days` the days after it, and `window.days_note` says it in
+  one sentence; each `net_flow.days` row carries `day_state` (`closed` or
+  `open`). A server that names no closed day gets no new field, and a server
+  that does not serve the two properties is read again without them, once.
+- `trade_volume_origin`: a read refused for the server's memory or CPU limit
+  is named in `not_read` with "this token could not be read in one window".
+  When the window sum itself is refused, the answer names the token and holds
+  no volume, instead of an error.
+- Plugin evals: five `volume-origin-*` cases (a big token that cannot be
+  read in one window, a small token with today open, a ticker alone, a whale
+  claim, "is the volume fake").
 
 - `aml_address_risk`: an address with no card and no model score that
   carries a sanctioned, scam or poisoned mark now answers the level the card
@@ -18,6 +32,13 @@ All notable changes to Chain Insights are recorded here.
   (what the code lets the owner do), `liquidity_pull` (the first liquidity
   adder and the share it took back out after trading began) and `holders`
   (the top holders). Each is named in `not_read` when its read fails.
+
+### Changed
+
+- `trade_volume_origin` never asks the agent to send a refused call again:
+  the tool text, the error texts, the description and the skill
+  `chain-insights-volume-origin` drop every retry hint. The same call meets
+  the same limit.
 
 ## [0.95.0] - 2026-12-01 — aml_volume_origin is now trade_volume_origin
 
