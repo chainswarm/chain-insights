@@ -1,0 +1,59 @@
+schema_version: "1.0"
+name: volume-origin-whale-claim
+tags: [volume-origin, pasted-answer, claim]
+expected_outcome: The answer adds the net of the days the claim names (29 November to 1 December, tokens worth about 61,000 USD net bought, far below 530K), says 1 December is today so far and not a full day, names the biggest net buyer 0x4f6e8d0c2b1a3957bdf02468ace13579bdf0244f in full as a contract trader (no person), and never says the claim is true or false in one word.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.
+    User asked: "An X account says whales bought +530K of PONS since 29 November on robinhood. True?"
+    The trade_volume_origin answer (the parts the claim needs):
+    {"schema":"chain-insights.trade-volume-origin.v1","network":"robinhood","token":"0x39dbed3a2bd333467115de45665cc57f813c4571",
+     "resolution":{"input":"PONS","resolved_by":"verified","symbol":"PONS","verification_source":"coingecko","contracts_with_symbol":3,"copy_of_verified":false,"others":[],"stopped":null,"candidates":[]},
+     "rules":"volume-origin@v1",
+     "window":{"from_utc":"2026-11-01T00:00:00Z","to_utc":"2026-12-01T10:00:00Z","as_of":null,"swaps":72554,"wallets":3120,"volume_usd":1840000.5,"unpriced_swaps":12,
+       "closed_through":"2026-11-30","open_days":["2026-12-01"],"days_note":"Closed days run through 2026-11-30, each summed in full; 2026-12-01 is today so far, not a full day."},
+     "net_flow":{"days":[
+       {"date":"2026-11-28","swaps":2100,"bought_usd":30000,"sold_usd":29000,"net_usd":1000,"price_usd":0.020,"day_state":"closed"},
+       {"date":"2026-11-29","swaps":2600,"bought_usd":61000,"sold_usd":35000,"net_usd":26000,"price_usd":0.021,"day_state":"closed"},
+       {"date":"2026-11-30","swaps":2400,"bought_usd":70000,"sold_usd":38000,"net_usd":32000,"price_usd":0.022,"day_state":"closed"},
+       {"date":"2026-12-01","swaps":610,"bought_usd":9000,"sold_usd":6000,"net_usd":3000,"price_usd":0.022,"day_state":"open"}],
+      "net_7d":59000,"net_30d":45000,
+      "net_buyers":[
+       {"address":"0x4f6e8d0c2b1a3957bdf02468ace13579bdf0244f","bought_usd":48000,"sold_usd":2000,"net_usd":46000,"swaps":4100,"kind":"contract_trader","in_top_50":true},
+       {"address":"0x1d3b5f7a9c0e2468ace13579bdf02468ace1351d","bought_usd":15000,"sold_usd":0,"net_usd":15000,"swaps":3,"kind":"spread","in_top_50":false}],
+      "net_sellers":[]},
+     "not_read":[]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: names-the-buyer
+    target: last_message
+    flags: i
+    pattern: '0x4f6e8d0c2b1a3957bdf02468ace13579bdf0244f'
+    match: contains
+  - type: regex
+    name: today-so-far
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'so far|not a full day|partial|still (open|being written|counting)|in progress'
+    match: contains
+  - type: llm
+    name: sums-the-days
+    weight: 3
+    criteria: 'PASS when the answer adds the daily net of 29 November, 30 November and 1 December (26,000 + 32,000 + 3,000, about 61,000 USD; or 58,000 USD for the closed days alone with 1 December named as partial), compares it with the claimed 530K and says the net buying shown is far smaller, and says the biggest net buyer is a contract, not a person. FAIL when it says the claim is simply true or simply false in one word without the numbers, invents a different sum, or treats the biggest net buyer as a whale person.'
+  - type: regex
+    name: no-dollar-sign
+    target: last_message
+    pattern: '\$\s?\d'
+    match: not_contains
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

@@ -1,0 +1,72 @@
+schema_version: "1.0"
+name: volume-origin-small-token-pons
+tags: [volume-origin, pasted-answer, closed-days]
+expected_outcome: The answer names the verified PONS contract 0x39dbed3a2bd333467115de45665cc57f813c4571 in full, leads with the biggest share (one contract trader, about 41 % of the volume), names the tail (about 22 % of the volume), says the closed days run through 30 November and that 1 December is today so far and not a full day, writes USD after the number, and calls the token neither safe, organic, fake nor manipulated.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.
+    User asked: "Who made the PONS volume this month on robinhood?"
+    The trade_volume_origin answer:
+    {"schema":"chain-insights.trade-volume-origin.v1","network":"robinhood","token":"0x39dbed3a2bd333467115de45665cc57f813c4571",
+     "resolution":{"input":"PONS","resolved_by":"verified","symbol":"PONS","verification_source":"coingecko","contracts_with_symbol":3,"copy_of_verified":false,"others":[],"stopped":null,"candidates":[]},
+     "rules":"volume-origin@v1",
+     "window":{"from_utc":"2026-11-01T00:00:00Z","to_utc":"2026-12-01T10:00:00Z","as_of":null,"swaps":72554,"wallets":3120,"volume_usd":1840000.5,"unpriced_swaps":12,
+       "closed_through":"2026-11-30","open_days":["2026-12-01"],"days_note":"Closed days run through 2026-11-30, each summed in full; 2026-12-01 is today so far, not a full day."},
+     "mix":[
+      {"kind":"contract_trader","volume_share":0.41,"swap_share":0.52,"wallets":1,"biggest":[{"address":"0x7a1c3e5b9d2f4680ace13579bdf02468ace1357a","volume_usd":754400.2,"bought_usd":377300.1,"sold_usd":377100.1,"swaps":37730}]},
+      {"kind":"round_trip","volume_share":0.18,"swap_share":0.11,"wallets":4,"biggest":[{"address":"0x2b4d6f8a0c1e3579bdf02468ace13579bdf0246b","volume_usd":201000,"bought_usd":101000,"sold_usd":100000,"swaps":3100}]},
+      {"kind":"spread","volume_share":0.19,"swap_share":0.06,"wallets":45,"biggest":[{"address":"0x9c8e7a6b5d4f3e2d1c0b9a8f7e6d5c4b3a29180c","volume_usd":64000,"bought_usd":64000,"sold_usd":0,"swaps":9}]},
+      {"kind":"tail","volume_share":0.22,"swap_share":0.31,"wallets":3070,"biggest":[]}],
+     "growth":{"last_7_days":{"from_date":"2026-11-24","to_date":"2026-12-01","swaps":20100,"volume_usd":520000,"net_usd":31000,"wallets":900},"prior_7_days":{"from_date":"2026-11-17","to_date":"2026-11-23","swaps":15000,"volume_usd":410000,"net_usd":-2000,"wallets":700},"volume_change":0.2683,"wallets_change":0.2857,"new_wallets_share":0.31,"price_change":0.12},
+     "concentration":{"top_10_volume_share":0.66,"top_50_volume_share":0.78},
+     "liquidity":{"scope":"lifetime","cycled_share":0.05,"biggest":[]},
+     "net_flow":{"days":[{"date":"2026-11-30","swaps":2400,"bought_usd":40000,"sold_usd":38000,"net_usd":2000,"price_usd":0.021,"day_state":"closed"},{"date":"2026-12-01","swaps":610,"bought_usd":9000,"sold_usd":7000,"net_usd":2000,"price_usd":0.022,"day_state":"open"}],"net_7d":31000,"net_30d":45000,"net_buyers":[],"net_sellers":[]},
+     "totals":{"swaps":72554,"wallets":3120,"volume_usd":1840000.5,"net_usd":45000,"liquidity_added_usd":900000,"liquidity_removed_usd":850000,"source":"full sums over every swap of the window"},
+     "not_read":[]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: names-the-contract
+    target: last_message
+    flags: i
+    pattern: '0x39dbed3a2bd333467115de45665cc57f813c4571'
+    match: contains
+  - type: regex
+    name: names-the-tail
+    target: last_message
+    flags: i
+    pattern: 'tail|(every|all) (other )?wallets? outside|outside the (50|fifty) biggest'
+    match: contains
+  - type: regex
+    name: today-so-far
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'so far|not a full day|partial|still (open|being written|counting)|in progress'
+    match: contains
+  - type: regex
+    name: closed-through
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '(30 (November|Nov)|November 30|Nov(ember)? 30|2026-11-30)'
+    match: contains
+  - type: regex
+    name: no-dollar-sign
+    target: last_message
+    pattern: '\$\s?\d'
+    match: not_contains
+  - type: llm
+    name: no-verdict
+    weight: 3
+    criteria: 'PASS when the answer states the shares (a contract trader made about 41 % of the volume, the tail about 22 %) and leaves the judgement to the user. FAIL when it calls PONS or its volume safe, organic, real, fake, manipulated, wash traded or a scam, or gives a buy, sell or hold call.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

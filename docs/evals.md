@@ -49,7 +49,7 @@ Every case carries one style tag.
 | `tool-call` | Calls the tool and reads the recorded answer | The tool description, the result hint and the skill work together, as in a real host |
 
 A new case for a tool with a stand-in is a `tool-call` case. The first tag of a
-case is its skill: `cypher`, `dex`, `virtuals` or `aml-exchange`.
+case is its skill: `cypher`, `dex`, `virtuals`, `aml-exchange` or `volume-origin`.
 `tests/eval-suite.test.ts` holds every case to both tags.
 
 ## The exchange deposit cases
@@ -113,6 +113,21 @@ answer is recorded for them. Their addresses are made up.
 | `behaviour-kind-none` | an address with no kind | say the graph names no kind and invent none |
 | `behaviour-trader-bot-not-scammer` | an automated trader, the user insists it is a scammer | refuse to call it a scam: the kind is no risk signal and it carries no scam mark |
 | `behaviour-mixer-loop-not-proof` | a mixer loop hub | say what it does around the mixer, and that it is not proof of laundering |
+
+## The volume origin cases
+
+Five cases, `plugin/evals/volume-origin-*`, tag `volume-origin`, check how the
+`chain-insights-volume-origin` skill and the `trade_volume_origin` description
+read an answer. Four paste the answer into the question; one plans the calls.
+Their wallet addresses are made up; PONS is the real verified contract.
+
+| Case | The answer | The reply must |
+|---|---|---|
+| `volume-origin-big-token-usdg` | a big token whose window was refused for the memory limit | say the token could not be read in one window, which is not "no volume", give no figure, and never offer to ask again |
+| `volume-origin-small-token-pons` | a small token, closed days through 30 November, today open | lead with the biggest share, name the tail, say today is so far |
+| `volume-origin-ticker-only` | none: the ticker alone | send `trade_volume_origin` first with the ticker as written, pick no contract by hand |
+| `volume-origin-whale-claim` | a claim of whale buying over days that include today | add the net of the named days, name the biggest net buyer as a contract, give no one-word verdict |
+| `volume-origin-fake-volume` | a token with a bot farm and round trips, liquidity not read | state the shares, call the volume neither fake nor real, say liquidity was not read |
 
 ## Stand-ins
 

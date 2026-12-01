@@ -367,7 +367,12 @@ export interface WindowRow {
   /** The first and the last UTC day of the window, as the server fixed it; null when not served. */
   from_date: string | null
   to_date: string | null
+  /** The last closed day of the server, YYYY-MM-DD; null when the server names none (an older server, or no day closed yet). */
+  sealed_through: string | null
 }
+
+/** A closed day is summed in full and will not change; an open day is still being written (today so far). */
+export type DayState = 'closed' | 'open'
 
 /** TokenDay: one row per UTC day, each summed in full. */
 export interface DayRow {
@@ -379,6 +384,8 @@ export interface DayRow {
   net_usd: number | null
   unpriced_swaps: number
   price_usd: number | null
+  /** As the server marked the day; null when it marks none. */
+  day_state: DayState | null
 }
 
 /** TokenWallet, TokenNetBuyer, TokenNetSeller: one wallet summed over the whole window. */
@@ -423,6 +430,23 @@ export interface NotRead {
   pool?: string
 }
 
+/** The refusals of a read too big for the server's limits: the same call meets the same limit. */
+export const WINDOW_LIMIT_CODES: readonly string[] = ['facts_query_memory_limit', 'facts_query_cpu_limit']
+
+export const ONE_WINDOW_TEXT = 'this token could not be read in one window'
+
+/**
+ * A part that was not read. A refusal for the server's memory or CPU limit
+ * says the token could not be read in one window, with the server's words;
+ * any other refusal keeps its reason.
+ */
+export function notReadPart(part: string, refusal: { code: string; reason: string }, pool?: string): NotRead {
+  const reason = WINDOW_LIMIT_CODES.includes(refusal.code)
+    ? `${ONE_WINDOW_TEXT}: ${refusal.reason}`
+    : refusal.reason
+  return { part, code: refusal.code, reason, ...(pool ? { pool } : {}) }
+}
+
 export interface DecideInput {
   network: string
   token: string
@@ -459,6 +483,12 @@ export interface Window {
   wallets: number
   volume_usd: number | null
   unpriced_swaps: number
+  /** The last closed day: every day through it is summed in full. Absent when the server names none. */
+  closed_through?: string
+  /** The days of the window after closed_through, still being written; the last is today so far. Absent with closed_through. */
+  open_days?: string[]
+  /** Which days are closed and which are so far, in one sentence. Absent with closed_through. */
+  days_note?: string
 }
 
 export interface Wallet {
@@ -523,6 +553,8 @@ export interface DayFlow {
   sold_usd: number | null
   net_usd: number | null
   price_usd: number | null
+  /** closed: summed in full; open: so far. Absent when the server marks none. */
+  day_state?: DayState
 }
 
 export interface FlowWallet {
@@ -575,6 +607,47 @@ export interface TradeVolumeOriginResult {
 export const TOTALS_SOURCE =
   'full sums over every swap of the window (TokenWindow, TokenDay) and one sum over every liquidity link of the token; never a sum of listed rows'
 
+/** YYYY-MM-DD, days after a YYYY-MM-DD date. */
+function daysAfter(date: string, days: number): string {
+  return daysBefore(date, -days)
+}
+
+/**
+ * Which days of a window are closed and which are so far. Null when the
+ * server names no closed day: an older server says nothing extra.
+ */
+export function dayStates(
+  sealedThrough: string | null,
+  fromDate: string,
+  lastDay: string,
+  today: string
+): { closed_through: string; open_days: string[]; days_note: string } | null {
+  if (sealedThrough === null) return null
+  const open: string[] = []
+  for (let day = sealedThrough < fromDate ? fromDate : daysAfter(sealedThrough, 1); day <= lastDay; day = daysAfter(day, 1)) {
+    open.push(day)
+  }
+  if (open.length === 0) {
+    return {
+      closed_through: sealedThrough,
+      open_days: open,
+      days_note: `Every day of the window is closed and summed in full (closed days run through ${sealedThrough}).`,
+    }
+  }
+  const last = open.at(-1)!
+  const span = (days: string[]): string =>
+    days.length === 1 ? `${days[0]} is not closed yet` : `${days[0]} to ${days.at(-1)} are not closed yet`
+  const rest =
+    last === today
+      ? `${last} is today so far, not a full day${open.length > 1 ? `; ${span(open.slice(0, -1))}` : ''}`
+      : span(open)
+  return {
+    closed_through: sealedThrough,
+    open_days: open,
+    days_note: `Closed days run through ${sealedThrough}, each summed in full; ${rest}.`,
+  }
+}
+
 /** The answer of a resolution that stopped: candidates, no volume. */
 export function stoppedResult(network: string, resolution: Resolution, notRead: NotRead[] = []): TradeVolumeOriginResult {
   return {
@@ -592,6 +665,20 @@ export function stoppedResult(network: string, resolution: Resolution, notRead: 
     totals: null,
     not_read: notRead,
   }
+}
+
+/**
+ * The answer when the window sum itself was refused for the server's memory
+ * or CPU limit: the token is named, no volume is shown, and not_read says the
+ * token could not be read in one window. Never "no volume".
+ */
+export function unreadResult(
+  network: string,
+  token: string,
+  resolution: Resolution,
+  notRead: NotRead[]
+): TradeVolumeOriginResult {
+  return { ...stoppedResult(network, resolution, notRead), token }
 }
 
 const round = (value: number, places = 4): number => {
@@ -777,6 +864,7 @@ export function decide(input: DecideInput): TradeVolumeOriginResult {
     wallets: w.wallets,
     volume_usd: totals.volume_usd,
     unpriced_swaps: w.unpriced_swaps,
+    ...(dayStates(w.sealed_through, w.from_date ?? daysBefore(today, 30), today, input.today) ?? {}),
   }
   const result: TradeVolumeOriginResult = {
     ...stoppedResult(input.network, input.resolution),
@@ -897,6 +985,7 @@ export function decide(input: DecideInput): TradeVolumeOriginResult {
       sold_usd: usdRound(day.sold_usd),
       net_usd: usdRound(day.net_usd),
       price_usd: day.price_usd,
+      ...(day.day_state ? { day_state: day.day_state } : {}),
     })),
     net_7d: days ? weekOf(days, daysBefore(today, 7), today, null).net_usd : null,
     net_30d: totals.net_usd,

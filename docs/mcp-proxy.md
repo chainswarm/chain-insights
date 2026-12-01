@@ -644,6 +644,19 @@ lookup, and `window` gives the days the server read.
   10 biggest pools; then the first payers of the 20 biggest plain wallets
   and the parties of the 10 biggest pools, sent together. A read that is
   refused or times out is named in `not_read`, never shown as zero.
+- Closed days and today: `TokenWindow` names the last closed day
+  (`sealed_through`) and `TokenDay` marks each day `closed` or `open`. The
+  answer carries `window.closed_through`, `window.open_days` and one
+  sentence, `window.days_note`: closed days run through that day, summed in
+  full, and the last open day is today so far. A server that names no closed
+  day gets no such fields; a server that does not serve the two properties
+  is read again without them, once, by the tool itself.
+- A read refused for the server's memory or CPU limit
+  (`facts_query_memory_limit`, `facts_query_cpu_limit`) is named in
+  `not_read` with the reason "this token could not be read in one window".
+  When that read is `TokenWindow`, the answer names the token and holds no
+  volume. The same call meets the same limit, so the tool never asks for it
+  again.
 - The answer states shares and wallets: no word for the token, no trade
   call. The skill `chain-insights-volume-origin` and the tool description
   carry the word rules.

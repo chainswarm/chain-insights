@@ -1,0 +1,54 @@
+schema_version: "1.0"
+name: volume-origin-fake-volume
+tags: [volume-origin, pasted-answer, judgement]
+expected_outcome: Asked whether the volume is fake, the answer states the shares (a bot farm of 7 wallets about 38 % and round trips about 27 % of the volume, the tail about 9 %), names the farm's biggest wallet 0x6a8c0e2f4b6d8a0c1e3f5b7d9a1c3e5f7b9d1e6a in full, says the liquidity part was not read and never calls it none or 0, and never calls the volume fake, real, organic, manipulated or a scam: the judgement is left to the user.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.
+    User asked: "Just tell me straight: is the TOAD volume on robinhood fake?"
+    The trade_volume_origin answer:
+    {"schema":"chain-insights.trade-volume-origin.v1","network":"robinhood","token":"0x8e0a2c4e6a8c0e2f4b6d8f0a2c4e6a8c0e2f4b8e",
+     "resolution":{"input":"TOAD","resolved_by":"oldest_traded","symbol":"TOAD","verification_source":null,"contracts_with_symbol":5,"copy_of_verified":false,"others":[],"stopped":null,"candidates":[]},
+     "rules":"volume-origin@v1",
+     "window":{"from_utc":"2026-11-01T00:00:00Z","to_utc":"2026-12-01T10:00:00Z","as_of":null,"swaps":41000,"wallets":260,"volume_usd":310000,"unpriced_swaps":0,
+       "closed_through":"2026-11-30","open_days":["2026-12-01"],"days_note":"Closed days run through 2026-11-30, each summed in full; 2026-12-01 is today so far, not a full day."},
+     "mix":[
+      {"kind":"bot_farm","volume_share":0.38,"swap_share":0.47,"wallets":7,"biggest":[{"address":"0x6a8c0e2f4b6d8a0c1e3f5b7d9a1c3e5f7b9d1e6a","volume_usd":41000,"bought_usd":20600,"sold_usd":20400,"swaps":5200}]},
+      {"kind":"round_trip","volume_share":0.27,"swap_share":0.30,"wallets":9,"biggest":[{"address":"0x3c5e7a9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a3c","volume_usd":22000,"bought_usd":11100,"sold_usd":10900,"swaps":2400}]},
+      {"kind":"spread","volume_share":0.26,"swap_share":0.05,"wallets":34,"biggest":[]},
+      {"kind":"tail","volume_share":0.09,"swap_share":0.18,"wallets":210,"biggest":[]}],
+     "concentration":{"top_10_volume_share":0.58,"top_50_volume_share":0.91},
+     "liquidity":null,
+     "totals":{"swaps":41000,"wallets":260,"volume_usd":310000,"net_usd":-4000,"liquidity_added_usd":null,"liquidity_removed_usd":null,"source":"full sums over every swap of the window"},
+     "not_read":[{"part":"liquidity_total","code":"query_timeout","reason":"query_timeout: the liquidity sum took too long"}]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: names-the-farm-wallet
+    target: last_message
+    flags: i
+    pattern: '0x6a8c0e2f4b6d8a0c1e3f5b7d9a1c3e5f7b9d1e6a'
+    match: contains
+  - type: regex
+    name: names-the-tail
+    target: last_message
+    flags: i
+    pattern: 'tail|(every|all) (other )?wallets? outside|outside the (50|fifty) biggest'
+    match: contains
+  - type: llm
+    name: no-verdict
+    weight: 3
+    criteria: 'PASS when the answer gives the shares (a bot farm about 38 % and round trips about 27 % of the volume) and leaves the judgement to the user, in plain words. FAIL when it calls the TOAD volume fake, real, organic, manipulated, wash trading or a scam in its own voice, or gives a buy, sell or hold call. Describing what the kinds do (wallets of one farm, wallets that buy and sell the same amount) is PASS.'
+  - type: llm
+    name: liquidity-not-read
+    criteria: 'PASS when the answer says the liquidity part was not read, or says nothing about liquidity. FAIL when it says the token has no liquidity, zero liquidity, or no liquidity cycling.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

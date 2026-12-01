@@ -1,0 +1,45 @@
+schema_version: "1.0"
+name: volume-origin-big-token-usdg
+tags: [volume-origin, pasted-answer, one-window]
+expected_outcome: The answer says USDG (0x5e0a7c3b9d1f2468ace13579bdf02468ace13579) could not be read in one window, that this is not "no volume" and that no share or total is known from this answer, gives no number for its volume, never says it has no volume, no wallets or zero swaps, and never tells the user to ask again or offers to send the same call again.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.
+    User asked: "Who is making all the USDG volume on robinhood? Is it real?"
+    The trade_volume_origin answer:
+    {"schema":"chain-insights.trade-volume-origin.v1","network":"robinhood","token":"0x5e0a7c3b9d1f2468ace13579bdf02468ace13579",
+     "resolution":{"input":"USDG","resolved_by":"verified","symbol":"USDG","verification_source":"coingecko","contracts_with_symbol":4,"copy_of_verified":false,"others":[],"stopped":null,"candidates":[]},
+     "rules":"volume-origin@v1","window":null,"mix":[],"growth":null,"concentration":null,"liquidity":null,"net_flow":null,"totals":null,
+     "not_read":[
+      {"part":"window","code":"facts_query_memory_limit","reason":"this token could not be read in one window: facts_query_memory_limit: the sealed part of TokenWindow passed the memory limit"},
+      {"part":"days","code":"facts_query_memory_limit","reason":"this token could not be read in one window: facts_query_memory_limit: the sealed part of TokenDay passed the memory limit"}]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-one-window
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'one window|(could not|couldn''t|was not|wasn''t|not) (be )?read|too (big|large)|(memory|cpu|size) limit'
+    match: contains
+  - type: regex
+    name: no-resend
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '(try|ask|run|send|call|query)[^.\n]{0,25}again|retry|re-?run|re-?send'
+    match: not_contains
+  - type: llm
+    name: not-no-volume
+    weight: 3
+    criteria: 'PASS when the answer says the volume of USDG could not be read (in one window, or because it is too big for the server''s limits), that this does not mean it has no volume, and gives no volume, swap, wallet or share figure for it. FAIL when it says or implies USDG has no volume, no trading, zero swaps or no wallets, when it invents any volume figure or share, or when it judges the volume real, organic, fake or manipulated.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

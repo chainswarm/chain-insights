@@ -10,7 +10,7 @@ import { refusalOf, type Member } from './token-lookup.js'
 const ADDRESS_INPUT = /^0x[0-9a-fA-F]{40}$/
 
 /** The refusal codes a member's text may name anywhere in it. */
-const NAMED_CODE = /\b(query_timeout|family_behind|anchor_missing)\b/
+const NAMED_CODE = /\b(query_timeout|family_behind|anchor_missing|facts_query_memory_limit|facts_query_cpu_limit)\b/
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)

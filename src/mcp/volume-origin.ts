@@ -20,7 +20,11 @@
  *   batch 4  the adders and removers of the 10 biggest pools, this token's side.
  *
  * Batches 3 and 4 do not depend on each other and are sent together. A read
- * that is refused or times out is named in not_read, never shown as zero.
+ * that is refused or times out is named in not_read, never shown as zero; a
+ * read refused for the server's memory or CPU limit says the token could not
+ * be read in one window. TokenWindow names the last closed day
+ * (sealed_through) and TokenDay marks each day closed or open, so the answer
+ * says which days are summed in full and which day is today so far.
  * The proxy adds up no rows of its own except the named wallets of a kind.
  */
 
@@ -40,12 +44,16 @@ import { isEpochMs, utcText } from './timestamp-text.js'
 import { assetQuery, membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
 import {
   RULES_V1,
+  WINDOW_LIMIT_CODES,
   decide,
   firstPayerWallets,
+  notReadPart,
   parseAsOf,
   parseTokenInput,
   resolve,
   stoppedResult,
+  unreadResult,
+  type DayState,
   type TradeVolumeOriginResult,
   type AssetRow,
   type DayRow,
@@ -77,7 +85,9 @@ export const TRADE_VOLUME_ORIGIN_DESCRIPTION =
   'The answer: mix, the volume and swap shares of the 50 biggest wallets by kind (contract_trader: a contract or self-trading contract; bot_farm: wallets of one farm or one first payer; volume_ring; round_trip: bought and sold within 10 percent over 20 or more swaps; high_frequency; spread: a human pace in one main direction) and tail, every other wallet, the rest of the total; ' +
   'growth (the last 7 days against the 7 before, new wallets); concentration (the 10 and 50 biggest); net_flow (bought, sold and net per day, the 25 biggest net buyers and net sellers over the whole window, each with its kind); liquidity (lifetime: liquidity added and taken back by one party at one pool). ' +
   'as_of (YYYY-MM-DD, UTC) pins the 30 days that end on that day; leave it out for the latest 30 days. window gives the days read. ' +
-  'Every total and every share comes from a full sum over the window (totals), never from a cut list. A part in not_read was not read: never zero, never none. ' +
+  'Every total and every share comes from a full sum over the window (totals), never from a cut list. ' +
+  'window.closed_through names the last closed day: every day through it is summed in full; a later day (window.open_days, net_flow.days day_state open) is still being written, and the last one is today so far, never a full day: window.days_note says it in one sentence, so say it with the numbers. ' +
+  'A part in not_read was not read: never zero, never none. A part refused for the server\'s memory or CPU limit says this token could not be read in one window; say that, and do not send the same call again: it meets the same limit. ' +
   VOLUME_ORIGIN_ANSWER_RULE
 
 export const TRADE_VOLUME_ORIGIN_ANNOTATIONS = {
@@ -132,6 +142,7 @@ const WINDOW_COLUMNS = [
   'from_date',
   'to_date',
   'symbol',
+  'sealed_through',
 ] as const
 const DAY_COLUMNS = [
   'block_date',
@@ -142,6 +153,7 @@ const DAY_COLUMNS = [
   'net_usd',
   'unpriced_swaps',
   'price_usd',
+  'day_state',
 ] as const
 const WALLET_COLUMNS = ['wallet', 'swaps', 'days', 'bought_usd', 'sold_usd', 'net_usd'] as const
 
@@ -153,6 +165,25 @@ const LOOKUP_COLUMNS: Record<TokenLookup, readonly string[]> = {
   TokenWallet: WALLET_COLUMNS,
   TokenNetBuyer: WALLET_COLUMNS,
   TokenNetSeller: WALLET_COLUMNS,
+}
+
+/** The day-state properties, served by newer servers only. */
+const DAY_STATE_COLUMNS: readonly string[] = ['sealed_through', 'day_state']
+
+/** The columns an older server serves: the same reads without the day states. */
+const withoutDayStates = (columns: readonly string[]): readonly string[] =>
+  columns.filter((column) => !DAY_STATE_COLUMNS.includes(column))
+const OLDER_COLUMNS: Record<TokenLookup, readonly string[]> = {
+  TokenWindow: withoutDayStates(WINDOW_COLUMNS),
+  TokenDay: withoutDayStates(DAY_COLUMNS),
+  TokenWallet: WALLET_COLUMNS,
+  TokenNetBuyer: WALLET_COLUMNS,
+  TokenNetSeller: WALLET_COLUMNS,
+}
+
+/** True when a refusal says the server does not serve a day-state property: an older server. */
+export function refusesDayStates(reason: string): boolean {
+  return /\b(sealed_through|day_state) is not served\b/.test(reason)
 }
 
 /**
@@ -279,7 +310,15 @@ export function windowRowOf(row: Record<string, unknown> | undefined): WindowRow
     new_wallets_7d: numberOrNull(row?.new_wallets_7d),
     from_date: dateOf(row?.from_date),
     to_date: dateOf(row?.to_date),
+    // Empty on a server with no closed day, absent on an older server: both say nothing extra.
+    sealed_through: dateOf(row?.sealed_through),
   }
+}
+
+/** A day's state as the server marked it; anything else is no mark. */
+export function dayStateOf(value: unknown): DayState | null {
+  const text = textOrNull(value)?.trim().toLowerCase()
+  return text === 'closed' || text === 'open' ? text : null
 }
 
 /** A day as YYYY-MM-DD, from a date text or an epoch time. */
@@ -303,6 +342,7 @@ export function dayRowOf(row: Record<string, unknown>): DayRow | null {
     net_usd: numberOrNull(row.net_usd),
     unpriced_swaps: count(row.unpriced_swaps),
     price_usd: numberOrNull(row.price_usd),
+    day_state: dayStateOf(row.day_state),
   }
 }
 
@@ -402,7 +442,7 @@ function failedMembers(queries: Batch, error: string): Map<string, Member> {
 function notReadOf(part: string, id: string, members: Map<string, Member>, pool?: string): NotRead | null {
   const member = members.get(id)
   if (memberAnswered(member)) return null
-  return { part, ...memberRefusal(id, member), ...(pool ? { pool } : {}) }
+  return notReadPart(part, memberRefusal(id, member), pool)
 }
 
 /** The Asset rows of a symbol: the counted read, else the plain one, then by name when the symbol matches none. */
@@ -483,7 +523,7 @@ async function resolveToken(
   const assets = await readAssets(deps, network, input.symbol)
   if (assets && 'failed' in assets) {
     return errorResult(
-      `The token lookup failed: ${assets.failed} This is not "no volume": send the same call again once, or ask the user for the contract.`
+      `The token lookup failed: ${assets.failed} This is not "no volume": ask the user for the token contract.`
     )
   }
   const rows = assets?.rows ?? null
@@ -543,7 +583,7 @@ export async function handleTradeVolumeOrigin(
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
     return errorResult(
-      `No volume read was sent: ${unavailable} There is no answer yet, which is not "no volume": try again later.`
+      `No volume read was sent: ${unavailable} There is no answer, which is not "no volume".`
     )
   }
 
@@ -554,18 +594,34 @@ export async function handleTradeVolumeOrigin(
   const notRead: NotRead[] = [...chosen.notes]
 
   // Batch 1: the five facts lookups of the token.
-  const members1 = await sendBatch(deps, network, [
-    { id: 'window', query: tokenLookupQuery('TokenWindow', token, asOf) },
-    { id: 'days', query: tokenLookupQuery('TokenDay', token, asOf) },
-    { id: 'wallets', query: tokenLookupQuery('TokenWallet', token, asOf) },
-    { id: 'net_buyers', query: tokenLookupQuery('TokenNetBuyer', token, asOf) },
-    { id: 'net_sellers', query: tokenLookupQuery('TokenNetSeller', token, asOf) },
-  ])
+  const batch1 = (columns: Record<TokenLookup, readonly string[]>): Batch => [
+    { id: 'window', query: tokenLookupQuery('TokenWindow', token, asOf, columns.TokenWindow) },
+    { id: 'days', query: tokenLookupQuery('TokenDay', token, asOf, columns.TokenDay) },
+    { id: 'wallets', query: tokenLookupQuery('TokenWallet', token, asOf, columns.TokenWallet) },
+    { id: 'net_buyers', query: tokenLookupQuery('TokenNetBuyer', token, asOf, columns.TokenNetBuyer) },
+    { id: 'net_sellers', query: tokenLookupQuery('TokenNetSeller', token, asOf, columns.TokenNetSeller) },
+  ]
+  let members1 = await sendBatch(deps, network, batch1(LOOKUP_COLUMNS))
+  // An older server serves no day states: the same reads without them, and the answer says nothing extra.
+  if (
+    ['window', 'days'].some((id) => {
+      const member = members1.get(id)
+      return !memberAnswered(member) && refusesDayStates(memberRefusal(id, member).reason)
+    })
+  ) {
+    members1 = await sendBatch(deps, network, batch1(OLDER_COLUMNS))
+  }
   const windowMember = members1.get('window')
   if (!memberAnswered(windowMember)) {
-    return errorResult(
-      `The volume read failed: ${memberRefusal('window', windowMember).reason} This is not "no volume": send the same call again once.`
-    )
+    const refusal = memberRefusal('window', windowMember)
+    if (WINDOW_LIMIT_CODES.includes(refusal.code)) {
+      // Too big for one window: the token is named, every refused part is not_read, and no volume is shown.
+      const refused = (['window', 'days', 'wallets', 'net_buyers', 'net_sellers'] as const).flatMap(
+        (id) => notReadOf(id, id, members1) ?? []
+      )
+      return textResult(unreadResult(network, token, resolution, [...notRead, ...refused]))
+    }
+    return errorResult(`The volume read failed: ${refusal.reason} This is not "no volume".`)
   }
   const window = windowRowOf(memberRows(windowMember)[0])
   // A given address: the Asset rows of its symbol say whether a verified token holds the symbol. Sent beside batch 2.
