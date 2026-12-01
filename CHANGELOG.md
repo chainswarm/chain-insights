@@ -3,6 +3,15 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.96.1] - 2026-12-01
+
+### Fixed
+
+- `trade_volume_origin` no longer leaves the day rows out (`sums_differ`) on a
+  busy token only because today kept trading between the day read and the
+  window read. Today's rows may move by up to 2% between the two reads; a
+  larger gap, or any gap on a closed day, is still reported.
+
 ## [0.96.0] - 2026-12-01
 
 ### Added

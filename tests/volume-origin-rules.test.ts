@@ -540,6 +540,20 @@ describe('decide(): sums before limits', () => {
     expect(out.totals!.swaps).toBe(input.window.swaps)
   })
 
+  it('today still trading between the two reads is no sums_differ, a gap larger than today is', () => {
+    const input = drawn()
+    const days = input.days!
+    const last = days[days.length - 1]!
+    input.window.swaps += 10_000
+    days[days.length - 1] = { ...last, day_state: 'open', swaps: last.swaps + 10_000 + 3 }
+    expect(decide(input).not_read.map((entry) => entry.code)).not.toContain('sums_differ')
+    days[days.length - 1] = { ...last, day_state: 'closed', swaps: last.swaps + 10_000 + 3 }
+    expect(decide(input).not_read.map((entry) => entry.code)).toContain('sums_differ')
+    days[days.length - 1] = { ...last, day_state: 'open', swaps: last.swaps + 10_000 + 3 }
+    days.splice(0, 1)
+    expect(decide(input).not_read.map((entry) => entry.code)).toContain('sums_differ')
+  })
+
   it('a low-volume big net buyer stays listed, with its kind', () => {
     const out = decide(drawn())
     const buyer = out.net_flow!.net_buyers[0]!
