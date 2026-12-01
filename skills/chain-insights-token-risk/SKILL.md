@@ -83,7 +83,9 @@ pull:
   only when the total supply is known: never compute a share yourself.
 
 A part listed in `not_read` (`contract`, `liquidity_pull`, `holders`) was
-not read: say so, never "none found".
+not read: say so, never "none found". `holders` with code `not_filled` means
+the holder table has not reached the token yet: say its holders are not
+known yet, never that it has none.
 
 ## A hub
 

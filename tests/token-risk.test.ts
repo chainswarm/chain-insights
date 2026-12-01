@@ -125,9 +125,9 @@ function tokenAnswers(overrides: Record<string, Answer> = {}): (id: string) => A
       { address: GAS, tokens_worth_usd: 0.71, first_seen_timestamp: CREATED - 3_600_000, ...account({ risk_level: 'LOW', risk_score: 0.0016 }) },
     ],
     factory_node: [{ node_labels: ['Address', 'Contract'], risk_level: 'LOW', risk_score: 0.0001 }],
-    // The buy check: a token whose owner can mint, no holder rows yet, no first adder read.
+    // The buy check: a token whose owner can mint, one holder row, no first adder read.
     contract: [{ capabilities: ['owner_mint'], observed: [] }],
-    holders: [],
+    holders: [{ holder_address: FOUNDER, balance_raw: '1000', applied_through_height: 1_000 }],
     first_adders: [],
   }
   // The grouped pools reads, unless a test gives them: the groups of the providers rows given,
