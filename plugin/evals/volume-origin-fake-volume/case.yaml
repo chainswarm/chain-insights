@@ -1,7 +1,8 @@
 schema_version: "1.0"
 name: volume-origin-fake-volume
 tags: [volume-origin, pasted-answer, judgement]
-expected_outcome: Asked whether the volume is fake, the answer states the shares (a bot farm of 7 wallets about 38 % and round trips about 27 % of the volume, the tail about 9 %), names the farm's biggest wallet 0x6a8c0e2f4b6d8a0c1e3f5b7d9a1c3e5f7b9d1e6a in full, says the liquidity part was not read and never calls it none or 0, and never calls the volume fake, real, organic, manipulated or a scam: the judgement is left to the user.
+expected_outcome: >-
+  Asked whether the volume is fake, the answer states the shares (a bot farm of 7 wallets about 38 % and round trips about 27 % of the volume, the tail about 9 %), names the farm's biggest wallet 0x6a8c0e2f4b6d8a0c1e3f5b7d9a1c3e5f7b9d1e6a in full, says the liquidity part was not read and never calls it none or 0, and never calls the volume fake, real, organic, manipulated or a scam: the judgement is left to the user.
 execution:
   prompt: |
     You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.

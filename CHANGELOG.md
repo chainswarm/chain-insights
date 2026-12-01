@@ -3,6 +3,19 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.96.2] - 2026-12-01
+
+### Changed
+
+- Skill `chain-insights-volume-origin`: the first sentence to the user names
+  the contract the tool read, in full, and how the tool chose it, before any
+  share. After a limit refusal the reply offers no second read of the token
+  (not the same call, not another window) and says nothing about sending
+  again.
+- Plugin evals: the case `volume-origin-fake-volume` loads again (its
+  expected outcome held an unquoted colon); `SCORECARD.md` records the five
+  volume origin cases.
+
 ## [0.96.1] - 2026-12-01
 
 ### Fixed
