@@ -375,6 +375,9 @@ export interface WindowRow {
 export type DayState = 'closed' | 'open'
 
 /** TokenDay: one row per UTC day, each summed in full. */
+/** The share of the open days that may change between the day read and the window read. */
+export const OPEN_DAY_DRIFT = 0.02
+
 export interface DayRow {
   date: string
   swaps: number
@@ -956,7 +959,16 @@ export function decide(input: DecideInput): TradeVolumeOriginResult {
     }
     const daySwaps = days.reduce((n, day) => n + day.swaps, 0)
     const dayNet = sumOrNull(days.map((day) => day.net_usd))
-    if (daySwaps !== w.swaps || (net !== null && dayNet !== null && Math.abs(dayNet - net) > 1)) {
+    // Today is still trading: the day rows and the window are read a few seconds apart, so on
+    // a busy token they may differ by the trades of those seconds (WETH, 2026-12-01: 148 of
+    // 22.7M swaps). A gap is a fault when it is more than OPEN_DAY_DRIFT of the open days: a
+    // missing or doubled day is far more.
+    const open = days.filter((day) => day.day_state === 'open' || (day.day_state === null && day.date === today))
+    const openSwaps = open.reduce((n, day) => n + day.swaps, 0)
+    const openTurnover = open.reduce((n, day) => n + Math.abs(day.bought_usd ?? 0) + Math.abs(day.sold_usd ?? 0), 0)
+    const swapGap = Math.abs(daySwaps - w.swaps)
+    const netGap = net !== null && dayNet !== null ? Math.abs(dayNet - net) : 0
+    if (swapGap > openSwaps * OPEN_DAY_DRIFT || netGap > Math.max(1, openTurnover * OPEN_DAY_DRIFT)) {
       notRead.push({
         part: 'days',
         code: 'sums_differ',
