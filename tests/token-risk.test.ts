@@ -125,6 +125,10 @@ function tokenAnswers(overrides: Record<string, Answer> = {}): (id: string) => A
       { address: GAS, tokens_worth_usd: 0.71, first_seen_timestamp: CREATED - 3_600_000, ...account({ risk_level: 'LOW', risk_score: 0.0016 }) },
     ],
     factory_node: [{ node_labels: ['Address', 'Contract'], risk_level: 'LOW', risk_score: 0.0001 }],
+    // The buy check: a token whose owner can mint, no holder rows yet, no first adder read.
+    contract: [{ capabilities: ['owner_mint'], observed: [] }],
+    holders: [],
+    first_adders: [],
   }
   // The grouped pools reads, unless a test gives them: the groups of the providers rows given,
   // and the same refusal when those rows were refused.
@@ -189,7 +193,7 @@ async function call(
   return { result, structured: result.structuredContent as unknown as AmlTokenRiskResult, sent: graph.sent }
 }
 
-const ANSWER_KEYS = [
+const BASE_ANSWER_KEYS = [
   'schema',
   'tool',
   'network',
@@ -213,6 +217,8 @@ const ANSWER_KEYS = [
   'exchange_ends',
   'not_read',
 ]
+/** A token answer adds the buy check after them. */
+const ANSWER_KEYS = [...BASE_ANSWER_KEYS, 'contract', 'holders', 'liquidity_pull']
 
 const expectBudget = (sent: Batch[]) => {
   expect(sent.length).toBeLessThanOrEqual(BATCH_LIMIT)
@@ -501,10 +507,16 @@ describe('aml_token_risk: a token', () => {
       'founder',
       'gas_wallets',
       'factory',
+      'contract',
+      'holders',
       'pool_parties',
       'pool_parties',
       'pools',
+      'liquidity_pull',
     ])
+    expect(answer.contract).toBeUndefined()
+    expect(answer.holders).toBeUndefined()
+    expect(answer.liquidity_pull).toBeUndefined()
     expect(answer.not_read[0]!.reason).toBe('payment required')
   })
 })
@@ -573,7 +585,7 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
       {},
       POOL
     )
-    expect(Object.keys(structured)).toEqual(ANSWER_KEYS)
+    expect(Object.keys(structured)).toEqual(BASE_ANSWER_KEYS)
     expect(structured.asked_as).toBe('pool')
     expect(structured.token).toBeNull()
     expect(structured.risk).toMatchObject({ word: 'low', score: 0.2, raised_by: 'pool', raised_by_address: POOL })
@@ -660,7 +672,7 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
       {},
       FOUNDER
     )
-    expect(Object.keys(structured)).toEqual(ANSWER_KEYS)
+    expect(Object.keys(structured)).toEqual(BASE_ANSWER_KEYS)
     expect(structured).toMatchObject({
       asked_as: 'address',
       found: true,

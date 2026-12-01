@@ -32,8 +32,13 @@ USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a
 - `risk.word` is `critical`, `high`, `medium`, `low` or `unscored`. It is the
   higher of `rules_word`, what the labels prove, and `model_word`, what the
   risk model predicts. Only a label gives `critical`.
-- `set_by` says who set it: `rules`, `model`, `both` or `none`. A word set by
-  the model alone is a prediction: say so.
+- `set_by` says who set it: `rules`, `model`, `both`, `mark` or `none`. A
+  word set by the model alone is a prediction: say so.
+- `set_by: mark` means the address has no card and no model score, but a
+  judgement mark (sanctioned, scam, poisoned look-alike) sits on it. The word
+  is the level the card dictionary gives the mark (`critical` for sanctioned
+  and scam), and the mark and its claims are the reasons. Say the word comes
+  from the mark. It is never `unscored` beside such a mark.
 - `risk.score` is the model's number from 0 to 1, or null. A label never
   makes a number.
 - `unscored` means neither the labels nor the model speak about the
@@ -59,6 +64,28 @@ first. Read each block's `text` as written.
 - There is no number. Never make one up from the band.
 - No `exposed` in the answer means there is nothing to show. Say nothing
   about it.
+
+## A delegated account
+
+When the answer holds `delegation`, the account runs an EIP-7702 delegate
+now, read live from the node. Say, in plain words:
+
+- which delegate it runs (`delegate`, in full) and since which block;
+- what the delegate lets anyone do, from `delegate_capabilities`:
+  `unguarded_call`, any caller can make it call any address with its value;
+  `open_initializer`, whoever calls its setup first owns the account;
+  `unbound_signature`, a signature it accepts can be reused for another call;
+  `plain_storage`, its state sits where another delegate also writes;
+  `trusts_plain_caller`, it trusts that its caller is a plain key. With
+  `delegate_classified` false the delegate is not classified yet, never
+  safe;
+- what the account itself signed, from `signer_facts`: a delegation that
+  works on every chain, or a move between two delegates that keep their
+  state in the same place;
+- how to undo it: a signed delegation to the zero address removes it.
+
+These are facts. They never change `risk.word`, and you never call one a
+scam. Never print a capability word or a column name: say what it means.
 
 ## A hub
 

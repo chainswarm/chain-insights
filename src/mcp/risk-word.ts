@@ -38,8 +38,12 @@ export type RiskWord = (typeof RISK_WORDS)[number]
 export const MODEL_WORDS = ['high', 'medium', 'low', 'not_scored'] as const
 export type ModelWord = (typeof MODEL_WORDS)[number]
 
-/** Who set the word: the labels, the model, both at the same level, or nobody (unscored). */
-export type SetBy = 'rules' | 'model' | 'both' | 'none'
+/**
+ * Who set the word: the labels, the model, both at the same level, nobody
+ * (unscored), or a judgement mark on the node while no card speaks
+ * (src/mcp/mark-fallback.ts).
+ */
+export type SetBy = 'rules' | 'model' | 'both' | 'mark' | 'none'
 
 /** The questions whose words give the rules word. A judgement's level is always none today. */
 export const RULES_QUESTIONS = ['evidence', 'identity', 'judgement'] as const

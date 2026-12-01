@@ -93,7 +93,9 @@
         "WALLET_FARM_CONTROLLER",
         "FIXED_AMOUNT_DISTRIBUTOR",
         "MIXER_LOOP_HUB",
-        "PAYOUT_DESK"
+        "PAYOUT_DESK",
+        "REPLAYABLE_AUTHORIZATION",
+        "REDELEGATION_STORAGE_CLASH"
       ]
     },
     {
