@@ -43,10 +43,17 @@ counts of its behaviour: who paid it, whom it paid, its DEX swaps and its
 approvals. `aml_address_risk` screens one address: its risk word, the higher
 of what its labels prove and what the risk model predicts, with every reason,
 the model's score, and the partners and exchange wallets it exchanged money
-with; see [MCP proxy](mcp-proxy.md#local-tools). `aml_token_risk` screens
+with. With no card and no model score, a sanctioned, scam or poisoned mark
+sets the word (`set_by: mark`). For an account that runs an EIP-7702
+delegate it adds `delegation`: the delegate, since which block, what the
+delegate lets anyone do, and that a signed delegation to the zero address
+removes it; see [MCP proxy](mcp-proxy.md#local-tools). `aml_token_risk` screens
 one token or pool on the same rule: its founder, factory, first funders and
 pools, each party with its own word, and the token's word the highest of the
-token, its founder and its pools. `trade_volume_origin` takes a ticker or a
+token, its founder and its pools. A token answer adds three facts that never
+change the word: what the code lets the owner do, whether the first
+liquidity adder pulled its liquidity after trading began, and the top
+holders. `trade_volume_origin` takes a ticker or a
 contract and says who made the token's last 30 days of trading volume, by
 wallet kind, with growth, net buying per day and wallet, and the tail of
 every smaller wallet. On hosted

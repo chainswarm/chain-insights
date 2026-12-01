@@ -13,6 +13,12 @@
  *         level;
  *   out   its receivers: the same, out of it.
  *
+ * Beside the partner reads, in the same call: the marks read (the claims beside
+ * a judgement mark, only when the mark sets the word, src/mcp/mark-fallback.ts)
+ * and, for an address that may run an EIP-7702 delegate, the USE chain Address
+ * read and its signed authorizations. A third call reads the delegate's
+ * Contract read, only when the account runs one (src/mcp/delegation-answer.ts).
+ *
  * The risk word is the higher of what the labels prove (rules) and what the
  * risk model predicts (model), computed by src/mcp/risk-word.ts from the card
  * entries and the card dictionary: the next words
@@ -29,7 +35,8 @@
  * a prefix each, and builds each answer with the same code.
  */
 
-import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
+import { cardDictionariesOf, type AddressCardWord, type LoadedAddressCard } from './address-card.js'
+import { assertReadAddress } from './address-read.js'
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import {
   exchangeOfLabels,
@@ -37,7 +44,24 @@ import {
   type ExchangeEntry,
   type LoadedExchangeRegistry,
 } from './exchange-registry.js'
+import {
+  authorizationsQuery,
+  chainDelegationQuery,
+  delegateContractQuery,
+  delegateOf,
+  delegationOf,
+  type DelegationAnswer,
+} from './delegation-answer.js'
 import { exposedOf, type ExposedBlock } from './exposed.js'
+import {
+  fallbackMarksOf,
+  leveledMarksOf,
+  markLevelOf,
+  markClaimsOf,
+  markClaimsQuery,
+  markReasonsOf,
+  type MarkFallback,
+} from './mark-fallback.js'
 import { exchangeRoleRead } from './graph-schema.js'
 import {
   CARD_CATEGORIES,
@@ -92,10 +116,12 @@ export const ADDRESS_RISK_READING_RULE =
 export const AML_ADDRESS_RISK_DESCRIPTION =
   'Answers who one address is and how risky it is: its identity, wallet roles and behaviour, its risk word with every reason, ' +
   'the risk model level and score, the partners it exchanged money with (1 USD or more, the 25 newest each way) that carry a risk word of medium or above, ' +
-  'and the exchange wallets its money came from or reached. Three reads anchored on the address, in two calls (the node first), billed as any read. ' +
+  'and the exchange wallets its money came from or reached. Reads anchored on the address, in at most three calls (the node first; the contract of the delegate last, only for an account that runs a delegate), billed as any read. ' +
   'risk.word is the higher of what labels prove (rules_word) and what the risk model predicts (model_word); critical comes only from a label. ' +
   'risk.score is the model number from 0 to 1, or null: a label never makes a number. ' +
   'unscored means neither labels nor the model speak about the address: it is not low and not safe. ' +
+  'When the address has no card and no model score but carries a judgement mark (sanctioned, scam, poisoned look-alike), the word is the level the card dictionary gives the mark (critical for sanctioned and scam), the highest among the marks present, with set_by mark; the mark and its claims are the reasons, and mark_fallback names them; it is never unscored beside such a mark. ' +
+  'delegation, when present, is the delegate this account runs now (EIP-7702, read live from the node): delegate, since_block, delegate_capabilities (what the delegate lets anyone do, in plain words: any caller can make it call any address with its value; whoever calls its setup first owns the account; a signature it accepts can be reused for another call; its state sits where another delegate also writes; it trusts that its caller is a plain key), delegate_classified (false: not classified yet, never safe), signer_facts (the account signed a delegation that works on every chain; it moved between two delegates that keep their state in the same place) and undo: a signed delegation to the zero address removes it. These are facts, never a scam and never a word: delegation does not change risk.word. ' +
   'A risky partner is listed beside the word and never changes it. ' +
   'exposed, when present, is a grade below proof: one block per scam kind the address sits near (band, steps, the way of addresses), never evidence against the address, and it never changes the word. ' +
   'A hub (the zero address or the dead address, whatever its link count, or an address with more than 50,000 money links, such as a pool manager) has its counterparties not ranked: exposure.hub is true, counterparties_read is 0, and not_read names counterparties; ask about one counterparty, or one token, instead. ' +
@@ -126,7 +152,14 @@ export const ZERO_ADDRESSES = [
 
 export type AddressKind = 'account' | 'contract' | 'token' | 'pool' | 'unknown'
 export type PartnerDirection = 'sent_to_subject' | 'received_from_subject'
-export type NotReadPart = 'senders' | 'receivers' | 'counterparties'
+export type NotReadPart =
+  | 'senders'
+  | 'receivers'
+  | 'counterparties'
+  | 'mark_claims'
+  | 'delegation'
+  | 'delegation_since'
+  | 'delegate_capabilities'
 
 export interface AddressRisk {
   word: RiskWord
@@ -139,6 +172,8 @@ export interface AddressRisk {
   unknown_words: string[]
   /** The dictionary version that resolved the card on the graph, or null. */
   card_version: string | null
+  /** Present when set_by is mark: no card or model spoke, and a judgement mark on the node did. */
+  mark_fallback?: MarkFallback
 }
 
 export interface ModelScore {
@@ -249,6 +284,12 @@ export interface AmlAddressRiskResult {
    * It sets no risk word. Absent when the node has nothing to show.
    */
   exposed?: ExposedBlock[]
+  /**
+   * The delegate this account runs now (EIP-7702), what it lets anyone do, the
+   * account's own delegation facts and how to undo it. Absent when the account
+   * runs no delegate. A fact: it never changes the word.
+   */
+  delegation?: DelegationAnswer
   surroundings?: Surroundings
 }
 
@@ -274,13 +315,7 @@ export type AmlAddressRiskToolResult = {
 
 /** A full address as a caller may type it: 0x plus 40 hex characters, any case. */
 export const ADDRESS_INPUT = /^0x[0-9a-fA-F]{40}$/
-const ADDRESS_READ = /^0x[0-9a-f]{40}$/
-
-export function assertReadAddress(address: string): void {
-  if (!ADDRESS_READ.test(address)) {
-    throw new Error(`address risk: ${JSON.stringify(address)} is not a lowercase 0x address`)
-  }
-}
+export { assertReadAddress }
 
 /**
  * The node read: the card, the model's level and score, and the exchange role.
@@ -442,7 +477,8 @@ export function kindOf(nodeLabels: readonly string[]): AddressKind {
  */
 export function rowRisk(
   row: Record<string, unknown> | undefined,
-  dictionaryWords: CardWords
+  dictionaryWords: CardWords,
+  markClaims: readonly string[] = []
 ): Omit<AddressRisk, 'card_version'> {
   const dictionary = wordsFor(row, dictionaryWords)
   const readNext = readsNextWords(row, dictionaryWords)
@@ -505,7 +541,78 @@ export function rowRisk(
   if (modelWord !== 'not_scored' && (risk.set_by === 'model' || risk.set_by === 'both')) {
     reasons.push(modelReasonOf(modelWord))
   }
+  // No card and no model speak: a judgement mark on the node does (src/mcp/mark-fallback.ts).
+  // A card that is present keeps its word, unscored included: it judged the mark already.
+  // The mark's level is the frozen dictionary's (registry/address-card.json), whatever card version.
+  const marks =
+    risk.word === 'unscored' && cardAbsent(row)
+      ? leveledMarksOf(fallbackMarksOf(strings(row?.node_labels)), frozenWordsOf(dictionaryWords))
+      : []
+  const markLevel = markLevelOf(marks)
+  if (markLevel !== null) {
+    return {
+      ...risk,
+      word: markLevel,
+      set_by: 'mark',
+      reasons: [...reasons, ...markReasonsOf(marks, markClaims)],
+      unknown_words: unknown,
+      mark_fallback: { marks: marks.map(({ mark }) => mark), risk_claims: [...markClaims], source: 'graph marks' },
+    }
+  }
   return { ...risk, reasons, unknown_words: unknown }
+}
+
+/** The frozen card words: the list itself, or the frozen half of the two dictionaries. */
+function frozenWordsOf(words: CardWords): readonly AddressCardWord[] {
+  return isCardDictionaries(words) ? words.frozen : words
+}
+
+/** True when the node carries no card: no card version and no card entry. */
+export function cardAbsent(row: Record<string, unknown> | undefined): boolean {
+  if (textOrNull(row?.card_version) !== null || textOrNull(row?.identity) !== null) return false
+  return ['identities', 'evidence', 'judgements', 'categories', 'case_judgements'].every(
+    (field) => strings(row?.[field]).length === 0
+  )
+}
+
+/** True when the node's word comes from a judgement mark: its claims are worth a read. */
+export function speaksByMark(row: Record<string, unknown> | undefined, dictionaryWords: CardWords): boolean {
+  return rowRisk(row, dictionaryWords).set_by === 'mark'
+}
+
+/** True for a node that may run a 7702 delegate: an address that is no token and no pool. */
+export function mayDelegate(row: Record<string, unknown> | undefined): boolean {
+  const kind = kindOf(strings(row?.node_labels))
+  return kind === 'account' || kind === 'contract' || kind === 'unknown'
+}
+
+/** The marks read and the delegation reads of the second call, by member id under `prefix`. */
+export function addressFactQueries(
+  address: string,
+  row: Record<string, unknown> | undefined,
+  dictionaryWords: CardWords,
+  prefix = ''
+): Array<{ id: string; query: string }> {
+  if (!row) return []
+  // A zero address runs no code of its own: no delegation read.
+  return [
+    ...(speaksByMark(row, dictionaryWords) ? [{ id: `${prefix}marks`, query: markClaimsQuery(address) }] : []),
+    ...(mayDelegate(row) && !isZeroAddress(address)
+      ? [
+          { id: `${prefix}chain`, query: chainDelegationQuery(address) },
+          { id: `${prefix}authorizations`, query: authorizationsQuery(address) },
+        ]
+      : []),
+  ]
+}
+
+/** The third call: the Contract read of the delegate the chain read names, or nothing. */
+export function delegateQueries(
+  members: Map<string, Member>,
+  prefix = ''
+): Array<{ id: string; query: string }> {
+  const delegate = delegateOf(memberRows(members.get(`${prefix}chain`))[0])
+  return delegate ? [{ id: `${prefix}delegate`, query: delegateContractQuery(delegate) }] : []
 }
 
 /** A partner row, as the answer reads it. */
@@ -639,6 +746,8 @@ export function addressRiskFromMembers(
     surroundings?: boolean
     /** The partner reads were not sent for a hub: build the hub answer when the node is one. */
     hubGuard?: boolean
+    /** The marks and delegation reads of addressFactQueries were sent: read them, and name the ones that failed. */
+    facts?: boolean
   } = {}
 ): { result: AmlAddressRiskResult } | { failure: string } {
   const nodeId = `${prefix}node`
@@ -703,12 +812,20 @@ export function addressRiskFromMembers(
     return { result }
   }
 
-  const risk = rowRisk(nodeRow, dictionary)
+  const notRead: NotRead[] = []
+  const sentFacts = options.facts === true
+  const factIds = new Set(addressFactQueries(address, nodeRow, dictionary, prefix).map(({ id }) => id))
+  const marksId = `${prefix}marks`
+  const marksMember = members.get(marksId)
+  const markClaims = answered(marksMember) ? markClaimsOf(rowsOf(marksMember)[0]) : []
+  if (sentFacts && factIds.has(marksId) && !answered(marksMember)) {
+    notRead.push(notReadOf('mark_claims', marksId, marksMember))
+  }
+  const risk = rowRisk(nodeRow, dictionary, markClaims)
   const kind = kindOf(strings(nodeRow.node_labels))
   const identityWord = textOrNull(nodeRow.identity)
   const identityName = textOrNull(nodeRow.identity_name)
 
-  const notRead: NotRead[] = []
   const degree = numberOrNull(nodeRow.degree_total)
   const hub = options.hubGuard === true ? hubOf(address, nodeRow) : null
   if (hub !== null) notRead.push(hubNotRead(hub))
@@ -733,6 +850,10 @@ export function addressRiskFromMembers(
     leftOut += read.leftOut
     truncated ||= read.truncated
   }
+  // The delegate this account runs now: its not-read entries follow the partners'.
+  const delegation = sentFacts && factIds.has(`${prefix}chain`)
+    ? delegationFromMembers(members, nodeRow, prefix, notRead)
+    : null
 
   const exchangeEnds: ExchangeEnd[] = partners
     .filter((partner) => partner.exchange !== null)
@@ -777,6 +898,7 @@ export function addressRiskFromMembers(
   }
   const exposed = exposedOf(nodeRow.exposed, wordsFor(nodeRow, dictionary))
   if (exposed.length > 0) result.exposed = exposed
+  if (delegation) result.delegation = delegation
   if (options.surroundings === true) {
     result.surroundings = surroundingsOf(
       {
@@ -792,6 +914,39 @@ export function addressRiskFromMembers(
     )
   }
   return { result }
+}
+
+/**
+ * The delegation part from the chain, authorizations and delegate members, or
+ * null when the account runs no delegate or the chain read did not answer.
+ * Each read that did not answer is named in notRead.
+ */
+function delegationFromMembers(
+  members: Map<string, Member>,
+  nodeRow: Record<string, unknown>,
+  prefix: string,
+  notRead: NotRead[]
+): DelegationAnswer | null {
+  const chainId = `${prefix}chain`
+  const chain = members.get(chainId)
+  if (!answered(chain)) {
+    notRead.push(notReadOf('delegation', chainId, chain))
+    return null
+  }
+  const delegate = delegateOf(rowsOf(chain)[0])
+  if (delegate === null) return null
+  const authorizationsId = `${prefix}authorizations`
+  const authorizations = members.get(authorizationsId)
+  if (!answered(authorizations)) notRead.push(notReadOf('delegation_since', authorizationsId, authorizations))
+  const delegateId = `${prefix}delegate`
+  const contract = members.get(delegateId)
+  if (!answered(contract)) notRead.push(notReadOf('delegate_capabilities', delegateId, contract))
+  return delegationOf({
+    delegate,
+    authorizations: answered(authorizations) ? rowsOf(authorizations) : null,
+    contractRow: rowsOf(contract)[0],
+    nodeRow,
+  })
 }
 
 function errorResult(text: string): AmlAddressRiskToolResult {
@@ -877,18 +1032,29 @@ export async function handleAmlAddressRisk(
   if ('failure' in first) return errorResult(`The address risk read failed: ${first.failure}`)
   const members = first.members
   const nodeRow = memberRows(members.get('node'))[0]
-  // Call 2: the partner reads, unless the address is not found or is a hub.
-  if (nodeRow && hubOf(address, nodeRow) === null) {
-    const second = await read(partnerQueries)
-    if ('failure' in second) {
-      for (const { id } of partnerQueries) members.set(id, { id, ok: false, error: second.failure })
+  const merge = async (queries: Array<{ id: string; query: string }>) => {
+    if (queries.length === 0) return
+    const answer = await read(queries)
+    if ('failure' in answer) {
+      for (const { id } of queries) members.set(id, { id, ok: false, error: answer.failure })
     } else {
-      for (const [id, member] of second.members) members.set(id, member)
+      for (const [id, member] of answer.members) members.set(id, member)
     }
+  }
+  // Call 2, for an address found: the partner reads (never for a hub), the marks read when a
+  // mark speaks, and the delegation reads of an address that may run a delegate.
+  if (nodeRow) {
+    await merge([
+      ...(hubOf(address, nodeRow) === null ? partnerQueries : []),
+      ...addressFactQueries(address, nodeRow, dictionary),
+    ])
+    // Call 3, only for an account that runs a delegate: the Contract read of the delegate.
+    await merge(delegateQueries(members))
   }
   const built = addressRiskFromMembers(network, address, members, dictionary, exchangeRows, '', {
     surroundings,
     hubGuard: true,
+    facts: true,
   })
   if ('failure' in built) {
     return errorResult(

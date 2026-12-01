@@ -134,6 +134,9 @@ const fullMembers = () => [
     partner(POOL, { node_labels: ['Address', 'Contract', 'Token', 'Pool'], risk_level: 'MEDIUM' }),
     partner(DEAD),
   ]),
+  // The delegation reads of an account: it runs no delegate.
+  { id: 'chain', ok: true, results: [{ delegated_to: null, is_contract: false }] },
+  { id: 'authorizations', ok: true, results: [] },
 ]
 
 const ANSWER_KEYS = [
@@ -159,14 +162,18 @@ describe('aml_address_risk', () => {
     await call(fullMembers(), {}, sent)
     expect(sent).toHaveLength(2)
     expect(sent[0]!.network).toBe('robinhood')
-    expect(sent.flatMap((batch) => batch.queries)).toEqual(addressRiskQueries(SUBJECT))
-    expect(sent.map((batch) => batch.queries.map((query) => query.id))).toEqual([['node'], ['in', 'out']])
+    expect(sent.flatMap((batch) => batch.queries).slice(0, 3)).toEqual(addressRiskQueries(SUBJECT))
+    // An account: the delegation reads ride with the partner reads; it runs no delegate, so no third call.
+    expect(sent.map((batch) => batch.queries.map((query) => query.id))).toEqual([
+      ['node'],
+      ['in', 'out', 'chain', 'authorizations'],
+    ])
     const notFound: Batch[] = []
     await call([nodeMember(null)], {}, notFound)
     expect(notFound).toHaveLength(1)
     for (const { query } of sent.flatMap((batch) => batch.queries)) {
-      expect(query).toMatch(new RegExp(`^USE topology MATCH .*\\(a:Address \\{address: "${SUBJECT}"\\}\\)`))
-      expect(query).toMatch(/ LIMIT \d+$/)
+      expect(query).toMatch(new RegExp(`^USE (topology|chain) MATCH .*\\(a:Address \\{address: "${SUBJECT}"\\}\\)`))
+      if (query.startsWith('USE topology')) expect(query).toMatch(/ LIMIT \d+$/)
     }
     expect(addressRiskQueries(SUBJECT, 'founder_').map((query) => query.id)).toEqual([
       'founder_node',
@@ -181,7 +188,8 @@ describe('aml_address_risk', () => {
     const hubRow = { ...SUBJECT_ROW, evidence: ['scam'], degree_total: HUB_DEGREE + 1, degree_out: 12 }
     const { result, structured } = await call([nodeMember(hubRow), ...fullMembers().slice(1)], {}, sent)
     expect(result.isError).toBe(false)
-    expect(sent.map((batch) => batch.queries.map((query) => query.id))).toEqual([['node']])
+    // No partner read for a hub; an account still gets its delegation reads.
+    expect(sent.map((batch) => batch.queries.map((query) => query.id))).toEqual([['node'], ['chain', 'authorizations']])
     expect(structured.risk).toMatchObject({ word: 'critical', set_by: 'rules', model_word: 'low', score: 0.03 })
     expect(structured.exposure).toEqual({
       floor_usd: 1,
@@ -267,6 +275,7 @@ describe('aml_address_risk', () => {
     expect(structured.not_read.map((entry) => [entry.part, entry.code])).toEqual([
       ['senders', 'query_timeout'],
       ['receivers', 'query_timeout'],
+      ['delegation', 'query_timeout'],
     ])
     expect(structured.risk.word).not.toBe('unscored')
   })
@@ -509,12 +518,14 @@ describe('aml_address_risk', () => {
     expect(result.isError).toBe(false)
     expect(structured.not_read).toEqual([
       { part: 'senders', code: 'query_timeout', reason: 'query_timeout: the read took longer than 10 s' },
+      { part: 'delegation', code: 'not_answered', reason: 'the chain read is missing from the batch answer' },
     ])
     expect(structured.exposure?.counterparties_read).toBe(1)
     const missing = await call([nodeMember(SUBJECT_ROW), { id: 'in', ok: false }])
     expect(missing.structured.not_read).toEqual([
       { part: 'senders', code: 'not_answered', reason: 'the in read did not answer' },
       { part: 'receivers', code: 'not_answered', reason: 'the out read is missing from the batch answer' },
+      { part: 'delegation', code: 'not_answered', reason: 'the chain read is missing from the batch answer' },
     ])
   })
 

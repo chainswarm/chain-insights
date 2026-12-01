@@ -64,6 +64,27 @@ USE topology MATCH (a:Address)-[r:ADDED_LIQUIDITY {asset: "0x766bd6598182586beda
   and `parties_truncated` when a pool's 5 biggest adders or removers may
   miss a party.
 
+## The buy check
+
+A token answer carries three facts for a buyer. None changes `risk.word`
+or `set_by`. Say each in plain words, as a fact, never as a scam or a rug
+pull:
+
+- `contract`: what the code lets the owner do (`capabilities`: the owner can
+  mint new tokens, block an address, pause transfers, set a fee, replace the
+  code) and what the chain shows it did (`observed`). `classified: false`
+  means not classified yet, never safe.
+- `liquidity_pull`: per pool, the first liquidity adder and the share of
+  what it added that it took back out after the pool first traded
+  (`removed_share`, with the time in `removed_after_first_trade_utc`). Say
+  "the first liquidity provider pulled 90 % of it after trading began",
+  never "a rug pull". `null` means the first trade is not known.
+- `holders`: the 10 top holders with their balances. `top10_share` shows
+  only when the total supply is known: never compute a share yourself.
+
+A part listed in `not_read` (`contract`, `liquidity_pull`, `holders`) was
+not read: say so, never "none found".
+
 ## A hub
 
 A token or a pool with more than 50,000 money links is a hub, and so are the

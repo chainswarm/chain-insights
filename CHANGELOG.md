@@ -5,6 +5,20 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- `aml_address_risk`: an address with no card and no model score that
+  carries a sanctioned, scam or poisoned mark now answers the level the card
+  dictionary gives the mark (`critical` for sanctioned and scam) with
+  `set_by: mark`, the mark and its claims as reasons, instead of `unscored`.
+- `aml_address_risk`: `delegation` for an account that runs an EIP-7702
+  delegate now: the delegate, since which block, what the delegate lets
+  anyone do, the account's own delegation facts, and how to undo it.
+- `aml_token_risk`: the buy check, three facts beside the word: `contract`
+  (what the code lets the owner do), `liquidity_pull` (the first liquidity
+  adder and the share it took back out after trading began) and `holders`
+  (the top holders). Each is named in `not_read` when its read fails.
+
 ## [0.95.0] - 2026-12-01 — aml_volume_origin is now trade_volume_origin
 
 ### Changed

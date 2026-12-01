@@ -349,12 +349,22 @@ flowchart LR
 the same check in a terminal.
 
 `aml_address_risk` screens one address. It takes `network` and `address`
-(both required) and `surroundings` (optional, `true` or `false`). It sends
-three reads on `USE topology`, all anchored on the address, in two
-`graph_query_batch` calls: first the address alone, with its card, the risk
-model's level and score and its link count; then, unless it is not found or
-is a hub, its senders and its receivers (the newest money links worth 1 USD or more, 26 a
-direction to know whether more than 25 exist).
+(both required) and `surroundings` (optional, `true` or `false`). Every read
+is anchored on the address, in at most three `graph_query_batch` calls:
+first the address alone, with its card, the risk model's level and score and
+its link count; then, unless it is not found, its senders and its receivers
+(the newest money links worth 1 USD or more, 26 a direction to know whether
+more than 25 exist; never for a hub), the marks read when a mark sets the
+word, and, for an address that is no token and no pool, the `USE chain`
+`Address` read (`delegated_to`) and its signed authorizations; last, only
+for an account that runs a delegate, the `USE facts` `Contract` read of the
+delegate.
+
+```mermaid
+flowchart LR
+    N["call 1<br/>the node alone"] --> P["call 2<br/>senders, receivers (never for a hub),<br/>marks read (mark fallback only),<br/>USE chain Address, signed authorizations"]
+    P -->|"delegated_to is a delegate"| D["call 3<br/>USE facts Contract read of the delegate"]
+```
 
 ```mermaid
 flowchart LR
@@ -372,7 +382,22 @@ flowchart LR
   `low` or `not_scored`). Only a label gives `critical`. A label word is never
   lowered by the model. `unscored` means neither speaks: it is not `low`, and
   not safe.
-- `risk.set_by` says who set the word: `rules`, `model`, `both` or `none`.
+- `risk.set_by` says who set the word: `rules`, `model`, `both`, `mark` or
+  `none`.
+- A mark beats unscored. When the address has no card (no `card_version`
+  and no card entry) and no model score, but carries a judgement mark
+  (`:Sanctioned`, `:Scam` or `:Poisoned`), the word is the level the frozen
+  card dictionary (`registry/address-card.json`) gives the mark's word
+  (`sanctioned`, `scam`, `poisoning`: `critical` today), the highest among
+  the marks present, with `set_by` `mark`. The reasons are one per mark (word `mark`, value such as
+  `SANCTIONED`) and one per claim the marks read finds beside it
+  (`risk_claims`, then `malicious_claims`). `risk.mark_fallback` lists the
+  marks, the claims and `source: graph marks`. A card that is present keeps
+  its word, `unscored` included: a copied-name token carries `:Scam` and a
+  card that judged it a record. A marks read that fails is named in
+  `not_read` as `mark_claims`; the mark still sets the word. A partner with
+  a mark and no card is read the same way. No card and no mark stays
+  `unscored`.
   `risk.score` is the model's number from 0 to 1, unchanged, or `null`: a
   label never makes a number.
 - `risk.reasons` holds one reason per card word, each with its question, its
@@ -420,6 +445,29 @@ flowchart LR
   nothing. `exposed_pass` is never read.
 - `exchange_ends` lists the exchange wallets the address paid or was paid by,
   named through the exchange lookup.
+- `delegation` is present for an account whose code is an EIP-7702
+  delegation: the `USE chain` `Address` read, live from the node, names a
+  delegate in `delegated_to`. It holds `delegate`; `since_block`, the newest
+  block of a signed authorization (`SIGNED_AUTHORIZATION` to an
+  `:EvmAuthorizationRequest` with eligibility `eligible_envelope` and
+  recovery status `recovered`) whose delegate is this one (`null` when none
+  is read); `delegate_capabilities`, the capability words of
+  the delegate's `Contract` read, and `delegate_classified` (`false`: not
+  classified yet, never safe); `signer_facts`, the account's own delegation
+  facts from its card (`REPLAYABLE_AUTHORIZATION`: it signed a delegation
+  that works on every chain; `REDELEGATION_STORAGE_CLASH`: it moved between
+  two delegates that keep their state in the same place); and `undo`: a
+  signed delegation to the zero address removes it. The delegate words say
+  what the delegate lets anyone do: `unguarded_call` (any caller can make it
+  call any address with its value), `open_initializer` (whoever calls its
+  setup first owns the account), `unbound_signature` (a signature it accepts
+  can be reused for another call), `plain_storage` (its state sits where
+  another delegate also writes), `trusts_plain_caller` (it trusts that its
+  caller is a plain key, which a 7702 account is not). It is absent when the
+  account runs no delegate, or delegates to the zero address. `not_read`
+  names `delegation`, `delegation_since` or `delegate_capabilities` for a
+  read that did not answer. These are facts: they never change `risk.word`
+  and are never called a scam.
 - The node is read first, alone, in its own call. A hub has its
   counterparties not ranked: the two partner reads are not sent,
   `exposure.hub` is `true` with its `degree_total`, `counterparties_read` is
@@ -433,8 +481,8 @@ flowchart LR
   - any other address whose node has more than 50,000 links
     (`degree_total`), such as a pool manager. A node with no `degree_total`
     is not a hub.
-- `not_read` names a partner read that did not answer, with its code; the
-  answer still stands. A failed address read is an error.
+- `not_read` names a partner, marks or delegation read that did not answer,
+  with its code; the answer still stands. A failed address read is an error.
 - With `surroundings: true` the answer adds the nodes (at most 60) and the
   `FLOWED_TO` links behind it, built from the same reads, for a host that
   draws.
@@ -451,16 +499,19 @@ asked: a node with `Pool` is a pool (a launchpad pair carries `Token` and
 `Pool`, and `Pool` wins), and so is a pool manager the exchange registry
 lists; a node with `Token` is a token, and any other
 address is answered with its own word only, to be asked again with
-`aml_address_risk`. At most four `graph_query_batch` calls of at most 20
-reads each, all on `USE topology`. The first reads the subject's node alone;
-a hub's partner reads are never sent, as for `aml_address_risk`:
+`aml_address_risk`. At most six `graph_query_batch` calls of at most 20
+reads each, on `USE topology`, with the buy check's reads on `USE facts` and
+`USE chain`. The first reads the subject's node alone; a hub's partner reads
+are never sent, as for `aml_address_risk`:
 
 ```mermaid
 flowchart LR
     B0["call 1<br/>the subject node alone:<br/>found, what it is, its link count"] --> B1["call 2<br/>senders and receivers (never for a hub),<br/>deployment, adders, removers, assets"]
-    B1 --> B2["call 3, a token<br/>pools and providers by asset (both directions, first),<br/>founder, factory, gas wallets"]
+    B1 --> B2["call 3, a token<br/>pools and providers by asset (both directions, first),<br/>founder, factory, gas wallets,<br/>Contract read, Holder read, first adders"]
     B1 --> P2["call 3, a pool<br/>its tokens and its deployer"]
     B2 --> B3["call 4<br/>the 10 biggest pools with their own address:<br/>node and deployment"]
+    B2 --> L4["call 4, beside it<br/>the 5 biggest: the first adder's removal<br/>and the pool's first trade"]
+    L4 --> L5["call 5<br/>the block time of each removal<br/>after the first trade"]
 ```
 
 - The founder is the wallet that sent the deployment (`tx_origin`, else the
@@ -517,9 +568,35 @@ flowchart LR
   removers of a pool may miss a party; `not_read` names it as part
   `pool_parties` with code `truncated`.
 - A USD sum with no priced link is `null`, never `0`.
+- A token answer carries the buy check: three facts a buyer may cite. None
+  changes `risk.word` or `set_by`, and none is called a scam.
+  - `contract`: what the code lets its owner do, from the `USE facts`
+    `Contract` read by the token address: `capabilities` (such as the owner
+    can mint new tokens, block an address, pause transfers, replace the
+    code), `observed` (what the chain shows it did) and `classified`
+    (`false` when the read gives no row: not classified yet, never safe).
+  - `liquidity_pull`: per pool, the 5 biggest with their own address, the
+    first liquidity adder (the oldest `ADDED_LIQUIDITY` link of the token
+    into the pool) and what it took back out on `REMOVED_LIQUIDITY`.
+    `removed_share` is removed over added in base units. The links are
+    lifetime sums with their first and last block, so the share counts every
+    removal of the first adder; it is `0` when its last removal came at or
+    before the pool's first trade (the lowest first block of the `SWAPPED`
+    links into the pool), and `null` when the first trade is not known.
+    `removed_after_first_trade_utc` is the time of its last removal when that
+    came after the first trade.
+  - `holders`: the 10 top holders from the `USE facts` `Holder` read
+    (`MATCH (h:Holder {asset_contract: "0x…"}) RETURN h.holder_address,
+    h.balance_raw, h.applied_through_height LIMIT 10`), their balances in base
+    units and `through_block`, the lowest block every balance is applied
+    through. `top10_share` is given only when the total supply is known.
+  - A part whose read fails or is refused is absent and named in `not_read`
+    (`contract`, `liquidity_pull` with its `pool` for one pool, `holders`).
+    A server that does not serve the `Holder` read yet refuses it: then
+    `holders` is absent and `not_read` names `holders`.
 - `not_read` names every part that did not answer (`pools`,
   `pool_removals`, `founder`, `factory`, `gas_wallets`, a pool's `pool`,
-  and more), with its code: the code the refusal names, such as
+  `contract`, `liquidity_pull`, `holders`, and more), with its code: the code the refusal names, such as
   `query_timeout`, `family_behind` or `anchor_missing`. A part not read is
   never "none found". A failed subject read is an error.
 - With `surroundings: true` the answer adds the nodes (at most 60; partners

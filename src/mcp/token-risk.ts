@@ -2,8 +2,8 @@
  * aml_token_risk: what about this token, or this pool?
  *
  * A local tool of the proxy, built on the address answer of aml_address_risk.
- * At most four graph_query_batch calls, one after another, each of at most 20
- * reads, all on USE topology:
+ * At most six graph_query_batch calls, each of at most 20 reads, on USE
+ * topology (and, for the buy check, USE facts and USE chain):
  *
  *   1  the subject's node alone (card, model, token facts, pool sums, link
  *      count): not found, or a wallet, ends here;
@@ -15,6 +15,14 @@
  *      deployer;
  *   4  a token: the node and the deployment of each of the 10 biggest pools
  *      that has its own address. A pool manager is one row and is not read.
+ *      Beside it, in its own batch, the liquidity pull of the 5 biggest of
+ *      them: the first adder's removal and the pool's first trade;
+ *   5  the block time of each removal that came after the first trade.
+ *
+ * Batch 3 of a token also carries the buy check (src/mcp/token-buy-check.ts):
+ * the Contract read and the Holder read of USE facts, and the first adder of
+ * each pool. Each is a fact, named in not_read when its read fails, and never
+ * changes the word.
  *
  * The founder is the wallet that sent the deployment (`tx_origin`), never the
  * factory contract every launchpad token shares. The token's word is the
@@ -88,6 +96,22 @@ import {
   utcOrNull,
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
+import {
+  LIQUIDITY_PULL_POOLS,
+  blockTimeQuery,
+  contractPowersOf,
+  contractPowersQuery,
+  firstAddersOf,
+  firstAddersQuery,
+  firstTradeQuery,
+  holderShareOf,
+  holdersQuery,
+  liquidityPullOf,
+  removalQuery,
+  type ContractPowers,
+  type HolderShare,
+  type LiquidityPull,
+} from './token-buy-check.js'
 
 export const AML_TOKEN_RISK_TOOL = 'aml_token_risk' as const
 export const AML_TOKEN_RISK_SCHEMA = 'chain-insights.aml-token-risk.v1' as const
@@ -107,6 +131,11 @@ export const AML_TOKEN_RISK_DESCRIPTION =
   'Every word is the higher of what labels prove and what the risk model predicts; unscored is not low and not safe. ' +
   'A pool row is one address: the pools inside one pool manager (such as Uniswap v4) are answered as one row for the manager (is_manager true), with its providers and this token side, not pool by pool; a manager row carries no word and never raises it, and a manager asked about itself lists no adders, removers or tokens (pool_tokens is empty): its parties and its tokens are answered per token, so ask the token. ' +
   'pools_found counts every pool address of the token (up to 500); only the 10 biggest are detailed (detail true), pools_truncated says when more exist; providers and token_side count every provider of a pool; parties_truncated says the 5 biggest adders and removers of a pool may miss a party. ' +
+  'A token answer also carries three facts for a buyer, each named in not_read when its read fails, none of which changes risk.word or set_by: ' +
+  'contract is what the code lets its owner do (capabilities: such as the owner can mint new tokens, block an address, pause transfers, set a fee, replace the code; observed: what the chain shows it did; classified false: not classified yet, never safe); ' +
+  'liquidity_pull is, per pool, the first liquidity adder and the share of what it added that it took back out after the pool first traded (removed_share, with removed_after_first_trade_utc the time of its last removal; 0 when every removal came before the first trade, null when the first trade is not known); ' +
+  'holders is the 10 top holders with their balances in base units, and top10_share only when the total supply is known. ' +
+  'Say each in plain words as a fact: an owner who can mint, liquidity pulled, a few top holders; never call it a scam or a rug pull. ' +
   'A part listed in not_read was not read: it is never "none found". ' +
   `${TOKEN_RISK_READING_RULE} ` +
   'USD figures are tokens worth at day prices; null is unpriced, never 0. Write every address in full, all 42 characters. ' +
@@ -121,7 +150,7 @@ export const AML_TOKEN_RISK_ANNOTATIONS = {
 export const AML_TOKEN_RISK_ARGS = ['network', 'address', 'surroundings'] as const
 
 /** The most batches one answer sends, and the most reads in one batch. */
-export const BATCH_LIMIT = 4
+export const BATCH_LIMIT = 6
 export const BATCH_MEMBER_LIMIT = 20
 
 /** A token's node read adds its facts and, for a pool, its sums. */
@@ -250,6 +279,12 @@ export interface AmlTokenRiskResult {
   deployer: Party | null
   exposure: Exposure | null
   exchange_ends: ExchangeEnd[]
+  /** A token: what its code lets its owner do. A fact: it never changes the word. Absent when not read. */
+  contract?: ContractPowers
+  /** A token: per pool, the first liquidity adder and the share it took back out after the first trade. A fact. Absent when not read. */
+  liquidity_pull?: LiquidityPull[]
+  /** A token: its biggest holders. A fact. Absent when not read. */
+  holders?: HolderShare
   not_read: TokenNotRead[]
   surroundings?: {
     nodes: TokenSurroundingsNode[]
@@ -784,6 +819,10 @@ async function answerToken(
         ]
       : []),
     ...(factory ? [{ id: 'factory_node', query: addressNodeQuery(factory) }] : []),
+    // The buy check: facts a host may cite, none of which changes the word.
+    { id: 'contract', query: contractPowersQuery(address) },
+    { id: 'holders', query: holdersQuery(address) },
+    { id: 'first_adders', query: firstAddersQuery(address) },
   ]
   const members2 = await sendBatch(deps, network, second)
 
@@ -833,6 +872,15 @@ async function answerToken(
         ...factoryNameOf(factory, nodeRow, dexRows),
       }
   }
+
+  // The buy check's contract and holders.
+  const contractMissing = notReadOf('contract', 'contract', members2)
+  if (contractMissing) notRead.push(contractMissing)
+  else result.contract = contractPowersOf(memberRows(members2.get('contract')))
+  const holdersMissing = notReadOf('holders', 'holders', members2)
+  if (holdersMissing) notRead.push(holdersMissing)
+  // No read serves a token's total supply yet: the top-10 share is left out.
+  else result.holders = holderShareOf(memberRows(members2.get('holders')), null)
 
   // The pools: every pool address of the grouped reads, the biggest detailed;
   // the parties of each pool from the providers rows.
@@ -898,8 +946,35 @@ async function answerToken(
     })
     poolQueries.push({ id: poolId(index, 'deployment'), query: deploymentQuery(listing.pool) })
   })
-  const poolMembers =
-    poolQueries.length > 0 ? await sendBatch(deps, network, poolQueries) : new Map<string, Member>()
+  // The liquidity pull of the biggest pools with their own address, sent beside the pool reads.
+  const addersMissing = notReadOf('liquidity_pull', 'first_adders', members2)
+  if (addersMissing) notRead.push(addersMissing)
+  const firstAdders = addersMissing ? null : firstAddersOf(memberRows(members2.get('first_adders')))
+  const pullPools = firstAdders
+    ? listings
+        .slice(0, POOLS_DETAILED)
+        .filter((listing) => !managerOf(listing.pool) && firstAdders.has(listing.pool))
+        .slice(0, LIQUIDITY_PULL_POOLS)
+        .map((listing) => ({ pool: listing.pool, adder: firstAdders.get(listing.pool)! }))
+    : []
+  const pullQueries: Batch = pullPools.flatMap(({ pool, adder }, index) => [
+    { id: `pull${index}_removal`, query: removalQuery(address, pool, adder.address) },
+    { id: `pull${index}_trade`, query: firstTradeQuery(pool) },
+  ])
+  const [poolMembers, pullMembers] = await Promise.all([
+    poolQueries.length > 0 ? sendBatch(deps, network, poolQueries) : new Map<string, Member>(),
+    pullQueries.length > 0 ? sendBatch(deps, network, pullQueries) : new Map<string, Member>(),
+  ])
+  if (firstAdders) {
+    result.liquidity_pull = await liquidityPullsOf({
+      deps,
+      network,
+      address,
+      pullPools,
+      pullMembers,
+      notRead,
+    })
+  }
   const candidates: Candidate[] = [
     { by: 'token', address, risk: subject.risk },
     ...(result.founder
@@ -951,6 +1026,58 @@ async function answerToken(
     }
   }
   for (const facts of result.pools.filter((pool) => pool.detail)) graph.pool(facts)
+}
+
+/**
+ * The liquidity pull rows: the removal and the first trade of each pool from
+ * pullMembers, then the time of each removal after the first trade in one
+ * more batch. A read that did not answer is named in notRead with its pool.
+ */
+async function liquidityPullsOf(input: {
+  deps: TokenRiskDependencies
+  network: string
+  address: string
+  pullPools: Array<{ pool: string; adder: { address: string; added_raw: string | null } }>
+  pullMembers: Map<string, Member>
+  notRead: TokenNotRead[]
+}): Promise<LiquidityPull[]> {
+  const { deps, network, pullPools, pullMembers, notRead } = input
+  const read = pullPools.map(({ pool, adder }, index) => {
+    const removalId = `pull${index}_removal`
+    const tradeId = `pull${index}_trade`
+    const removalMissing = notReadOf('liquidity_pull', removalId, pullMembers, pool)
+    const tradeMissing = notReadOf('liquidity_pull', tradeId, pullMembers, pool)
+    for (const missing of [removalMissing, tradeMissing]) if (missing) notRead.push(missing)
+    const removal = removalMissing ? undefined : memberRows(pullMembers.get(removalId))[0]
+    const firstTradeHeight = tradeMissing
+      ? null
+      : numberOrNull(memberRows(pullMembers.get(tradeId))[0]?.first_trade_height)
+    // A removal whose read failed is not known: its share stays null.
+    return { pool, adder, removal, firstTradeHeight: removalMissing ? null : firstTradeHeight }
+  })
+  const pulls = read.map((row) => liquidityPullOf({ ...row, removalUtc: null }))
+  const timed = pulls
+    .map((pull, index) => ({ pull, index }))
+    .filter(({ pull }) => pull.removed_share !== null && pull.removed_share > 0 && pull.last_removal_height !== null)
+  if (timed.length === 0) return pulls
+  const times = await sendBatch(
+    deps,
+    network,
+    timed.map(({ pull, index }) => ({ id: `pull${index}_time`, query: blockTimeQuery(pull.last_removal_height!) }))
+  )
+  for (const { index } of timed) {
+    const id = `pull${index}_time`
+    const missing = notReadOf('liquidity_pull', id, times, pulls[index]!.pool)
+    if (missing) {
+      notRead.push(missing)
+      continue
+    }
+    pulls[index] = liquidityPullOf({
+      ...read[index]!,
+      removalUtc: timeText(memberRows(times.get(id))[0]?.block_timestamp),
+    })
+  }
+  return pulls
 }
 
 const ROLE_ORDER: Array<TokenSurroundingsNode['role']> = [
