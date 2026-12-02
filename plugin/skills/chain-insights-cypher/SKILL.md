@@ -158,6 +158,7 @@ Find the question in this table. Send its first query, once, with the addresses 
 | Is there a route between two addresses?                      | `topology` | Route between two addresses, `SHORTEST 1`                              |
 | What do two addresses have in common?                        | `topology` | Counterparties that two addresses share                                |
 | Biggest senders or receivers of one address                  | `topology` | Newest links of one address, `ORDER BY f.amount_usd_sum DESC LIMIT 10` |
+| Biggest receivers or senders of one address in a window of days | none    | `aml_top_counterparties`, one call                                     |
 | How many, how much, first or last active, for one address    | `topology` | Profile of one address                                                 |
 | The transfers of a pair on one day                           | `facts`    | `TRANSFER` of the pair and the day, see Facts                          |
 | What is this contract? What can its owner do?                | `facts`    | `Contract` by its address, see Facts: one contract by its address      |
@@ -789,7 +790,9 @@ pair moved on one day, read its `TRANSFER` rows for that day, then:
 
 "What did this address do in September", "everything it received since
 August 1", "only the last 7 days": never read every pair on every day. One
-answer once took 72 reads and 189 seconds. Three steps, in this order:
+answer once took 72 reads and 189 seconds. A top list of receivers or
+senders in a window is one call of `aml_top_counterparties`; the steps below
+are for everything else. Three steps, in this order:
 
 1. One topology read, both directions, bounded by the window: a link is in
    the window when `f.first_seen_timestamp <= <window end ms>` and

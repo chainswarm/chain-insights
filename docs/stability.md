@@ -18,7 +18,7 @@ Exit codes are contract. Scripts and agent harnesses may rely on them.
 
 ### MCP tool names
 
-The public MCP surface is these nineteen tools:
+The public MCP surface is these twenty tools:
 
 - `graph_query`
 - `graph_query_batch`
@@ -32,6 +32,7 @@ The public MCP surface is these nineteen tools:
 - `aml_address_risk`
 - `aml_token_risk`
 - `trade_volume_origin`
+- `aml_top_counterparties`
 - `meta_rules`
 - `meta_help`
 - `meta_usage_status`

@@ -54,6 +54,8 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   aml_token_risk: ['network', 'address', 'surroundings'],
   // A local tool of the proxy (src/mcp/volume-origin.ts): who made a token's volume, who is net buying it.
   trade_volume_origin: ['network', 'token', 'as_of'],
+  // A local tool of the proxy (src/mcp/top-counterparties.ts): the biggest receivers or senders of one address in a window.
+  aml_top_counterparties: ['network', 'address', 'side', 'days', 'limit'],
 }
 
 export function isHiddenRemoteToolName(name: string): boolean {

@@ -133,6 +133,19 @@ import {
   handleTradeVolumeOrigin,
   type VolumeOriginDependencies,
 } from './volume-origin.js'
+import {
+  AML_TOP_COUNTERPARTIES_ANNOTATIONS,
+  AML_TOP_COUNTERPARTIES_DESCRIPTION,
+  AML_TOP_COUNTERPARTIES_TITLE,
+  AML_TOP_COUNTERPARTIES_TOOL,
+  COUNTERPARTY_SIDES,
+  DAYS_DEFAULT,
+  DAYS_MAX,
+  LIMIT_DEFAULT,
+  LIMIT_MAX,
+  handleAmlTopCounterparties,
+  type TopCounterpartiesDependencies,
+} from './top-counterparties.js'
 
 export const LOCAL_TOOL_NAMES = new Set([
   'meta_network_capabilities',
@@ -149,6 +162,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   AML_ADDRESS_RISK_TOOL,
   AML_TOKEN_RISK_TOOL,
   TRADE_VOLUME_ORIGIN_TOOL,
+  AML_TOP_COUNTERPARTIES_TOOL,
   'wallet_balance',
   'wallet_topup',
   SUBSCRIPTION_TOPUP_TOOL,
@@ -258,6 +272,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [AML_ADDRESS_RISK_TOOL]: AML_ADDRESS_RISK_DESCRIPTION,
   [AML_TOKEN_RISK_TOOL]: AML_TOKEN_RISK_DESCRIPTION,
   [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
+  [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
   meta_usage_status: "Return the caller's public free graph_query quota for the current UTC day.",
   meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
   meta_help: 'Show a short guide to Chain Insights tools and workflow.',
@@ -1623,6 +1638,45 @@ export async function createProxy(): Promise<void> {
       annotations: TRADE_VOLUME_ORIGIN_ANNOTATIONS,
     },
     async (args) => handleTradeVolumeOrigin(args, volumeOriginDependencies)
+  )
+
+  // aml_top_counterparties: one address becomes its biggest receivers or
+  // senders over the last N UTC days. One topology read anchored on the
+  // address, then day totals on facts for the links that started before the
+  // window, under a fixed budget of batches, billed as any read.
+  const topCounterpartiesDependencies: TopCounterpartiesDependencies = {
+    graphQuery: tokenDependencies.graphQuery,
+    graphQueryBatch: tokenDependencies.graphQueryBatch,
+    unavailable: tokenDependencies.unavailable,
+    describeFailure: dexDependencies.describeFailure,
+  }
+  server.registerTool(
+    AML_TOP_COUNTERPARTIES_TOOL,
+    {
+      title: AML_TOP_COUNTERPARTIES_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOP_COUNTERPARTIES_TOOL],
+      inputSchema: {
+        network: NETWORK_SCHEMA,
+        address: z
+          .string()
+          .min(1)
+          .describe('The address whose counterparties are ranked, such as a bridge or a wallet: 0x plus 40 hex characters, any case. A name is not an address: look it up first.'),
+        side: z
+          .string()
+          .optional()
+          .describe(`${COUNTERPARTY_SIDES.map((side) => `"${side}"`).join(' or ')}: "receivers" are the addresses it paid (the default), "senders" the addresses that paid it.`),
+        days: z
+          .number()
+          .optional()
+          .describe(`Whole UTC days back, 1 to ${DAYS_MAX} (default ${DAYS_DEFAULT}); today so far is always added.`),
+        limit: z
+          .number()
+          .optional()
+          .describe(`How many counterparties to return, 1 to ${LIMIT_MAX} (default ${LIMIT_DEFAULT}).`),
+      },
+      annotations: AML_TOP_COUNTERPARTIES_ANNOTATIONS,
+    },
+    async (args) => handleAmlTopCounterparties(args, topCounterpartiesDependencies)
   )
 
   // One reader for the tool and for the browser page's free-credits meter.

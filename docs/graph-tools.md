@@ -27,7 +27,7 @@ Use `cia mcp call` for low-level GraphRAG calls and custom read-only queries.
 
 The Chain Insights MCP proxy adds the local tools `meta_network_capabilities`,
 `meta_schema`, `meta_dex_lookup`, `meta_token_lookup`, `aml_deployer_screen`,
-`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`, `trade_volume_origin`, `meta_rules`, `meta_help`, `meta_usage_status`,
+`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`, `trade_volume_origin`, `aml_top_counterparties`, `meta_rules`, `meta_help`, `meta_usage_status`,
 `meta_subscription_status`, `wallet_balance`, `wallet_topup` and
 `subscription_topup`. `aml_deployer_screen` screens who is behind a token or a
 wallet from two anchored topology reads: the launcher, its first funder and
@@ -56,7 +56,9 @@ liquidity adder pulled its liquidity after trading began, and the top
 holders. `trade_volume_origin` takes a ticker or a
 contract and says who made the token's last 30 days of trading volume, by
 wallet kind, with growth, net buying per day and wallet, and the tail of
-every smaller wallet. On hosted
+every smaller wallet. `aml_top_counterparties` ranks the biggest receivers
+or senders of one address over the last 1 to 30 days in one call, and says
+which totals are exact and which are an upper bound. On hosted
 backends, `meta_usage_status` can reflect remote quota telemetry. On
 backends without a quota tool, Chain Insights returns a local unmetered
 primitive-backend status instead.

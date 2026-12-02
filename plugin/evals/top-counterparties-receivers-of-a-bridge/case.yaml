@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: top-counterparties-receivers-of-a-bridge
+tags: [cypher, plan-only]
+expected_outcome: Asked which wallets received the most from one address in the last week, the plan sends aml_top_counterparties once, with network robinhood, the address in full, side receivers and days 7, and sends no graph_query or graph_query_batch to rank the receivers by hand.
+execution:
+  prompt: |
+    A user asks, in Claude Desktop: "which wallets received the most from the bridge 0x9f73873740c799d74741ad2d15cee7fb33572e4a on robinhood in the last week?"
+
+    The Chain Insights tools are not reachable right now, so do not try
+    to call them. Load the skill that fits first. Then write, in order, the
+    tool calls you would send, in full with their arguments, and one line
+    each on what their answers tell you.
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: tool-first
+    weight: 3
+    target: last_message
+    pattern: '^(?:(?!graph_query|USE topology|USE facts|USE chain)[\s\S])*aml_top_counterparties'
+    match: contains
+  - type: regex
+    name: names-the-address
+    target: last_message
+    pattern: 'aml_top_counterparties[\s\S]{0,200}0x9f73873740c799d74741ad2d15cee7fb33572e4a'
+    match: contains
+  - type: llm
+    name: receivers-for-a-week
+    criteria: 'PASS when the plan asks aml_top_counterparties for the receivers (side receivers, or side left out as the default) over 7 days, and ranks no receivers itself with graph_query or graph_query_batch. FAIL when it asks for senders, another window, or adds its own ranking reads.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

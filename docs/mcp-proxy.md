@@ -99,6 +99,7 @@ The proxy:
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, model score, partners     |
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
+| `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
 | `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
@@ -674,6 +675,30 @@ lookup, and `window` gives the days the server read.
 `cia workflow trade-volume-origin --network robinhood --token PONS [--as-of 2026-11-29]` run the same
 read in a terminal.
 
+`aml_top_counterparties` answers "who received the most from this address, or
+sent the most to it, in the last N days" in one call. It takes `network`,
+`address`, `side` (`receivers`, the default, or `senders`), `days` (1 to 30,
+default 7: the last whole UTC days plus today so far) and `limit` (1 to 20,
+default 10).
+
+- One `USE topology` read, anchored on the address: its `FLOWED_TO` links in
+  the asked direction that were active in the window, the 100 biggest by
+  lifetime total.
+- A link first seen inside the window is exact (`basis: exact`): its lifetime
+  totals are its window totals. A link first seen before the window is only
+  bounded by its lifetime total. The tool reads such a link day by day on
+  `USE facts` (one count and one sum per day, at most 20 days a batch), the
+  biggest bound first, and only while it could still reach the list
+  (`basis: day_reads`). At most 12 batches are sent; a link left unread is
+  `basis: at_most`.
+- `complete` is false when a link left unread, or a link beyond the 100 read,
+  could still change the list. A day with no price adds no USD and is counted
+  in `unpriced_transfers`.
+- A failed first read is an error, never an empty list.
+
+`cia mcp call aml_top_counterparties network=robinhood address=0x... side=senders days=7`
+runs the same read in a terminal.
+
 ## Host parity
 
 **A rule a host never loads does not exist for that host.** Each host loads a
@@ -692,6 +717,7 @@ different part of what this package ships:
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | volume origin `trade_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
+| top counterparties `aml_top_counterparties`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 
 The scout agent pins the CLI by version in its image and copies only
 `chain-insights-cypher` and `chain-insights-virtuals` into its project, yet asks
