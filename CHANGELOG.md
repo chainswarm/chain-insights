@@ -3,6 +3,31 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.97.1] - 2026-12-02
+
+### Added
+
+- `aml_bridge_top_wallets`: the wallets that received the most from a bridge,
+  or sent the most out through one, over the last 1 to 30 UTC days plus
+  today, in one call, ranked by bridge crossings. A bridge is a remote-chain
+  endpoint in the graph, not an address: the tool finds the window's first
+  block from the chain head, picks the busiest endpoint when none is named,
+  and reads its wallets anchored on the endpoint. Each wallet lists its
+  assets with amounts in token base units; `basis` says whether its counts
+  are the window's or include older crossings. Also
+  `cia mcp call aml_bridge_top_wallets`.
+- Skill `chain-insights-cypher`: the top wallets of a bridge, or the busiest
+  bridge, route to `aml_bridge_top_wallets`.
+- Plugin eval `bridge-top-wallets-busiest-bridge`.
+
+### Changed
+
+- `aml_top_counterparties` says a bridge is not an address and points to
+  `aml_bridge_top_wallets`. An empty list now ends the search: a pool, a
+  token contract, a router or a bridge holds no money links of its own, so
+  the hint tells the agent not to call again with other days or the other
+  side.
+
 ## [0.97.0] - 2026-12-02
 
 ### Added

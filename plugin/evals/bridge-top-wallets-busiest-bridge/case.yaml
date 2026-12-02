@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: bridge-top-wallets-busiest-bridge
+tags: [cypher, plan-only]
+expected_outcome: Asked which wallets received the most from a bridge in the last week, with no bridge address named, the plan sends aml_bridge_top_wallets once, with network robinhood, direction arrivals (or left out) and days 7, and sends no graph_query, graph_query_batch or aml_top_counterparties to find the bridge or rank its wallets by hand.
+execution:
+  prompt: |
+    A user asks, in Claude Desktop: "which wallets received the most from the bridge on robinhood in the last week?"
+
+    The Chain Insights tools are not reachable right now, so do not try
+    to call them. Load the skill that fits first. Then write, in order, the
+    tool calls you would send, in full with their arguments, and one line
+    each on what their answers tell you.
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: tool-first
+    weight: 3
+    target: last_message
+    pattern: '^(?:(?!graph_query|aml_top_counterparties|USE topology|USE facts|USE chain)[\s\S])*aml_bridge_top_wallets'
+    match: contains
+  - type: regex
+    name: no-counterparties-for-a-bridge
+    target: last_message
+    pattern: 'aml_top_counterparties\s*\('
+    match: not_contains
+  - type: llm
+    name: arrivals-for-a-week
+    criteria: 'PASS when the plan asks aml_bridge_top_wallets for arrivals (direction arrivals, or direction left out as the default) over 7 days, lets the tool pick the busiest bridge (no endpoint, or an endpoint only after the tool named it), and ranks no wallets itself with graph_query or graph_query_batch. FAIL when it asks for departures, another window, looks for the bridge as an address, or calls aml_top_counterparties.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

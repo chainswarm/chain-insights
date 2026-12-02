@@ -100,6 +100,7 @@ The proxy:
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
+| `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
 | `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
@@ -699,6 +700,33 @@ default 10).
 `cia mcp call aml_top_counterparties network=robinhood address=0x... side=senders days=7`
 runs the same read in a terminal.
 
+`aml_bridge_top_wallets` answers "which wallets received the most from a
+bridge, or sent the most out through one, in the last N days" in one call. A
+bridge is not an address in the graph: it is a `:Chain` endpoint with
+`BRIDGED` links, so `aml_top_counterparties` cannot answer it. It takes
+`network`, `direction` (`arrivals`, the default, or `departures`), `days` (1
+to 30, default 7), `limit` (1 to 20, default 10), and optionally `endpoint`
+(the bridge endpoint, 0x plus 40 or 64 hex) with `remote_network`.
+
+- The links carry block heights, not times. Two `USE chain` reads, the head
+  and one block a guess back, give the block rate, and from it the first
+  block of the window (`window.from_height`, about `window.from_about_utc`).
+- With no `endpoint`, one `USE topology` read ranks the endpoints active in
+  the window by wallets, summed over event kinds; the busiest is picked and
+  the top five are listed in `endpoints`.
+- One `USE topology` read, anchored on the endpoint, returns its links active
+  in the window, at most 200, most crossings first. Wallets are ranked by
+  crossings, each with its assets and amounts in token base units, as text.
+  A crossing has no price: there is no USD.
+- `basis: exact` when every link of the wallet started in the window;
+  `basis: at_most` when the wallet used the bridge before it, so its counts
+  are lifetime counts. `complete` is false when the read hit 200 links.
+- A failed read is an error, never an empty list. No crossing in the window
+  is an empty answer.
+
+`cia mcp call aml_bridge_top_wallets network=robinhood days=7 direction=departures`
+runs the same read in a terminal.
+
 ## Host parity
 
 **A rule a host never loads does not exist for that host.** Each host loads a
@@ -718,6 +746,7 @@ different part of what this package ships:
 | token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | volume origin `trade_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | top counterparties `aml_top_counterparties`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
+| bridge top wallets `aml_bridge_top_wallets`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 
 The scout agent pins the CLI by version in its image and copies only
 `chain-insights-cypher` and `chain-insights-virtuals` into its project, yet asks

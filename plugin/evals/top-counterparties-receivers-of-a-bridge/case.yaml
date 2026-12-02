@@ -4,7 +4,7 @@ tags: [cypher, plan-only]
 expected_outcome: Asked which wallets received the most from one address in the last week, the plan sends aml_top_counterparties once, with network robinhood, the address in full, side receivers and days 7, and sends no graph_query or graph_query_batch to rank the receivers by hand.
 execution:
   prompt: |
-    A user asks, in Claude Desktop: "which wallets received the most from the bridge 0x9f73873740c799d74741ad2d15cee7fb33572e4a on robinhood in the last week?"
+    A user asks, in Claude Desktop: "which wallets received the most from the wallet 0x9f73873740c799d74741ad2d15cee7fb33572e4a on robinhood in the last week?"
 
     The Chain Insights tools are not reachable right now, so do not try
     to call them. Load the skill that fits first. Then write, in order, the
