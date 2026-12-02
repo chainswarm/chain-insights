@@ -159,6 +159,7 @@ Find the question in this table. Send its first query, once, with the addresses 
 | What do two addresses have in common?                        | `topology` | Counterparties that two addresses share                                |
 | Biggest senders or receivers of one address                  | `topology` | Newest links of one address, `ORDER BY f.amount_usd_sum DESC LIMIT 10` |
 | Biggest receivers or senders of one address in a window of days | none    | `aml_top_counterparties`, one call                                     |
+| Wallets that received the most from, or sent the most through, a bridge in a window of days; the busiest bridge | none | `aml_bridge_top_wallets`, one call |
 | How many, how much, first or last active, for one address    | `topology` | Profile of one address                                                 |
 | The transfers of a pair on one day                           | `facts`    | `TRANSFER` of the pair and the day, see Facts                          |
 | What is this contract? What can its owner do?                | `facts`    | `Contract` by its address, see Facts: one contract by its address      |
@@ -573,7 +574,7 @@ RETURN p.address AS pool, b.address AS receiver, sum(r.usd) AS removed_usd, max(
 
 `ADDED_LIQUIDITY` and `REMOVED_LIQUIDITY` have one link per party, pool and asset. A link carries `asset` (the token's contract in full, or `NATIVE` for the chain's own coin), `event_count`, `amount_raw_sum` (the exact total of that asset in base units, as text), `usd`, `unpriced_count`, `first_seen_height` and `last_seen_height`. `REMOVED_LIQUIDITY` adds `fees_raw_sum` (exact, that asset only), `receiver_added_usd` and `receiver_provided`. `receiver_added_usd` is the USD the receiver added to the same pool over every asset, so it repeats on each link of the pair: sum `usd` over the links, as above, and take `receiver_added_usd` once with `max()`, never `sum()`. A receiver's profit from a pool is that sum minus `receiver_added_usd`. There is no `totals_raw` map. `asset_key` is bookkeeping, as on `TRANSFERRED`.
 
-Bridges: the remote chains an address used. A `:Chain` is no `Address`: two users of one bridge are not connected through it.
+Bridges: the remote chains an address used. A `:Chain` is no `Address`: two users of one bridge are not connected through it. The top wallets of a bridge, or the busiest bridge, in a window of days is one call of `aml_bridge_top_wallets`.
 
 ```cypher
 USE topology

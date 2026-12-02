@@ -56,6 +56,8 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   trade_volume_origin: ['network', 'token', 'as_of'],
   // A local tool of the proxy (src/mcp/top-counterparties.ts): the biggest receivers or senders of one address in a window.
   aml_top_counterparties: ['network', 'address', 'side', 'days', 'limit'],
+  // A local tool of the proxy (src/mcp/bridge-top-wallets.ts): the wallets that used a bridge the most in a window.
+  aml_bridge_top_wallets: ['network', 'direction', 'days', 'limit', 'endpoint', 'remote_network'],
 }
 
 export function isHiddenRemoteToolName(name: string): boolean {

@@ -271,6 +271,18 @@ describe('aml_top_counterparties: the call', () => {
     expect(result.content[0]!.text).toContain('not "no counterparties"')
   })
 
+  it('ends the search on an empty list, distinct from could not read', async () => {
+    const { deps, queries, batches } = harness([])
+    const out = await call(deps, { side: 'senders' })
+    expect(queries).toHaveLength(1)
+    expect(batches).toHaveLength(0)
+    expect(out.counterparties).toEqual([])
+    expect(out.hint).toContain(`${BRIDGE} has no money link of that side in the window`)
+    expect(out.hint).toContain('A pool, a token contract, a router and a bridge hold no money links of their own')
+    expect(out.hint).toMatch(/Do not call again with other days or the other side, and do not rank by hand\.$/)
+    expect(out.hint).not.toContain('send the same call again')
+  })
+
   it('leaves a link at_most when its day read fails', async () => {
     const { deps } = harness([row(9, '5000', BEFORE_WINDOW)])
     deps.graphQueryBatch = async () => {
@@ -310,5 +322,6 @@ describe('aml_top_counterparties: the input', () => {
   it('names the one call in its description, so no host ranks by hand', () => {
     expect(AML_TOP_COUNTERPARTIES_DESCRIPTION).toMatch(/top receivers, top senders/)
     expect(AML_TOP_COUNTERPARTIES_DESCRIPTION).toMatch(/One call answers it: do not rank by hand with graph_query/)
+    expect(AML_TOP_COUNTERPARTIES_DESCRIPTION).toMatch(/A bridge is not an address in the graph; for a bridge use aml_bridge_top_wallets\./)
   })
 })

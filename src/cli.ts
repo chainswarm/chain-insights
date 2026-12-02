@@ -996,6 +996,8 @@ const mcpCommand = program
             await import('./mcp/volume-origin.js')
           const { AML_TOP_COUNTERPARTIES_DESCRIPTION, AML_TOP_COUNTERPARTIES_TITLE, AML_TOP_COUNTERPARTIES_TOOL } =
             await import('./mcp/top-counterparties.js')
+          const { AML_BRIDGE_TOP_WALLETS_DESCRIPTION, AML_BRIDGE_TOP_WALLETS_TITLE, AML_BRIDGE_TOP_WALLETS_TOOL } =
+            await import('./mcp/bridge-top-wallets.js')
           console.log('')
           console.log(
             formatToolsTable(
@@ -1007,6 +1009,7 @@ const mcpCommand = program
                 { name: AML_TOKEN_RISK_TOOL, description: `${AML_TOKEN_RISK_TITLE}. ${AML_TOKEN_RISK_DESCRIPTION}` },
                 { name: TRADE_VOLUME_ORIGIN_TOOL, description: `${TRADE_VOLUME_ORIGIN_TITLE}. ${TRADE_VOLUME_ORIGIN_DESCRIPTION}` },
                 { name: AML_TOP_COUNTERPARTIES_TOOL, description: `${AML_TOP_COUNTERPARTIES_TITLE}. ${AML_TOP_COUNTERPARTIES_DESCRIPTION}` },
+                { name: AML_BRIDGE_TOP_WALLETS_TOOL, description: `${AML_BRIDGE_TOP_WALLETS_TITLE}. ${AML_BRIDGE_TOP_WALLETS_DESCRIPTION}` },
               ],
               'Local proxy tool'
             )
@@ -1161,6 +1164,32 @@ mcpCommand.addCommand(
                   (await client.callTool({ name: 'graph_query', arguments: queryArgs })) as Answer,
                 graphQueryBatch: async (batchArgs) =>
                   (await client.callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
+                describeFailure: (err) => (err as Error).message,
+              }
+            )
+          )
+          console.log(result.content[0]?.text ?? '')
+          if (result.isError) process.exitCode = 1
+          return
+        }
+
+        if (tool === 'aml_bridge_top_wallets') {
+          // The proxy's local tool, run here with the CLI's own graph session.
+          const { handleAmlBridgeTopWallets } = await import('./mcp/bridge-top-wallets.js')
+          type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
+          const result = await withGraphMcpClient('chain-insights-cli-bridge-top-wallets', (client) =>
+            handleAmlBridgeTopWallets(
+              {
+                network: args['network'],
+                direction: args['direction'],
+                days: args['days'],
+                limit: args['limit'],
+                endpoint: args['endpoint'],
+                remote_network: args['remote_network'],
+              },
+              {
+                graphQuery: async (queryArgs) =>
+                  (await client.callTool({ name: 'graph_query', arguments: queryArgs })) as Answer,
                 describeFailure: (err) => (err as Error).message,
               }
             )

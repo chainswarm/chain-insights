@@ -39,7 +39,8 @@ export const AML_TOP_COUNTERPARTIES_TITLE = 'Top counterparties in a window'
 
 export const AML_TOP_COUNTERPARTIES_DESCRIPTION =
   'Answers who received the most from one address, or who sent the most to it, in the last N days: top receivers, top senders, ' +
-  'the biggest counterparties of a bridge, an exchange wallet or any wallet in a window. One call answers it: do not rank by hand with graph_query or graph_query_batch. ' +
+  'the biggest counterparties of an exchange wallet or any wallet in a window. One call answers it: do not rank by hand with graph_query or graph_query_batch. ' +
+  'A bridge is not an address in the graph; for a bridge use aml_bridge_top_wallets. ' +
   'side is "receivers" (addresses this address paid, the default) or "senders" (addresses that paid it); days is 1 to 30 (default 7): the last days whole UTC days plus today so far; limit is 1 to 20 (default 10). ' +
   'It reads the money links of the address active in the window, anchored on the address, and the day totals of a link that started before the window, billed as any read. ' +
   'Each counterparty carries tokens_worth_usd and transfers in the window, and basis: exact (the link started in the window), day_reads (summed from the day totals) or at_most (an upper bound the tool could not narrow). ' +
@@ -416,8 +417,10 @@ function hintFor(result: Omit<AmlTopCounterpartiesResult, 'hint'>): string {
   const span = `from ${window.from_day} through ${window.to_day} (today so far, UTC)`
   if (result.counterparties.length === 0) {
     return (
-      `${ANSWER_HINT} Say: the graph shows no money link of ${who} ${span}. ` +
-      'That covers this window only: never say the address was never active.'
+      `${ANSWER_HINT} Say: the graph shows no money link of ${who} ${span}: ${address} has no money link of that side in the window. ` +
+      'A pool, a token contract, a router and a bridge hold no money links of their own, so an empty list for one of them is the answer. ' +
+      'That covers this window only: never say the address was never active. ' +
+      'Do not call again with other days or the other side, and do not rank by hand.'
     )
   }
   const parts = [

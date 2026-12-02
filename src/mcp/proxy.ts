@@ -146,6 +146,19 @@ import {
   handleAmlTopCounterparties,
   type TopCounterpartiesDependencies,
 } from './top-counterparties.js'
+import {
+  AML_BRIDGE_TOP_WALLETS_ANNOTATIONS,
+  AML_BRIDGE_TOP_WALLETS_TITLE,
+  AML_BRIDGE_TOP_WALLETS_TOOL,
+  AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
+  BRIDGE_DIRECTIONS,
+  DAYS_DEFAULT as BRIDGE_DAYS_DEFAULT,
+  DAYS_MAX as BRIDGE_DAYS_MAX,
+  LIMIT_DEFAULT as BRIDGE_LIMIT_DEFAULT,
+  LIMIT_MAX as BRIDGE_LIMIT_MAX,
+  handleAmlBridgeTopWallets,
+  type BridgeTopWalletsDependencies,
+} from './bridge-top-wallets.js'
 
 export const LOCAL_TOOL_NAMES = new Set([
   'meta_network_capabilities',
@@ -163,6 +176,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   AML_TOKEN_RISK_TOOL,
   TRADE_VOLUME_ORIGIN_TOOL,
   AML_TOP_COUNTERPARTIES_TOOL,
+  AML_BRIDGE_TOP_WALLETS_TOOL,
   'wallet_balance',
   'wallet_topup',
   SUBSCRIPTION_TOPUP_TOOL,
@@ -273,6 +287,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [AML_TOKEN_RISK_TOOL]: AML_TOKEN_RISK_DESCRIPTION,
   [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
   [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
+  [AML_BRIDGE_TOP_WALLETS_TOOL]: AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
   meta_usage_status: "Return the caller's public free graph_query quota for the current UTC day.",
   meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
   meta_help: 'Show a short guide to Chain Insights tools and workflow.',
@@ -1660,7 +1675,7 @@ export async function createProxy(): Promise<void> {
         address: z
           .string()
           .min(1)
-          .describe('The address whose counterparties are ranked, such as a bridge or a wallet: 0x plus 40 hex characters, any case. A name is not an address: look it up first.'),
+          .describe('The address whose counterparties are ranked, such as an exchange wallet or any wallet: 0x plus 40 hex characters, any case. A name is not an address: look it up first. A bridge is not an address: use aml_bridge_top_wallets.'),
         side: z
           .string()
           .optional()
@@ -1677,6 +1692,49 @@ export async function createProxy(): Promise<void> {
       annotations: AML_TOP_COUNTERPARTIES_ANNOTATIONS,
     },
     async (args) => handleAmlTopCounterparties(args, topCounterpartiesDependencies)
+  )
+
+  // aml_bridge_top_wallets: a bridge becomes the wallets that received the
+  // most from it, or sent the most out through it, over the last N UTC days.
+  // A bridge is a :Chain endpoint, not an address: the head and one block for
+  // the window height, the busiest endpoint when none is named, then one read
+  // of its wallets anchored on the endpoint, billed as any read.
+  const bridgeTopWalletsDependencies: BridgeTopWalletsDependencies = {
+    graphQuery: tokenDependencies.graphQuery,
+    unavailable: tokenDependencies.unavailable,
+    describeFailure: dexDependencies.describeFailure,
+  }
+  server.registerTool(
+    AML_BRIDGE_TOP_WALLETS_TOOL,
+    {
+      title: AML_BRIDGE_TOP_WALLETS_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_BRIDGE_TOP_WALLETS_TOOL],
+      inputSchema: {
+        network: NETWORK_SCHEMA,
+        direction: z
+          .string()
+          .optional()
+          .describe(`${BRIDGE_DIRECTIONS.map((d) => `"${d}"`).join(' or ')}: "arrivals" are wallets that received tokens from a bridge (the default), "departures" wallets that sent tokens out through one.`),
+        days: z
+          .number()
+          .optional()
+          .describe(`Whole UTC days back, 1 to ${BRIDGE_DAYS_MAX} (default ${BRIDGE_DAYS_DEFAULT}); today so far is always added.`),
+        limit: z
+          .number()
+          .optional()
+          .describe(`How many wallets to return, 1 to ${BRIDGE_LIMIT_MAX} (default ${BRIDGE_LIMIT_DEFAULT}).`),
+        endpoint: z
+          .string()
+          .optional()
+          .describe('Optional: the bridge endpoint as the graph names it, 0x plus 40 or 64 hex characters. Leave it out and the tool picks the busiest bridge of the window.'),
+        remote_network: z
+          .string()
+          .optional()
+          .describe('Optional, only with endpoint: the remote chain to keep, such as "ethereum" or "base", when the endpoint serves several.'),
+      },
+      annotations: AML_BRIDGE_TOP_WALLETS_ANNOTATIONS,
+    },
+    async (args) => handleAmlBridgeTopWallets(args, bridgeTopWalletsDependencies)
   )
 
   // One reader for the tool and for the browser page's free-credits meter.
