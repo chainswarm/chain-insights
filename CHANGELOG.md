@@ -3,6 +3,22 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.97.0] - 2026-12-02
+
+### Added
+
+- `aml_top_counterparties`: the biggest receivers of one address, or its
+  biggest senders, over the last 1 to 30 UTC days plus today, in one call.
+  One topology read of the address's money links active in the window; a
+  link that started before the window is read day by day only while it could
+  still reach the list, under a fixed budget. Each counterparty says whether
+  its total is exact, summed from day reads, or an upper bound, and
+  `complete` says whether more reads could change the list. Also
+  `cia mcp call aml_top_counterparties`.
+- Skill `chain-insights-cypher`: a top list of receivers or senders in a
+  window of days routes to `aml_top_counterparties`.
+- Plugin eval `top-counterparties-receivers-of-a-bridge`.
+
 ## [0.96.4] - 2026-12-01
 
 ### Changed

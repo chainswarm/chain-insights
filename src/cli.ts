@@ -994,6 +994,8 @@ const mcpCommand = program
             await import('./mcp/token-risk.js')
           const { TRADE_VOLUME_ORIGIN_DESCRIPTION, TRADE_VOLUME_ORIGIN_TITLE, TRADE_VOLUME_ORIGIN_TOOL } =
             await import('./mcp/volume-origin.js')
+          const { AML_TOP_COUNTERPARTIES_DESCRIPTION, AML_TOP_COUNTERPARTIES_TITLE, AML_TOP_COUNTERPARTIES_TOOL } =
+            await import('./mcp/top-counterparties.js')
           console.log('')
           console.log(
             formatToolsTable(
@@ -1004,6 +1006,7 @@ const mcpCommand = program
                 { name: AML_ADDRESS_RISK_TOOL, description: `${AML_ADDRESS_RISK_TITLE}. ${AML_ADDRESS_RISK_DESCRIPTION}` },
                 { name: AML_TOKEN_RISK_TOOL, description: `${AML_TOKEN_RISK_TITLE}. ${AML_TOKEN_RISK_DESCRIPTION}` },
                 { name: TRADE_VOLUME_ORIGIN_TOOL, description: `${TRADE_VOLUME_ORIGIN_TITLE}. ${TRADE_VOLUME_ORIGIN_DESCRIPTION}` },
+                { name: AML_TOP_COUNTERPARTIES_TOOL, description: `${AML_TOP_COUNTERPARTIES_TITLE}. ${AML_TOP_COUNTERPARTIES_DESCRIPTION}` },
               ],
               'Local proxy tool'
             )
@@ -1135,6 +1138,27 @@ mcpCommand.addCommand(
               { network: args['network'], address: args['address'] },
               {
                 loadExchangeRegistry: (network) => loadExchangeRegistry(network),
+                graphQueryBatch: async (batchArgs) =>
+                  (await client.callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
+                describeFailure: (err) => (err as Error).message,
+              }
+            )
+          )
+          console.log(result.content[0]?.text ?? '')
+          if (result.isError) process.exitCode = 1
+          return
+        }
+
+        if (tool === 'aml_top_counterparties') {
+          // The proxy's local tool, run here with the CLI's own graph session.
+          const { handleAmlTopCounterparties } = await import('./mcp/top-counterparties.js')
+          type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
+          const result = await withGraphMcpClient('chain-insights-cli-top-counterparties', (client) =>
+            handleAmlTopCounterparties(
+              { network: args['network'], address: args['address'], side: args['side'], days: args['days'], limit: args['limit'] },
+              {
+                graphQuery: async (queryArgs) =>
+                  (await client.callTool({ name: 'graph_query', arguments: queryArgs })) as Answer,
                 graphQueryBatch: async (batchArgs) =>
                   (await client.callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
                 describeFailure: (err) => (err as Error).message,
