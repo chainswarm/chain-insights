@@ -3,6 +3,15 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.97.2] - 2026-12-02
+
+### Changed
+
+- The version that brings the tools of 0.81 to 0.97 to the `latest` tag.
+  A build published as `latest` reads the production endpoint,
+  `https://mcp.chain-insights.ai/`, by default; a build published as `next`
+  reads the staging endpoint. No tool changed since 0.97.1.
+
 ## [0.97.1] - 2026-12-02
 
 ### Added
