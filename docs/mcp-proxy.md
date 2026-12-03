@@ -101,6 +101,8 @@ The proxy:
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
+| `trade_smart_flow`           | What smart wallets, judged by their past round trips, traded on one day             |
+| `trade_token_smart_money`    | What smart wallets did in one token, day by day                                     |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
 | `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
