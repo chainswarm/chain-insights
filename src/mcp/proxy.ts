@@ -159,6 +159,21 @@ import {
   handleAmlBridgeTopWallets,
   type BridgeTopWalletsDependencies,
 } from './bridge-top-wallets.js'
+import {
+  LIMIT_DEFAULT as SMART_LIMIT_DEFAULT,
+  LIMIT_MAX as SMART_LIMIT_MAX,
+  SMART_MONEY_ANNOTATIONS,
+  SMART_STYLES,
+  TRADE_SMART_FLOW_DESCRIPTION,
+  TRADE_SMART_FLOW_TITLE,
+  TRADE_SMART_FLOW_TOOL,
+  TRADE_TOKEN_SMART_MONEY_DESCRIPTION,
+  TRADE_TOKEN_SMART_MONEY_TITLE,
+  TRADE_TOKEN_SMART_MONEY_TOOL,
+  handleTradeSmartFlow,
+  handleTradeTokenSmartMoney,
+  type SmartMoneyDependencies,
+} from './smart-money.js'
 
 export const LOCAL_TOOL_NAMES = new Set([
   'meta_network_capabilities',
@@ -177,6 +192,8 @@ export const LOCAL_TOOL_NAMES = new Set([
   TRADE_VOLUME_ORIGIN_TOOL,
   AML_TOP_COUNTERPARTIES_TOOL,
   AML_BRIDGE_TOP_WALLETS_TOOL,
+  TRADE_SMART_FLOW_TOOL,
+  TRADE_TOKEN_SMART_MONEY_TOOL,
   'wallet_balance',
   'wallet_topup',
   SUBSCRIPTION_TOPUP_TOOL,
@@ -288,6 +305,8 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
   [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
   [AML_BRIDGE_TOP_WALLETS_TOOL]: AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
+  [TRADE_SMART_FLOW_TOOL]: TRADE_SMART_FLOW_DESCRIPTION,
+  [TRADE_TOKEN_SMART_MONEY_TOOL]: TRADE_TOKEN_SMART_MONEY_DESCRIPTION,
   meta_usage_status: "Return the caller's public free graph_query quota for the current UTC day.",
   meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
   meta_help: 'Show a short guide to Chain Insights tools and workflow.',
@@ -1735,6 +1754,53 @@ export async function createProxy(): Promise<void> {
       annotations: AML_BRIDGE_TOP_WALLETS_ANNOTATIONS,
     },
     async (args) => handleAmlBridgeTopWallets(args, bridgeTopWalletsDependencies)
+  )
+
+  // trade_smart_flow and trade_token_smart_money: what smart wallets traded,
+  // one USE facts read each (SmartFlow of a day, SmartToken of a token),
+  // billed as any read.
+  const smartMoneyDependencies: SmartMoneyDependencies = {
+    graphQuery: tokenDependencies.graphQuery,
+    unavailable: tokenDependencies.unavailable,
+    describeFailure: dexDependencies.describeFailure,
+  }
+  const smartStyleSchema = z
+    .string()
+    .optional()
+    .describe(`Optional: one trading style, ${SMART_STYLES.map((s) => `"${s}"`).join(', ')}. Leave it out for all four.`)
+  const smartLimitSchema = z
+    .number()
+    .optional()
+    .describe(`How many rows to return, 1 to ${SMART_LIMIT_MAX} (default ${SMART_LIMIT_DEFAULT}).`)
+  server.registerTool(
+    TRADE_SMART_FLOW_TOOL,
+    {
+      title: TRADE_SMART_FLOW_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_SMART_FLOW_TOOL],
+      inputSchema: {
+        network: NETWORK_SCHEMA,
+        day: z.string().optional().describe('The UTC day, YYYY-MM-DD. Leave it out for yesterday.'),
+        style: smartStyleSchema,
+        limit: smartLimitSchema,
+      },
+      annotations: SMART_MONEY_ANNOTATIONS,
+    },
+    async (args) => handleTradeSmartFlow(args, smartMoneyDependencies)
+  )
+  server.registerTool(
+    TRADE_TOKEN_SMART_MONEY_TOOL,
+    {
+      title: TRADE_TOKEN_SMART_MONEY_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_TOKEN_SMART_MONEY_TOOL],
+      inputSchema: {
+        network: NETWORK_SCHEMA,
+        token: z.string().describe('The token contract, 0x and 40 hex characters. For a ticker, call meta_token_lookup first.'),
+        style: smartStyleSchema,
+        limit: smartLimitSchema,
+      },
+      annotations: SMART_MONEY_ANNOTATIONS,
+    },
+    async (args) => handleTradeTokenSmartMoney(args, smartMoneyDependencies)
   )
 
   // One reader for the tool and for the browser page's free-credits meter.
