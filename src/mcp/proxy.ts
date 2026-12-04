@@ -64,7 +64,7 @@ import { GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE } from './judgement-marks.js'
 import { BEHAVIOUR_HINT, GRAPH_QUERY_BEHAVIOUR_SENTENCE } from './behaviour-kinds.js'
 import { connectFresh, connectRemote } from './remote-connect.js'
 import { withTimestampTextResult, withoutUtcProperties } from './timestamp-text.js'
-import { withAnswerHintResult } from './answer-hint.js'
+import { FLOW_GAP_TOOL_GUIDANCE, withAnswerHintResult } from './answer-hint.js'
 import {
   META_DEX_LOOKUP_ANNOTATIONS,
   META_DEX_LOOKUP_DESCRIPTION,
@@ -314,8 +314,8 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
     'Return the Chain Insights rules: how to write graph_query and graph_query_batch reads that are served, how to name columns so the answer is drawn as a graph, a time series or a table, and how to write the answer. Call it once per chat, before the first graph query, when the chain-insights-cypher skill is not loaded. Takes no arguments: send {}.',
   wallet_balance:
     'Show the local Chain Insights payment wallet address, payment network, token, and amount.',
-  graph_query: `${TOOL_RULES_FIRST} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 characters, in your answer: never shorten one with ... or ….`,
-  graph_query_batch: `${TOOL_RULES_FIRST} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 characters.`,
+  graph_query: `${TOOL_RULES_FIRST} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${FLOW_GAP_TOOL_GUIDANCE} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 characters, in your answer: never shorten one with ... or ….`,
+  graph_query_batch: `${TOOL_RULES_FIRST} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. ${FLOW_GAP_TOOL_GUIDANCE} For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 characters.`,
 }
 // Titles for proxied tools whose graph endpoint definition carries none.
 const KNOWN_PUBLIC_TOOL_TITLES: Record<string, string> = {

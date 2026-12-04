@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANSWER_HINT, withAnswerHint, withAnswerHintResult } from '../src/mcp/answer-hint.js'
+import { ANSWER_HINT, FLOW_GAP_HINT, withAnswerHint, withAnswerHintResult } from '../src/mcp/answer-hint.js'
 
 describe('the answer hint on every graph reply', () => {
   it('fills an empty hint and keeps one the server set', () => {
@@ -19,6 +19,17 @@ describe('the answer hint on every graph reply', () => {
     expect((out.structuredContent as { hint: string }).hint).toBe(ANSWER_HINT)
     const prose = { content: [{ type: 'text', text: 'rows below' }], structuredContent, isError: false }
     expect(withAnswerHintResult(prose).content).toEqual(prose.content)
+  })
+
+  it('explains a hosted gap even on a host without skill files', () => {
+    const member = { flow_gaps: [{ label: 'FlowGap', attachment: 'HAS_FLOW_GAP' }] }
+    for (const facts of [{ query: member }, { queries: [member] }]) {
+      const structuredContent = { facts, hint: 'Hosted evidence.' }
+      const result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent }
+      const out = withAnswerHintResult(result)
+      expect(out.structuredContent.hint).toBe(`Hosted evidence. ${FLOW_GAP_HINT}`)
+      expect(JSON.parse(out.content[0].text)).toEqual(out.structuredContent)
+    }
   })
 
   it('names the two rules and nothing else', () => {
