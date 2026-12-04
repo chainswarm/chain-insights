@@ -13,6 +13,13 @@ export const ANSWER_HINT =
   'a transfer moves tokens, so write "tokens worth about N USD", never "sent N USD" or a $ figure; ' +
   'never draw the flows in text, ASCII or Mermaid, the host draws them.'
 
+export const FLOW_GAP_HINT =
+  'A FlowGap is a transaction evidence marker outside money walks. If it supplies next_read, use only its tool and arguments and check the expected block hash. If the read is absent, refused, or inconclusive, report the last verified movement and leave the payer or destination unresolved.'
+
+export const FLOW_GAP_TOOL_GUIDANCE =
+  'For one known transaction, ask USE chain for Transaction.flow_gaps when the network schema lists it. ' +
+  FLOW_GAP_HINT
+
 type TextBlock = { type: string; text?: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -22,6 +29,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** The structured content with the hint set when the server left it empty. */
 export function withAnswerHint(structuredContent: unknown): unknown {
   if (!isRecord(structuredContent) || !isRecord(structuredContent.facts)) return structuredContent
+  const { query, queries } = structuredContent.facts
+  const containsGap = (item: unknown) =>
+    isRecord(item) && Array.isArray(item.flow_gaps) && item.flow_gaps.some((gap) =>
+      isRecord(gap) && gap.label === 'FlowGap' && gap.attachment === 'HAS_FLOW_GAP'
+    )
+  if (containsGap(query) || (Array.isArray(queries) && queries.some(containsGap))) {
+    const current = typeof structuredContent.hint === 'string' ? structuredContent.hint.trim() : ''
+    if (current.includes(FLOW_GAP_HINT)) return structuredContent
+    return { ...structuredContent, hint: `${current || ANSWER_HINT} ${FLOW_GAP_HINT}` }
+  }
   if (typeof structuredContent.hint === 'string' && structuredContent.hint.trim()) return structuredContent
   return { ...structuredContent, hint: ANSWER_HINT }
 }
