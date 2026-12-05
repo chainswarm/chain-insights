@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { toEventSelector } from 'viem'
 import * as z from 'zod'
 
 export const DEX_TRANSACTION_TOOL = 'dex_decode_transaction'
@@ -102,8 +103,8 @@ function pin(raw: unknown) {
   }
 }
 
-const transfer = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
-const curveBuy = '0xec36bf571f136799e8dc0b0b8bea4b04d8bd3d43de838aab0d5fc21d4cbfc455'
+const transfer = toEventSelector('Transfer(address,address,uint256)')
+const curveBuy = toEventSelector('CurveBuy(address,address,uint256,uint256,uint256,uint256)')
 const decoder = 'native-curve-buy'
 const version = '1'
 // Reviewed settlement contracts. Identical event bytes at a new contract nominate it for review.
@@ -361,6 +362,23 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
   }
 }
 
+function unavailable(request: ReturnType<typeof pin>) {
+  return {
+    network: request.network,
+    tx_hash: request.tx_hash,
+    block_hash: request.expected_block_hash,
+    decoder,
+    version,
+    outcome: 'source_unavailable',
+    movements: [],
+    swaps: [],
+  }
+}
+
+export function unavailableDexTransaction(raw: unknown) {
+  return unavailable(pin(raw))
+}
+
 export async function dexTransaction(raw: unknown, call: ToolCall) {
   const request = pin(raw)
   let decoded: ReturnType<typeof decodeDexSource>
@@ -391,16 +409,7 @@ export async function dexTransaction(raw: unknown, call: ToolCall) {
       .parse(response).facts.query.results
     decoded = decodeDexSource(request, rows[0]!.source)
   } catch {
-    return {
-      network: request.network,
-      tx_hash: request.tx_hash,
-      block_hash: request.expected_block_hash,
-      decoder,
-      version,
-      outcome: 'source_unavailable',
-      movements: [],
-      swaps: [],
-    }
+    return unavailable(request)
   }
   const { result, candidates } = decoded
   const reportBudget = AbortSignal.timeout(1500)

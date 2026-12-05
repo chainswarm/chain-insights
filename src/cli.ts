@@ -1,4 +1,4 @@
-import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction } from './mcp/dex-transaction.js'
+import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
 import { Command, Option } from 'commander'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -1058,9 +1058,11 @@ mcpCommand.addCommand(
         }
 
         if (tool === DEX_TRANSACTION_TOOL) {
-          const result = await withGraphMcpClient('chain-insights-cli-dex-transaction', client =>
-            dexTransaction(args, (name, arguments_, signal) => client.callTool({ name, arguments: arguments_ }, undefined, {signal}))
-          )
+          const result = await withGraphMcpClient('chain-insights-cli-dex-transaction', (client) =>
+            dexTransaction(args, (name, arguments_, signal) =>
+              client.callTool({ name, arguments: arguments_ }, undefined, { signal })
+            )
+          ).catch(() => unavailableDexTransaction(args))
           console.log(JSON.stringify(result))
           return
         }
