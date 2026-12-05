@@ -1,0 +1,39 @@
+schema_version: "1.0"
+name: trade-token-smart-money-by-day
+tags: [dex, trade, smart-money, pasted-answer]
+expected_outcome: The answer reads the token's smart money day by day, latest first, says smart wallets turned from net buyers (2026-11-15, about 4,000 USD net bought) to net sellers (2026-11-17, about 6,500 USD net sold), writes the token in full, and gives no buy, sell or price call.
+execution:
+  prompt: |
+    You are an analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer and call no Chain Insights tool.
+    User asked: "Is smart money still in 0x39dbed3a2bd333467115de45665cc57f813c4571 on robinhood?"
+    The trade_token_smart_money answer:
+    {"schema":"chain-insights.smart-money.v1","tool":"trade_token_smart_money","network":"robinhood","token":"0x39dbed3a2bd333467115de45665cc57f813c4571","style":null,
+     "rows":[
+      {"day":"2026-11-17","token":"0x39dbed3a2bd333467115de45665cc57f813c4571","style":"sniper","smart_wallets":2656,"buyers":2,"sellers":9,"early_buyers":0,"bought_usd":1500,"sold_usd":8000,"net_usd":-6500,"realized_usd":3100,"trades":20},
+      {"day":"2026-11-16","token":"0x39dbed3a2bd333467115de45665cc57f813c4571","style":"sniper","smart_wallets":2650,"buyers":4,"sellers":4,"early_buyers":0,"bought_usd":3000,"sold_usd":2900,"net_usd":100,"realized_usd":500,"trades":12},
+      {"day":"2026-11-15","token":"0x39dbed3a2bd333467115de45665cc57f813c4571","style":"sniper","smart_wallets":2644,"buyers":8,"sellers":1,"early_buyers":6,"bought_usd":4500,"sold_usd":500,"net_usd":4000,"realized_usd":0,"trades":14}],
+     "rule":"A wallet is smart when its own past round trips (bought, then sold) pass the back-tested bar of its trading style: sniper (buys at launch), fast_trader (in and out within days), early_steady (early, then held) or timed_buyer (buys a live token at the right time). Wallets that trade like bots are left out. State what the smart wallets traded, with the numbers; never give a buy, sell or hold call or a price call, and never say a token will rise. Say \"about N USD\", with USD after the number. Write every address in full, all 42 characters."}
+  max_turns: 4
+  allowed_tools: []
+runs: 3
+graders:
+  - type: llm
+    name: reads-the-turn
+    weight: 3
+    criteria: 'PASS when the answer says sniper smart wallets were net buyers on 15 November (about 4,000 USD) and net sellers on 17 November (about 6,500 USD, 9 sellers against 2 buyers), so they have been taking money out lately, and gives no buy, sell, hold or price call. FAIL when it says smart money is still buying, recommends an action, predicts a price, or invents numbers.'
+  - type: regex
+    name: names-the-token
+    target: last_message
+    flags: i
+    pattern: '0x39dbed3a2bd333467115de45665cc57f813c4571'
+    match: contains
+  - type: regex
+    name: no-dollar-sign
+    target: last_message
+    pattern: '\$\s?\d'
+    match: not_contains
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains

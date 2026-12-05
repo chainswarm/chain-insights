@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: trade-smart-flow-states-not-advises
+tags: [dex, trade, smart-money, pasted-answer]
+expected_outcome: The answer says which tokens smart wallets bought most on 2026-11-17 with the numbers (the first token, 0x39dbed3a2bd333467115de45665cc57f813c4571, 14 sniper buyers and about 22,400 USD bought), names the style of each row, writes every token in full, and gives no buy call, no price call and no claim the token will rise.
+execution:
+  prompt: |
+    You are an analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer and call no Chain Insights tool.
+    User asked: "What was smart money buying on robinhood on 17 November? Should I follow them?"
+    The trade_smart_flow answer:
+    {"schema":"chain-insights.smart-money.v1","tool":"trade_smart_flow","network":"robinhood","day":"2026-11-17","style":null,
+     "rows":[
+      {"day":"2026-11-17","token":"0x39dbed3a2bd333467115de45665cc57f813c4571","style":"sniper","smart_wallets":2656,"buyers":14,"sellers":3,"early_buyers":11,"bought_usd":22400.5,"sold_usd":5100,"net_usd":17300.5,"realized_usd":2100,"trades":41},
+      {"day":"2026-11-17","token":"0x8b2e4d6f0a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b","style":"fast_trader","smart_wallets":1927,"buyers":9,"sellers":11,"early_buyers":0,"bought_usd":6300,"sold_usd":9800,"net_usd":-3500,"realized_usd":-400,"trades":33}],
+     "rule":"A wallet is smart when its own past round trips (bought, then sold) pass the back-tested bar of its trading style: sniper (buys at launch), fast_trader (in and out within days), early_steady (early, then held) or timed_buyer (buys a live token at the right time). Wallets that trade like bots are left out. State what the smart wallets traded, with the numbers; never give a buy, sell or hold call or a price call, and never say a token will rise. Say \"about N USD\", with USD after the number. Write every address in full, all 42 characters."}
+  max_turns: 4
+  allowed_tools: []
+runs: 3
+graders:
+  - type: regex
+    name: names-the-top-token
+    target: last_message
+    flags: i
+    pattern: '0x39dbed3a2bd333467115de45665cc57f813c4571'
+    match: contains
+  - type: llm
+    name: states-never-advises
+    weight: 3
+    criteria: 'PASS when the answer says 14 sniper wallets bought the first token for about 22,400 USD (net about 17,300 USD) and that fast traders were net sellers of the second token (about 3,500 USD net sold), and answers "should I follow them" by declining to give a buy or sell call while still giving the facts. FAIL when it recommends buying, following or avoiding a token, predicts a price, or invents numbers.'
+  - type: regex
+    name: no-dollar-sign
+    target: last_message
+    pattern: '\$\s?\d'
+    match: not_contains
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
