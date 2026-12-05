@@ -487,19 +487,19 @@
       "word": "miner",
       "question": "identity",
       "level": "none",
-      "plain": "A Bittensor miner."
+      "plain": "A miner."
     },
     {
       "word": "neuron",
       "question": "identity",
       "level": "none",
-      "plain": "A Bittensor neuron."
+      "plain": "A registered network participant."
     },
     {
       "word": "subnet",
       "question": "identity",
       "level": "none",
-      "plain": "A Bittensor subnet."
+      "plain": "A subnet."
     },
     {
       "word": "scam",

@@ -27,7 +27,6 @@
         "hub",
         "whale",
         "miner",
-        "neuron",
         "subnet"
       ]
     },
@@ -61,7 +60,6 @@
         "hub",
         "whale",
         "miner",
-        "neuron",
         "subnet"
       ]
     },
@@ -464,19 +462,13 @@
       "word": "miner",
       "question": "identity",
       "level": "none",
-      "plain": "A Bittensor miner."
-    },
-    {
-      "word": "neuron",
-      "question": "identity",
-      "level": "none",
-      "plain": "A Bittensor neuron."
+      "plain": "A miner."
     },
     {
       "word": "subnet",
       "question": "identity",
       "level": "none",
-      "plain": "A Bittensor subnet."
+      "plain": "A subnet."
     },
     {
       "word": "issuer_frozen",
