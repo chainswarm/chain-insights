@@ -119,6 +119,7 @@ Never touches:
 | `aml_bridge_top_wallets`    | Rank the wallets that bridged in or out the most over the last N days               |
 | `trade_smart_flow`          | What smart wallets, judged by their past round trips, traded on one day            |
 | `trade_token_smart_money`   | What smart wallets did in one token, day by day                                    |
+| `trade_wallet_record`       | One wallet's trading record: round trips won, USD realized, latest round trips     |
 | `meta_usage_status`         | Check the caller's daily free-tier graph query allowance                           |
 | `meta_subscription_status`  | Check your wallet's subscription: days left, today's allowance, payments pending   |
 | `meta_rules`                | Read the answer rules when the `chain-insights-cypher` skill is not loaded         |

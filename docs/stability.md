@@ -37,6 +37,7 @@ The public MCP surface is these twenty-one tools:
 - `aml_bridge_top_wallets`
 - `trade_smart_flow`
 - `trade_token_smart_money`
+- `trade_wallet_record`
 - `meta_rules`
 - `meta_help`
 - `meta_usage_status`

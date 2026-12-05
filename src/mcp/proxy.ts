@@ -175,6 +175,16 @@ import {
   handleTradeTokenSmartMoney,
   type SmartMoneyDependencies,
 } from './smart-money.js'
+import {
+  TRADE_WALLET_RECORD_DESCRIPTION,
+  TRADE_WALLET_RECORD_TITLE,
+  TRADE_WALLET_RECORD_TOOL,
+  LIMIT_DEFAULT as WALLET_RECORD_LIMIT_DEFAULT,
+  LIMIT_MAX as WALLET_RECORD_LIMIT_MAX,
+  WALLET_RECORD_ANNOTATIONS,
+  handleTradeWalletRecord,
+  type WalletRecordDependencies,
+} from './wallet-record.js'
 
 export const LOCAL_TOOL_NAMES = new Set([
   'meta_network_capabilities',
@@ -196,6 +206,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   AML_BRIDGE_TOP_WALLETS_TOOL,
   TRADE_SMART_FLOW_TOOL,
   TRADE_TOKEN_SMART_MONEY_TOOL,
+  TRADE_WALLET_RECORD_TOOL,
   'wallet_balance',
   'wallet_topup',
   SUBSCRIPTION_TOPUP_TOOL,
@@ -309,6 +320,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
   [AML_BRIDGE_TOP_WALLETS_TOOL]: AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
   [TRADE_SMART_FLOW_TOOL]: TRADE_SMART_FLOW_DESCRIPTION,
+  [TRADE_WALLET_RECORD_TOOL]: TRADE_WALLET_RECORD_DESCRIPTION,
   [TRADE_TOKEN_SMART_MONEY_TOOL]: TRADE_TOKEN_SMART_MONEY_DESCRIPTION,
   meta_usage_status: "Return the caller's public free graph_query quota for the current UTC day.",
   meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
@@ -1816,6 +1828,36 @@ export async function createProxy(): Promise<void> {
       annotations: SMART_MONEY_ANNOTATIONS,
     },
     async (args) => handleTradeTokenSmartMoney(args, smartMoneyDependencies)
+  )
+
+  // trade_wallet_record: one wallet's trading record, two USE facts reads
+  // (TraderRecord and TraderRoundTrip of the wallet), billed as any read.
+  const walletRecordDependencies: WalletRecordDependencies = {
+    graphQuery: tokenDependencies.graphQuery,
+    unavailable: tokenDependencies.unavailable,
+    describeFailure: dexDependencies.describeFailure,
+  }
+  server.registerTool(
+    TRADE_WALLET_RECORD_TOOL,
+    {
+      title: TRADE_WALLET_RECORD_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_WALLET_RECORD_TOOL],
+      inputSchema: {
+        network: NETWORK_SCHEMA,
+        wallet: z.string().describe('The wallet, 0x and 40 hex characters.'),
+        from_day: z.string().optional().describe('Optional: the first UTC day of the round trips, YYYY-MM-DD.'),
+        to_day: z
+          .string()
+          .optional()
+          .describe('Optional: the last UTC day of the round trips, YYYY-MM-DD. For the next page, the next_to_day of the last answer.'),
+        limit: z
+          .number()
+          .optional()
+          .describe(`How many round trips to return, 1 to ${WALLET_RECORD_LIMIT_MAX} (default ${WALLET_RECORD_LIMIT_DEFAULT}).`),
+      },
+      annotations: WALLET_RECORD_ANNOTATIONS,
+    },
+    async (args) => handleTradeWalletRecord(args, walletRecordDependencies)
   )
 
   // One reader for the tool and for the browser page's free-credits meter.

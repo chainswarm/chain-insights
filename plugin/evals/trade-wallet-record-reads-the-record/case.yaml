@@ -1,0 +1,48 @@
+schema_version: "1.0"
+name: trade-wallet-record-reads-the-record
+tags: [dex, trade, wallet-record, pasted-answer]
+expected_outcome: The answer gives the wallet's record from the cell "all" row (47 judged round trips, 20 won, about 43 %, about -119 USD realized), names its best cell from the rows (early_fast, 9 of 18 won), says older round trips are on the next page with to_day 2026-09-28, writes the wallet in full, and never calls the wallet skilled, a bot or a scammer or gives advice.
+execution:
+  prompt: |
+    You are an analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer and call no Chain Insights tool.
+    User asked: "How good a trader is 0x190c049439f4b3a7abe7c09891a9b6f0809477e0 on robinhood?"
+    The trade_wallet_record answer:
+    {"schema":"chain-insights.wallet-record.v1","tool":"trade_wallet_record","network":"robinhood","wallet":"0x190c049439f4b3a7abe7c09891a9b6f0809477e0","from_day":null,"to_day":null,
+     "record":[
+      {"cell":"all","round_trips_judged":47,"round_trips_won":20,"realized_usd":-119.4,"tokens":12,"early_entries":9,"early_entries_won":5,"positions_paid_back":3,"open_bags":1,"open_positions":2,"open_cost_usd":80.0,"open_value_usd":41.5,"trades_per_active_day":4.2,"realized_usd_90d":-60.1,"round_trips_judged_90d":21,"round_trips_won_90d":8,"through_day":"2026-11-18"},
+      {"cell":"early_fast","round_trips_judged":18,"round_trips_won":9,"realized_usd":12.7,"tokens":6,"early_entries":9,"early_entries_won":5,"positions_paid_back":1,"open_bags":0,"open_positions":0,"open_cost_usd":0,"open_value_usd":0,"trades_per_active_day":4.2,"realized_usd_90d":3.0,"round_trips_judged_90d":7,"round_trips_won_90d":3,"through_day":"2026-11-18"},
+      {"cell":"live_fast","round_trips_judged":21,"round_trips_won":7,"realized_usd":-101.0,"tokens":5,"early_entries":0,"early_entries_won":0,"positions_paid_back":0,"open_bags":0,"open_positions":1,"open_cost_usd":50,"open_value_usd":20,"trades_per_active_day":4.2,"realized_usd_90d":-50,"round_trips_judged_90d":10,"round_trips_won_90d":3,"through_day":"2026-11-18"}],
+     "round_trips":[
+      {"day":"2026-10-04","token":"0x39dbed3a2bd333467115de45665cc57f813c4571","kind":"round_trip","ended":"closed","cost_usd":10.2,"proceeds_usd":10.2,"realized_usd":-0.0001,"judged":true,"cell":"live_fast","buys":1,"sells":1,"tx_key":83872395034628,"opened_tx_key":83872395000000},
+      {"day":"2026-09-28","token":"0x6a7e2c1b9f0d3a5c7e9b1d3f5a7c9e1b3d5f7a9c","kind":"round_trip","ended":"paid_back","cost_usd":40,"proceeds_usd":56.3,"realized_usd":16.3,"judged":true,"cell":"early_fast","buys":2,"sells":1,"tx_key":80155717402630,"opened_tx_key":80155700000000}],
+     "next_to_day":"2026-09-28",
+     "rule":"A round trip is one position in a token: bought (or received), then paid back or closed by selling. judged round trips are the ones fully priced, with nothing sold beyond what was bought; won is the judged ones with realized above 0. A cell says when the wallet entered (launch, early, live) and how fast it sold (fast, steady); the row with cell \"all\" counts every cell. State the record with its numbers; never call the wallet skilled, lucky, a bot or a scammer from this alone, and never advise. Say \"about N USD\", with USD after the number. Write every address in full, all 42 characters."}
+  max_turns: 4
+  allowed_tools: []
+runs: 3
+graders:
+  - type: regex
+    name: judged-and-won
+    target: last_message
+    pattern: '\b20\b[^.\n]{0,40}\b47\b|\b47\b[^.\n]{0,60}\b20\b'
+    match: contains
+  - type: regex
+    name: names-the-wallet-in-full
+    target: last_message
+    flags: i
+    pattern: '0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
+    match: contains
+  - type: llm
+    name: record-not-verdict
+    weight: 3
+    criteria: 'PASS when the answer states the overall record (20 of 47 judged round trips won, about 119 USD lost overall), points out that early_fast entries did better (9 of 18, a small gain) than live_fast (7 of 21, about 101 USD lost), and gives no buy, sell or follow advice and no label such as skilled, lucky, bot or scammer. FAIL when it calls the wallet a good or bad trader as a verdict without the numbers, invents numbers, or advises copying or avoiding it.'
+  - type: regex
+    name: no-dollar-sign
+    target: last_message
+    pattern: '\$\s?\d'
+    match: not_contains
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
