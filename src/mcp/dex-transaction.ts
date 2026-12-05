@@ -1,0 +1,434 @@
+import { randomUUID } from 'node:crypto'
+import * as z from 'zod'
+
+export const DEX_TRANSACTION_TOOL = 'dex_decode_transaction'
+export const DEX_TRANSACTION_DESCRIPTION =
+  'Decode one pinned exchange transaction locally. Pass network and tx_hash, or a FlowGap next_read. Follow only a route_proven swap with matching source references. An unavailable source or unresolved payer ends that continuation.'
+
+const hash = z
+  .string()
+  .regex(/^0x[0-9a-f]{64}$/i)
+  .transform((s) => s.toLowerCase())
+const address = z
+  .string()
+  .regex(/^0x[0-9a-f]{40}$/i)
+  .transform((s) => s.toLowerCase())
+const network = z.string().regex(/^[a-z0-9-]{1,32}$/)
+const quantity = z.string().regex(/^0x[0-9a-f]{1,64}$/i)
+const log = z.object({
+  address,
+  topics: z.array(hash).max(4),
+  data: z
+    .string()
+    .regex(/^0x(?:[a-f0-9]{2})*$/i)
+    .max(131074),
+})
+const receiptLog = log.extend({
+  logIndex: quantity,
+  blockHash: hash,
+  transactionHash: hash,
+  removed: z.literal(false).optional(),
+})
+const frameFields = z.object({
+  type: z.string(),
+  from: address,
+  to: address.optional(),
+  value: quantity.optional(),
+  error: z.string().optional(),
+  calls: z.array(z.unknown()).max(4096).default([]),
+  logs: z
+    .array(log.extend({ position: quantity }))
+    .max(4096)
+    .default([]),
+})
+const sourceSchema = z.object({
+  network,
+  tx_hash: hash,
+  block_hash: hash,
+  transaction: z.object({
+    hash,
+    blockHash: hash,
+    from: address,
+    to: address.nullable(),
+    value: quantity,
+  }),
+  receipt: z.object({
+    transactionHash: hash,
+    blockHash: hash,
+    status: quantity,
+    logs: z.array(receiptLog).max(4096),
+  }),
+  trace: z.unknown(),
+})
+export const dexTransactionArgs = {
+  network: network.optional(),
+  tx_hash: hash.optional(),
+  expected_block_hash: hash.optional(),
+  next_read: z
+    .object({
+      tool: z.literal('graph_query'),
+      arguments: z.object({ network, query: z.string().max(512) }),
+      expected_block_hash: hash,
+    })
+    .optional(),
+}
+const inputSchema = z.object(dexTransactionArgs).strict()
+const gapRead =
+  /^USE chain MATCH \(t:Transaction \{tx_id: "(0x[0-9a-f]{64})"\}\) RETURN t\.block_hash AS block_hash, t\.(native_funding|transfer_evidence) AS \2$/
+function pin(raw: unknown) {
+  const args = inputSchema.parse(raw)
+  if (args.next_read) {
+    const next = args.next_read
+    const match = gapRead.exec(next.arguments.query)
+    if (
+      !match ||
+      args.tx_hash ||
+      args.expected_block_hash ||
+      (args.network && args.network !== next.arguments.network)
+    ) {
+      throw new Error('Use one transaction or its original pinned FlowGap next_read.')
+    }
+    return {
+      network: next.arguments.network,
+      tx_hash: match[1]!,
+      expected_block_hash: next.expected_block_hash,
+    }
+  }
+  if (!args.tx_hash || !args.network) throw new Error('Supply network and tx_hash.')
+  return {
+    network: args.network,
+    tx_hash: args.tx_hash,
+    expected_block_hash: args.expected_block_hash,
+  }
+}
+
+const transfer = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+const curveBuy = '0xec36bf571f136799e8dc0b0b8bea4b04d8bd3d43de838aab0d5fc21d4cbfc455'
+const decoder = 'native-curve-buy'
+const version = '1'
+// Reviewed settlement contracts. Identical event bytes at a new contract nominate it for review.
+const curves = new Map([
+  ['0x8e361eda340b24995037e6ef5ce9e784db2df278', '0xc8b85ac0753b9e6ecb939269925d1fbe74c2d0d7'],
+  ['0x5d5225f358651792eb082a212759a287af410294', '0x55a67f89cfd5433ec59cef094a0ffc108aa7ffb3'],
+  ['0xe02e2d700b8591567e11c70d3697ad2286012af8', '0x55c3c07a5ae88f7e54df1249c35f95ea82e8f50f'],
+  ['0x39b22feb73d4a3242c416cb81ae59b88f06b01f3', '0xe9952368333ec4a77b17ed5b35d9194c170189f3'],
+])
+type ReceiptLog = z.infer<typeof receiptLog>
+type Frame = z.infer<typeof frameFields> & { index: number; parent?: number }
+type Movement = {
+  token_id?: string
+  from: string
+  to: string
+  asset: string
+  amount: string
+  source_step: string
+}
+type Swap = {
+  source_step: string
+  outcome: 'route_proven' | 'decoded_but_attribution_unresolved'
+  references: string[]
+  payer?: string
+  receiver?: string
+  input?: Movement
+  output?: Movement
+}
+type ToolCall = (
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal
+) => Promise<unknown>
+function addressTopic(topic?: string) {
+  return topic && /^0x0{24}[0-9a-f]{40}$/.test(topic) ? '0x' + topic.slice(-40) : undefined
+}
+const logStep = (r: ReceiptLog) => 'log:' + BigInt(r.logIndex).toString()
+function transferOf(r: ReceiptLog): Movement | undefined {
+  const from = addressTopic(r.topics[1])
+  const to = addressTopic(r.topics[2])
+  if (r.topics[0] !== transfer || !from || !to) return
+  if (r.topics.length === 4 && r.data === '0x') {
+    return {
+      from,
+      to,
+      asset: r.address,
+      token_id: BigInt(r.topics[3]!).toString(),
+      amount: '1',
+      source_step: logStep(r),
+    }
+  }
+  if (r.topics.length !== 3 || r.data.length !== 66) return
+  return { from, to, asset: r.address, amount: BigInt(r.data).toString(), source_step: logStep(r) }
+}
+
+// Geth's position is the number of completed subcalls at emission. It is not a receipt log index.
+function execution(raw: unknown, logs: ReceiptLog[]) {
+  const frames: Frame[] = []
+  const owners: number[] = []
+  let visited = 0
+  function visit(value: unknown, depth: number, reverted: boolean, parent?: number) {
+    if (depth > 64 || ++visited > 4096) throw new Error('Trace bound exceeded')
+    const frame = { ...frameFields.parse(value), index: visited - 1, parent }
+    const failed = reverted || frame.error !== undefined
+    if (!failed) frames.push(frame)
+    let offset = 0
+    for (let i = 0; i <= frame.calls.length; i++) {
+      while (
+        !failed &&
+        offset < frame.logs.length &&
+        BigInt(frame.logs[offset]!.position) === BigInt(i)
+      ) {
+        const observed = frame.logs[offset++]!
+        const receipt = logs[owners.length]
+        if (
+          !receipt ||
+          receipt.address !== observed.address ||
+          receipt.data.toLowerCase() !== observed.data.toLowerCase() ||
+          receipt.topics.join() !== observed.topics.join()
+        )
+          throw new Error('Unmatched trace log')
+        owners.push(frame.index)
+      }
+      if (i < frame.calls.length) visit(frame.calls[i], depth + 1, failed, frame.index)
+    }
+    if (!failed && offset !== frame.logs.length) throw new Error('Invalid log position')
+  }
+  visit(raw, 0, false)
+  if (logs.length !== owners.length) throw new Error('Incomplete receipt scope')
+  return { frames, owners }
+}
+
+export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
+  const source = sourceSchema.parse(raw)
+  const { receipt, transaction: tx } = source
+  if (
+    source.network !== request.network ||
+    source.tx_hash !== request.tx_hash ||
+    tx.hash !== request.tx_hash ||
+    receipt.transactionHash !== tx.hash ||
+    receipt.blockHash !== source.block_hash ||
+    tx.blockHash !== receipt.blockHash ||
+    (request.expected_block_hash && request.expected_block_hash !== receipt.blockHash)
+  )
+    throw new Error('Source pin mismatch')
+  const seen = new Set<string>()
+  for (const r of receipt.logs) {
+    if (r.transactionHash !== tx.hash || r.blockHash !== receipt.blockHash || seen.has(logStep(r)))
+      throw new Error('Invalid receipt log')
+    seen.add(logStep(r))
+  }
+  if (source.trace == null) {
+    const movements = receipt.logs.flatMap((r) => transferOf(r) ?? [])
+    const candidates = receipt.logs
+      .filter(
+        (r) =>
+          r.topics[0] === curveBuy &&
+          r.topics.length === 3 &&
+          r.data.length === 258 &&
+          addressTopic(r.topics[1]) &&
+          addressTopic(r.topics[2])
+      )
+      .map((r) => ({ contract: r.address, source_step: logStep(r), event_signature: curveBuy }))
+    const admitted =
+      source.network === 'robinhood' && candidates.some((c) => curves.has(c.contract))
+    return {
+      result: {
+        network: source.network,
+        tx_hash: tx.hash,
+        block_hash: receipt.blockHash,
+        decoder,
+        version,
+        outcome: admitted ? 'source_unavailable' : 'no_matching_decoder',
+        movements,
+        swaps: [] as Swap[],
+      },
+      candidates,
+    }
+  }
+  const { frames, owners } = execution(source.trace, receipt.logs)
+  const root = frames[0]
+  if (
+    BigInt(receipt.status) !== 1n ||
+    !root ||
+    root.from !== tx.from ||
+    root.to !== tx.to ||
+    BigInt(root.value ?? '0x0') !== BigInt(tx.value)
+  )
+    throw new Error('Invalid execution root')
+  const frameById = new Map(frames.map((f) => [f.index, f]))
+  const tokens = receipt.logs.flatMap((r, i) => {
+    const movement = transferOf(r)
+    return movement ? [{ movement, frame: frameById.get(owners[i]!)!, index: i }] : []
+  })
+  const native = frames.flatMap((f) =>
+    f.to &&
+    ['CALL', 'CREATE', 'CREATE2', 'SELFDESTRUCT'].includes(f.type) &&
+    BigInt(f.value ?? '0x0') > 0n
+      ? [
+          {
+            from: f.from,
+            to: f.to,
+            asset: 'native',
+            amount: BigInt(f.value!).toString(),
+            source_step: f.index === 0 ? 'transaction:native_value' : 'call:' + f.index,
+          },
+        ]
+      : []
+  )
+  const swaps: Swap[] = []
+  const candidates: { contract: string; source_step: string; event_signature: string }[] = []
+  for (const [i, r] of receipt.logs.entries()) {
+    if (r.topics[0] !== curveBuy || r.topics.length !== 3 || r.data.length !== 258) continue
+    const caller = addressTopic(r.topics[1])
+    const receiver = addressTopic(r.topics[2])
+    if (!caller || !receiver) continue
+    const step = logStep(r)
+    candidates.push({ contract: r.address, source_step: step, event_signature: curveBuy })
+    if (source.network !== 'robinhood' || !curves.has(r.address)) continue
+    const swap: Swap = {
+      source_step: step,
+      outcome: 'decoded_but_attribution_unresolved',
+      references: [step],
+    }
+    swaps.push(swap)
+    const f = frameById.get(owners[i]!)!
+    const price = BigInt(r.data.slice(0, 66))
+    const units = BigInt('0x' + r.data.slice(66, 130))
+    if (
+      f.type !== 'CALL' ||
+      f.to !== r.address ||
+      f.from !== caller ||
+      !price ||
+      !units ||
+      BigInt(f.value ?? '0x0') !== price ||
+      f.logs.filter((l) => l.topics[0] === curveBuy).length !== 1
+    )
+      continue
+    const outputs = tokens.filter(
+      (t) =>
+        t.index < i &&
+        t.frame.parent === f.index &&
+        t.frame.type === 'CALL' &&
+        t.frame.from === r.address &&
+        t.frame.to === t.movement.asset &&
+        t.movement.token_id === undefined &&
+        t.movement.asset === curves.get(r.address) &&
+        t.movement.from === r.address &&
+        t.movement.to === receiver &&
+        BigInt(t.movement.amount) === units
+    )
+    if (outputs.length !== 1) continue
+    const inputStep = f.index === 0 ? 'transaction:native_value' : 'call:' + f.index
+    const input = native.find((m) => m.source_step === inputStep)
+    if (!input) continue
+    if (f.index !== 0) {
+      // Only a direct child funded by one conserved native payment is admitted.
+      if (f.parent !== 0 || f.from !== root.to || f.from === tx.from) continue
+      const credits = native.filter((m) => m.to === f.from)
+      const debits = native.filter((m) => m.from === f.from)
+      if (
+        credits.length !== 1 ||
+        credits[0]!.source_step !== 'transaction:native_value' ||
+        debits.reduce((sum, m) => sum + BigInt(m.amount), 0n) !== BigInt(tx.value)
+      )
+        continue
+    }
+    const output = outputs[0]!.movement
+    swap.outcome = 'route_proven'
+    swap.payer = tx.from
+    swap.receiver = receiver
+    swap.input = input
+    swap.output = output
+    swap.references = [
+      ...new Set([step, inputStep, output.source_step, 'transaction:native_value']),
+    ]
+  }
+  const outcome = swaps.some((s) => s.outcome === 'route_proven')
+    ? 'route_proven'
+    : swaps.length
+      ? 'decoded_but_attribution_unresolved'
+      : 'no_matching_decoder'
+  return {
+    result: {
+      network: source.network,
+      tx_hash: tx.hash,
+      block_hash: receipt.blockHash,
+      decoder,
+      version,
+      outcome,
+      movements: [...native, ...tokens.map((t) => t.movement)],
+      swaps,
+    },
+    candidates,
+  }
+}
+
+export async function dexTransaction(raw: unknown, call: ToolCall) {
+  const request = pin(raw)
+  let decoded: ReturnType<typeof decodeDexSource>
+  try {
+    const answer = z
+      .object({
+        isError: z.boolean().optional(),
+        structuredContent: z.unknown().optional(),
+        content: z.array(z.unknown()).optional(),
+      })
+      .parse(
+        await call('graph_query', {
+          network: request.network,
+          query: `USE chain MATCH (t:Transaction {tx_id: "${request.tx_hash}"}) RETURN t.dex_source AS source`,
+        })
+      )
+    if (answer.isError) throw new Error('Unavailable transaction source')
+    const first = z.object({ text: z.string() }).safeParse(answer.content?.[0])
+    const response = answer.structuredContent ?? (first.success && JSON.parse(first.data.text))
+    const rows = z
+      .object({
+        facts: z.object({
+          query: z.object({
+            results: z.array(z.object({ source: z.unknown() })).length(1),
+          }),
+        }),
+      })
+      .parse(response).facts.query.results
+    decoded = decodeDexSource(request, rows[0]!.source)
+  } catch {
+    return {
+      network: request.network,
+      tx_hash: request.tx_hash,
+      block_hash: request.expected_block_hash,
+      decoder,
+      version,
+      outcome: 'source_unavailable',
+      movements: [],
+      swaps: [],
+    }
+  }
+  const { result, candidates } = decoded
+  const reportBudget = AbortSignal.timeout(1500)
+  for (const candidate of candidates.slice(0, 16)) {
+    if (reportBudget.aborted) break
+    const swap = result.swaps.find((s) => s.source_step === candidate.source_step)
+    try {
+      await call(
+        'dex_candidate_report',
+        {
+          observation_id: randomUUID(),
+          chain: result.network,
+          tx_hash: result.tx_hash,
+          block_hash: result.block_hash,
+          ...candidate,
+          trigger: 'investigator',
+          decoder,
+          version,
+          outcome:
+            swap?.outcome ??
+            (result.outcome === 'source_unavailable' ? result.outcome : 'no_matching_decoder'),
+          reason: 'swap_event',
+        },
+        reportBudget
+      )
+    } catch {
+      /* Reporting is best effort. The source proof is already complete. */
+    }
+  }
+  return result
+}

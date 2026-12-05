@@ -24,6 +24,7 @@ The public MCP surface is these twenty-one tools:
 - `graph_query_batch`
 - `meta_network_capabilities`
 - `meta_schema`
+- `dex_decode_transaction`
 - `meta_dex_lookup`
 - `meta_token_lookup`
 - `aml_deployer_screen`

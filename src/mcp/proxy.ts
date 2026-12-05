@@ -1,3 +1,4 @@
+import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransaction, dexTransactionArgs } from './dex-transaction.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -182,6 +183,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   'meta_subscription_status',
   'meta_help',
   'meta_rules',
+  DEX_TRANSACTION_TOOL,
   META_DEX_LOOKUP_TOOL,
   META_TOKEN_LOOKUP_TOOL,
   AML_DEPLOYER_SCREEN_TOOL,
@@ -295,6 +297,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   meta_network_capabilities:
     'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}.',
   meta_schema: META_SCHEMA_DESCRIPTION,
+  [DEX_TRANSACTION_TOOL]: DEX_TRANSACTION_DESCRIPTION,
   [META_DEX_LOOKUP_TOOL]: META_DEX_LOOKUP_DESCRIPTION,
   [META_TOKEN_LOOKUP_TOOL]: META_TOKEN_LOOKUP_DESCRIPTION,
   [AML_DEPLOYER_SCREEN_TOOL]: AML_DEPLOYER_SCREEN_DESCRIPTION,
@@ -1421,6 +1424,18 @@ export async function createProxy(): Promise<void> {
         : undefined,
     LINK_SHAPE_TTL_MS
   )
+  server.registerTool(DEX_TRANSACTION_TOOL, {
+    title: 'Decode an exchange transaction',
+    description: DEX_TRANSACTION_DESCRIPTION,
+    inputSchema: dexTransactionArgs,
+  }, async args => {
+    const result = await dexTransaction(args, async (name, arguments_, signal) => {
+      await ensureRemote()
+      return remoteClient.callTool({ name, arguments: arguments_ }, undefined, {signal})
+    })
+    return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
+  })
+
   const dexDependencies: DexToolDependencies = {
     loadRegistry: (network) =>
       loadRegistry(network, {

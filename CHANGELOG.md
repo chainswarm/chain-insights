@@ -3,6 +3,12 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.98.0] - 2026-12-05
+
+### Added
+
+- `dex_decode_transaction` reads a pinned receipt and execution trace and decodes supported native curve buys locally. Each proven continuation names its payer, receiver and source steps. Other transfers remain visible for investigation.
+
 ## [0.97.2] - 2026-12-02
 
 ### Changed

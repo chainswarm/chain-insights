@@ -91,6 +91,7 @@ The proxy:
 | ---------------------------- | ------------------------------------------------------------------------------------ |
 | `meta_network_capabilities`  | Show the current Chain Insights network/tool support matrix                          |
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
+| `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
 | `meta_token_lookup`          | Turn a ticker or a token name into every contract that carries it, with its creator  |
 | `aml_deployer_screen`        | Screen who is behind a token or a wallet: launcher, first funder, labels, facts only |

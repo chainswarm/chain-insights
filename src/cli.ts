@@ -1,3 +1,4 @@
+import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction } from './mcp/dex-transaction.js'
 import { Command, Option } from 'commander'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -1002,6 +1003,7 @@ const mcpCommand = program
           console.log(
             formatToolsTable(
               [
+                { name: DEX_TRANSACTION_TOOL, description: DEX_TRANSACTION_DESCRIPTION },
                 { name: META_DEX_LOOKUP_TOOL, description: `${META_DEX_LOOKUP_TITLE}. ${META_DEX_LOOKUP_DESCRIPTION}` },
                 { name: META_TOKEN_LOOKUP_TOOL, description: `${META_TOKEN_LOOKUP_TITLE}. ${META_TOKEN_LOOKUP_DESCRIPTION}` },
                 { name: AML_DEPLOYER_SCREEN_TOOL, description: `${AML_DEPLOYER_SCREEN_TITLE}. ${AML_DEPLOYER_SCREEN_DESCRIPTION}` },
@@ -1052,6 +1054,14 @@ mcpCommand.addCommand(
             json: opts.json,
             refresh: String(args['refresh'] ?? '').toLowerCase() === 'true',
           })
+          return
+        }
+
+        if (tool === DEX_TRANSACTION_TOOL) {
+          const result = await withGraphMcpClient('chain-insights-cli-dex-transaction', client =>
+            dexTransaction(args, (name, arguments_, signal) => client.callTool({ name, arguments: arguments_ }, undefined, {signal}))
+          )
+          console.log(JSON.stringify(result))
           return
         }
 
