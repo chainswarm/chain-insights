@@ -14,7 +14,11 @@ export const ANSWER_HINT =
   'never draw the flows in text, ASCII or Mermaid, the host draws them.'
 
 export const FLOW_GAP_HINT =
-  'A FlowGap is a transaction evidence marker outside money walks. If it supplies next_read, use only its tool and arguments and check the expected block hash. If the read is absent, refused, or inconclusive, report the last verified movement and leave the payer or destination unresolved.'
+  'A FlowGap is a transaction evidence marker outside money walks. ' +
+  'If it supplies next_read, use only its tool and arguments and check the expected block hash. ' +
+  'If the read is absent, refused, or inconclusive, report the last verified movement and leave the payer or destination unresolved. ' +
+  'Cite gap evidence from source_references. Cite any other transfer separately by its own log_index. ' +
+  'Report each observed payout separately. Equal totals alone do not link a particular credit to a payout.'
 
 export const FLOW_GAP_TOOL_GUIDANCE =
   'For one known transaction, ask USE chain for Transaction.flow_gaps when the network schema lists it. ' +
