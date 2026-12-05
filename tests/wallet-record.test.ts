@@ -5,7 +5,7 @@ import {
   WALLET_RECORD_RULE,
   checkWalletRecordArgs,
   handleTradeWalletRecord,
-  nextToDay,
+  nextPage,
   recordQuery,
   roundTripsQuery,
   type RoundTripRow,
@@ -83,10 +83,12 @@ describe('wallet record: the reads', () => {
     expect(() => recordQuery('0x" OR 1=1')).toThrow()
   })
 
-  it('pages back from the oldest day of a full page only', () => {
+  it('pages back from the oldest day of a full page, and always moves back', () => {
     const rows = [{ day: '2026-09-30' }, { day: '2026-09-28' }] as RoundTripRow[]
-    expect(nextToDay(rows, 2)).toBe('2026-09-28')
-    expect(nextToDay(rows, 3)).toBeNull()
+    expect(nextPage(rows, 2)).toEqual({ nextToDay: '2026-09-28', dayCut: null })
+    expect(nextPage(rows, 3)).toEqual({ nextToDay: null, dayCut: null })
+    const oneDay = [{ day: '2026-09-01' }, { day: '2026-09-01' }] as RoundTripRow[]
+    expect(nextPage(oneDay, 2)).toEqual({ nextToDay: '2026-08-31', dayCut: '2026-09-01' })
   })
 })
 
@@ -95,7 +97,7 @@ describe('wallet record: the tool', () => {
     const sent: string[] = []
     const result = await handleTradeWalletRecord(
       { network: 'robinhood', wallet: WALLET, limit: 2 },
-      depsWith(sent, [tripRow('2026-09-30'), tripRow('2026-09-29', 'bag_sale')])
+      depsWith(sent, [tripRow('2026-09-30'), { ...tripRow('2026-09-29', 'bag_sale'), day: '2026-09-29T00:00:00Z' }])
     )
     expect(result.isError).toBe(false)
     expect(sent).toHaveLength(2)
@@ -105,6 +107,7 @@ describe('wallet record: the tool', () => {
       record: [{ cell: 'all', round_trips_judged: 47, round_trips_won: 20 }, { cell: 'early_fast' }],
       round_trips: [{ day: '2026-09-30', token: PONS, kind: 'round_trip', judged: true }, { kind: 'bag_sale' }],
       next_to_day: '2026-09-29',
+      day_cut: null,
       rule: WALLET_RECORD_RULE,
     })
   })

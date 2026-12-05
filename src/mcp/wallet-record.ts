@@ -10,9 +10,10 @@
  *   TraderRoundTrip   the round trips (bought, then sold) and later bag sales,
  *                     latest day first, optionally inside a day range.
  *
- * A full page of round trips carries next_to_day: the oldest day of the page.
- * The next page is the same call with to_day set to it; rows of that day can
- * repeat, and their key (day, tx_key, opened_tx_key, kind) tells them apart.
+ * A full page of round trips carries next_to_day; the next page is the same
+ * call with to_day set to it (nextPage says how it is chosen). Rows of a day
+ * can repeat across pages, and their key (day, tx_key, opened_tx_key, kind)
+ * tells them apart. day_cut names a day with more rows than one page.
  *
  * The input is checked once here (checkWalletRecordArgs), the reads and the
  * rows are pure (recordQuery, roundTripsQuery, recordRowOf, roundTripRowOf),
@@ -42,7 +43,7 @@ export const TRADE_WALLET_RECORD_DESCRIPTION =
   "Answers how one wallet has traded tokens on DEXes: its record of round trips (bought, then sold), how many it won, and the USD it realized, overall and per entry timing and speed, with its round trips latest day first. " +
   'wallet is the 0x address. from_day and to_day (YYYY-MM-DD, UTC) keep the round trips inside a day range; leave them out for the latest. limit is 1 to 100 round trips (default 25). ' +
   'The answer holds record (one row per cell and one with cell "all": round_trips_judged, round_trips_won, realized_usd, tokens, early_entries, open_positions, realized_usd_90d, through_day and more) and round_trips (day, token, kind, ended, cost_usd, proceeds_usd, realized_usd, judged, cell, buys, sells). ' +
-  'When round_trips is a full page, next_to_day is set: call again with to_day = next_to_day for older rows. ' +
+  'When round_trips is a full page, next_to_day is set: call again with to_day = next_to_day for older rows; rows can repeat, tell them apart by day, tx_key, opened_tx_key and kind. day_cut, when set, names a day with more round trips than the page: call with from_day and to_day both that day and limit 100 to see them. ' +
   'No record rows means the wallet made no round trip on a served day. ' +
   WALLET_RECORD_RULE
 
@@ -108,6 +109,7 @@ export interface WalletRecordResult {
   record: RecordRow[]
   round_trips: RoundTripRow[]
   next_to_day: string | null
+  day_cut: string | null
   rule: string
 }
 
@@ -237,6 +239,12 @@ export function roundTripsQuery(wallet: string, fromDay: string | null, toDay: s
   return `USE facts MATCH (t:TraderRoundTrip {${keys.join(', ')}}) RETURN ${items} LIMIT ${limit}`
 }
 
+/** A day as YYYY-MM-DD: the graph answers a DATE as midnight UTC. */
+const dayOrNull = (value: unknown): string | null => {
+  const text = textOrNull(value)
+  return text !== null && /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null
+}
+
 const booleanOrNull = (value: unknown): boolean | null => {
   if (typeof value === 'boolean') return value
   if (value === 1 || value === '1' || value === 'true') return true
@@ -265,7 +273,7 @@ export function recordRowOf(row: Record<string, unknown>): RecordRow | null {
     realized_usd_90d: numberOrNull(row.realized_usd_90d),
     round_trips_judged_90d: numberOrNull(row.round_trips_judged_90d),
     round_trips_won_90d: numberOrNull(row.round_trips_won_90d),
-    through_day: textOrNull(row.through_day),
+    through_day: dayOrNull(row.through_day),
   }
 }
 
@@ -274,7 +282,7 @@ export function roundTripRowOf(row: Record<string, unknown>): RoundTripRow | nul
   const kind = textOrNull(row.row_kind)
   if (kind === null) return null
   return {
-    day: textOrNull(row.day),
+    day: dayOrNull(row.day),
     token: addressOrNull(row.asset_contract),
     kind,
     ended: textOrNull(row.ended),
@@ -290,10 +298,22 @@ export function roundTripRowOf(row: Record<string, unknown>): RoundTripRow | nul
   }
 }
 
-/** The day the next page ends on: the oldest day of a full page, and null for a page that is not full. */
-export function nextToDay(rows: RoundTripRow[], limit: number): string | null {
-  if (rows.length < limit) return null
-  return rows[rows.length - 1]?.day ?? null
+/** The day before a YYYY-MM-DD day. */
+function dayBefore(day: string): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+}
+
+/**
+ * Where the next page starts. A page that is not full is the last: no next page. A full page that
+ * spans several days ends on its oldest day, so the next page reads that day again (its rows can
+ * repeat). A full page of one day cannot move on that way: the next page starts the day before,
+ * and dayCut names the day whose rows beyond the page are not listed.
+ */
+export function nextPage(rows: RoundTripRow[], limit: number): { nextToDay: string | null; dayCut: string | null } {
+  const oldest = rows[rows.length - 1]?.day ?? null
+  if (rows.length < limit || oldest === null) return { nextToDay: null, dayCut: null }
+  if (rows[0]?.day !== oldest) return { nextToDay: oldest, dayCut: null }
+  return { nextToDay: dayBefore(oldest), dayCut: oldest }
 }
 
 // ---------------------------------------------------------------- the shell
@@ -339,6 +359,7 @@ export async function handleTradeWalletRecord(args: unknown, deps: WalletRecordD
   if ('failure' in record) return errorResult(`The wallet record read failed: ${record.failure} ${NOT_AN_ANSWER}`)
   if ('failure' in trips) return errorResult(`The round trips read failed: ${trips.failure} ${NOT_AN_ANSWER}`)
   const roundTrips = trips.rows.map(roundTripRowOf).filter((row): row is RoundTripRow => row !== null)
+  const page = nextPage(roundTrips, limit)
   const result: WalletRecordResult = {
     schema: WALLET_RECORD_SCHEMA,
     tool: TRADE_WALLET_RECORD_TOOL,
@@ -348,7 +369,8 @@ export async function handleTradeWalletRecord(args: unknown, deps: WalletRecordD
     to_day: toDay,
     record: record.rows.map(recordRowOf).filter((row): row is RecordRow => row !== null),
     round_trips: roundTrips,
-    next_to_day: nextToDay(roundTrips, limit),
+    next_to_day: page.nextToDay,
+    day_cut: page.dayCut,
     rule: WALLET_RECORD_RULE,
   }
   return {
