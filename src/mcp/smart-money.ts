@@ -39,7 +39,7 @@ export const LIMIT_MAX = 100
 
 export const SMART_MONEY_RULE =
   'A wallet is smart when its own past round trips (bought, then sold) pass the back-tested bar of its trading style: ' +
-  'sniper (buys at launch), fast_trader (in and out within days), early_steady (early, then held) or timed_buyer (buys a live token at the right time). ' +
+  'sniper (buys at launch), fast_trader (in and out within days), early_steady (early, then held) or timed_buyer (buys a live token at the right time). Wallets that trade like bots are left out. ' +
   'State what the smart wallets traded, with the numbers; never give a buy, sell or hold call or a price call, and never say a token will rise. ' +
   'Say "about N USD", with USD after the number. Write every address in full, all 42 characters.'
 
