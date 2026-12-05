@@ -886,7 +886,7 @@ unresolved unless the evidence identifies which credit funded the payout.
 For a transaction with both results, report the proven native payments
 and the unresolved token continuations separately. If a read is absent,
 refused, inconclusive, or returns a different block hash, report the last
-verified movement and leave that continuation unresolved. An empty gap result
+verified movement and leave that continuation unresolved. For an exchange boundary, pass the pinned `next_read` to `dex_decode_transaction`. For a known transaction pass `network`, `tx_hash` and its `expected_block_hash` when available. Follow only the swap whose own outcome is `route_proven` and whose source steps explain that boundary. Keep each other swap unresolved. An empty gap result
 does not establish that the transaction is fully traced.
 Cite gap evidence from `source_references`. Cite any other transfer
 separately by its own `log_index`. Report each observed payout separately.

@@ -14,7 +14,7 @@ export const ANSWER_HINT =
   'never draw the flows in text, ASCII or Mermaid, the host draws them.'
 
 export const FLOW_GAP_HINT =
-  'A FlowGap is a transaction evidence marker outside money walks. ' +
+  'A FlowGap is a transaction evidence marker outside money walks. For an exchange boundary, pass its pinned next_read to dex_decode_transaction and follow only its own proven swap. ' +
   'Follow each distinct next_read once using its tool and arguments. Use the result only when its block hash matches expected_block_hash. ' +
   'If the read is absent, refused, or inconclusive, report the last verified movement and leave the payer or destination unresolved. ' +
   'A supported native_funding read resolves only its cited native payments. transfer_evidence shows observed transfers and leaves competing credits unresolved unless their allocation is proven. ' +
