@@ -3,6 +3,10 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.98.1] - 2026-12-05
+
+- A transaction decode returns `source_unavailable` with its original transaction and block pin when the connection cannot be established.
+
 ## [0.98.0] - 2026-12-05
 
 ### Added
