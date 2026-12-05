@@ -106,9 +106,13 @@ function pin(raw: unknown) {
 const transfer = toEventSelector('Transfer(address,address,uint256)')
 const curveBuy = toEventSelector('CurveBuy(address,address,uint256,uint256,uint256,uint256)')
 const feeSell = toEventSelector('Sell(address,uint256,uint256,uint256)')
-// This proxy emits token units, gross native proceeds and net native proceeds.
-const sellCurve = '0x8c2c7e5e0b0c2afa03bed452e861c3f2bd744ce0'
-const sellToken = '0xfd68ee5d93d213c69a2b3e9bfd56a85d98815555'
+// Reviewed proxy and token pairs for sales that report both gross and net native proceeds.
+const sellTokens = new Map([
+  ['0x8c2c7e5e0b0c2afa03bed452e861c3f2bd744ce0', '0xfd68ee5d93d213c69a2b3e9bfd56a85d98815555'],
+  ['0xa7d955e37d8e583d3b0bac2168d35d1ae028e2ee', '0x97915b614b52fbccfe279d81521b69b9cb6a6666'],
+  ['0x11c38d16fab348344adeedfe7ad71de1f27da9a2', '0x70287976e596b23c6332936f1a7fd445c5320ebe'],
+  ['0x9e080728aebdeacf16c87f2b0d6dae6d0a3426ee', '0xaf19088aa3a0a119112802c4bd47f73d76775555'],
+])
 const sellImplementation = '0x4d5f43b4bd82c0d6a14767a3ce37a01827b99de2'
 const decoder = 'native-curve-buy'
 const sellDecoder = 'native-curve-net-sell'
@@ -226,11 +230,14 @@ function saleOf(
     references: [step],
     outcome: 'decoded_but_attribution_unresolved',
   }
+  const sellCurve = r.address
+  const sellToken = sellTokens.get(sellCurve)
   const seller = addressTopic(r.topics[1])
   const units = BigInt(r.data.slice(0, 66))
   const gross = BigInt('0x' + r.data.slice(66, 130))
   const net = BigInt('0x' + r.data.slice(130))
   if (
+    !sellToken ||
     !seller ||
     !units ||
     !net ||
@@ -308,7 +315,7 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
   }
   const transactionDecoder =
     source.network === 'robinhood' &&
-    receipt.logs.some((r) => r.address === sellCurve && saleEvent(r))
+    receipt.logs.some((r) => sellTokens.has(r.address) && saleEvent(r))
       ? sellDecoder
       : decoder
   if (source.trace == null) {
@@ -327,7 +334,7 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
     const admitted =
       source.network === 'robinhood' &&
       candidates.some((c) =>
-        c.event_signature === feeSell ? c.contract === sellCurve : curves.has(c.contract)
+        c.event_signature === feeSell ? sellTokens.has(c.contract) : curves.has(c.contract)
       )
     return {
       result: {
@@ -378,7 +385,7 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
   for (const [i, r] of receipt.logs.entries()) {
     if (saleEvent(r)) {
       candidates.push({ contract: r.address, source_step: logStep(r), event_signature: feeSell })
-      if (source.network === 'robinhood' && r.address === sellCurve) {
+      if (source.network === 'robinhood' && sellTokens.has(r.address)) {
         swaps.push(saleOf(r, frameById.get(owners[i]!)!, root, frames, tokens, i))
       }
       continue

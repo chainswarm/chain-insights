@@ -10,6 +10,10 @@ All notable changes to Chain Insights are recorded here.
 - `trade_wallet_record` reads one wallet's own trading record: round trips won and USD realized, overall and per entry timing and speed, and its round trips latest day first, with `from_day`, `to_day` and `next_to_day` to page back.
 - Eval cases for `trade_wallet_record`, `trade_smart_flow` and `trade_token_smart_money`.
 
+## [0.100.1] - 2026-12-05
+
+- `dex_decode_transaction` now verifies direct token sales on three more Robinhood fee curves. Each curve is matched to its reviewed token and the seller's actual native payout.
+
 ## [0.100.0] - 2026-12-05
 
 - `dex_decode_transaction` can verify direct token sales on the reviewed Robinhood fee curve. It reports the native amount the seller received and links both payments to their source steps.
