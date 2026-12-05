@@ -109,7 +109,9 @@ The one case without the tool is at the end, Shell without the tool.
    can buy or pay. To fund it, `subscription_topup` (send `{}`) shows the
    user's own wallet on Robinhood Chain: $CIA, and a little ETH for gas.
    `wallet_topup` is USDC on Base, for pay-per-call queries. A day costs
-   4 USD in $CIA, and a subscriber may spend 10 USD of queries a day.
+   4 USD, and a subscriber may spend 10 USD of queries a day. The user
+   can buy the same days from an external Bittensor wallet with
+   `cia subscription buy --days N --pay-with tao`.
    `meta_subscription_status` (send `{}`) reads the subscription of the
    user's wallet, payments not credited yet included. Never tell the user
    to send $CIA by hand to any other address: it is not credited.

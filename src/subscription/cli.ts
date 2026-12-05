@@ -18,12 +18,14 @@ interface StatusReader {
 async function withStatusReader<T>(fn: (reader: StatusReader) => Promise<T>): Promise<T> {
   const { loadConfig } = await import('../config/index.js')
   const config = await loadConfig()
-  const { createConfiguredGraphMcpFetch, resolveGraphMcpEndpoint } = await import('../mcp/client.js')
+  const { createConfiguredGraphMcpFetch, resolveGraphMcpEndpoint } =
+    await import('../mcp/client.js')
   const { toGraphMcpEndpointError } = await import('../mcp/transport-error.js')
   const endpoint = resolveGraphMcpEndpoint(config)
   const fetchImpl = await createConfiguredGraphMcpFetch(config)
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
-  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  const { StreamableHTTPClientTransport } =
+    await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
   const client = new Client({ name: 'chain-insights-cli-subscription', version: PACKAGE_VERSION })
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), { fetch: fetchImpl }))
@@ -31,9 +33,14 @@ async function withStatusReader<T>(fn: (reader: StatusReader) => Promise<T>): Pr
     throw toGraphMcpEndpointError(err, endpoint)
   }
   try {
-    const { parseSubscriptionStatusToolResult, subscriptionStatusArguments, subscriptionStatusNeedsWallet } =
-      await import('../mcp/subscription-status.js')
-    const remote = (await client.listTools()).tools.find((tool) => tool.name === 'subscription_status')
+    const {
+      parseSubscriptionStatusToolResult,
+      subscriptionStatusArguments,
+      subscriptionStatusNeedsWallet,
+    } = await import('../mcp/subscription-status.js')
+    const remote = (await client.listTools()).tools.find(
+      (tool) => tool.name === 'subscription_status'
+    )
     let wallet: string | null = null
     if (remote && subscriptionStatusNeedsWallet(remote)) {
       const { getWalletAccount } = await import('../wallet/tools.js')
@@ -89,10 +96,12 @@ function fail(err: unknown): never {
 export function registerSubscriptionCommands(program: Command, command: CommandFactory): void {
   program
     .command('subscription')
-    .description('Buy and check the Chain Insights subscription, paid in $CIA on Robinhood Chain')
+    .description('Buy subscription days with $CIA or native TAO and check the shared allowance')
     .addCommand(
       command('topup')
-        .description('Show the wallet address and QR code to fund with $CIA and ETH on Robinhood Chain')
+        .description(
+          'Show the wallet address and QR code to fund with $CIA and ETH on Robinhood Chain'
+        )
         .option('--no-open', 'Print the top-up page URL without opening a browser')
         .option('--json', 'Print machine-readable top-up facts')
         .action(async (opts: { open?: boolean; json?: boolean }) => {
@@ -106,35 +115,90 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
     )
     .addCommand(
       command('buy')
-        .description('Buy subscription days: approve and pay $CIA on Robinhood Chain, after your yes')
+        .description(
+          'Buy subscription days with $CIA on Robinhood Chain or native TAO on Bittensor'
+        )
         .requiredOption('--days <n>', 'Days to buy, a whole number; a wallet holds at most 90 days')
+        .option('--pay-with <asset>', 'Subscription payment asset: cia or tao', 'cia')
+        .option('--payer <address>', 'External Bittensor payer address for a TAO purchase')
         .option('--yes', 'Skip the typed yes (for a run with no terminal)')
         .option('--json', 'Print the outcome as JSON')
-        .action(async (opts: { days: string; yes?: boolean; json?: boolean }) => {
-          try {
-            const { assertDays, fetchCiaUsdPrice } = await import('./quote.js')
-            const { assertConfirmable, executeBuy, formatBuyResult } = await import('./buy.js')
-            const days = Number(opts.days)
-            assertDays(days)
-            assertConfirmable({ stdinIsTTY: process.stdin.isTTY === true, yes: opts.yes === true })
-            const { assertWalletKeyNotPublic, getWalletAccount } = await import('../wallet/tools.js')
-            const account = await getWalletAccount()
-            assertWalletKeyNotPublic(account)
-            const result = await withStatusReader((reader) =>
-              executeBuy({
-                account,
-                days,
-                readStatus: () => reader.read(),
-                fetchPrice: () => fetchCiaUsdPrice(),
-                confirm: async (text) => {
-                  if (opts.yes !== true) return askYes(text)
-                  process.stderr.write(`${text}\nConfirmed by --yes.\n`)
-                  return true
-                },
-                log: (line) => process.stderr.write(`${line}\n`),
+        .action(
+          async (opts: {
+            days: string
+            payWith: string
+            payer?: string
+            yes?: boolean
+            json?: boolean
+          }) => {
+            try {
+              const { assertDays, fetchCiaUsdPrice } = await import('./quote.js')
+              const { assertConfirmable, executeBuy, formatBuyResult } = await import('./buy.js')
+              const days = Number(opts.days)
+              assertDays(days)
+              const asset = opts.payWith.toLowerCase()
+              if (asset === 'tao') {
+                const { runTaoPurchase } = await import('./tao.js')
+                if (!process.stdin.isTTY) throw new Error('TAO purchases require a terminal and your external Bittensor wallet.')
+                const status = await withStatusReader((reader) => reader.read())
+                if (!status || status.pending_payments.length)
+                  throw new Error('Check subscription status before buying more days.')
+                const { MAX_DAYS_HELD } = await import('./quote.js')
+                if (days > Math.floor(MAX_DAYS_HELD - (status.active ? status.days_left : 0))) {
+                  throw new Error('The purchase would exceed the 90-day subscription limit.')
+                }
+                const result = await runTaoPurchase({ kind: 'buy', days, payer: opts.payer })
+                console.log(
+                  opts.json
+                    ? JSON.stringify(result)
+                    : 'TAO subscription payment ' + result.status + '.'
+                )
+                return
+              }
+              if (asset !== 'cia' || opts.payer)
+                throw new Error('Choose --pay-with cia or tao. --payer is for TAO.')
+              assertConfirmable({
+                stdinIsTTY: process.stdin.isTTY === true,
+                yes: opts.yes === true,
               })
+              const { assertWalletKeyNotPublic, getWalletAccount } =
+                await import('../wallet/tools.js')
+              const account = await getWalletAccount()
+              assertWalletKeyNotPublic(account)
+              const result = await withStatusReader((reader) =>
+                executeBuy({
+                  account,
+                  days,
+                  readStatus: () => reader.read(),
+                  fetchPrice: () => fetchCiaUsdPrice(),
+                  confirm: async (text) => {
+                    if (opts.yes !== true) return askYes(text)
+                    process.stderr.write(`${text}\nConfirmed by --yes.\n`)
+                    return true
+                  },
+                  log: (line) => process.stderr.write(`${line}\n`),
+                })
+              )
+              console.log(opts.json ? JSON.stringify(result, null, 2) : formatBuyResult(result))
+            } catch (err) {
+              fail(err)
+            }
+          }
+        )
+    )
+    .addCommand(
+      command('resume')
+        .description('Redeem or recheck a saved native TAO subscription payment')
+        .requiredOption('--quote-id <id>', 'ID printed before payment')
+        .option('--correct-receipt', 'Enter corrected details for the original transfer')
+        .option('--json', 'Print machine-readable redemption status')
+        .action(async (opts: { quoteId: string; correctReceipt?: boolean; json?: boolean }) => {
+          try {
+            const { runTaoPurchase } = await import('./tao.js')
+            const result = await runTaoPurchase({ kind: opts.correctReceipt ? 'correct-receipt' : 'resume', quoteId: opts.quoteId })
+            console.log(
+              opts.json ? JSON.stringify(result) : 'TAO subscription payment ' + result.status + '.'
             )
-            console.log(opts.json ? JSON.stringify(result, null, 2) : formatBuyResult(result))
           } catch (err) {
             fail(err)
           }
@@ -149,8 +213,13 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
             const { formatSubscriptionStatus } = await import('../mcp/subscription-status.js')
             await withStatusReader(async (reader) => {
               const facts = await reader.read()
-              if (!facts) throw new Error(`Subscription status unavailable: ${reader.lastError() ?? 'no answer'}`)
-              console.log(opts.json ? JSON.stringify(facts, null, 2) : formatSubscriptionStatus(facts))
+              if (!facts)
+                throw new Error(
+                  `Subscription status unavailable: ${reader.lastError() ?? 'no answer'}`
+                )
+              console.log(
+                opts.json ? JSON.stringify(facts, null, 2) : formatSubscriptionStatus(facts)
+              )
             })
           } catch (err) {
             fail(err)

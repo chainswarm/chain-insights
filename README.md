@@ -220,7 +220,7 @@ Chain Insights Graph bills by **billable units**.
 | --- | --- | --- |
 | Free tier | Free | 5,000 units a day per address, 30 requests a minute, resets at midnight UTC |
 | Pay as you go (USDC per call, and the ACP offering) | One cent per 100 units, rounded up to the next cent, one cent minimum per call. A batch is one call. | No daily limit, no rate limit for paying agents |
-| Subscription in $CIA (not yet live) | 4 USD a day, paid in $CIA ([how](#subscription-in-cia)) | 100,000 units (10 USD) a day, 60 requests a minute |
+| Subscription | 4 USD a day, paid in $CIA or native TAO ([how](#subscription)) | 100,000 units (10 USD) a day, 60 requests a minute |
 
 **Check your own count.** `src/lib/recount-units.ts` mirrors the server's
 counting logic. Use it client-side to recount units in a response and
@@ -233,10 +233,14 @@ cut off. When you see `truncated: true`:
 - Page through results with `SKIP` to fetch the next batch.
 - Add a tighter `WHERE` filter before raising the limit.
 
-## Subscription in $CIA
+<a id="subscription-in-cia"></a>
+
+## Subscription
 
 The subscription is bought in a terminal, by you. An agent cannot buy it:
 no MCP tool can pay.
+
+### Pay with $CIA on Robinhood Chain
 
 1. Fund your wallet: `cia subscription topup`. It prints your own wallet
    address and its QR code, and opens a local page. Send $CIA and a little
@@ -244,7 +248,32 @@ no MCP tool can pay.
 2. Buy days: `cia subscription buy --days N`. A wallet holds at most 90 days: one buy pays at most 90 minus the days left, so a wallet holding 90 days buys again after a day has passed.
 3. Check it: `cia subscription status`.
 
-What a buy does:
+### Pay with native TAO
+
+On an endpoint offering TAO quotes, run `cia subscription buy --days 7 --pay-with tao`. Your existing local Chain Insights wallet receives the days. Use the receiving address and
+network from your quote. Your Bittensor wallet signs the consent message and sends
+the transfer. It also signs the receipt. Each day costs the same 4 USD and adds
+the same daily allowance as a $CIA purchase. Both currencies extend the same
+subscription. The network fee is paid separately in TAO.
+
+The terminal prints a `btcli wallet sign` command for each signature. Run it in
+a second terminal with btcli 11 and replace `YOUR_WALLET` with the name of the
+**fixed-key sr25519 coldkey** that will send the TAO. Keep the line breaks in the quoted
+message. Paste the resulting `0x` signature into `cia`.
+
+Keep the quote ID. If the terminal closes after payment, run
+`cia subscription resume --quote-id <id>` with your original Chain Insights wallet.
+Use the block height, block hash and **block-wide event index** of the finalized
+transfer. Open the finalized block in your explorer. Find the `Balances.Transfer`
+event matching your payer, receiver and amount. In an event ID written as
+`height-index`, the second number is the event index. Use the block hash from the
+block details. [Block explorer guide](https://taostats.io/docs/understanding-taostats/chain/blocks).
+
+If you entered the wrong block or event, add `--correct-receipt` to the resume command.
+A timely payment can be redeemed after the quote expires. Check your
+days with `cia subscription status`. You can still pay per query.
+
+### How the $CIA purchase works
 
 - A day costs 4 USD (120 USD a month of 30 days), paid in $CIA at the
   CoinGecko price. The price must be at most 10 minutes old.
