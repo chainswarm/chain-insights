@@ -105,7 +105,13 @@ function pin(raw: unknown) {
 
 const transfer = toEventSelector('Transfer(address,address,uint256)')
 const curveBuy = toEventSelector('CurveBuy(address,address,uint256,uint256,uint256,uint256)')
+const feeSell = toEventSelector('Sell(address,uint256,uint256,uint256)')
+// This proxy emits token units, gross native proceeds and net native proceeds.
+const sellCurve = '0x8c2c7e5e0b0c2afa03bed452e861c3f2bd744ce0'
+const sellToken = '0xfd68ee5d93d213c69a2b3e9bfd56a85d98815555'
+const sellImplementation = '0x4d5f43b4bd82c0d6a14767a3ce37a01827b99de2'
 const decoder = 'native-curve-buy'
+const sellDecoder = 'native-curve-net-sell'
 const version = '1'
 // Reviewed settlement contracts. Identical event bytes at a new contract nominate it for review.
 const curves = new Map([
@@ -197,6 +203,90 @@ function execution(raw: unknown, logs: ReceiptLog[]) {
   return { frames, owners }
 }
 
+function saleEvent(r: ReceiptLog) {
+  return (
+    r.topics[0] === feeSell &&
+    r.topics.length === 2 &&
+    r.data.length === 194 &&
+    addressTopic(r.topics[1]) !== undefined
+  )
+}
+
+function saleOf(
+  r: ReceiptLog,
+  frame: Frame,
+  root: Frame,
+  frames: Frame[],
+  tokens: { movement: Movement; frame: Frame; index: number }[],
+  receiptIndex: number
+): Swap {
+  const step = logStep(r)
+  const unresolved: Swap = {
+    source_step: step,
+    references: [step],
+    outcome: 'decoded_but_attribution_unresolved',
+  }
+  const seller = addressTopic(r.topics[1])
+  const units = BigInt(r.data.slice(0, 66))
+  const gross = BigInt('0x' + r.data.slice(66, 130))
+  const net = BigInt('0x' + r.data.slice(130))
+  if (
+    !seller ||
+    !units ||
+    !net ||
+    net > gross ||
+    root.type !== 'CALL' ||
+    root.to !== sellCurve ||
+    root.from !== seller ||
+    BigInt(root.value ?? '0x0') !== 0n ||
+    frame.parent !== root.index ||
+    frame.type !== 'DELEGATECALL' ||
+    frame.from !== sellCurve ||
+    frame.to !== sellImplementation ||
+    frame.logs.filter((l) => l.topics[0] === feeSell).length !== 1
+  )
+    return unresolved
+  const inputs = tokens.filter(
+    (t) =>
+      t.index < receiptIndex &&
+      t.frame.parent === frame.index &&
+      t.frame.type === 'CALL' &&
+      t.frame.from === sellCurve &&
+      t.frame.to === sellToken &&
+      t.movement.asset === sellToken &&
+      t.movement.token_id === undefined &&
+      t.movement.from === seller &&
+      t.movement.to === sellCurve &&
+      BigInt(t.movement.amount) === units
+  )
+  const payouts = frames.filter(
+    (f) =>
+      f.parent === frame.index &&
+      f.type === 'CALL' &&
+      f.from === sellCurve &&
+      f.to === seller &&
+      BigInt(f.value ?? '0x0') === net
+  )
+  if (inputs.length !== 1 || payouts.length !== 1) return unresolved
+  const input = inputs[0]!.movement
+  const output = {
+    from: sellCurve,
+    to: seller,
+    asset: 'native',
+    amount: net.toString(),
+    source_step: 'call:' + payouts[0]!.index,
+  }
+  return {
+    source_step: step,
+    outcome: 'route_proven',
+    payer: seller,
+    receiver: seller,
+    input,
+    output,
+    references: [step, input.source_step, output.source_step],
+  }
+}
+
 export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
   const source = sourceSchema.parse(raw)
   const { receipt, transaction: tx } = source
@@ -216,26 +306,35 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
       throw new Error('Invalid receipt log')
     seen.add(logStep(r))
   }
+  const transactionDecoder =
+    source.network === 'robinhood' &&
+    receipt.logs.some((r) => r.address === sellCurve && saleEvent(r))
+      ? sellDecoder
+      : decoder
   if (source.trace == null) {
     const movements = receipt.logs.flatMap((r) => transferOf(r) ?? [])
     const candidates = receipt.logs
       .filter(
         (r) =>
-          r.topics[0] === curveBuy &&
-          r.topics.length === 3 &&
-          r.data.length === 258 &&
-          addressTopic(r.topics[1]) &&
-          addressTopic(r.topics[2])
+          saleEvent(r) ||
+          (r.topics[0] === curveBuy &&
+            r.topics.length === 3 &&
+            r.data.length === 258 &&
+            addressTopic(r.topics[1]) &&
+            addressTopic(r.topics[2]))
       )
-      .map((r) => ({ contract: r.address, source_step: logStep(r), event_signature: curveBuy }))
+      .map((r) => ({ contract: r.address, source_step: logStep(r), event_signature: r.topics[0]! }))
     const admitted =
-      source.network === 'robinhood' && candidates.some((c) => curves.has(c.contract))
+      source.network === 'robinhood' &&
+      candidates.some((c) =>
+        c.event_signature === feeSell ? c.contract === sellCurve : curves.has(c.contract)
+      )
     return {
       result: {
         network: source.network,
         tx_hash: tx.hash,
         block_hash: receipt.blockHash,
-        decoder,
+        decoder: transactionDecoder,
         version,
         outcome: admitted ? 'source_unavailable' : 'no_matching_decoder',
         movements,
@@ -277,6 +376,13 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
   const swaps: Swap[] = []
   const candidates: { contract: string; source_step: string; event_signature: string }[] = []
   for (const [i, r] of receipt.logs.entries()) {
+    if (saleEvent(r)) {
+      candidates.push({ contract: r.address, source_step: logStep(r), event_signature: feeSell })
+      if (source.network === 'robinhood' && r.address === sellCurve) {
+        swaps.push(saleOf(r, frameById.get(owners[i]!)!, root, frames, tokens, i))
+      }
+      continue
+    }
     if (r.topics[0] !== curveBuy || r.topics.length !== 3 || r.data.length !== 258) continue
     const caller = addressTopic(r.topics[1])
     const receiver = addressTopic(r.topics[2])
@@ -352,7 +458,7 @@ export function decodeDexSource(request: ReturnType<typeof pin>, raw: unknown) {
       network: source.network,
       tx_hash: tx.hash,
       block_hash: receipt.blockHash,
-      decoder,
+      decoder: transactionDecoder,
       version,
       outcome,
       movements: [...native, ...tokens.map((t) => t.movement)],
@@ -426,7 +532,7 @@ export async function dexTransaction(raw: unknown, call: ToolCall) {
           block_hash: result.block_hash,
           ...candidate,
           trigger: 'investigator',
-          decoder,
+          decoder: candidate.event_signature === feeSell ? sellDecoder : decoder,
           version,
           outcome:
             swap?.outcome ??
