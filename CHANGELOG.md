@@ -3,6 +3,10 @@
 
 All notable changes to Chain Insights are recorded here.
 
+## [0.99.0] - 2026-12-05
+
+- Subscription purchases can use native TAO from an external Bittensor wallet when the endpoint offers TAO quotes. Resume a payment with its saved quote ID. Both $CIA and TAO add days to the same subscription.
+
 ## [0.98.1] - 2026-12-05
 
 - A transaction decode returns `source_unavailable` with its original transaction and block pin when the connection cannot be established.

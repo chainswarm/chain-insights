@@ -987,9 +987,9 @@ payment continues automatically when `wallet ready` reports ready.
 The free tier includes `graph_query_batch`. Pay as you go on x402 (and the ACP
 offering) costs one cent per 100 units, rounded up to the next cent, with one
 cent minimum per call; a batch is one call. It has no daily limit and no rate
-limit for paying agents. A subscription in $CIA (not yet live) costs 4 USD a
+limit for paying agents. A subscription costs 4 USD a
 day and gives 100,000 units (10 USD) a day at 60 requests a minute; the user
-buys it with `cia subscription buy --days N` (README, "Subscription in $CIA").
+buys it with `cia subscription buy --days N` for $CIA or adds `--pay-with tao` for native TAO. Both payments extend the same subscription.
 Use explicit LIMIT and pagination in your query when you want bounded result
 sets.
 
