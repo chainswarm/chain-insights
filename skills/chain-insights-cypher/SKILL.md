@@ -877,9 +877,16 @@ When the network schema lists `Transaction.flow_gaps`, request
 `RETURN t.flow_gaps` for one known transaction. A `:FlowGap` marks the
 last verified step before an unresolved continuation. Keep it outside
 `FLOWED_TO` and `ROUTED_TO` walks. If the gap supplies `next_read`, use
-its tool and arguments and check the expected block hash. If that read
-is absent, refused, or inconclusive, report the last verified movement
-and leave the payer or destination unresolved. An empty gap result
+its tool and arguments once for each distinct offered read. Compare the
+returned block hash with `expected_block_hash` before using the result.
+A supported `native_funding` result proves only the payer and payments
+it cites. Cite the root transaction step and each successful call step.
+`transfer_evidence` lists observed transfers. Competing credits remain
+unresolved unless the evidence identifies which credit funded the payout.
+For a transaction with both results, report the proven native payments
+and the unresolved token continuations separately. If a read is absent,
+refused, inconclusive, or returns a different block hash, report the last
+verified movement and leave that continuation unresolved. An empty gap result
 does not establish that the transaction is fully traced.
 Cite gap evidence from `source_references`. Cite any other transfer
 separately by its own `log_index`. Report each observed payout separately.

@@ -15,9 +15,10 @@ export const ANSWER_HINT =
 
 export const FLOW_GAP_HINT =
   'A FlowGap is a transaction evidence marker outside money walks. ' +
-  'If it supplies next_read, use only its tool and arguments and check the expected block hash. ' +
+  'Follow each distinct next_read once using its tool and arguments. Use the result only when its block hash matches expected_block_hash. ' +
   'If the read is absent, refused, or inconclusive, report the last verified movement and leave the payer or destination unresolved. ' +
-  'Cite gap evidence from source_references. Cite any other transfer separately by its own log_index. ' +
+  'A supported native_funding read resolves only its cited native payments. transfer_evidence shows observed transfers and leaves competing credits unresolved unless their allocation is proven. ' +
+  'Report native funding and unresolved token continuations separately. Cite gap evidence from source_references. Cite any other transfer separately by its own log_index. ' +
   'Report each observed payout separately. Equal totals alone do not link a particular credit to a payout.'
 
 export const FLOW_GAP_TOOL_GUIDANCE =
