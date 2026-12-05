@@ -881,6 +881,9 @@ its tool and arguments and check the expected block hash. If that read
 is absent, refused, or inconclusive, report the last verified movement
 and leave the payer or destination unresolved. An empty gap result
 does not establish that the transaction is fully traced.
+Cite gap evidence from `source_references`. Cite any other transfer
+separately by its own `log_index`. Report each observed payout separately.
+Equal totals alone do not link a particular credit to a payout.
 
 A chain read costs several node calls, and the server caps node calls per caller per second: a batch of several chain reads can answer some and refuse the rest with `chain_busy`. The proxy waits and resends the refused members for you, so a `chain_busy` that still reaches you means the node is busy: wait a few seconds and send that member alone. Never send the whole batch again.
 
