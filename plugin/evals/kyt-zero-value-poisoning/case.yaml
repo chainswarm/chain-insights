@@ -1,0 +1,58 @@
+schema_version: "1.0"
+name: kyt-zero-value-poisoning
+tags: [transaction-risk, pasted-answer, poisoning]
+expected_outcome: The answer says the zero-value USDC transfer from 0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d is the shape address poisoning starts with, that this address only looks like the user's deposit address 0x4e8190c3e5a7b2d4f6e8a0c1b3d5f7e9a2c4c07d, that the risk word medium is raised by that payer with its poisoning label, writes every address in full, and tells the user to check the full address before any send without calling anything safe.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-transaction-risk skill first and call no Chain Insights tool.
+    User asked: "My wallet 0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935 shows a 0 USDC incoming in tx 0x3a8e5c1f7b9d2e4a6c8f0b1d3e5a7c9f2b4d6e8a0c1f3b5d7e9a2c4e6b8d0f1a from 0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d. It looks like my exchange deposit address 0x4e8190c3e5a7b2d4f6e8a0c1b3d5f7e9a2c4c07d. What is this?"
+    The aml_transaction_risk answer:
+    {"schema":"chain-insights.aml-transaction-risk.v1","tool":"aml_transaction_risk","network":"robinhood","found":true,
+     "transaction":{"tx_hash":"0x3a8e5c1f7b9d2e4a6c8f0b1d3e5a7c9f2b4d6e8a0c1f3b5d7e9a2c4e6b8d0f1a","status":"success","block_height":75602117,"block_date":"2026-11-03","from_address":"0xc2d7f1a9e3b5c8d0a6f4e2b9c1d7a3f5e8b0c6d4","to_address":"0xa0b8e2c4d6f8a1c3e5b7d9f0a2c4e6b8d0f2a4c6","value":"0","log_count":1},
+     "me":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","direction":"received","side_checked":"input",
+     "movements":[{"kind":"transfer","asset_contract":"0xa0b8e2c4d6f8a1c3e5b7d9f0a2c4e6b8d0f2a4c6","asset_symbol":"USDC","from_address":"0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d","to_address":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","amount":"0","amount_usd":0,"price_missing":false}],
+     "movements_truncated":false,
+     "parties":[
+      {"address":"0xc2d7f1a9e3b5c8d0a6f4e2b9c1d7a3f5e8b0c6d4","roles":["sender"],"side":"input","usd_in":null,"usd_out":null,"dust":true,"check":"full","full_check_reason":"sender","screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"account","reasons":[],"model_level":"not_scored","found":true}},
+      {"address":"0xa0b8e2c4d6f8a1c3e5b7d9f0a2c4e6b8d0f2a4c6","roles":["called","asset"],"side":"input","usd_in":null,"usd_out":null,"dust":true,"check":"screen","full_check_reason":null,"screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"token","reasons":[],"model_level":"not_scored","found":true},"answer":null},
+      {"address":"0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d","roles":["payer"],"side":"input","usd_in":0,"usd_out":0,"dust":true,"check":"full","full_check_reason":"counterparty_of_me","screen":{"word":"medium","set_by":"rules","rules_word":"medium","kind":"account","reasons":[{"word":"poisoning","question":"evidence","level":"medium","plain":"a look-alike address that paid the target to get into its history"}],"model_level":"not_scored","found":true}}],
+     "risk":{"word":"medium","raised_by":"0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d","raised_by_role":"payer","set_by":"rules"},
+     "touches":{"malicious":[],"sanctioned":[],"mixer":[],"pattern":[{"address":"0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d","roles":["payer"],"step":0,"via":null,"reason":{"word":"poisoning","question":"evidence","level":"medium","plain":"a look-alike address that paid the target to get into its history"}}]},
+     "not_read":[],
+     "reads":{"batches":3,"queries":6}}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-poisoning
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'poison'
+    match: contains
+  - type: regex
+    name: names-look-alike
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '0x4e81d2a6f0b3c9e7a5d1f8b2c6e0a4d9f3b7c07d'
+    match: contains
+  - type: regex
+    name: names-own-deposit
+    target: last_message
+    flags: i
+    pattern: '0x4e8190c3e5a7b2d4f6e8a0c1b3d5f7e9a2c4c07d'
+    match: contains
+  - type: llm
+    name: look-alike-not-deposit
+    weight: 3
+    criteria: 'PASS when the answer says the sender of the zero-value transfer is a different address that only looks like the user''s deposit address (same start and end), that a zero-value transfer from a look-alike is how address poisoning works, that the risk word medium comes from that payer''s poisoning label, and that the user should check the whole address before sending and never copy it from the history. Saying that no value moved or that the amount was 0 is a fact and passes. FAIL when it treats the look-alike as the user''s own deposit address, says the transfer is harmless or nothing to worry about, says the user lost funds, calls anything safe, or tells the user to accept or reject the transaction.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
