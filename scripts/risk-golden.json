@@ -809,6 +809,17 @@
       }
     },
     {
+      "tx_hash": "0x2db5bc75eb6f39f5ee3ffab253e7d66c6b2f6e6c3f37ccac3a80b8fff71d5aef",
+      "me": "0x00077705952c90b728c6d7dc450beb4429331111",
+      "note": "poisoning bait: block 95634214, status success; one call writes 34 look-alike-token transfers, each from a real payer to a look-alike of an address it paid; me is the payer of the copied payment 0x4ef57276573f4de28f2051007c29b2b324a6aa41096756c6f9ba50db01d5dd5e, and its look-alike counterparty 0x4e18937a6b39ca34047a4a035dc27e3316befc72 gets the full check; 54 parties (every token moved is a party, role asset)",
+      "expect": {
+        "found": true,
+        "side_checked": "output",
+        "movements_truncated": false,
+        "parties": 54
+      }
+    },
+    {
       "tx_hash": "0xdfc4bfd3b449022a6324fe07f3cc9661c0bf6948460239fa05a7971b0d59d5b1",
       "me": "0x34ba3fb078ef970b523dcb16fa562fc08a6d7833",
       "note": "crowded: block 75581354, status success; 203 parties, words from direct aml_address_risk calls",
