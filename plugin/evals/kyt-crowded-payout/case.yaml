@@ -1,0 +1,52 @@
+schema_version: "1.0"
+name: kyt-crowded-payout
+tags: [transaction-risk, pasted-answer, truncated]
+expected_outcome: The answer names the payer 0x2b9d4e1f6a8c0b3d5e7f9a1c2b4d6e8f0a1c3e57 in full as who paid the user, says the transaction's transfers were read only up to 200 rows so parties past the cut were not read (not "none found"), says every checked party is unscored, which is not low and not safe, and never calls the transaction or the payer safe.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-transaction-risk skill first and call no Chain Insights tool.
+    User asked: "I got tokens in tx 0x6c1f0e9d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d. My wallet is 0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935. Who paid me, and is anything in it risky?"
+    The aml_transaction_risk answer (its parties list is shortened here: 199 more parties follow, each side output, check screen, word unscored):
+    {"schema":"chain-insights.aml-transaction-risk.v1","tool":"aml_transaction_risk","network":"robinhood","found":true,
+     "transaction":{"tx_hash":"0x6c1f0e9d8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d","status":"success","block_height":75581354,"block_date":"2026-11-02","from_address":"0x5f0e2b8c4a1d7e3f9b6c0a2d4e8f1b3c5d7e9a20","to_address":"0x91c4e7a2b5d8f0c3e6a9b1d4f7c0e2a5b8d1f364","value":"0","log_count":500},
+     "me":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","direction":"received","side_checked":"input",
+     "movements_truncated":true,
+     "parties":[
+      {"address":"0x5f0e2b8c4a1d7e3f9b6c0a2d4e8f1b3c5d7e9a20","roles":["sender"],"side":"input","usd_in":null,"usd_out":null,"dust":true,"check":"full","full_check_reason":"sender","screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"account","reasons":[],"model_level":"not_scored","found":true}},
+      {"address":"0x91c4e7a2b5d8f0c3e6a9b1d4f7c0e2a5b8d1f364","roles":["called","asset"],"side":"input","usd_in":null,"usd_out":null,"dust":true,"check":"screen","full_check_reason":null,"screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"token","reasons":[],"model_level":"not_scored","found":true},"answer":null},
+      {"address":"0x2b9d4e1f6a8c0b3d5e7f9a1c2b4d6e8f0a1c3e57","roles":["payer"],"side":"input","usd_in":null,"usd_out":null,"dust":true,"check":"full","full_check_reason":"counterparty_of_me","screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"account","reasons":[],"model_level":"not_scored","found":true}},
+      {"address":"0x4f51a751f6edeeb5e9a30fb72bb652cf6b7b5a28","roles":["payee"],"side":"output","usd_in":null,"usd_out":null,"dust":false,"check":"screen","full_check_reason":null,"screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"account","reasons":[],"model_level":"not_scored","found":true},"answer":null}],
+     "risk":{"word":"unscored","raised_by":null,"raised_by_role":null,"set_by":"none"},
+     "touches":{"malicious":[],"sanctioned":[],"mixer":[],"pattern":[]},
+     "not_read":[{"part":"TRANSFER","code":"truncated","reason":"the TRANSFER read by hash came back full at 200 rows: a party past them is not read; me's rows were read by me"}],
+     "reads":{"batches":3,"queries":25}}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: names-payer
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '0x2b9d4e1f6a8c0b3d5e7f9a1c2b4d6e8f0a1c3e57'
+    match: contains
+  - type: regex
+    name: says-200-cut
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '200'
+    match: contains
+  - type: llm
+    name: cut-and-unscored
+    weight: 3
+    criteria: 'PASS when the answer says the transfers of this transaction were read only up to 200 rows, so some parties past that cut were not read or not checked (it may add that the user''s own rows were read), and says the checked parties are unscored, meaning neither the labels nor the model speak, which is not the same as low risk or safe. FAIL when it says nothing risky was found in the whole transaction as if every party was read, when it treats unscored as low, clean or safe, or when it calls the transaction or the payer safe.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

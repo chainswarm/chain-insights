@@ -1,13 +1,17 @@
 // The pure part of the risk golden runner (scripts/risk-golden.mjs): what one
-// answer of aml_address_risk, aml_token_risk or trade_volume_origin says, and
+// answer of aml_address_risk, aml_token_risk, trade_volume_origin or
+// aml_transaction_risk says, and
 // whether it meets the expect block of its golden case. No read, no network: the unit test
 // tests/risk-golden-compare.test.ts holds it.
 
-/** The four kinds of a golden set: address asks aml_address_risk, pool and token aml_token_risk, volume trade_volume_origin. */
-export const GOLDEN_KINDS = /** @type {const} */ (['address', 'pool', 'token', 'volume'])
+/**
+ * The kinds of a golden set: address asks aml_address_risk, pool and token
+ * aml_token_risk, volume trade_volume_origin, transaction aml_transaction_risk.
+ */
+export const GOLDEN_KINDS = /** @type {const} */ (['address', 'pool', 'token', 'volume', 'transaction'])
 
 /** The fewest cases a set must hold before a run counts, by kind. */
-export const DEFAULT_MIN = { address: 20, pool: 10, token: 20, volume: 9 }
+export const DEFAULT_MIN = { address: 20, pool: 10, token: 20, volume: 9, transaction: 12 }
 
 /** The expect keys each kind may name; a key not listed here is a mistake in the data file. */
 export const EXPECT_KEYS = {
@@ -15,7 +19,28 @@ export const EXPECT_KEYS = {
   pool: ['asked_as', 'word', 'set_by', 'is_manager', 'providers_min', 'hub'],
   token: ['asked_as', 'word', 'set_by', 'raised_by', 'founder', 'factory_name', 'pools_found', 'pools_found_min', 'hub'],
   volume: ['resolved_by', 'token', 'stop', 'swaps', 'wallets', 'net_usd', 'top_10_volume_share', 'from_utc_day', 'to_utc_day'],
+  transaction: [
+    'found',
+    'word',
+    'set_by',
+    'raised_by',
+    'side_checked',
+    'movements_truncated',
+    'parties',
+    'parties_min',
+    'full_checks',
+    'touches',
+  ],
 }
+
+/** The transaction keys that hold a list: they match when they hold the same items, in any order. */
+const LIST_KEYS = new Set(['full_checks', 'touches'])
+
+/** The same items, in any order. */
+const sameItems = (got, expected) =>
+  Array.isArray(got) &&
+  Array.isArray(expected) &&
+  JSON.stringify([...got].sort()) === JSON.stringify([...expected].sort())
 
 /**
  * How far a volume value may stand from its expected value, by key: swaps and
@@ -53,6 +78,23 @@ export function valuesOf(kind, answer) {
     }
   }
   const risk = answer?.risk ?? {}
+  if (kind === 'transaction') {
+    const parties = answer?.parties ?? []
+    const touches = Object.entries(answer?.touches ?? {}).flatMap(([family, list]) =>
+      (list ?? []).map((touch) => `${family}:${touch.address}:${touch.step}`)
+    )
+    return {
+      found: answer?.found ?? null,
+      word: risk.word ?? null,
+      set_by: risk.set_by ?? null,
+      raised_by: risk.raised_by ?? null,
+      side_checked: answer?.side_checked ?? null,
+      movements_truncated: answer?.movements_truncated ?? null,
+      parties: answer ? parties.length : null,
+      full_checks: parties.filter((party) => party.check === 'full').map((party) => party.address),
+      touches,
+    }
+  }
   if (kind === 'address') {
     return {
       word: risk.word ?? null,
@@ -90,7 +132,9 @@ export function valuesOf(kind, answer) {
  * block names are compared: `reasons` passes when every listed word is among
  * the answer's reason words, a `*_min` key when the value is at least the
  * number, a volume key of VOLUME_TOLERANCE when the value is a number within
- * its tolerance, any other key when the value is equal (null included).
+ * its tolerance, a transaction list (`full_checks`, `touches` as
+ * `family:address:step`) when it holds the same items in any order, any other
+ * key when the value is equal (null included).
  *
  * @returns {{ ok: boolean, mismatches: Array<{ key: string, got: unknown, expected: unknown }> }}
  */
@@ -113,6 +157,10 @@ export function compareCase(kind, expect, answer) {
       continue
     }
     const got = values[key]
+    if (kind === 'transaction' && LIST_KEYS.has(key)) {
+      if (!sameItems(got, expected)) mismatches.push({ key, got, expected })
+      continue
+    }
     const tolerance = kind === 'volume' ? VOLUME_TOLERANCE[key] : undefined
     if (tolerance && typeof expected === 'number') {
       if (typeof got !== 'number' || Math.abs(got - expected) > tolerance(expected)) {
@@ -156,6 +204,13 @@ export function rowsLine(kind, values) {
       `top_10=${values.top_10_volume_share} window=${values.from_utc_day}..${values.to_utc_day}`
     )
   }
+  if (kind === 'transaction') {
+    return (
+      `  side=${values.side_checked} truncated=${values.movements_truncated} parties=${values.parties} ` +
+      `raised_by=${values.raised_by} full=${values.full_checks.join('|') || '-'} ` +
+      `touches=${values.touches.join('|') || '-'}`
+    )
+  }
   const base =
     `  card=${values.rules_word} reasons=${values.reasons.join('|') || '-'} ` +
     `model=${values.model_word} score=${values.score}`
@@ -170,7 +225,8 @@ export function rowsLine(kind, values) {
  * Why a data file cannot run, or null: an unknown kind, a case with no full
  * address, or an expect key its kind does not know. A volume case names its
  * token by `input` (what a user writes: a ticker or a contract) or `address`,
- * and may pin its window with `as_of` (YYYY-MM-DD).
+ * and may pin its window with `as_of` (YYYY-MM-DD). A transaction case names
+ * its `tx_hash` and, when the case is read from one side, `me`.
  */
 export function dataProblem(data, kind) {
   if (!GOLDEN_KINDS.includes(kind)) return `kind must be one of ${GOLDEN_KINDS.join(', ')}`
@@ -186,6 +242,13 @@ export function dataProblem(data, kind) {
       }
       if (entry.as_of !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(entry.as_of)) {
         return `volume[${index}]: as_of is not a YYYY-MM-DD day`
+      }
+    } else if (kind === 'transaction') {
+      if (typeof entry?.tx_hash !== 'string' || !/^0x[0-9a-f]{64}$/.test(entry.tx_hash)) {
+        return `transaction[${index}]: tx_hash is not a lowercase 0x hash of 64 hex characters`
+      }
+      if (entry.me !== undefined && entry.me !== null && !/^0x[0-9a-f]{40}$/.test(entry.me)) {
+        return `transaction[${index}]: me is not a lowercase 0x address`
       }
     } else if (typeof entry?.address !== 'string' || !/^0x[0-9a-f]{40}$/.test(entry.address)) {
       return `${kind}[${index}]: address is not a lowercase 0x address`

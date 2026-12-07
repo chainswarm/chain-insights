@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Chain Insights Transaction Risk'
+  short_description: 'Know your transaction: every party of one mined transaction, its word, and who raised it'
+  default_prompt: 'Load chain-insights-cypher first. For one mined transaction, call aml_transaction_risk with the network, the full tx_hash and me, the user own address, when given: me received checks who paid, me sent checks who was paid. Read risk.word with raised_by; a model score of a contract never raises it, and a touch never changes a word. Never call a transaction or a party safe, never write accept or reject, and name a part in not_read as not read. Before a payment is sent, use aml_address_risk on the recipient.'

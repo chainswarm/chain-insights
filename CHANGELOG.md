@@ -5,8 +5,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-07
+
 ### Added
 
+- `aml_transaction_risk` checks every party of one mined transaction the way `aml_address_risk` checks an address: every party is screened, and the sender, every counterparty of `me`, every party with any risk and the 20 that moved the most USD get the full answer. `me` picks the side to check. The answer names the party that raised the word, the parties one step from a malicious case, a sanctions listing, a mixer or a pattern, and a read cut at 200 rows. A model score of a contract, a token or a pool never raises the word. Chain reads go one to a batch, a second apart, and a read refused as busy is sent once more, so the answer stays inside a host's per-caller share of chain calls. Also as `cia workflow aml-transaction-risk` and the `chain-insights-transaction-risk` skill.
+- Golden cases of kind `transaction` for `scripts/risk-golden.mjs`, and four eval cases for the transaction answer.
 - `trade_wallet_record` reads one wallet's own trading record: round trips won and USD realized, overall and per entry timing and speed, and its round trips latest day first, with `from_day`, `to_day` and `next_to_day` to page back.
 - Eval cases for `trade_wallet_record`, `trade_smart_flow` and `trade_token_smart_money`.
 

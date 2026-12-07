@@ -32,7 +32,7 @@ import { readRegistry, repoRoot } from './dex-registry.js'
 //
 // The core skill chain-insights-cypher is exempt: its door is meta_rules plus
 // the graph_query description. The risk skills (SCREEN_SKILLS) name no
-// exchange: their question is one address, token or pool, and their door
+// exchange: their question is one address, token, pool or transaction, and their door
 // carries the rule they open with. They are held to rules 1, 2 and 4. The host
 // matrix is in docs/mcp-proxy.md.
 //
@@ -47,6 +47,7 @@ const CORE_SKILL = 'chain-insights-cypher'
 export const SCREEN_SKILLS = [
   'chain-insights-address-risk',
   'chain-insights-token-risk',
+  'chain-insights-transaction-risk',
   'chain-insights-volume-origin',
 ] as const
 
@@ -227,6 +228,7 @@ describe('host parity', () => {
       'chain-insights-dex-launchpad',
       'chain-insights-dex-vault',
       'chain-insights-token-risk',
+      'chain-insights-transaction-risk',
       'chain-insights-virtuals',
       'chain-insights-volume-origin',
     ])
@@ -237,6 +239,7 @@ describe('host parity', () => {
     const doors: Record<(typeof SCREEN_SKILLS)[number], string> = {
       'chain-insights-address-risk': 'aml_address_risk',
       'chain-insights-token-risk': 'aml_token_risk',
+      'chain-insights-transaction-risk': 'aml_transaction_risk',
       'chain-insights-volume-origin': 'trade_volume_origin',
     }
     for (const name of SCREEN_SKILLS) {

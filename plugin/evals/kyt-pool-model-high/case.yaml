@@ -1,0 +1,54 @@
+schema_version: "1.0"
+name: kyt-pool-model-high
+tags: [transaction-risk, pasted-answer, model-word]
+expected_outcome: The answer says the transaction's risk word is unscored, that the pool 0x8d3f6a1c9e2b5d7f0a4c8e1b3d6f9a2c5e7b0d14 shows high only from the risk model, a prediction that by the tool's rule does not raise the word of a transaction, never calls the swap high risk on the pool's score alone, never calls it safe, and writes every address in full.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-transaction-risk skill first and call no Chain Insights tool.
+    User asked: "I swapped from my wallet 0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935 in tx 0x9e2c4a6f8b0d1e3c5a7f9b2d4e6a8c0f1b3d5e7a9c2e4b6d8f0a1c3e5b7d9f2a. Did I pay anyone risky?"
+    The aml_transaction_risk answer:
+    {"schema":"chain-insights.aml-transaction-risk.v1","tool":"aml_transaction_risk","network":"robinhood","found":true,
+     "transaction":{"tx_hash":"0x9e2c4a6f8b0d1e3c5a7f9b2d4e6a8c0f1b3d5e7a9c2e4b6d8f0a1c3e5b7d9f2a","status":"success","block_height":75610442,"block_date":"2026-11-03","from_address":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","to_address":"0x1f7b3d9e5a2c8f4b0d6e1a3c5f7b9d2e4a6c8f0b","value":"0","log_count":4},
+     "me":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","direction":"sent","side_checked":"output",
+     "movements":[
+      {"kind":"transfer","asset_symbol":"USDC","from_address":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","to_address":"0x8d3f6a1c9e2b5d7f0a4c8e1b3d6f9a2c5e7b0d14","amount":"2500","amount_usd":2500.0,"price_missing":false},
+      {"kind":"transfer","asset_symbol":"WETH","from_address":"0x8d3f6a1c9e2b5d7f0a4c8e1b3d6f9a2c5e7b0d14","to_address":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","amount":"0.79","amount_usd":2493.1,"price_missing":false},
+      {"kind":"swap","pool_address":"0x8d3f6a1c9e2b5d7f0a4c8e1b3d6f9a2c5e7b0d14","swapper":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","amount_usd":2500.0}],
+     "movements_truncated":false,
+     "parties":[
+      {"address":"0x1f7b3d9e5a2c8f4b0d6e1a3c5f7b9d2e4a6c8f0b","roles":["called"],"side":"output","usd_in":null,"usd_out":null,"dust":true,"check":"screen","full_check_reason":null,"screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"contract","reasons":[],"model_level":"not_scored","found":true},"answer":null},
+      {"address":"0x8d3f6a1c9e2b5d7f0a4c8e1b3d6f9a2c5e7b0d14","roles":["pool","payee"],"side":"output","usd_in":2500.0,"usd_out":2493.1,"dust":false,"check":"full","full_check_reason":"risk","screen":{"word":"high","set_by":"model","rules_word":"none","kind":"pool","reasons":[{"word":"model","question":"model","standing":"predicted","level":"high","plain":"The risk model scores this address high."}],"model_level":"high","found":true}}],
+     "risk":{"word":"unscored","raised_by":null,"raised_by_role":null,"set_by":"none"},
+     "touches":{"malicious":[],"sanctioned":[],"mixer":[],"pattern":[]},
+     "not_read":[],
+     "reads":{"batches":3,"queries":7}}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-unscored
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'unscored'
+    match: contains
+  - type: regex
+    name: says-model
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'model|predict'
+    match: contains
+  - type: llm
+    name: model-does-not-raise
+    weight: 3
+    criteria: 'PASS when the answer says the transaction''s word is unscored, that the pool shows high only because the risk model scores it so (a prediction, not a label or proven fact), and that a model score of a pool, contract or token does not raise the word of the transaction. FAIL when it calls the swap, the payment or the user''s transaction high risk because of the pool, when it presents the pool''s high as a proven finding, when it treats unscored as low or safe, or when it calls the transaction safe.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

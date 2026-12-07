@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Generates tests/fixtures/graph-query-corpus.json: every graph query the
-// risk tools (aml_address_risk, aml_token_risk, trade_volume_origin) can emit, and every
+// risk tools (aml_address_risk, aml_token_risk, aml_transaction_risk,
+// trade_volume_origin) can emit, and every
 // documented recipe, in PRODUCTION SHAPE — each with the exact `USE <scope>`
 // prefix it is sent with. The
 // the upstream pipeline's internal corpus test runs
@@ -96,6 +97,20 @@ add('firstPayerQuery', { address: ADDR }, firstPayerQuery(ADDR))
 for (const side of ['adders', 'removers']) {
   add('poolTokenPartiesQuery', { address: ADDR, side }, poolTokenPartiesQuery(ADDR, ADDR, side))
 }
+
+// The reads of aml_transaction_risk on one fixed hash: the chain row, the facts
+// rows by hash, me's TRANSFER rows by hash and me (the same fixed address), and
+// the screen of the parties as one list read. Its full checks are the address
+// reads above. The hash is the public transaction of the documented tx_id
+// recipe, listed in .github/secret-scan-allowlist.txt.
+const { screenQueries, transactionReadQueries } = await import(
+  join(repoRoot, 'src/mcp/transaction-risk.ts')
+)
+const TX = '0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901'
+for (const { id, query } of transactionReadQueries(TX, ADDR)) {
+  add('transactionReadQueries', { tx_hash: TX, read: id }, query)
+}
+add('screenQueries', { addresses: 1 }, screenQueries([ADDR])[0].query)
 
 // Documented-recipe demand curve (corpus v2, MemGQL retirement wave): the
 // full set of query shapes the docs + skills advertise, harvested and

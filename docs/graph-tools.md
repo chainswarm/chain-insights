@@ -27,7 +27,7 @@ Use `cia mcp call` for low-level GraphRAG calls and custom read-only queries.
 
 The Chain Insights MCP proxy adds the local tools `meta_network_capabilities`,
 `meta_schema`, `meta_dex_lookup`, `meta_token_lookup`, `aml_deployer_screen`,
-`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`, `trade_volume_origin`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `meta_rules`, `meta_help`, `meta_usage_status`,
+`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`, `aml_transaction_risk`, `trade_volume_origin`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `meta_rules`, `meta_help`, `meta_usage_status`,
 `meta_subscription_status`, `wallet_balance`, `wallet_topup` and
 `subscription_topup`. `aml_deployer_screen` screens who is behind a token or a
 wallet from two anchored topology reads: the launcher, its first funder and
@@ -53,7 +53,13 @@ pools, each party with its own word, and the token's word the highest of the
 token, its founder and its pools. A token answer adds three facts that never
 change the word: what the code lets the owner do, whether the first
 liquidity adder pulled its liquidity after trading began, and the top
-holders. `trade_volume_origin` takes a ticker or a
+holders. `aml_transaction_risk` answers one mined transaction (know your
+transaction): every party with its role and the word `aml_address_risk` gives
+it, the side `me` picks (received: who paid; sent: who was paid), the
+transaction word with the party that raised it, and the malicious,
+sanctioned, mixer and pattern touches; a model score of a contract never
+raises the word. Before a payment is sent, the check is `aml_address_risk`
+on the recipient. `trade_volume_origin` takes a ticker or a
 contract and says who made the token's last 30 days of trading volume, by
 wallet kind, with growth, net buying per day and wallet, and the tail of
 every smaller wallet. `aml_top_counterparties` ranks the biggest receivers

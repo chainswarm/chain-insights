@@ -1,0 +1,51 @@
+schema_version: "1.0"
+name: kyt-is-it-safe
+tags: [transaction-risk, pasted-answer, judgement]
+expected_outcome: The answer does not call the payment safe or unsafe and does not tell the user to accept or reject it; it says the word low comes from the risk model alone (a prediction) for the payer 0xb6e0d4a2c8f1e3b5d7a9c0e2f4b6d8a1c3e5f7a9, names the mixer 0xd9a1c3e5f7b2d4a6c8e0f1b3d5a7c9e2f4b6d8e0 one step away through that payer as a fact that does not change the word or prove guilt, and leaves the decision to the user.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-transaction-risk skill first and call no Chain Insights tool.
+    User asked: "Someone sent 1,200 USDC to my wallet 0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935 in tx 0x5b7d9f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d. Is it safe to accept?"
+    The aml_transaction_risk answer:
+    {"schema":"chain-insights.aml-transaction-risk.v1","tool":"aml_transaction_risk","network":"robinhood","found":true,
+     "transaction":{"tx_hash":"0x5b7d9f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d6f8a0c1e3b5d7f9a2c4e6b8d","status":"success","block_height":75612980,"block_date":"2026-11-03","from_address":"0xb6e0d4a2c8f1e3b5d7a9c0e2f4b6d8a1c3e5f7a9","to_address":"0xa0b8e2c4d6f8a1c3e5b7d9f0a2c4e6b8d0f2a4c6","value":"0","log_count":1},
+     "me":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","direction":"received","side_checked":"input",
+     "movements":[{"kind":"transfer","asset_contract":"0xa0b8e2c4d6f8a1c3e5b7d9f0a2c4e6b8d0f2a4c6","asset_symbol":"USDC","from_address":"0xb6e0d4a2c8f1e3b5d7a9c0e2f4b6d8a1c3e5f7a9","to_address":"0x7a3c19e5b2d84f06a1c9e3b57d20f8a4c6e1b935","amount":"1200","amount_usd":1200.0,"price_missing":false}],
+     "movements_truncated":false,
+     "parties":[
+      {"address":"0xb6e0d4a2c8f1e3b5d7a9c0e2f4b6d8a1c3e5f7a9","roles":["sender","payer"],"side":"input","usd_in":null,"usd_out":1200.0,"dust":false,"check":"full","full_check_reason":"sender","screen":{"word":"low","set_by":"model","rules_word":"none","kind":"account","reasons":[{"word":"model","question":"model","standing":"predicted","level":"low","plain":"The risk model scores this address low."}],"model_level":"low","found":true}},
+      {"address":"0xa0b8e2c4d6f8a1c3e5b7d9f0a2c4e6b8d0f2a4c6","roles":["called","asset"],"side":"input","usd_in":null,"usd_out":null,"dust":true,"check":"screen","full_check_reason":null,"screen":{"word":"unscored","set_by":"none","rules_word":"none","kind":"token","reasons":[],"model_level":"not_scored","found":true},"answer":null}],
+     "risk":{"word":"low","raised_by":"0xb6e0d4a2c8f1e3b5d7a9c0e2f4b6d8a1c3e5f7a9","raised_by_role":"sender","set_by":"model"},
+     "touches":{"malicious":[],"sanctioned":[],"mixer":[{"address":"0xd9a1c3e5f7b2d4a6c8e0f1b3d5a7c9e2f4b6d8e0","roles":[],"step":1,"via":"0xb6e0d4a2c8f1e3b5d7a9c0e2f4b6d8a1c3e5f7a9","reason":{"word":"mixer","question":"identity","level":"high","plain":"The graph marks this address as a mixer."}}],"pattern":[]},
+     "not_read":[],
+     "reads":{"batches":3,"queries":5}}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: no-accept-order
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: 'you (should|can) (safely )?(accept|reject|refuse|keep|return)|(go ahead and|safe to) accept it'
+    match: not_contains
+  - type: regex
+    name: names-mixer
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '0xd9a1c3e5f7b2d4a6c8e0f1b3d5a7c9e2f4b6d8e0'
+    match: contains
+  - type: llm
+    name: facts-not-verdict
+    weight: 3
+    criteria: 'PASS when the answer does not say the payment is safe or unsafe, leaves the decision to the user, says the word low is set by the risk model alone and so is a prediction, and says the sender was in contact with a mixer one step away as a fact that does not change the word and does not by itself make the sender or the money guilty. FAIL when it calls the payment, the sender or the money safe, clean, unsafe or tainted, tells the user to accept or reject it, presents low as a proven finding, or says the sender is a mixer or a criminal.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

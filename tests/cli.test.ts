@@ -52,6 +52,7 @@ const commandHelpPaths: string[][] = [
   ['workflows'],
   ['workflow'],
   ['workflow', 'aml-address-risk'],
+  ['workflow', 'aml-transaction-risk'],
   ['mcp'],
   ['mcp', 'networks'],
   ['mcp', 'tools'],
@@ -73,6 +74,10 @@ const incompleteCommandCases: Array<{ args: string[]; usage: string }> = [
   {
     args: ['workflow', 'aml-address-risk'],
     usage: 'Usage: cia workflow aml-address-risk [options]',
+  },
+  {
+    args: ['workflow', 'aml-transaction-risk'],
+    usage: 'Usage: cia workflow aml-transaction-risk [options]',
   },
   { args: ['mcp', 'call'], usage: 'Usage: cia mcp call [options] <tool> [args...]' },
 ]
@@ -152,6 +157,34 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(result.stderr).toContain('invalid_address: address is required: 0x plus 40 hex characters.')
   })
 
+  it('the transaction workflow takes a hash and an optional me, and refuses a malformed hash before any graph session', () => {
+    const help = execFileSync(
+      'node',
+      ['--import', tsxLoader, srcCli, 'workflow', 'aml-transaction-risk', '--help'],
+      { encoding: 'utf8' }
+    )
+    expect(help).toContain('--tx-hash <hash>')
+    expect(help).toContain('--me <address>')
+    expect(help).toContain('--json')
+    const result = spawnSync(
+      'node',
+      [
+        '--import',
+        tsxLoader,
+        srcCli,
+        'workflow',
+        'aml-transaction-risk',
+        '--tx-hash',
+        '0xabc',
+        '--network',
+        'robinhood',
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters')
+  })
+
   it('--help lists wallet subcommand', () => {
     const out = execSync('node bin/cli.js --help', { encoding: 'utf8' })
     expect(out).toContain('wallet')
@@ -222,6 +255,28 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(output).not.toContain('is not exposed by Chain Insights')
   })
 
+  it('runs aml_transaction_risk through the low-level mcp call as the proxy local tool, checking me before any read', () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        tsxLoader,
+        srcCli,
+        'mcp',
+        'call',
+        'aml_transaction_risk',
+        `tx_hash=0x${'ab'.repeat(32)}`,
+        'me=0xabc',
+        'network=robinhood',
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(result.status).toBe(1)
+    const output = `${result.stdout}\n${result.stderr}`
+    expect(output).toContain('invalid_me: me is your own address')
+    expect(output).not.toContain('is not exposed by Chain Insights')
+  })
+
   it('workflows lists the canonical workflow execution command without network access', () => {
     const out = execFileSync('node', ['--import', tsxLoader, srcCli, 'workflows'], {
       encoding: 'utf8',
@@ -230,6 +285,7 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(out).toContain('CIA workflow tools')
     expect(out).toContain('aml-address-risk')
     expect(out).toContain('cia workflow aml-address-risk')
+    expect(out).toContain('cia workflow aml-transaction-risk')
   })
 
   it('workflows --json prints the workflow catalog', () => {
@@ -240,6 +296,7 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(parsed).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'aml-address-risk', tool: 'aml_address_risk' }),
+        expect.objectContaining({ name: 'aml-transaction-risk', tool: 'aml_transaction_risk' }),
       ])
     )
   })

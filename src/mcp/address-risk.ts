@@ -324,13 +324,21 @@ export { assertReadAddress }
 export function addressNodeQuery(address: string, extra: readonly string[] = []): string {
   assertReadAddress(address)
   const more = extra.length > 0 ? `, ${extra.join(', ')}` : ''
+  return `USE topology MATCH (a:Address {address: "${address}"}) RETURN ${addressNodeColumns()}${more} LIMIT 1`
+}
+
+/**
+ * The columns of the node read of `a`: the card, the model's level and score,
+ * the exchange role and the link count. A list read of many addresses returns
+ * the same columns, so each row gives the word a direct call gives.
+ */
+export function addressNodeColumns(): string {
   return (
-    `USE topology MATCH (a:Address {address: "${address}"}) ` +
-    'RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, ' +
+    'labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, ' +
     'a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, ' +
     'a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.is_malicious AS is_malicious, ' +
     'a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, ' +
-    `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out${more} LIMIT 1`
+    `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out`
   )
 }
 

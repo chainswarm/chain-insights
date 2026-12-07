@@ -32,6 +32,7 @@ The public MCP surface is these twenty-one tools:
 - `aml_exchange_deposit_check`
 - `aml_address_risk`
 - `aml_token_risk`
+- `aml_transaction_risk`
 - `trade_volume_origin`
 - `aml_top_counterparties`
 - `aml_bridge_top_wallets`

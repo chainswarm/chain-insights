@@ -2,19 +2,22 @@
 // The risk golden runner: asks the risk tools about every case of one golden
 // set, against a live graph, and says which answers meet their case.
 //
-//   RISK_GOLDEN_TOKEN_FILE=<file> npx tsx scripts/risk-golden.mjs <address|pool|token|volume> [--min N] [--json]
+//   RISK_GOLDEN_TOKEN_FILE=<file> npx tsx scripts/risk-golden.mjs <address|pool|token|volume|transaction> [--min N] [--pause S] [--json]
 //
 // Runs under tsx: it imports the TypeScript sources of the tools directly
 // (src/mcp/address-risk.ts, src/mcp/token-risk.ts), so no build is needed.
 // `address` cases go to handleAmlAddressRisk, `pool` and `token` cases to
-// handleAmlTokenRisk, with the packaged registries of registry/, and `volume`
-// cases to handleTradeVolumeOrigin (src/mcp/volume-origin.ts).
+// handleAmlTokenRisk, with the packaged registries of registry/, `volume`
+// cases to handleTradeVolumeOrigin (src/mcp/volume-origin.ts) and
+// `transaction` cases to handleAmlTransactionRisk (src/mcp/transaction-risk.ts).
 //
-// - Data: scripts/risk-golden.json, `{ network, address: [...], pool: [...], token: [...], volume: [...] }`.
+// - Data: scripts/risk-golden.json, `{ network, address: [...], pool: [...], token: [...], volume: [...], transaction: [...] }`.
 //   Each case is `{ address, note, expect }`; a volume case is
 //   `{ input | address, as_of, note, expect }`, where input is what a user
 //   writes (a ticker or a contract) and as_of pins its 30 days. Only the
-//   expect keys present are compared (scripts/risk-golden-compare.mjs).
+//   expect keys present are compared (scripts/risk-golden-compare.mjs). A
+//   transaction case is `{ tx_hash, me, note, expect }`, me null when the
+//   case reads both sides.
 // - Graph: every graph_query_batch is a JSON-RPC `tools/call` POST to
 //   RISK_GOLDEN_ENDPOINT (default https://mcp-staging.chain-insights.ai/mcp),
 //   with `Authorization: Bearer <token>`. The token is read from the file named
@@ -24,7 +27,9 @@
 //   the rows read under it, then `N of M`. With --json the lines go to stderr
 //   and the full results to stdout, for the evidence file.
 // - Exit 1 when a case fails, or the set holds fewer cases than --min
-//   (default 20 address, 10 pool, 20 token, 9 volume).
+//   (default 20 address, 10 pool, 20 token, 9 volume, 12 transaction).
+// - --pause S waits S seconds between cases, for a host that limits the
+//   chain node calls of one caller per second (`chain_busy`).
 //
 // Not part of T1 and not in the npm package (package.json `files` holds no
 // scripts/). Its pure part has a unit test: tests/risk-golden-compare.test.ts.
@@ -62,6 +67,9 @@ if (problem) fail(problem)
 const minText = argValue('--min')
 const min = minText === undefined ? DEFAULT_MIN[kind] : Number(minText)
 if (!Number.isInteger(min) || min < 0) fail('--min is a whole number')
+const pauseText = argValue('--pause')
+const pauseMs = pauseText === undefined ? 0 : Number(pauseText) * 1000
+if (!Number.isFinite(pauseMs) || pauseMs < 0) fail('--pause is a number of seconds')
 
 const tokenFile = process.env['RISK_GOLDEN_TOKEN_FILE']
 if (!tokenFile) fail('RISK_GOLDEN_TOKEN_FILE names no file: no read is sent without a token')
@@ -77,8 +85,11 @@ const endpoint = process.env['RISK_GOLDEN_ENDPOINT'] ?? 'https://mcp-staging.cha
 const { handleAmlAddressRisk } = await import(join(repoRoot, 'src/mcp/address-risk.ts'))
 const { handleAmlTokenRisk } = await import(join(repoRoot, 'src/mcp/token-risk.ts'))
 const { handleTradeVolumeOrigin } = await import(join(repoRoot, 'src/mcp/volume-origin.ts'))
+const { handleAmlTransactionRisk } = await import(join(repoRoot, 'src/mcp/transaction-risk.ts'))
 
 const card = { document: readJson('registry', 'address-card.json'), source: 'packaged' }
+// The next words: a node whose card_version is 4 or above is read by them, as in the proxy.
+const cardNext = { document: readJson('registry', 'address-card-next.json'), source: 'packaged' }
 const exchanges = { document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged' }
 const dex = { document: readJson('registry', `${data.network}.json`), source: 'packaged', loaded_at_ms: 0 }
 
@@ -115,6 +126,7 @@ async function graphQueryBatch(args) {
 
 const deps = {
   loadAddressCard: async () => card,
+  loadAddressCardNext: async () => cardNext,
   loadExchangeRegistry: async () => exchanges,
   loadDexRegistry: async () => dex,
   graphQueryBatch,
@@ -124,11 +136,17 @@ const deps = {
 const say = json ? (text) => console.error(text) : (text) => console.log(text)
 const cases = data[kind]
 const results = []
-for (const entry of cases) {
+for (const [index, entry] of cases.entries()) {
+  if (index > 0 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
   const started = Date.now()
-  const named = entry.input ?? entry.address
+  const named = entry.input ?? entry.address ?? entry.tx_hash
   const answer =
-    kind === 'volume'
+    kind === 'transaction'
+      ? await handleAmlTransactionRisk(
+          { network: data.network, tx_hash: entry.tx_hash, ...(entry.me ? { me: entry.me } : {}) },
+          deps
+        )
+      : kind === 'volume'
       ? await handleTradeVolumeOrigin(
           { network: data.network, token: named, ...(entry.as_of ? { as_of: entry.as_of } : {}) },
           deps
@@ -155,4 +173,5 @@ if (json) {
     JSON.stringify({ kind, network: data.network, endpoint, min, passed, total: results.length, results }, null, 2)
   )
 }
-process.exit(passed === results.length && results.length >= min ? 0 : 1)
+// exitCode, not exit(): exit() drops a large --json result still buffered for a pipe.
+process.exitCode = passed === results.length && results.length >= min ? 0 : 1
