@@ -8,10 +8,12 @@ import type { ExchangeEntry } from '../src/mcp/exchange-registry.js'
 import { NEXT_CARD_VERSION, type CardDictionaries } from '../src/mcp/risk-word.js'
 import type { Member } from '../src/mcp/token-lookup.js'
 import {
+  CHAIN_READS_PER_BATCH,
   PLAIN_PARTY_LIMIT,
   SCREEN_LIST_LIMIT,
   fullCheckPrefix,
   fullCheckQueries,
+  packBatches,
   readTransaction,
   screenQueries,
   transactionReadQueries,
@@ -229,6 +231,14 @@ describe('aml_transaction_risk', () => {
     expect(hubIds).not.toContain(`${fullCheckPrefix(MANAGER)}out`)
     const plainIds = fullCheckQueries(SENDER, nodes[SENDER], dictionary).map(({ id }) => id)
     expect(plainIds).toContain(`${fullCheckPrefix(SENDER)}in`)
+    // Every full check reads its account row on the chain, 2 node calls of the
+    // 3 a host serves one caller a second: one such read to a batch.
+    const fullReads = plains.flatMap((address) => fullCheckQueries(address, nodes[address], dictionary))
+    const chainIds = new Set(plains.map((address) => `${fullCheckPrefix(address)}chain`))
+    const batches = packBatches(fullReads)
+    expect(CHAIN_READS_PER_BATCH).toBe(1)
+    expect(Math.max(...batches.map((batch) => batch.filter(({ id }) => chainIds.has(id)).length))).toBe(1)
+    expect(batches.flat()).toHaveLength(fullReads.length)
 
     const result = answer(members, ME)
     const reason = (address: string) => partyOf(result, address).full_check_reason

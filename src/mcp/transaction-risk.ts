@@ -117,8 +117,15 @@ export const DUST_FLOOR_USD = EXPOSURE_FLOOR_USD
 export const SCREEN_LIST_LIMIT = ADDRESS_LIST_LIMIT
 /** The rows of one facts read by hash. */
 export const FACTS_ROW_LIMIT = 200
-/** The most USE chain reads in one batch. */
-export const CHAIN_READS_PER_BATCH = 5
+/**
+ * The most USE chain reads in one batch. A host serves one caller 3 chain node
+ * calls a second, and an Address read costs 2 of them (its code and its state),
+ * so one batch carries one chain read.
+ */
+export const CHAIN_READS_PER_BATCH = 1
+
+/** The least time between two batches that carry USE chain reads, so the next stays inside the per-second share. */
+export const CHAIN_BATCH_SPACING_MS = 1000
 /** A transaction hash as a caller may type it: 0x plus 64 hex characters, any case. */
 export const TX_HASH_INPUT = /^0x[0-9a-fA-F]{64}$/
 
@@ -450,7 +457,7 @@ export function fullCheckQueries(
   ]
 }
 
-/** The batches of a list of reads: at most 20 reads, and at most 5 USE chain reads, each. */
+/** The batches of a list of reads: at most 20 reads, and at most one USE chain read, each. */
 export function packBatches(queries: Batch): Batch[] {
   const batches: Batch[] = []
   let current: Batch = []
@@ -1279,9 +1286,16 @@ export async function handleAmlTransactionRisk(
 
   const reads: ReadCount = { batches: 0, queries: 0 }
   const members = new Map<string, Member>()
+  let lastChainBatchAt: number | null = null
   // One batch at a time: the hosted free tier lets a caller hold one request open.
-  const send = async (queries: Batch): Promise<void> => {
+  // A batch with chain reads waits until a second has passed since the last one.
+  const sendOnce = async (queries: Batch): Promise<void> => {
     for (const batch of packBatches(queries)) {
+      if (batch.some((query) => query.query.startsWith('USE chain'))) {
+        const wait = lastChainBatchAt === null ? 0 : lastChainBatchAt + CHAIN_BATCH_SPACING_MS - Date.now()
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+        lastChainBatchAt = Date.now()
+      }
       reads.batches += 1
       reads.queries += batch.length
       let answer: GraphAnswer
@@ -1299,6 +1313,15 @@ export async function handleAmlTransactionRisk(
       }
       for (const { id } of batch) members.set(id, { id, ok: false, error: failure })
     }
+  }
+  // A read the host refused as chain_busy (other callers share its chain calls) is sent once more.
+  const send = async (queries: Batch): Promise<void> => {
+    await sendOnce(queries)
+    const busy = queries.filter(({ id }) => {
+      const member = members.get(id)
+      return member?.ok === false && JSON.stringify(member.error ?? '').includes('chain_busy')
+    })
+    if (busy.length > 0) await sendOnce(busy)
   }
 
   // Batch 1: the chain row and the facts rows by hash, and me's rows.

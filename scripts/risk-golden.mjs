@@ -88,6 +88,8 @@ const { handleTradeVolumeOrigin } = await import(join(repoRoot, 'src/mcp/volume-
 const { handleAmlTransactionRisk } = await import(join(repoRoot, 'src/mcp/transaction-risk.ts'))
 
 const card = { document: readJson('registry', 'address-card.json'), source: 'packaged' }
+// The next words: a node whose card_version is 4 or above is read by them, as in the proxy.
+const cardNext = { document: readJson('registry', 'address-card-next.json'), source: 'packaged' }
 const exchanges = { document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged' }
 const dex = { document: readJson('registry', `${data.network}.json`), source: 'packaged', loaded_at_ms: 0 }
 
@@ -124,6 +126,7 @@ async function graphQueryBatch(args) {
 
 const deps = {
   loadAddressCard: async () => card,
+  loadAddressCardNext: async () => cardNext,
   loadExchangeRegistry: async () => exchanges,
   loadDexRegistry: async () => dex,
   graphQueryBatch,

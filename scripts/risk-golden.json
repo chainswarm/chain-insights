@@ -766,7 +766,16 @@
         "word": "critical",
         "raised_by": "0x3d1fef40fa8a20de967484436c8c527db9c78b6e",
         "side_checked": "both",
-        "parties": 4
+        "parties": 4,
+        "full_checks": [
+          "0x5b66451c007b4b132ee006b4a6f1ac10d58ad638",
+          "0x3d1fef40fa8a20de967484436c8c527db9c78b6e",
+          "0x5cee680cb532b09df69df457a31f3e949aec8669",
+          "0x00000cc694dd2b3b1ebb15a0b07845becdad3789"
+        ],
+        "touches": [
+          "malicious:0x3d1fef40fa8a20de967484436c8c527db9c78b6e:0"
+        ]
       }
     },
     {
@@ -811,12 +820,41 @@
     {
       "tx_hash": "0x2db5bc75eb6f39f5ee3ffab253e7d66c6b2f6e6c3f37ccac3a80b8fff71d5aef",
       "me": "0x00077705952c90b728c6d7dc450beb4429331111",
-      "note": "poisoning bait: block 95634214, status success; one call writes 34 look-alike-token transfers, each from a real payer to a look-alike of an address it paid; me is the payer of the copied payment 0x4ef57276573f4de28f2051007c29b2b324a6aa41096756c6f9ba50db01d5dd5e, and its look-alike counterparty 0x4e18937a6b39ca34047a4a035dc27e3316befc72 gets the full check; 54 parties (every token moved is a party, role asset)",
+      "note": "poisoning bait: block 95634214, status success; one call writes 34 look-alike-token transfers, each from a real payer to a look-alike of an address it paid; me is the payer of the copied payment 0x4ef57276573f4de28f2051007c29b2b324a6aa41096756c6f9ba50db01d5dd5e, and its look-alike counterparty 0x4e18937a6b39ca34047a4a035dc27e3316befc72 gets the full check; both look-alike tokens are critical (malicious FAKE_TOKEN, direct calls); 21 full checks: the sender, the two tokens, the look-alike and the 17 other output payees (unpriced, so none is dust, and fewer than 20); the called contract moved nothing and is dust; 54 parties (every token moved is a party, role asset)",
       "expect": {
         "found": true,
         "side_checked": "output",
         "movements_truncated": false,
-        "parties": 54
+        "parties": 54,
+        "word": "critical",
+        "raised_by": "0x9327105337fdf8428e8f7156183c48f8a86f0023",
+        "full_checks": [
+          "0xad82c0dbcea868acd577886989d1f3fe020162f9",
+          "0xd87449d32d455a3301e90c9ba37cb01c6deef4c1",
+          "0x9327105337fdf8428e8f7156183c48f8a86f0023",
+          "0x90e7d28eadfb89c3b3847d2558f723600f6cdb6a",
+          "0x7bb1bb9fed6f5450ade6674c699e74e284c39279",
+          "0x29054b116a42128d0741c4eb22bdfb700a9f6dd9",
+          "0x042aa68ac4888449b578f6c86109d7fc5f73eb88",
+          "0xd4573577f6187836302ec0302993faa650727451",
+          "0x98f0326e38a4efec3d04753d6a76404956b63c72",
+          "0x9d2654ecbdc4a9bf425b80133126df70b6c0d965",
+          "0x6a5d30eab0b9017f4b782b3c4e57de5fec22d72e",
+          "0x172c2301dfa42bd80d3901c522fde7bb4f3f6d7a",
+          "0x90229913393a45405cd931a311a976f88c56b693",
+          "0x240a8dc2eb2dd805de034b1a5c1c8066e0647668",
+          "0x8cc8ab76497201ac7666e9b9765ae2072e91815c",
+          "0x597f648ac945d7ea901caaa91c5af6b5313637c1",
+          "0x4e18937a6b39ca34047a4a035dc27e3316befc72",
+          "0x611aa6be4db468d290c9fd2de411fa7f1b72b12c",
+          "0xe5905f103f49a3d1fe32cc5b92ef765a6c5d063a",
+          "0xd16692e726c83455fc2155bb34206d2df5bfc638",
+          "0xf382a8560a566774e324b62403f1cebe48a71b7e"
+        ],
+        "touches": [
+          "malicious:0x9327105337fdf8428e8f7156183c48f8a86f0023:0",
+          "malicious:0xd16692e726c83455fc2155bb34206d2df5bfc638:0"
+        ]
       }
     },
     {
@@ -829,7 +867,12 @@
         "raised_by": null,
         "side_checked": "input",
         "parties": 203,
-        "movements_truncated": true
+        "movements_truncated": true,
+        "full_checks": [
+          "0x05af6dca97cf73cdbeca4e3d87f94f312611b984",
+          "0x29c1df08da7bf2bec8b17ce9898684090b27777d"
+        ],
+        "touches": []
       }
     }
   ]
