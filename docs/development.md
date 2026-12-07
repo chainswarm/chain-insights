@@ -82,7 +82,7 @@ names the source file it was verified against.
 - The canonical public tool surface is the prefixed set `graph_*` /
   `meta_*` / `wallet_*`, plus the local AML tools `aml_deployer_screen`,
   `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`,
-  `trade_volume_origin`, `aml_top_counterparties` and
+  `aml_transaction_risk`, `trade_volume_origin`, `aml_top_counterparties` and
   `aml_bridge_top_wallets`.
 - `visibleRemoteTools()` in `src/mcp/tool-visibility.ts` hides unprefixed
   backend names (`address_risk`, `trace_victim_funds`, `trace_suspect_funds`,
@@ -94,7 +94,8 @@ names the source file it was verified against.
   `meta_network_capabilities`, `meta_schema`, `meta_dex_lookup`,
   `meta_token_lookup`, `aml_deployer_screen`, `meta_exchange_lookup`,
   `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`,
-  `trade_volume_origin`, `aml_top_counterparties`, `aml_bridge_top_wallets`,
+  `aml_transaction_risk`, `trade_volume_origin`, `aml_top_counterparties`,
+  `aml_bridge_top_wallets`,
   `meta_rules`, `meta_help`,
   `meta_usage_status`, `meta_subscription_status`, `wallet_balance`,
   `wallet_topup`, `subscription_topup`, and `graph_expand`, which only the view calls

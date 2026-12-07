@@ -1,0 +1,82 @@
+---
+name: chain-insights-transaction-risk
+door: aml_transaction_risk
+description: Use for the risk of one mined transaction (transaction-risk, know your transaction, KYT) — a question that asks who paid or who was paid in a transaction hash, whether a payment received or sent touched a risky, sanctioned, mixer or scam address, or whether a zero-value transfer to a wallet is address poisoning.
+---
+
+# Chain Insights: know your transaction
+
+Load `chain-insights-cypher` first. Its answer rules hold here, and these
+hold even when it cannot load:
+
+- Write every address in full, 42 characters, every time. Never shorten
+  one with `…` or `...`.
+- USD figures are tokens worth at day prices: "tokens worth about N USD".
+  A null figure is unpriced, never 0.
+
+## The one call
+
+Call `aml_transaction_risk` with `network`, the full `tx_hash` of a mined
+transaction, and `me`, the user's own address, when the user gives one. Add
+`surroundings: true` only when the host draws a picture.
+
+- `me` picks the side to check. `me` received: who paid is checked
+  (`side_checked: input`). `me` sent: who was paid (`output`). Without `me`,
+  or when `me` did both, both sides are checked.
+- A payment not signed yet is no transaction. Before you send, use
+  `aml_address_risk` on the recipient.
+
+Two of the tool's reads, shown so a host without the tool can send the same
+ones through `graph_query`. The transaction, its sender and the contract it
+called:
+
+```cypher
+USE chain MATCH (t:Transaction {tx_id: "<tx_hash>"}) RETURN t.status, t.from_address, t.to_address, t.created_contract, t.block_height, t.block_date, t.block_timestamp, t.value, t.input_selector
+```
+
+Its transfers, at most 200 rows. A host without the tool then screens each
+address with `aml_address_risk`:
+
+```cypher
+USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "<tx_hash>" RETURN a.address AS from_address, b.address AS to_address, t.kind AS kind, t.asset_contract AS asset_contract, t.asset_symbol AS asset_symbol, t.amount AS amount, t.amount_usd AS amount_usd, t.price_missing AS price_missing LIMIT 200
+```
+
+## How to read the answer
+
+- `parties` lists every address of the transaction except `me`, the zero
+  address and the dead address: those two are a mint or a burn in
+  `movements`. Each party has its `roles` (`sender`, `called`, `payer`,
+  `payee`, `swapper`, `pool`, `asset` and more) and its `side`.
+- Every party is screened: `screen.word` is the word `aml_address_risk`
+  gives it. A party with `check: full` carries the whole `aml_address_risk`
+  answer in `answer`, and `full_check_reason` says why: `sender`,
+  `counterparty_of_me`, `risk` or `top_by_usd`. A party of the other side
+  keeps the screen only.
+- `risk.word` is the highest of each checked-side account's word and each
+  other checked-side party's label or mark level. `raised_by` names the
+  party and `raised_by_role` its role. A model score of a contract, a token
+  or a pool is shown in its `screen` and never raises the word. A word set by
+  the model alone is a prediction: say so.
+- `unscored` means neither the labels nor the model speak. It is not `low`,
+  and it is not safe.
+- `touches` lists the parties with a malicious case, a sanctions listing, a
+  mixer or a pattern. `step: 0` is the party itself; `step: 1` is a risky
+  partner of a checked party, named in `via`. A touch never changes a word:
+  receiving money from an address that was paid by a mixer is a fact, not
+  guilt.
+- A zero-value transfer to `me` from a look-alike address is how address
+  poisoning starts. Its sender gets the full check whatever its amount: say
+  what its answer shows.
+- `movements_truncated: true` means a read by hash stopped at 200 rows, and
+  `not_read` names it. With `me`, its own rows were read by `me` past the
+  cut. A transaction newer than the warehouse has its parties from the chain
+  row only, and `not_read` names `movements`.
+
+## The judgement is yours
+
+The tool states facts and measures. You write the judgement:
+
+1. Say which party raised the word and which reasons you rely on.
+2. Say when a word comes from the model alone that it is a prediction.
+3. Never call a transaction, a payment or a party safe, and never write accept or reject for the user: they decide.
+4. Name a part listed in `not_read` as not read, never as "none found".

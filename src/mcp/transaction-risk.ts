@@ -341,6 +341,23 @@ const FACTS_READS: ReadonlyArray<{ id: string; relationship: FactsRelationship; 
   },
 ]
 
+/**
+ * The columns of the chain Transaction read, returned without an alias: a chain
+ * lookup is one node with a RETURN of its properties, and the row names each
+ * column by the property (a row that names it `t.<property>` is read too).
+ */
+const CHAIN_COLUMNS = [
+  'status',
+  'from_address',
+  'to_address',
+  'created_contract',
+  'block_height',
+  'block_date',
+  'block_timestamp',
+  'value',
+  'input_selector',
+] as const
+
 const ME_COLUMNS =
   'a.address AS from_address, b.address AS to_address, t.kind AS kind, t.asset_contract AS asset_contract, ' +
   't.amount AS amount, t.amount_usd AS amount_usd, t.price_missing AS price_missing'
@@ -359,9 +376,7 @@ export function transactionReadQueries(txHash: string, me: string | null): Batch
       id: 'chain',
       query:
         `USE chain MATCH (t:Transaction {tx_id: "${txHash}"}) ` +
-        'RETURN t.status AS status, t.from_address AS from_address, t.to_address AS to_address, ' +
-        't.created_contract AS created_contract, t.block_height AS block_height, t.block_date AS block_date, ' +
-        't.block_timestamp AS block_timestamp, t.value AS value, t.input_selector AS input_selector',
+        `RETURN ${CHAIN_COLUMNS.map((column) => `t.${column}`).join(', ')}`,
     },
     ...FACTS_READS.map(({ id, relationship, columns }) => ({
       id,
@@ -520,7 +535,10 @@ const nonZero = (amount: string | null): boolean => {
   return !Number.isFinite(value) || value !== 0
 }
 
-function transactionOf(txHash: string, row: Record<string, unknown>): Transaction {
+function transactionOf(txHash: string, raw: Record<string, unknown>): Transaction {
+  const row: Record<string, unknown> = Object.fromEntries(
+    CHAIN_COLUMNS.map((column) => [column, raw[column] ?? raw[`t.${column}`]])
+  )
   return {
     tx_hash: txHash,
     status: numberOrNull(row.status),

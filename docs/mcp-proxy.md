@@ -99,6 +99,7 @@ The proxy:
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, model score, partners     |
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
+| `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
@@ -625,6 +626,46 @@ flowchart LR
 `cia workflow aml-token-risk --network robinhood --address 0x...` run the same
 screen in a terminal.
 
+`aml_transaction_risk` answers one mined transaction: who is on each side and
+how risky each is (know your transaction). It takes `network`, `tx_hash`, the
+optional `me` (the user's own address) and the optional `surroundings`. It is
+built on the address answer, and sends its reads one batch at a time, each of
+at most 20 reads and at most 5 `USE chain` reads:
+
+```mermaid
+flowchart LR
+    B0["batch 1<br/>the chain Transaction row, the facts rows by hash<br/>(TRANSFER, SWAP, LIQUIDITY_*, BRIDGE_CROSSING),<br/>with me: me's TRANSFER rows by hash and me"] --> B1["screen<br/>one list read per 25 parties,<br/>the node columns of the address read"]
+    B1 --> B2["full checks<br/>the rest of a direct aml_address_risk call:<br/>partner reads (never for a hub), marks, delegation"]
+    B2 --> B3["the delegate's Contract read,<br/>only for an account that runs one"]
+```
+
+- The parties are the chain row's sender, called contract and created
+  contract, and both ends of every facts row, never the zero or the dead
+  address (a mint or a burn) and never `me`. A token contract is the `asset`,
+  never a payer or a payee.
+- `me` picks the side: received checks the input side (who paid), sent the
+  output side (who was paid), otherwise both. A party of the other side is
+  screened only and never raises the word.
+- The full check goes to the sender, every counterparty of `me` and every
+  checked-side party with any risk, with no cap; of the rest, dust (under
+  1 USD in all) is dropped and the 20 that moved the most USD get it.
+- `risk.word` is the highest of each checked-side account's word and each
+  other checked-side party's label or mark level; `raised_by` names the
+  party. A model score of a contract, a token or a pool never raises it.
+- `touches` lists the malicious, sanctioned, mixer and pattern parties, at
+  the party (`step` 0) or one partner away (`step` 1, `via` the party). A
+  touch never changes a word.
+- A facts read cut at 200 rows sets `movements_truncated` and is named in
+  `not_read`; a transaction newer than the warehouse names `movements`. A hash
+  with no chain row answers `found: false` after batch 1.
+- The answer holds facts and measures only: no summary, no advice, no
+  verdict. A payment not signed yet has no hash: check its recipient with
+  `aml_address_risk`.
+
+`cia mcp call aml_transaction_risk network=robinhood tx_hash=0x... me=0x...` and
+`cia workflow aml-transaction-risk --network robinhood --tx-hash 0x... --me 0x...`
+run the same check in a terminal.
+
 `trade_volume_origin` says who made one token's DEX volume over the last 30 UTC
 days and today, and who is net buying or selling it. It takes `network` and
 `token`: the ticker as the user wrote it (`$PONS`, `PONS`) or the contract.
@@ -748,6 +789,7 @@ different part of what this package ships:
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
+| transaction risk `aml_transaction_risk`                             | yes         | yes               | yes   | yes    | yes            | yes                      |
 | volume origin `trade_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | top counterparties `aml_top_counterparties`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | bridge top wallets `aml_bridge_top_wallets`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
@@ -772,9 +814,11 @@ The rule:
    `chain-insights-aml-exchange` has two: `meta_exchange_lookup` for an
    exchange by name and `aml_exchange_deposit_check` for one address.
    The risk skills `chain-insights-address-risk`,
-   `chain-insights-token-risk` and `chain-insights-volume-origin` open on
-   `aml_address_risk`, `aml_token_risk` and `trade_volume_origin`. Their
-   question is one address, token or pool, so they name no exchange.
+   `chain-insights-token-risk`, `chain-insights-transaction-risk` and
+   `chain-insights-volume-origin` open on `aml_address_risk`,
+   `aml_token_risk`, `aml_transaction_risk` and `trade_volume_origin`. Their
+   question is one address, token, pool or transaction, so they name no
+   exchange.
 2. Each door's description carries the rule the skill opens with, and names
    the skill's trigger words.
 3. The skill names the door as its first step.

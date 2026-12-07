@@ -1,6 +1,6 @@
 {
  "generated_by": "scripts/generate-query-corpus.mjs",
- "entry_count": 68,
+ "entry_count": 77,
  "entries": [
   {
    "builder": "addressNodeQuery",
@@ -676,6 +676,14 @@
    "query": "USE topology MATCH (p:Address {address: \"0x00000000000000000000000000000000c0a95e01\"})-[r:REMOVED_LIQUIDITY {asset: \"0x00000000000000000000000000000000c0a95e01\"}]->(a:Address) RETURN a.address AS address, sum(r.usd) AS usd, sum(r.event_count) AS events ORDER BY usd DESC LIMIT 10"
   },
   {
+   "builder": "screenQueries",
+   "params": {
+    "addresses": 1
+   },
+   "scope": "topology",
+   "query": "USE topology MATCH (a:Address) WHERE a.address IN [\"0x00000000000000000000000000000000c0a95e01\"] RETURN a.address AS address, labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1"
+  },
+  {
    "builder": "tokenLookupQuery",
    "params": {
     "address": "0x00000000000000000000000000000000c0a95e01",
@@ -815,6 +823,78 @@
    },
    "scope": "topology",
    "query": "USE topology MATCH (p:Address)-[r:REMOVED_LIQUIDITY {asset: \"0x00000000000000000000000000000000c0a95e01\"}]->(a:Address) RETURN p.address AS pool, a.address AS address, sum(r.usd) AS tokens_worth_usd, count(r.usd) AS priced, sum(r.event_count) AS events, min(r.first_seen_height) AS first_seen_height, max(r.last_seen_height) AS last_seen_height, labels(a) AS node_labels, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.card_version AS card_version, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.risk_level AS risk_level, a.risk_score AS risk_score ORDER BY tokens_worth_usd DESC LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "chain"
+   },
+   "scope": "chain",
+   "query": "USE chain MATCH (t:Transaction {tx_id: \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\"}) RETURN t.status, t.from_address, t.to_address, t.created_contract, t.block_height, t.block_date, t.block_timestamp, t.value, t.input_selector"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "bridge"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address)-[t:BRIDGE_CROSSING]->(b:Address) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN t.sender AS sender, t.recipient AS recipient, t.direction AS direction, t.amount_raw AS amount_raw LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "liquidity_add"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address)-[t:LIQUIDITY_ADD]->(b:Address) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN t.party AS party, t.pool AS pool, t.usd AS usd LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "liquidity_remove"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address)-[t:LIQUIDITY_REMOVE]->(b:Address) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN t.party AS party, t.pool AS pool, t.usd AS usd LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "me_in"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address {address: \"0x00000000000000000000000000000000c0a95e01\"}) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN a.address AS from_address, b.address AS to_address, t.kind AS kind, t.asset_contract AS asset_contract, t.amount AS amount, t.amount_usd AS amount_usd, t.price_missing AS price_missing LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "me_out"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address {address: \"0x00000000000000000000000000000000c0a95e01\"})-[t:TRANSFER]->(b:Address) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN a.address AS from_address, b.address AS to_address, t.kind AS kind, t.asset_contract AS asset_contract, t.amount AS amount, t.amount_usd AS amount_usd, t.price_missing AS price_missing LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "swap"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address)-[t:SWAP]->(b:Address) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN t.payer AS payer, t.recipient AS recipient, t.sold_asset AS sold_asset, t.sold_usd AS sold_usd, t.bought_asset AS bought_asset, t.bought_usd AS bought_usd LIMIT 200"
+  },
+  {
+   "builder": "transactionReadQueries",
+   "params": {
+    "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+    "read": "transfer"
+   },
+   "scope": "facts",
+   "query": "USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\" RETURN a.address AS from_address, b.address AS to_address, t.kind AS kind, t.asset_contract AS asset_contract, t.asset_symbol AS asset_symbol, t.amount AS amount, t.amount_usd AS amount_usd, t.price_missing AS price_missing, t.event_index AS event_index, t.edge_index AS edge_index LIMIT 200"
   },
   {
    "builder": "walletNodesQuery",

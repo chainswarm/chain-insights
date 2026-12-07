@@ -260,6 +260,92 @@ async function runRiskToolCli(
   }
 }
 
+/**
+ * The proxy's transaction tool, aml_transaction_risk, run with the CLI's own
+ * graph session. Every argument is checked before the session opens.
+ */
+async function runTransactionRiskCli(args: {
+  network: unknown
+  tx_hash: unknown
+  me?: unknown
+  surroundings?: unknown
+}): Promise<{ text: string; isError: boolean }> {
+  const { loadAddressCard, loadAddressCardNext } = await import('./mcp/address-card.js')
+  const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
+  const { handleAmlTransactionRisk, warehouseThroughOf } = await import('./mcp/transaction-risk.js')
+  type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
+  const session = lazyGraphSession('chain-insights-cli-aml-transaction-risk')
+  try {
+    const result = await handleAmlTransactionRisk(
+      {
+        network: args.network,
+        tx_hash: args.tx_hash,
+        ...(args.me === undefined ? {} : { me: args.me }),
+        ...(args.surroundings === undefined ? {} : { surroundings: args.surroundings }),
+      },
+      {
+        loadAddressCard: () => loadAddressCard(),
+        loadAddressCardNext: () => loadAddressCardNext(),
+        loadExchangeRegistry: (network: string) => loadExchangeRegistry(network),
+        graphQueryBatch: async (batchArgs) =>
+          (await (await session.client()).callTool({
+            name: 'graph_query_batch',
+            arguments: batchArgs,
+          })) as Answer,
+        warehouseThrough: async (network) =>
+          warehouseThroughOf(
+            await (await session.client()).callTool({ name: 'network_capabilities', arguments: {} }),
+            network
+          ),
+        describeFailure: (err: unknown) => (err as Error).message,
+      }
+    )
+    return { text: result.content[0]?.text ?? '', isError: result.isError }
+  } finally {
+    await session.close()
+  }
+}
+
+function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: string): void {
+  parent.addCommand(
+    createCliCommand('aml-transaction-risk')
+      .description(
+        'CIA workflow: know your transaction: every party of one mined transaction with its role and its risk word, the side --me picks, the word and who raised it, and the malicious, sanctioned, mixer and pattern touches'
+      )
+      .requiredOption('--tx-hash <hash>', 'The hash of a mined transaction: 0x plus 64 hex characters')
+      .requiredOption(
+        '--network <network>',
+        `Network to query. Run \`${networksCommand}\` for supported networks.`
+      )
+      .option(
+        '--me <address>',
+        'Your own address: received checks who paid you, sent checks who you paid; both sides when left out'
+      )
+      .option('--surroundings', 'Add the nodes and links behind each full answer')
+      .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
+      .action(
+        async (opts: { txHash: string; network: string; me?: string; surroundings?: boolean }) => {
+          try {
+            const result = await runTransactionRiskCli({
+              network: opts.network,
+              tx_hash: opts.txHash,
+              ...(opts.me === undefined ? {} : { me: opts.me }),
+              ...(opts.surroundings ? { surroundings: true } : {}),
+            })
+            if (result.isError) {
+              console.error(result.text)
+              process.exit(1)
+            }
+            console.log(result.text)
+          } catch (err) {
+            console.error((err as Error).message)
+            process.exit(1)
+          }
+        }
+      )
+  )
+}
+
 /** The proxy's volume origin tool, run with the CLI's own graph session. Every argument is checked before the session opens. */
 async function runVolumeOriginCli(args: {
   network: unknown
@@ -425,6 +511,7 @@ const workflowCommand = program.command('workflow').description('Run a high-leve
 
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_address_risk')
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_token_risk')
+addTransactionRiskWorkflowCommand(workflowCommand, 'cia networks')
 addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
 
 program
@@ -1217,6 +1304,22 @@ mcpCommand.addCommand(
             network: args['network'],
             token: args['token'],
             ...(args['as_of'] === undefined ? {} : { as_of: String(args['as_of']) }),
+          })
+          console.log(result.text)
+          if (result.isError) process.exitCode = 1
+          return
+        }
+
+        if (tool === 'aml_transaction_risk') {
+          // The proxy's local tool, run here with the CLI's own graph session.
+          const surroundings = args['surroundings']
+          const result = await runTransactionRiskCli({
+            network: args['network'],
+            tx_hash: args['tx_hash'],
+            ...(args['me'] === undefined ? {} : { me: args['me'] }),
+            ...(surroundings === undefined
+              ? {}
+              : { surroundings: String(surroundings).toLowerCase() === 'true' }),
           })
           console.log(result.text)
           if (result.isError) process.exitCode = 1

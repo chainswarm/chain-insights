@@ -833,6 +833,20 @@
    "source": "skills/chain-insights-token-risk/SKILL.md"
   },
   {
+   "id": "skill-transaction-risk-1",
+   "layer": "chain",
+   "anchor": "key",
+   "query": "USE chain MATCH (t:Transaction {tx_id: \"<tx_hash>\"}) RETURN t.status, t.from_address, t.to_address, t.created_contract, t.block_height, t.block_date, t.block_timestamp, t.value, t.input_selector",
+   "source": "skills/chain-insights-transaction-risk/SKILL.md"
+  },
+  {
+   "id": "skill-transaction-risk-2",
+   "layer": "facts",
+   "anchor": "transaction",
+   "query": "USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = \"<tx_hash>\" RETURN a.address AS from_address, b.address AS to_address, t.kind AS kind, t.asset_contract AS asset_contract, t.asset_symbol AS asset_symbol, t.amount AS amount, t.amount_usd AS amount_usd, t.price_missing AS price_missing LIMIT 200",
+   "source": "skills/chain-insights-transaction-risk/SKILL.md"
+  },
+  {
    "id": "skill-virtuals-reference-1",
    "layer": "topology",
    "anchor": "address",

@@ -14,15 +14,17 @@ node bin/cli.js --help
 
 ## Adding AML Tools
 
-Five AML tools live in the Chain Insights layer today, all local tools of the
+Six AML tools live in the Chain Insights layer today, all local tools of the
 MCP proxy: `aml_deployer_screen` returns facts about who is behind a token or
 a wallet, never a score, `aml_exchange_deposit_check` says whether an
 address is an exchange deposit and into which hot wallet it was swept, and
 `aml_address_risk` gives one address's risk word with every reason, the risk
 model's score and its risky partners, as facts with no verdict, and
 `aml_token_risk` gives the same for a token or a pool, with its founder,
-factory, gas wallets and pools beside it, and `trade_volume_origin` says who
-made a token's trading volume and who is net buying it, by wallet kind.
+factory, gas wallets and pools beside it, `aml_transaction_risk` gives every
+party of one mined transaction its word and names the party that raised the
+transaction's word, and `trade_volume_origin` says who made a token's trading
+volume and who is net buying it, by wallet kind.
 
 When adding a tool, document:
 

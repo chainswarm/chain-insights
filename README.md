@@ -114,6 +114,7 @@ Never touches:
 | `aml_exchange_deposit_check`| Check an address: an exchange deposit, of which exchange, swept into which wallet  |
 | `aml_address_risk`          | Screen an address: who it is, its risk word with reasons, model score, risky partners |
 | `aml_token_risk`            | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word |
+| `aml_transaction_risk`      | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_volume_origin`         | Who made a token's last 30 days of trading volume, and who is net buying it        |
 | `aml_top_counterparties`    | Rank the biggest receivers or senders of one address over the last N days          |
 | `aml_bridge_top_wallets`    | Rank the wallets that bridged in or out the most over the last N days               |

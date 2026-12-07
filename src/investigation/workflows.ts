@@ -22,6 +22,13 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow aml-token-risk',
   },
   {
+    name: 'aml-transaction-risk',
+    tool: 'aml_transaction_risk',
+    network: 'robinhood',
+    description: 'Know your transaction: every party of one mined transaction with its role and its risk word, and who raised the word.',
+    command: 'cia workflow aml-transaction-risk',
+  },
+  {
     name: 'trade-volume-origin',
     tool: 'trade_volume_origin',
     network: 'robinhood',
