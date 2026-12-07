@@ -102,6 +102,54 @@ describe('the golden compare of a volume answer', () => {
   })
 })
 
+const SENDER = '0x05af6dca97cf73cdbeca4e3d87f94f312611b984'
+const PAYER = '0x29c1df08da7bf2bec8b17ce9898684090b27777d'
+const MIXER = '0x4f51a751f6edeeb5e9a30fb72bb652cf6b7b5a28'
+
+/** An aml_transaction_risk answer, in the shape the tool returns. */
+const transactionAnswer = {
+  found: true,
+  side_checked: 'input',
+  movements_truncated: true,
+  parties: [
+    { address: SENDER, check: 'full' },
+    { address: PAYER, check: 'full' },
+    { address: FOUNDER, check: 'screen' },
+  ],
+  risk: { word: 'medium', set_by: 'rules', raised_by: PAYER },
+  touches: { malicious: [], sanctioned: [], mixer: [{ address: MIXER, step: 1, via: PAYER }], pattern: [] },
+}
+
+describe('the golden compare of a transaction answer', () => {
+  it('holds the word, the party count, the full checks and the touches, lists in any order', () => {
+    const exact = {
+      found: true,
+      word: 'medium',
+      raised_by: PAYER,
+      side_checked: 'input',
+      movements_truncated: true,
+      parties: 3,
+      full_checks: [PAYER, SENDER],
+      touches: [`mixer:${MIXER}:1`],
+    }
+    expect(compareCase('transaction', exact, transactionAnswer)).toEqual({ ok: true, mismatches: [] })
+    expect(compareCase('transaction', { parties_min: 4 }, transactionAnswer).mismatches.map((m) => m.key)).toEqual([
+      'parties_min',
+    ])
+    expect(compareCase('transaction', { full_checks: [SENDER] }, transactionAnswer).ok).toBe(false)
+    expect(compareCase('transaction', { touches: [] }, transactionAnswer).ok).toBe(false)
+    expect(rowsLine('transaction', valuesOf('transaction', transactionAnswer))).toBe(
+      `  side=input truncated=true parties=3 raised_by=${PAYER} full=${SENDER}|${PAYER} touches=mixer:${MIXER}:1`
+    )
+    const hash = `0x${'ab'.repeat(32)}`
+    expect(dataProblem({ network: 'robinhood', transaction: [{ tx_hash: hash, me: null }] }, 'transaction')).toBeNull()
+    expect(dataProblem({ network: 'robinhood', transaction: [{ tx_hash: '0xAB' }] }, 'transaction')).toMatch(/tx_hash/)
+    expect(
+      dataProblem({ network: 'robinhood', transaction: [{ tx_hash: hash, expect: { founder: FOUNDER } }] }, 'transaction')
+    ).toMatch(/expect key founder/)
+  })
+})
+
 describe('the golden compare', () => {
   it('compares only the expect keys present: equal, every reason listed, at least for *_min', () => {
     const cases: Array<[string, 'address' | 'pool' | 'token', Record<string, unknown>, unknown, boolean, string[]]> = [
@@ -162,13 +210,14 @@ describe('the golden compare', () => {
 
   it('the shipped data file is valid for every kind, and the default minimums stand', () => {
     const data = JSON.parse(readFileSync(join(repoRoot, 'scripts', 'risk-golden.json'), 'utf8'))
-    for (const kind of ['address', 'pool', 'token', 'volume']) expect(dataProblem(data, kind), kind).toBeNull()
+    for (const kind of ['address', 'pool', 'token', 'volume', 'transaction']) expect(dataProblem(data, kind), kind).toBeNull()
     expect(dataProblem(data, 'wallet')).toMatch(/kind must be one of/)
     expect(dataProblem({ ...data, token: [{ address: '0xABC' }] }, 'token')).toMatch(/not a lowercase 0x address/)
     expect(dataProblem({ ...data, pool: [{ address: FOUNDER, expect: { founder: FOUNDER } }] }, 'pool')).toMatch(
       /expect key founder/
     )
-    expect(DEFAULT_MIN).toEqual({ address: 20, pool: 10, token: 20, volume: 9 })
+    expect(DEFAULT_MIN).toEqual({ address: 20, pool: 10, token: 20, volume: 9, transaction: 12 })
+    expect(data.transaction.length).toBeGreaterThanOrEqual(DEFAULT_MIN.transaction)
     expect(data.volume.length).toBeGreaterThanOrEqual(DEFAULT_MIN.volume)
     for (const item of data.volume) expect(item.as_of, item.input).toBe('2026-11-29')
     expect(dataProblem({ ...data, volume: [{ as_of: '2026-11-29' }] }, 'volume')).toMatch(/names no input or address/)
