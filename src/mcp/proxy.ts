@@ -127,6 +127,15 @@ import {
   type TokenRiskDependencies,
 } from './token-risk.js'
 import {
+  AML_TRANSACTION_RISK_ANNOTATIONS,
+  AML_TRANSACTION_RISK_DESCRIPTION,
+  AML_TRANSACTION_RISK_TITLE,
+  AML_TRANSACTION_RISK_TOOL,
+  handleAmlTransactionRisk,
+  warehouseThroughOf,
+  type TransactionRiskDependencies,
+} from './transaction-risk.js'
+import {
   TRADE_VOLUME_ORIGIN_ANNOTATIONS,
   TRADE_VOLUME_ORIGIN_DESCRIPTION,
   TRADE_VOLUME_ORIGIN_TITLE,
@@ -201,6 +210,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   AML_EXCHANGE_DEPOSIT_CHECK_TOOL,
   AML_ADDRESS_RISK_TOOL,
   AML_TOKEN_RISK_TOOL,
+  AML_TRANSACTION_RISK_TOOL,
   TRADE_VOLUME_ORIGIN_TOOL,
   AML_TOP_COUNTERPARTIES_TOOL,
   AML_BRIDGE_TOP_WALLETS_TOOL,
@@ -316,6 +326,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [AML_EXCHANGE_DEPOSIT_CHECK_TOOL]: AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION,
   [AML_ADDRESS_RISK_TOOL]: AML_ADDRESS_RISK_DESCRIPTION,
   [AML_TOKEN_RISK_TOOL]: AML_TOKEN_RISK_DESCRIPTION,
+  [AML_TRANSACTION_RISK_TOOL]: AML_TRANSACTION_RISK_DESCRIPTION,
   [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
   [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
   [AML_BRIDGE_TOP_WALLETS_TOOL]: AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
@@ -1671,6 +1682,46 @@ export async function createProxy(): Promise<void> {
     async (args) => handleAmlTokenRisk(args, tokenRiskDependencies)
   )
 
+  // aml_transaction_risk: one mined transaction becomes its movements and every
+  // party with its word: each screened by a list read, the sender, me's
+  // counterparties and the risky ones checked as aml_address_risk does, then
+  // the 20 that moved the most. Billed as any read. Facts and measures, no verdict.
+  const transactionRiskDependencies: TransactionRiskDependencies = {
+    ...addressRiskDependencies,
+    warehouseThrough: async (network) => {
+      await ensureRemote()
+      if (!remoteConnected || !remoteToolNames.has('network_capabilities')) return null
+      return warehouseThroughOf(
+        await remoteClient.callTool({ name: 'network_capabilities', arguments: {} }),
+        network
+      )
+    },
+  }
+  server.registerTool(
+    AML_TRANSACTION_RISK_TOOL,
+    {
+      title: AML_TRANSACTION_RISK_TITLE,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TRANSACTION_RISK_TOOL],
+      inputSchema: {
+        network: NETWORK_SCHEMA,
+        tx_hash: z
+          .string()
+          .min(1)
+          .describe('The hash of a mined transaction: 0x plus 64 hex characters, any case. A payment not sent yet has none: check its recipient with aml_address_risk.'),
+        me: z
+          .string()
+          .optional()
+          .describe('Your own address, 0x plus 40 hex characters: it picks the side to check (received: who paid you; sent: who you paid). Leave it out to check both sides.'),
+        surroundings: z
+          .boolean()
+          .optional()
+          .describe('true adds the nodes and money links behind each full answer, for a host that draws. Off unless asked for.'),
+      },
+      annotations: AML_TRANSACTION_RISK_ANNOTATIONS,
+    },
+    async (args) => handleAmlTransactionRisk(args, transactionRiskDependencies)
+  )
+
   // trade_volume_origin: one token, as the user wrote it, becomes who made its
   // last 30 days of DEX volume and who is net buying it: shares by wallet kind,
   // growth, net flow per day and wallet, liquidity cycling. Facts lookups and
@@ -2191,6 +2242,7 @@ export async function createProxy(): Promise<void> {
                 '- aml_exchange_deposit_check: is this address an exchange deposit, of which exchange, and into which hot wallet was it swept. A trail ends at a deposit.',
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
                 '- aml_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
+                '- aml_transaction_risk: know your transaction, as facts: every party of one mined transaction with its role and its risk word, the side me picks (received: who paid; sent: who was paid), the word and who raised it, and the malicious, sanctioned, mixer and pattern touches. Before you send, use aml_address_risk on the recipient. No verdict.',
                 '- meta_usage_status: check the caller public free graph_query quota.',
                 '- meta_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
                 '- graph_query: run read-only GQL/Cypher through the universal graph endpoint. Use USE topology or USE facts.',
@@ -2218,6 +2270,7 @@ export async function createProxy(): Promise<void> {
                 '- aml_exchange_deposit_check: is this address an exchange deposit, of which exchange, and into which hot wallet was it swept. A trail ends at a deposit.',
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
                 '- aml_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
+                '- aml_transaction_risk: know your transaction, as facts: every party of one mined transaction with its role and its risk word, the side me picks (received: who paid; sent: who was paid), the word and who raised it, and the malicious, sanctioned, mixer and pattern touches. Before you send, use aml_address_risk on the recipient. No verdict.',
                 '- meta_usage_status: check the caller public free graph_query quota.',
                 '- meta_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
                 '- graph_query: run read-only GQL/Cypher through the universal graph endpoint. Use USE topology or USE facts.',

@@ -442,6 +442,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(toolNames).toContain('graph_query')
     // A local tool of the proxy, registered once, in stateless mode too.
     expect(toolNames.filter((name) => name === 'aml_address_risk')).toHaveLength(1)
+    expect(toolNames.filter((name) => name === 'aml_transaction_risk')).toHaveLength(1)
     expect(toolNames).not.toContain(retiredName('aml_trace_victim', '_funds'))
     expect(toolNames).not.toContain(retiredName('aml_trace_suspect', '_funds'))
     expect(toolNames).not.toContain(retiredName('aml_trace_deposit', '_sources'))
@@ -2472,6 +2473,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const { AML_ADDRESS_RISK_DESCRIPTION } = await import('../src/mcp/address-risk.js')
     expect(tools.find((tool) => tool.name === 'aml_address_risk')?.description).toBe(
       AML_ADDRESS_RISK_DESCRIPTION
+    )
+    // The transaction check is listed beside it, once, with its own description.
+    expect(names.filter((name) => name === 'aml_transaction_risk')).toHaveLength(1)
+    const { AML_TRANSACTION_RISK_DESCRIPTION } = await import('../src/mcp/transaction-risk.js')
+    expect(tools.find((tool) => tool.name === 'aml_transaction_risk')?.description).toBe(
+      AML_TRANSACTION_RISK_DESCRIPTION
     )
 
     const prompts = ((await request(3, 'prompts/list', {})).prompts as Array<{ name: string }>).map(
