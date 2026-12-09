@@ -51,7 +51,11 @@ The one case without the tool is at the end, Shell without the tool.
    Read the judgement marks and the claims list beside each, see
    [Judgement marks](#judgement-marks-scams-victims-and-trails). Do not
    volunteer a risk screen when the user asked about flows, a balance or a
-   transaction. A missing `risk_score` is no verdict, never low risk.
+   transaction. A missing `risk_score` is no verdict, never low risk. When
+   `risk_peak_day` is present, `risk_score` and `risk_level` are the highest
+   risk ever seen, set on that day, and `risk_current_score`,
+   `risk_current_level` and `risk_current_day` are the newest window beside
+   it: report the peak with its day. With no `risk_peak_day`, name no day.
 5. Never write files, reports or notes unless the user asks. Answer in the chat.
 6. After a refusal, fix the query once from `fix` and `example`. A second
    refusal ends it: tell the user plainly what cannot be asked and what can.

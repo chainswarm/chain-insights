@@ -76,6 +76,7 @@ import {
   JUDGEMENT_WORD_SHOWN,
   reasonOf,
   riskOf,
+  riskPeakOf,
   riskWordRank,
   rulesWordOf,
   splitCardEntry,
@@ -85,6 +86,7 @@ import {
   wordsFor,
   type CardDictionaries,
   type CardWords,
+  type CurrentRisk,
   type ModelWord,
   type Reason,
   type RiskWord,
@@ -107,6 +109,16 @@ export const AML_ADDRESS_RISK_TOOL = 'aml_address_risk' as const
 export const AML_ADDRESS_RISK_SCHEMA = 'chain-insights.aml-address-risk.v2' as const
 export const AML_ADDRESS_RISK_TITLE = 'Address risk'
 
+/**
+ * How a host reads a peak: the one text every host reads, in the description
+ * of every risk tool that shows the model's word.
+ */
+export const RISK_PEAK_RULE =
+  'When risk.peak_day is present, the model level and score are the highest risk ever seen for the address, set on that day: ' +
+  'a risk once seen does not fade, so that peak is the word you report, and risk.current (the newest window: level, score, day) is context beside it. ' +
+  'Say it as risk.reading does: "highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08". ' +
+  'When risk.peak_day is absent, the level and score are the newest reading: never name a day for them.'
+
 /** How a host reads the answer: the one text every host reads, in the tool description. */
 export const ADDRESS_RISK_READING_RULE =
   'The tool states facts and measures; you write the judgement: say which reasons you rely on, ' +
@@ -119,6 +131,7 @@ export const AML_ADDRESS_RISK_DESCRIPTION =
   'and the exchange wallets its money came from or reached. Reads anchored on the address, in at most three calls (the node first; the contract of the delegate last, only for an account that runs a delegate), billed as any read. ' +
   'risk.word is the higher of what labels prove (rules_word) and what the risk model predicts (model_word); critical comes only from a label. ' +
   'risk.score is the model number from 0 to 1, or null: a label never makes a number. ' +
+  `${RISK_PEAK_RULE} ` +
   'unscored means neither labels nor the model speak about the address: it is not low and not safe. ' +
   'When the address has no card and no model score but carries a judgement mark (sanctioned, scam, poisoned look-alike), the word is the level the card dictionary gives the mark (critical for sanctioned and scam), the highest among the marks present, with set_by mark; the mark and its claims are the reasons, and mark_fallback names them; it is never unscored beside such a mark. ' +
   'delegation, when present, is the delegate this account runs now (EIP-7702, read live from the node): delegate, since_block, delegate_capabilities (what the delegate lets anyone do, in plain words: any caller can make it call any address with its value; whoever calls its setup first owns the account; a signature it accepts can be reused for another call; its state sits where another delegate also writes; it trusts that its caller is a plain key), delegate_classified (false: not classified yet, never safe), signer_facts (the account signed a delegation that works on every chain; it moved between two delegates that keep their state in the same place) and undo: a signed delegation to the zero address removes it. These are facts, never a scam and never a word: delegation does not change risk.word. ' +
@@ -174,9 +187,19 @@ export interface AddressRisk {
   card_version: string | null
   /** Present when set_by is mark: no card or model spoke, and a judgement mark on the node did. */
   mark_fallback?: MarkFallback
+  /**
+   * Present on a graph fed from risk peaks: the model's level and score are
+   * then the highest risk ever seen, set on this day (YYYY-MM-DD).
+   */
+  peak_day?: string
+  /** With peak_day: the newest window's level, score and day, as context; null when the node carries none. */
+  current?: CurrentRisk | null
+  /** With peak_day: `highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08`. */
+  reading?: string
 }
 
 export interface ModelScore {
+  /** On a graph fed from risk peaks: the highest level ever seen (risk.peak_day says when). */
   level: ModelWord
   score: number | null
   scored: boolean
@@ -338,7 +361,20 @@ export function addressNodeColumns(): string {
     'a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, ' +
     'a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.is_malicious AS is_malicious, ' +
     'a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, ' +
+    `${riskPeakColumns('a')}, ` +
     `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out`
+  )
+}
+
+/**
+ * The peak columns of the node `v`: the day the peak was set and the newest
+ * window's reading. A graph not fed from risk peaks returns them null, and the
+ * answer is then the one without peaks (riskPeakOf).
+ */
+export function riskPeakColumns(v: string): string {
+  return (
+    `${v}.risk_peak_day AS risk_peak_day, ${v}.risk_current_score AS risk_current_score, ` +
+    `${v}.risk_current_level AS risk_current_level, ${v}.risk_current_day AS risk_current_day`
   )
 }
 
@@ -546,8 +582,10 @@ export function rowRisk(
     modelWord,
     score: modelScoreOf(row?.risk_score),
   })
+  // On a graph fed from risk peaks the model's level is the highest ever seen, with its day.
+  const peak = riskPeakOf(row)
   if (modelWord !== 'not_scored' && (risk.set_by === 'model' || risk.set_by === 'both')) {
-    reasons.push(modelReasonOf(modelWord))
+    reasons.push(modelReasonOf(modelWord, peak ? 'peak' : 'window'))
   }
   // No card and no model speak: a judgement mark on the node does (src/mcp/mark-fallback.ts).
   // A card that is present keeps its word, unscored included: it judged the mark already.
@@ -567,7 +605,7 @@ export function rowRisk(
       mark_fallback: { marks: marks.map(({ mark }) => mark), risk_claims: [...markClaims], source: 'graph marks' },
     }
   }
-  return { ...risk, reasons, unknown_words: unknown }
+  return { ...risk, reasons, unknown_words: unknown, ...(peak ?? {}) }
 }
 
 /** The frozen card words: the list itself, or the frozen half of the two dictionaries. */

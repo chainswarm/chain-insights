@@ -5,6 +5,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-09
+
+### Added
+
+- The risk answer shows the highest risk ever seen. On a Chain Insights Graph that serves risk peaks, an address's model level and score are the highest the risk model ever gave it, with the day that set it: a risk once seen does not fade when the address goes quiet. `aml_address_risk` then carries `risk.peak_day`, `risk.current` (the newest window's level, score and day, as context) and `risk.reading`, such as `highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08`. `aml_token_risk` carries the same fields on each risk block, and `aml_transaction_risk` carries the line on a party's screen as `model_reading`. The model's reason says it is the highest risk ever seen.
+- A graph that serves no risk peak gives the answer as before: no peak fields, and no day is ever made up.
+- The tool descriptions, the address, token, transaction and cypher skills, and `docs/mcp-proxy.md` say how to read a peak.
+
 ## [0.101.1] - 2026-12-08
 
 ### Changed

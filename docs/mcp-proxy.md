@@ -97,7 +97,7 @@ The proxy:
 | `aml_deployer_screen`        | Screen who is behind a token or a wallet: launcher, first funder, labels, facts only |
 | `meta_exchange_lookup`       | Turn a centralized exchange name, or one of its wallets, into its listed wallets     |
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
-| `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, model score, partners     |
+| `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, highest model score ever seen with its day, partners |
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
@@ -376,7 +376,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     C["card entries<br/>identity, evidence, judgements,<br/>case_judgements"] -->|"card dictionary<br/>card_version 4+: address-card-next.json<br/>older: address-card.json"| R["rules_word"]
-    M["risk model<br/>risk_level, risk_score"] --> W["model_word"]
+    M["risk model<br/>risk_level, risk_score<br/>(the peak, when risk_peak_day is set)"] --> W["model_word"]
     R --> H["risk.word = the higher"]
     W --> H
 ```
@@ -407,6 +407,28 @@ flowchart LR
   `unscored`.
   `risk.score` is the model's number from 0 to 1, unchanged, or `null`: a
   label never makes a number.
+- The model's level and score may be a peak. On a graph fed from risk
+  peaks, the address node's `risk_level` and `risk_score` are the highest
+  risk the model ever saw for the address, `risk_peak_day` (YYYY-MM-DD) is
+  the day that set it, and `risk_current_level`, `risk_current_score` and
+  `risk_current_day` are the newest window. A risk once seen does not fade:
+  the peak is the word, and the current reading is context. The answer then
+  carries `risk.peak_day`, `risk.current` (`level`, `score`, `day`) and
+  `risk.reading`, the one line a host repeats:
+
+  ```
+  highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08
+  ```
+
+  The current part is left out when the node carries no current reading, and
+  its `as of` when it carries no current day. A node with no
+  `risk_peak_day` (a graph not fed from peaks) gives the answer as before:
+  no `peak_day`, no `current`, no `reading`, and no day is ever made up. The
+  model's reason then reads "The risk model scores this address high."; with
+  a peak it reads "The highest risk the risk model ever gave this address is
+  high; a risk once seen does not fade." `aml_token_risk` carries the same
+  three fields on each risk block, and `aml_transaction_risk` carries the
+  line on a party's screen as `model_reading`.
 - `risk.reasons` holds one reason per card word, each with its question, its
   standing, its level and its fixed `plain` sentence from the card dictionary.
   An entry is looked up by its word and value alone, whatever card list it

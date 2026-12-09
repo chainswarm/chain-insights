@@ -122,6 +122,12 @@ export const TOKEN_RISK_READING_RULE =
   'say when a word comes from the model alone (set_by model) that it is a prediction, never call a token or a pool safe, ' +
   'and name a part listed in not_read as not read, never as none found.'
 
+/** How a host reads a peak in a token answer. */
+export const TOKEN_RISK_PEAK_RULE =
+  'A risk block (risk.own, the founder risk, a pool risk) that carries peak_day holds the highest risk the model ever saw for that address, set on that day: ' +
+  'report that peak as the word, with its day, and current (the newest window) as context beside it, as its reading says ' +
+  '("highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08"); a block with no peak_day names no day.'
+
 export const AML_TOKEN_RISK_DESCRIPTION =
   'Answers what is known about one token contract or one pool: the token and how it was deployed, its founder (the wallet that sent the deployment, with its own risk answer and money partners), ' +
   'the factory or launchpad that deployed it (such as Virtuals; factory.name comes from the exchange registry, or from the token launchpad identity, and named_by says which), the first accounts that paid the founder (gas wallets), and its pools with their liquidity, their 5 biggest adders and removers. ' +
@@ -129,6 +135,7 @@ export const AML_TOKEN_RISK_DESCRIPTION =
   'risk.word is the highest of the token own word, its founder word and each detailed pool own word, and raised_by says whose (raised_by_address names it); risk.own is the token own risk block. ' +
   'A factory or launchpad, a first funder and a liquidity provider never raise the word: each carries its own beside it. ' +
   'Every word is the higher of what labels prove and what the risk model predicts; unscored is not low and not safe. ' +
+  `${TOKEN_RISK_PEAK_RULE} ` +
   'A pool row is one address: the pools inside one pool manager (such as Uniswap v4) are answered as one row for the manager (is_manager true), with its providers and this token side, not pool by pool; a manager row carries no word and never raises it, and a manager asked about itself lists no adders, removers or tokens (pool_tokens is empty): its parties and its tokens are answered per token, so ask the token. ' +
   'pools_found counts every pool address of the token (up to 500); only the 10 biggest are detailed (detail true), pools_truncated says when more exist; providers and token_side count every provider of a pool; parties_truncated says the 5 biggest adders and removers of a pool may miss a party. ' +
   'A token answer also carries three facts for a buyer, each named in not_read when its read fails, none of which changes risk.word or set_by: ' +

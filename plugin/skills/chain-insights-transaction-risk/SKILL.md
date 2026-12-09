@@ -59,6 +59,11 @@ USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "<tx_hash>
   the model alone is a prediction: say so.
 - `unscored` means neither the labels nor the model speak. It is not `low`,
   and it is not safe.
+- A `screen` with `model_reading`, or a full `answer` whose `risk` carries
+  `peak_day`, holds the highest risk the model ever saw for that party, with
+  its day. Report the peak with its day, and the current reading as context:
+  "highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as
+  of 2026-12-08". With neither, name no day.
 - `touches` lists the parties with a malicious case, a sanctions listing, a
   mixer or a pattern. `step: 0` is the party itself; `step: 1` is a risky
   partner of a checked party, named in `via`. A touch never changes a word:

@@ -90,12 +90,19 @@ export const TRANSACTION_RISK_READING_RULE =
   'say when a word comes from the model alone (set_by model) that it is a prediction, never call a transaction, a payment or a party safe, ' +
   'and name a part listed in not_read as not read, never as none found.'
 
+/** How a host reads a peak in a transaction answer. */
+export const TRANSACTION_RISK_PEAK_RULE =
+  'A screen that carries model_reading, or a full answer whose risk carries peak_day, holds the highest risk the model ever saw for that party, with its day: ' +
+  'report that peak as the word, with its day, and the current reading as context beside it ' +
+  '("highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08"); with neither, name no day.'
+
 export const AML_TRANSACTION_RISK_DESCRIPTION =
   'Know your transaction (KYT): answers who is on each side of one mined transaction and how risky each is, before you accept a payment or after you sent one. ' +
   'It reads the transaction (its sender, the contract it called or created), its movements (transfers, swaps, liquidity, bridge crossings, mints and burns) and every party with its roles and the risk word aml_address_risk gives it. ' +
   'Pass me, your own address: me received checks who paid you (side_checked input), me sent checks who you paid (output); without me, or when me did both, both sides are checked. A party of the other side is screened only and never raises the word. ' +
   'Every party is screened. The sender, every counterparty of me (a zero-value transfer from a look-alike included) and every checked-side party with any risk get the full aml_address_risk answer, with no cap; of the rest, dust (under 1 USD in all) is dropped and the 20 that moved the most USD get it. ' +
   'risk.word is the highest of each checked-side account word and each other checked-side party label or mark level, and raised_by names the party; the model score of a contract, a token or a pool is shown beside it and never raises the word. unscored is not low and not safe. ' +
+  `${TRANSACTION_RISK_PEAK_RULE} ` +
   'touches lists the parties with a malicious case, a sanctions listing, a mixer or a pattern, at the party (step 0) or one partner away (step 1, via the party); a touch never changes a word. ' +
   'A facts read is cut at 200 rows: movements_truncated is true and not_read names it; me rows are read by me past the cut. A transaction newer than the warehouse has its parties from the chain row only and not_read names movements. ' +
   'A payment not signed yet is no transaction: before you send, use aml_address_risk on the recipient. ' +
@@ -210,6 +217,8 @@ export interface Screen {
   kind: AddressKind
   reasons: Reason[]
   model_level: ModelWord
+  /** On a graph fed from risk peaks: the model's peak with its day and the current reading (risk.reading of aml_address_risk). */
+  model_reading?: string
   /** False when the graph holds no node for the address. */
   found: boolean
 }
@@ -887,6 +896,7 @@ export function screenOf(row: Record<string, unknown> | undefined, dictionary: C
     kind: row ? kindOf(strings(row.node_labels)) : 'unknown',
     reasons: risk.reasons,
     model_level: risk.model_word,
+    ...(risk.reading ? { model_reading: risk.reading } : {}),
     found: row !== undefined,
   }
 }

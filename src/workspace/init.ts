@@ -279,6 +279,11 @@ The address-grain graph schema:
   accept the raw blockchain address directly — there is no resolution step.
 - An absent \`risk_score\` is \`UNSCORED\`, no verdict, never low risk. The verdict is the marks (\`:Malicious\`, \`:Victim\`)
   with their claims lists and \`case_judgements\`.
+- When \`risk_peak_day\` is present, \`risk_score\` and \`risk_level\` are the
+  highest risk the model ever saw, set on that day, and \`risk_current_score\`,
+  \`risk_current_level\` and \`risk_current_day\` are the newest window beside
+  it. Report the peak with its day; the current reading is context. With no
+  \`risk_peak_day\` they are the newest reading: name no day.
   Labels and per-label risk live on the address node (\`labels\` array plus
   the three \`label_risk_*\` lists). \`USE facts\` serves bounded individual
   transfer rows, and one contract by its address:
