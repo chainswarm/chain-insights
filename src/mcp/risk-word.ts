@@ -7,7 +7,9 @@
  *          card dictionary (registry/address-card.json, list `words`) gives a
  *          level, a standing and a plain sentence;
  *   model  the risk model's `risk_level` (HIGH, MEDIUM, LOW, or unscored) and
- *          its `risk_score`, a number from 0 to 1.
+ *          its `risk_score`, a number from 0 to 1. On a graph fed from risk
+ *          peaks they are the highest risk the address ever had, with
+ *          `risk_peak_day` and the newest window beside them (riskPeakOf).
  *
  * The word of the answer is the higher of the two. A label word is never
  * lowered by the model, and only a label gives `critical`. An address no label
@@ -74,6 +76,33 @@ export interface Risk {
   rules_word: RiskLevel
   model_word: ModelWord
   set_by: SetBy
+}
+
+/**
+ * The model's newest window beside its peak: context, never the verdict.
+ * `level` is not_scored when the newest window gave the address no score.
+ */
+export interface CurrentRisk {
+  level: ModelWord
+  score: number | null
+  /** The last day of the newest window (YYYY-MM-DD), or null when the node carries none. */
+  day: string | null
+}
+
+/**
+ * The peak of the risk model on a graph fed from risk peaks. There, the node's
+ * `risk_level` and `risk_score` are the highest risk the address ever had,
+ * `risk_peak_day` the last day of the window that set it, and
+ * `risk_current_level`, `risk_current_score`, `risk_current_day` the newest
+ * window's reading. A graph not fed from peaks carries no `risk_peak_day`:
+ * there is no peak, and the answer is the one it always was.
+ */
+export interface RiskPeak {
+  /** The day that set the peak, YYYY-MM-DD. */
+  peak_day: string
+  current: CurrentRisk | null
+  /** The one line a host repeats: the peak, its day, and the current reading beside it. */
+  reading: string
 }
 
 export function levelRank(level: RiskLevel): number {
@@ -332,6 +361,63 @@ export function modelScoreOf(riskScore: unknown): number | null {
   return Number.isFinite(score) && score >= 0 && score <= 1 ? score : null
 }
 
+/** A day as the graph writes it, YYYY-MM-DD (a date-time keeps its day), else null: a day is never made up. */
+export function riskDayOf(value: unknown): string | null {
+  const text = typeof value === 'string' ? value.trim() : ''
+  const day = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(text)?.[1]
+  if (!day) return null
+  const parsed = new Date(`${day}T00:00:00Z`)
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day ? null : day
+}
+
+/** A model level and score as the reading writes them: `HIGH (0.92)`, `HIGH` with no score, `not scored`. */
+export function riskReadingPart(level: ModelWord, score: number | null): string {
+  if (level === 'not_scored') return 'not scored'
+  return score === null ? level.toUpperCase() : `${level.toUpperCase()} (${score.toFixed(2)})`
+}
+
+/**
+ * The one line of a peak: `highest risk ever seen: HIGH (0.92), on 2024-05-14;
+ * current: LOW (0.08) as of 2026-12-08`. The current part is left out when the
+ * node carries no current reading, and its day when the node carries none.
+ */
+export function riskPeakReading(
+  peak: { level: Exclude<ModelWord, 'not_scored'>; score: number | null; day: string },
+  current: CurrentRisk | null
+): string {
+  const head = `highest risk ever seen: ${riskReadingPart(peak.level, peak.score)}, on ${peak.day}`
+  if (current === null) return head
+  const asOf = current.day === null ? '' : ` as of ${current.day}`
+  return `${head}; current: ${riskReadingPart(current.level, current.score)}${asOf}`
+}
+
+/**
+ * The peak of one node row, or null. Null when the row carries no valid
+ * `risk_peak_day` (a graph not fed from peaks) or no model level to be the peak:
+ * the answer is then exactly the one without peaks. The current reading is null
+ * when the row carries none of its three properties.
+ */
+export function riskPeakOf(row: Record<string, unknown> | undefined): RiskPeak | null {
+  const day = riskDayOf(row?.risk_peak_day)
+  const level = modelWordOf(row?.risk_level)
+  if (day === null || level === 'not_scored') return null
+  const hasCurrent = ['risk_current_level', 'risk_current_score', 'risk_current_day'].some(
+    (field) => row?.[field] !== null && row?.[field] !== undefined && row?.[field] !== ''
+  )
+  const current: CurrentRisk | null = hasCurrent
+    ? {
+        level: modelWordOf(row?.risk_current_level),
+        score: modelScoreOf(row?.risk_current_score),
+        day: riskDayOf(row?.risk_current_day),
+      }
+    : null
+  return {
+    peak_day: day,
+    current,
+    reading: riskPeakReading({ level, score: modelScoreOf(row?.risk_score), day }, current),
+  }
+}
+
 /** The one sentence of the model's reason per level: the same for every address. */
 export const MODEL_REASON_PLAIN: Record<Exclude<ModelWord, 'not_scored'>, string> = {
   high: 'The risk model scores this address high.',
@@ -339,14 +425,30 @@ export const MODEL_REASON_PLAIN: Record<Exclude<ModelWord, 'not_scored'>, string
   low: 'The risk model scores this address low.',
 }
 
+/**
+ * The sentence of the model's reason when its level is a peak: the highest
+ * risk ever seen, which does not fade when the address goes quiet.
+ */
+export const MODEL_PEAK_REASON_PLAIN: Record<Exclude<ModelWord, 'not_scored'>, string> = {
+  high: 'The highest risk the risk model ever gave this address is high; a risk once seen does not fade.',
+  medium: 'The highest risk the risk model ever gave this address is medium; a risk once seen does not fade.',
+  low: 'The highest risk the risk model ever gave this address is low.',
+}
+
+/** What the model's level stands for: the newest window, or the peak of every window. */
+export type ModelBasis = 'window' | 'peak'
+
 /** The reason a model-set word carries: a prediction, and said as one. */
-export function modelReasonOf(modelWord: Exclude<ModelWord, 'not_scored'>): Reason {
+export function modelReasonOf(
+  modelWord: Exclude<ModelWord, 'not_scored'>,
+  basis: ModelBasis = 'window'
+): Reason {
   return {
     word: 'model',
     question: 'model',
     standing: 'predicted',
     level: modelWord,
-    plain: MODEL_REASON_PLAIN[modelWord],
+    plain: (basis === 'peak' ? MODEL_PEAK_REASON_PLAIN : MODEL_REASON_PLAIN)[modelWord],
   }
 }
 

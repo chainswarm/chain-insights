@@ -38,6 +38,7 @@ import type { CardWords } from './risk-word.js'
 import {
   assertReadAddress,
   kindOf,
+  riskPeakColumns,
   rowRisk,
   type AddressKind,
   type AddressRisk,
@@ -69,7 +70,7 @@ function partyColumns(v: string): string {
     `labels(${v}) AS node_labels, ${v}.identity AS identity, ${v}.identity_name AS identity_name, ` +
     `${v}.identities AS identities, ${v}.card_version AS card_version, ${v}.evidence AS evidence, ${v}.judgements AS judgements, ` +
     `${v}.categories AS categories, ${v}.case_judgements AS case_judgements, ` +
-    `${v}.risk_level AS risk_level, ${v}.risk_score AS risk_score`
+    `${v}.risk_level AS risk_level, ${v}.risk_score AS risk_score, ${riskPeakColumns(v)}`
   )
 }
 

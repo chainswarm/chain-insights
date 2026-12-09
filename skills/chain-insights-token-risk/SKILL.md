@@ -33,7 +33,7 @@ The providers of the token, one row per pool address and provider: one read
 gives the pools, their providers and their biggest adders at once:
 
 ```cypher
-USE topology MATCH (a:Address)-[r:ADDED_LIQUIDITY {asset: "0x766bd6598182586beda76414dc5f8deb1530a213"}]->(p:Address) RETURN p.address AS pool, a.address AS address, sum(r.usd) AS tokens_worth_usd, count(r.usd) AS priced, sum(r.event_count) AS events, min(r.first_seen_height) AS first_seen_height, max(r.last_seen_height) AS last_seen_height, labels(a) AS node_labels, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.evidence AS evidence, a.judgements AS judgements, a.risk_level AS risk_level, a.risk_score AS risk_score ORDER BY tokens_worth_usd DESC LIMIT 200
+USE topology MATCH (a:Address)-[r:ADDED_LIQUIDITY {asset: "0x766bd6598182586beda76414dc5f8deb1530a213"}]->(p:Address) RETURN p.address AS pool, a.address AS address, sum(r.usd) AS tokens_worth_usd, count(r.usd) AS priced, sum(r.event_count) AS events, min(r.first_seen_height) AS first_seen_height, max(r.last_seen_height) AS last_seen_height, labels(a) AS node_labels, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.evidence AS evidence, a.judgements AS judgements, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day ORDER BY tokens_worth_usd DESC LIMIT 200
 ```
 
 ## How to read `risk`
@@ -52,6 +52,12 @@ USE topology MATCH (a:Address)-[r:ADDED_LIQUIDITY {asset: "0x766bd6598182586beda
   model alone is a prediction: say so.
 - `unscored` means neither the labels nor the model speak. It is not `low`,
   and it is not safe.
+- A risk block that carries `peak_day` (`risk.own`, the founder's, a pool's)
+  holds the highest risk the model ever saw for that address, set on that
+  day. A risk once seen does not fade: report the peak with its day, and the
+  `current` reading as context beside it, as its `reading` says: "highest
+  risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of
+  2026-12-08". A block with no `peak_day` names no day.
 - A pool row is one address. The pools inside one pool manager (such as
   Uniswap v4) are answered as one row for the manager (`is_manager: true`),
   with its providers and this token's side (`token_side`), not pool by pool.

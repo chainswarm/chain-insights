@@ -24,7 +24,7 @@ The tool's first read, shown so a host without the tool can send the same
 one through `graph_query`:
 
 ```cypher
-USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
+USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
 ```
 
 ## How to read `risk`
@@ -41,6 +41,15 @@ USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a
   from the mark. It is never `unscored` beside such a mark.
 - `risk.score` is the model's number from 0 to 1, or null. A label never
   makes a number.
+- `risk.peak_day`, when present, means the model's level and score are the
+  highest risk ever seen for the address, set on that day. A risk once seen
+  does not fade: the peak is the word you report, even when the address has
+  gone quiet. `risk.current` is the newest window (level, score, day), and is
+  context beside the peak. Say it as `risk.reading` does:
+  "highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as
+  of 2026-12-08".
+- With no `risk.peak_day`, the level and score are the newest reading. Never
+  name a day for them.
 - `unscored` means neither the labels nor the model speak about the
   address. It is not `low`, and it is not safe.
 - Each reason carries its fixed `plain` sentence. A reason with the word

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { AddressCardDocument, LoadedAddressCard } from '../src/mcp/address-card.js'
 import {
   ADDRESS_RISK_READING_RULE,
+  RISK_PEAK_RULE,
   AML_ADDRESS_RISK_ARGS,
   AML_ADDRESS_RISK_DESCRIPTION,
   AML_ADDRESS_RISK_SCHEMA,
@@ -663,6 +664,36 @@ describe('aml_address_risk', () => {
     expect(noLookup.isError).toBe(false)
   })
 
+  it('a node fed from risk peaks: the word is the peak, with its day, and the current reading beside it', async () => {
+    const members = fullMembers()
+    members[0] = nodeMember({
+      ...SUBJECT_ROW,
+      evidence: [],
+      judgements: [],
+      risk_level: 'HIGH',
+      risk_score: 0.92,
+      risk_peak_day: '2024-05-14',
+      risk_current_level: 'LOW',
+      risk_current_score: 0.08,
+      risk_current_day: '2026-12-08',
+    })
+    const { structured } = await call(members)
+    expect(structured.risk.word).toBe('high')
+    expect(structured.risk.set_by).toBe('model')
+    expect(structured.risk.score).toBe(0.92)
+    expect(structured.risk.peak_day).toBe('2024-05-14')
+    expect(structured.risk.current).toEqual({ level: 'low', score: 0.08, day: '2026-12-08' })
+    expect(structured.risk.reading).toBe(
+      'highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08'
+    )
+    expect(structured.model).toEqual({ level: 'high', score: 0.92, scored: true })
+  })
+
+  it('a node with no peak day carries no peak fields', async () => {
+    const { structured } = await call(fullMembers())
+    for (const key of ['peak_day', 'current', 'reading']) expect(structured.risk).not.toHaveProperty(key)
+  })
+
   it('is a listed local tool with its arguments, and its description tells the host how to judge', () => {
     expect(HIDDEN_REMOTE_TOOL_NAMES.has('aml_address_risk')).toBe(false)
     expect(HIDDEN_REMOTE_TOOL_NAMES.has('address_risk')).toBe(true)
@@ -670,6 +701,7 @@ describe('aml_address_risk', () => {
     expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['aml_address_risk']).toEqual([...AML_ADDRESS_RISK_ARGS])
     expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['aml_address_risk']).toBe(AML_ADDRESS_RISK_DESCRIPTION)
     expect(AML_ADDRESS_RISK_DESCRIPTION).toContain(ADDRESS_RISK_READING_RULE)
+    expect(AML_ADDRESS_RISK_DESCRIPTION).toContain(RISK_PEAK_RULE)
     for (const term of ['rules_word', 'model_word', 'unscored', 'set_by', 'not_read', 'in full']) {
       expect(AML_ADDRESS_RISK_DESCRIPTION).toContain(term)
     }

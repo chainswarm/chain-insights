@@ -43,7 +43,10 @@ counts of its behaviour: who paid it, whom it paid, its DEX swaps and its
 approvals. `aml_address_risk` screens one address: its risk word, the higher
 of what its labels prove and what the risk model predicts, with every reason,
 the model's score, and the partners and exchange wallets it exchanged money
-with. With no card and no model score, a sanctioned, scam or poisoned mark
+with. On a graph fed from risk peaks the model's score is the highest risk
+ever seen, with the day that set it and the newest reading beside it
+(`risk.reading`: "highest risk ever seen: HIGH (0.92), on 2024-05-14;
+current: LOW (0.08) as of 2026-12-08"). With no card and no model score, a sanctioned, scam or poisoned mark
 sets the word (`set_by: mark`). For an account that runs an EIP-7702
 delegate it adds `delegation`: the delegate, since which block, what the
 delegate lets anyone do, and that a signed delegation to the zero address

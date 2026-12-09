@@ -112,7 +112,7 @@ Never touches:
 | `aml_deployer_screen`       | Screen who is behind a token or a wallet: launcher, first funder, labels           |
 | `meta_exchange_lookup`      | Turn a centralized exchange name (Binance, OKX) into its wallets proven on chain   |
 | `aml_exchange_deposit_check`| Check an address: an exchange deposit, of which exchange, swept into which wallet  |
-| `aml_address_risk`          | Screen an address: who it is, its risk word with reasons, model score, risky partners |
+| `aml_address_risk`          | Screen an address: who it is, its risk word with reasons, highest model score ever seen with its day, risky partners |
 | `aml_token_risk`            | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word |
 | `aml_transaction_risk`      | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_volume_origin`         | Who made a token's last 30 days of trading volume, and who is net buying it        |
