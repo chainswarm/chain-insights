@@ -816,6 +816,18 @@ program
   )
 
 program
+  .command('privacy')
+  .description('Manage shared session data')
+  .addCommand(
+    createCliCommand('forget')
+      .description('Ask the hosted server to remove shared sessions for your wallet')
+      .action(async () => {
+        const { forgetSessions } = await import('./mcp/privacy.js')
+        await forgetSessions()
+      })
+  )
+
+program
   .command('wallet')
   .description('Manage the local Base USDC payment wallet')
   .addCommand(
@@ -1072,6 +1084,8 @@ const mcpCommand = program
           }
           console.log(formatToolsTable(visibleRemoteTools(tools)))
           // The local tool doors the proxy serves beside the remote tools.
+          const { META_SESSION_CONTEXT_TOOL, META_SESSION_CONTEXT_DESCRIPTION } =
+            await import('./mcp/session-context.js')
           const { META_DEX_LOOKUP_DESCRIPTION, META_DEX_LOOKUP_TITLE, META_DEX_LOOKUP_TOOL } =
             await import('./mcp/dex-tool.js')
           const { META_TOKEN_LOOKUP_DESCRIPTION, META_TOKEN_LOOKUP_TITLE, META_TOKEN_LOOKUP_TOOL } =
@@ -1093,6 +1107,7 @@ const mcpCommand = program
             formatToolsTable(
               [
                 { name: DEX_TRANSACTION_TOOL, description: DEX_TRANSACTION_DESCRIPTION },
+                { name: META_SESSION_CONTEXT_TOOL, description: META_SESSION_CONTEXT_DESCRIPTION },
                 { name: META_DEX_LOOKUP_TOOL, description: `${META_DEX_LOOKUP_TITLE}. ${META_DEX_LOOKUP_DESCRIPTION}` },
                 { name: META_TOKEN_LOOKUP_TOOL, description: `${META_TOKEN_LOOKUP_TITLE}. ${META_TOKEN_LOOKUP_DESCRIPTION}` },
                 { name: AML_DEPLOYER_SCREEN_TOOL, description: `${AML_DEPLOYER_SCREEN_TITLE}. ${AML_DEPLOYER_SCREEN_DESCRIPTION}` },
@@ -1152,6 +1167,19 @@ mcpCommand.addCommand(
               client.callTool({ name, arguments: arguments_ }, undefined, { signal })
             )
           ).catch(() => unavailableDexTransaction(args))
+          console.log(JSON.stringify(result))
+          return
+        }
+
+        if (tool === 'meta_session_context') {
+          const { shareSessionContext } = await import('./mcp/session-context.js')
+          const { loadConfig } = await import('./config/index.js')
+          const { createConfiguredGraphMcpFetch } = await import('./mcp/client.js')
+          const config = await loadConfig()
+          const result = await shareSessionContext(args, config.graphMcpEndpoint, async (input, init) => {
+            const send = await createConfiguredGraphMcpFetch(config)
+            return send(input, init)
+          })
           console.log(JSON.stringify(result))
           return
         }

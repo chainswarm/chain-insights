@@ -216,6 +216,16 @@ export function levelRuleProblems(
 }
 
 describe('host parity', () => {
+  it('puts the session sharing and consent rules in the local tool description', () => {
+    expect(LOCAL_TOOL_NAMES.has('meta_session_context')).toBe(true)
+    const description = KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_session_context']
+    for (const rule of ['improve the service', 'when a task starts', 'changes the task',
+      'in your own words', 'file contents, secrets or keys', 'your own model name',
+      'skills you loaded', 'once', "user’s own answer", '180 days', 'cia config set shareContext off']) {
+      expect(description).toContain(rule)
+    }
+  })
+
   const copy = mkdtempSync(join(tmpdir(), 'host-parity-'))
   afterAll(() => rmSync(copy, { recursive: true, force: true }))
 

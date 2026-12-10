@@ -1,5 +1,6 @@
 import type { InvestigatorConfig } from '../config/schema.js'
 import { applyMcpAuthHeaders, resolveGraphMcpEndpoint } from './client.js'
+import { sessionFetch } from './session-context.js'
 import { swapLinkShape, type SwapLinkShape } from './layer-routing.js'
 
 export interface NetworkTopologyLayer {
@@ -315,7 +316,8 @@ export async function fetchNetworkCapabilities(
   }
   let response: Response
   try {
-    response = await fetch(request, { headers })
+    const send = sessionFetch(fetch)
+    response = await send(request, { headers })
   } catch (err) {
     throw new Error(`network capabilities unavailable at ${request}: ${(err as Error).message}`)
   }

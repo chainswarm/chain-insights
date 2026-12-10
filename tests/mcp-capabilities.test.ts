@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi, afterEach } from 'vitest'
+import { PACKAGE_VERSION } from '../src/version.js'
 
 describe('MCP network capabilities', () => {
   afterEach(() => {
@@ -51,6 +52,7 @@ describe('MCP network capabilities', () => {
       headers: expect.any(Headers),
     })
     const headers = fetchMock.mock.calls[0]?.[1]?.headers as Headers
+    expect(headers.get('X-Chain-Insights-Client-Version')).toBe(PACKAGE_VERSION)
     expect(headers.get('X-MCP-Debug-Token')).toBe('debug-token')
     expect(headers.get('X-MCP-Test-Key')).toBe('debug-token')
     expect(headers.get('X-Chain-Insights-Test-Key')).toBe('debug-token')

@@ -64,6 +64,7 @@ Supported config keys:
 | `graphMcpEndpoint`  | Chain Insights Graph endpoint used by CLI and proxy                            |
 | `graphMcpAuthToken` | Chain Insights Graph bearer credential for test access keys or local debug UAT |
 | `graphMcpMode`      | Endpoint access mode: `paid` (default) or `debug`                              |
+| `shareContext`      | Share task context with the hosted server. Values are `ask` (default), `on` and `off`. |
 | `walletAddress`     | Optional wallet metadata                                                       |
 | `serverPort`        | Reserved. Default `4321`. No current command reads it                          |
 | `dataDir`           | Local Chain Insights data directory                                            |

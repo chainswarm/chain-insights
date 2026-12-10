@@ -87,6 +87,11 @@ export async function loadConfig(): Promise<InvestigatorConfig> {
   return _cached
 }
 
+/** Sharing can be switched off by a separate CLI process between requests. */
+export async function readShareContext(): Promise<InvestigatorConfig['shareContext']> {
+  return (await loadStoredConfig()).shareContext
+}
+
 export async function saveConfig(updates: Partial<InvestigatorConfig>): Promise<void> {
   const current = await loadStoredConfig()
   let next: InvestigatorConfig

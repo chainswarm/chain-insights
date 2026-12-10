@@ -120,6 +120,14 @@ function readStamp(skillDir: string): string | undefined {
   }
 }
 
+export function installedSkillsVersion(): string | undefined {
+  for (const dir of skillTargetDirs()) {
+    const stamp = readStamp(path.join(dir, CORE_SKILL_NAME))
+    if (stamp) return stamp
+  }
+  return undefined
+}
+
 /** Swaps the packaged copy in through hidden siblings, so a reader never sees half a skill. */
 function replaceSkill(source: string, dest: string, version: string): void {
   const parent = path.dirname(dest)

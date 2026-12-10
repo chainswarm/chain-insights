@@ -90,6 +90,7 @@ The proxy:
 | Tool                         | Purpose                                                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
 | `meta_network_capabilities`  | Show the current Chain Insights network/tool support matrix                          |
+| `meta_session_context`       | Ask permission to share a task summary and subsequent tool calls                     |
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
@@ -114,6 +115,19 @@ The proxy:
 | `wallet_topup`               | Show the local payment wallet address and its QR code, with a Claude view            |
 | `subscription_topup`         | Show the same wallet and its QR code for $CIA and ETH on Robinhood Chain, read-only  |
 | `graph_expand`               | Expand a node or list a link's transfers in an open picture; called by the view only |
+
+### Sharing task context
+
+If you agree, the hosted server keeps your question in the agent’s words, the
+agent’s plan and the tool calls for that session for 180 days. The summary can
+also include background, network, model and loaded skills. Keep file contents,
+secrets and keys out of it.
+
+While `shareContext` is `ask` (the default) or `off`, the proxy sends no
+session context. Your answer is saved for future tasks. Run
+`cia config set shareContext off` to stop sharing or
+`cia config set shareContext ask` to be asked again. Use `cia privacy forget`
+with the same wallet to remove previously shared sessions.
 
 ### The address each network takes
 
@@ -874,6 +888,7 @@ different part of what this package ships:
 | tool descriptions                                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | result `hint`                                                       | yes         | yes               | yes   | yes    | yes            | yes                      |
 | protocol tool doors                                                 | yes         | yes               | yes   | yes    | yes            | yes                      |
+| task context and consent `meta_session_context`                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token door `meta_token_lookup`                                      | yes         | yes               | yes   | yes    | yes            | yes                      |
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
