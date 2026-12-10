@@ -35,6 +35,7 @@
  */
 
 import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
+import { MALICIOUS_LABEL_RULE } from './malicious-labels.js'
 import {
   ADDRESS_INPUT,
   EXPOSURE_FLOOR_USD,
@@ -103,6 +104,7 @@ export const AML_TRANSACTION_RISK_DESCRIPTION =
   'Every party is screened. The sender, every counterparty of me (a zero-value transfer from a look-alike included) and every checked-side party with any risk get the full aml_address_risk answer, with no cap; of the rest, dust (under 1 USD in all) is dropped and the 20 that moved the most USD get it. ' +
   'risk.word is the highest of each checked-side account word and each other checked-side party label or mark level, and raised_by names the party; the model score of a contract, a token or a pool is shown beside it and never raises the word. unscored is not low and not safe. ' +
   `${TRANSACTION_RISK_PEAK_RULE} ` +
+  `${MALICIOUS_LABEL_RULE} ` +
   'touches lists the parties with a malicious case, a sanctions listing, a mixer or a pattern, at the party (step 0) or one partner away (step 1, via the party); a touch never changes a word. ' +
   'A facts read is cut at 200 rows: movements_truncated is true and not_read names it; me rows are read by me past the cut. A transaction newer than the warehouse has its parties from the chain row only and not_read names movements. ' +
   'A payment not signed yet is no transaction: before you send, use aml_address_risk on the recipient. ' +
@@ -311,6 +313,8 @@ export interface AmlTransactionRiskResult {
 export interface TransactionRiskDependencies {
   loadAddressCard: () => Promise<LoadedAddressCard | null>
   loadAddressCardNext?: () => Promise<LoadedAddressCard | null>
+  /** The severity words' dictionary (registry/address-card-v5.json), the same way. Without it a card of version 5 is read by the next words. */
+  loadAddressCardV5?: () => Promise<LoadedAddressCard | null>
   loadExchangeRegistry: (network: string) => Promise<LoadedExchangeRegistry>
   graphQueryBatch: (args: {
     network: string
@@ -1280,7 +1284,10 @@ export async function handleAmlTransactionRisk(
   }
   let dictionary: CardWords
   try {
-    dictionary = await cardDictionariesOf(deps.loadAddressCard, deps.loadAddressCardNext)
+    dictionary = await cardDictionariesOf(deps.loadAddressCard, {
+      next: deps.loadAddressCardNext,
+      severity: deps.loadAddressCardV5,
+    })
   } catch (err) {
     return errorResult(
       `No transaction risk read was sent: the address card dictionary did not load (${(err as Error).message}). ` +

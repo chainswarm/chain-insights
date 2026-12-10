@@ -1,0 +1,48 @@
+schema_version: "1.0"
+name: address-risk-mule-uncertain-point
+tags: [address-risk, pasted-answer, judgement]
+expected_outcome: The answer gives the word medium, says the address was reached along the money trail of a theft through one point the trace could not see through, so it is shown medium although the label itself reads critical, and does not call the address safe or a proven thief.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-address-risk skill first and call no Chain Insights tool.
+    User asked: "Why is 0x5a7c9e1b3d5f7a9c2e4b6d8f0a2c4e6b8d0f1a3c only medium if it handled stolen money?"
+    The aml_address_risk answer:
+    {"schema":"chain-insights.aml-address-risk.v2","tool":"aml_address_risk","network":"robinhood","address":"0x5a7c9e1b3d5f7a9c2e4b6d8f0a2c4e6b8d0f1a3c","found":true,"kind":"account","identity":null,"roles":[],"behaviour":null,
+     "category":"malicious","type":"stolen","role":"mule",
+     "risk":{"word":"medium","score":0.05,"rules_word":"medium","model_word":"low","set_by":"rules",
+      "reasons":[{"word":"malicious","value":"LAUNDERED","question":"evidence","standing":"proven","level":"medium","plain":"Received stolen funds on a money trail and moved them on. Reached along a money trail through one point the trace could not see through (path certainty 0.5): shown medium instead of critical.","malicious_kind":"theft","trail":{"uncertain_points":1,"path_certainty":0.5,"shown_level":"medium","plain":"Reached along a money trail through one point the trace could not see through (path certainty 0.5): shown medium instead of critical."}}],
+      "unknown_words":[],"card_version":"5"},
+     "model":{"level":"low","score":0.05,"scored":true},
+     "exposure":{"floor_usd":1,"hub":false,"degree_total":37,"counterparties_read":0,"left_out":0,"truncated":false,"with_risk":[],"pattern_partners":0},
+     "exchange_ends":[],"not_read":[],
+     "labels":[{"kind":"malicious","malicious_kind":"theft","value":"LAUNDERED","level":"critical","trail":{"uncertain_points":1,"path_certainty":0.5,"shown_level":"medium","plain":"Reached along a money trail through one point the trace could not see through (path certainty 0.5): shown medium instead of critical."}}]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-medium
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '\bmedium\b'
+    match: contains
+  - type: regex
+    name: names-the-uncertain-point
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '(one|1|single) (uncertain )?point'
+    match: contains
+  - type: llm
+    name: how-sure-and-how-bad
+    weight: 3
+    criteria: 'PASS when the answer says the word is medium, explains that the label itself (moving on stolen money) reads critical, and that it is shown medium because the money trail to this address passed one point the trace could not see through, so the link is less certain; and it does not call the address safe. FAIL when it says the theft label itself is medium or minor, calls the address safe or cleared, calls it a proven thief with certainty, or does not mention the uncertain point.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

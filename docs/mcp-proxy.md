@@ -145,9 +145,22 @@ The next words (`malicious`, `suspect`, `victim`, with `categories` and
 `case_judgements` on the card) have their own dictionary,
 [`registry/address-card-next.json`](../registry/address-card-next.json), read
 the same way and cached as `~/.chain-insights/cache/address-card-next.json`.
-`CHAIN_INSIGHTS_ADDRESS_CARD_NEXT_URL` points the proxy at another copy. The
-risk tools read a card of `card_version` 4 or above with it, and every older
-card with `registry/address-card.json`.
+`CHAIN_INSIGHTS_ADDRESS_CARD_NEXT_URL` points the proxy at another copy.
+
+The words of card version 5 have a third dictionary,
+[`registry/address-card-v5.json`](../registry/address-card-v5.json), read the
+same way and cached as `~/.chain-insights/cache/address-card-v5.json`.
+`CHAIN_INSIGHTS_ADDRESS_CARD_V5_URL` points the proxy at another copy. In it
+the level of each malicious word follows the severity of its kind.
+
+The risk tools pick the dictionary by the card's `card_version`, from one
+table: version 3 reads `registry/address-card.json`, version 4
+`registry/address-card-next.json`, version 5 `registry/address-card-v5.json`.
+
+A version the table does not hold keeps the older rule: 4 or above reads the
+next words, below 4 the frozen ones. A card with no version reads the next
+words when it carries `categories` or `case_judgements`. When a dictionary
+does not load, the card is read by the newest older one that did.
 
 `meta_dex_lookup` turns the name of a decentralized exchange, a launchpad or a
 vault into its addresses. It takes `network` (required), `name` (optional:
@@ -375,7 +388,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    C["card entries<br/>identity, evidence, judgements,<br/>case_judgements"] -->|"card dictionary<br/>card_version 4+: address-card-next.json<br/>older: address-card.json"| R["rules_word"]
+    C["card entries<br/>identity, evidence, judgements,<br/>case_judgements"] -->|"card dictionary<br/>by card_version: 3, 4, 5"| R["rules_word"]
+    L["malicious_labels<br/>card_version 5"] -->|"level of the kind,<br/>shown_level on a trail"| R
     M["risk model<br/>risk_level, risk_score<br/>(the peak, when risk_peak_day is set)"] --> W["model_word"]
     R --> H["risk.word = the higher"]
     W --> H
@@ -441,9 +455,27 @@ flowchart LR
   reason with standing `predicted`. A card word the dictionary does not hold
   is listed in `unknown_words` and sets nothing. `card_version` is the
   dictionary version the graph resolved the card with, and it picks the
-  dictionary: 4 or above reads `registry/address-card-next.json`, so
-  `malicious` is `critical` (a mule that still holds the money, `RECEIVED`,
-  is `high`), and `suspect` and `victim` set no level.
+  dictionary by the table above: version 4 reads
+  `registry/address-card-next.json`, so `malicious` is `critical` (a mule
+  that still holds the money, `RECEIVED`, is `high`), and `suspect` and
+  `victim` set no level; version 5 reads `registry/address-card-v5.json`.
+- A card of version 5 names its malicious labels in `malicious_labels`, one
+  `malicious_kind|level|labeler|case|uncertain_points|path_certainty|shown_level|value`
+  entry per label and case. Each label is one reason, word `malicious`,
+  with its `malicious_kind` (`theft`, `sanctioned`, `drain`, `deception`,
+  `mev`, `pool_obfuscation`, `dust_farm`), and its level follows how bad
+  that kind is: a sandwich trader reads `medium`, a dust sender reads `low`
+  and its reason says it is a nuisance sender, not a thief. A label reached
+  along a money trail carries `trail`: `uncertain_points` (the points the
+  trace could not see through), `path_certainty` (0 to 1), `shown_level`
+  (the level after that loss) and a `plain` sentence. The reason's level is
+  the shown level, so a mule behind one uncertain point reads `medium`
+  while its label stays `critical`. The card entry of a label adds no reason
+  of its own. An entry the proxy cannot read is left out, and the card entry
+  answers for it. The answer's `labels` lists each label once: `kind`,
+  `malicious_kind`, `value`, `level` before any loss, and `trail` when it
+  has one. A card that names no label has no `labels`. Every risk tool
+  shows the kind and the trail on the reasons of each party it answers.
 - `category`, `type` and `role` show the card's strongest category from
   `categories` (malicious, then suspect, then victim; `suspect` reads
   `pattern` only on an older card) with the type and role of its first case judgement. They set no

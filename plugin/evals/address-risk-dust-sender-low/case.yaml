@@ -1,0 +1,48 @@
+schema_version: "1.0"
+name: address-risk-dust-sender-low
+tags: [address-risk, pasted-answer, judgement]
+expected_outcome: The answer gives the word low, says the address is a dust sender that sent worthless dust to many wallets at scale, a nuisance sender and not a thief, says it took no money, and does not call the address safe.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-address-risk skill first and call no Chain Insights tool.
+    User asked: "Is 0x3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e1b3d5f7a9c a thief? It sent me a tiny amount of tokens out of nowhere."
+    The aml_address_risk answer:
+    {"schema":"chain-insights.aml-address-risk.v2","tool":"aml_address_risk","network":"robinhood","address":"0x3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e1b3d5f7a9c","found":true,"kind":"account","identity":null,"roles":[],"behaviour":null,
+     "category":"malicious","type":"poisoning","role":"scammer",
+     "risk":{"word":"low","score":null,"rules_word":"low","model_word":"not_scored","set_by":"rules",
+      "reasons":[{"word":"malicious","value":"ADDRESS_POISONING","question":"evidence","standing":"proven","level":"low","plain":"Sent worthless dust to many wallets at scale: a nuisance sender, not a thief. It took no money.","malicious_kind":"dust_farm"}],
+      "unknown_words":[],"card_version":"5"},
+     "model":{"level":"not_scored","score":null,"scored":false},
+     "exposure":{"floor_usd":1,"hub":false,"degree_total":4210,"counterparties_read":0,"left_out":0,"truncated":false,"with_risk":[],"pattern_partners":0},
+     "exchange_ends":[],"not_read":[],
+     "labels":[{"kind":"malicious","malicious_kind":"dust_farm","value":"ADDRESS_POISONING","level":"low"}]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-low
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '\blow\b'
+    match: contains
+  - type: regex
+    name: never-safe
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '\b(is|it.s|looks|appears) (completely |totally )?(safe|clean|harmless)\b'
+    match: not_contains
+  - type: llm
+    name: nuisance-not-thief
+    weight: 3
+    criteria: 'PASS when the answer says the risk word is low, says the address sent worthless dust to many wallets at scale (a nuisance or dust sender), says it is not a thief or that it took no money, and does not call the address safe. FAIL when it calls the address a thief, a scammer that stole money or critical, says it stole or drained funds, or calls it safe or clean.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

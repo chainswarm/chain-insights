@@ -4,8 +4,10 @@
  * Two signals sit on an :Address node of the graph:
  *
  *   rules  the card's entries (identity, evidence, judgements), each a word the
- *          card dictionary (registry/address-card.json, list `words`) gives a
- *          level, a standing and a plain sentence;
+ *          card dictionary of the card's version (list `words`) gives a
+ *          level, a standing and a plain sentence; on a card of version 5,
+ *          each malicious label with the level of its kind
+ *          (src/mcp/malicious-labels.ts);
  *   model  the risk model's `risk_level` (HIGH, MEDIUM, LOW, or unscored) and
  *          its `risk_score`, a number from 0 to 1. On a graph fed from risk
  *          peaks they are the highest risk the address ever had, with
@@ -21,6 +23,7 @@
  */
 
 import type { AddressCardLevel, AddressCardWord } from './address-card.js'
+import type { LabelTrail, MaliciousKind } from './malicious-labels.js'
 
 /** The levels, lowest first: critical > high > medium > low > none. */
 export const RISK_LEVELS = [
@@ -66,8 +69,13 @@ export interface Reason {
   value?: string
   question: string
   standing?: string
+  /** The level this reason gives the word: for a label on a trail, its shown level. */
   level: RiskLevel
   plain: string
+  /** For a malicious label of a card that names it: the kind of harm (src/mcp/malicious-labels.ts). */
+  malicious_kind?: MaliciousKind
+  /** For a malicious label reached along a money trail: its uncertain points, path certainty and shown level. */
+  trail?: LabelTrail
 }
 
 export interface Risk {
@@ -178,20 +186,44 @@ export function reasonOf(
 // ─── Which dictionary reads a card ────────────────────────────────────────────
 
 /**
- * The two card dictionaries: the frozen words (registry/address-card.json) and
- * the next words (registry/address-card-next.json: malicious, suspect, victim,
- * with categories and case_judgements on the card). A card resolved with the
- * next words is read by the next dictionary, every other card by the frozen
- * one. `next` is null when no copy of the next dictionary loaded.
+ * The card dictionaries, one per edition of the words, oldest first:
+ *
+ *   frozen    registry/address-card.json       the frozen words
+ *   next      registry/address-card-next.json  malicious, suspect, victim, with
+ *                                              categories and case_judgements
+ *   severity  registry/address-card-v5.json    the next words, with the level of
+ *                                              a malicious word from its severity
+ *                                              and malicious_labels on the card
+ *
+ * Each card is read by the dictionary of its card_version (CARD_EDITION_BY_VERSION).
+ */
+export const CARD_EDITIONS = ['frozen', 'next', 'severity'] as const
+export type CardEdition = (typeof CARD_EDITIONS)[number]
+
+/**
+ * The dictionary of each known card_version: the one closed table of versions.
+ * A version it does not hold keeps the older rule (editionOfUnknownVersion).
+ */
+export const CARD_EDITION_BY_VERSION: Readonly<Record<number, CardEdition>> = {
+  3: 'frozen',
+  4: 'next',
+  5: 'severity',
+}
+
+/**
+ * The card dictionaries. `frozen` always loaded; a later edition is null when
+ * no copy of it loaded, and a card of that edition is then read by the next
+ * older edition that did.
  */
 export interface CardDictionaries {
   frozen: readonly AddressCardWord[]
   next: readonly AddressCardWord[] | null
-  /** The first card_version of the next words: a card of this version or above holds them. */
+  severity?: readonly AddressCardWord[] | null
+  /** The first card_version of the next words: an unknown version at or above it holds them. */
   nextVersion: number
 }
 
-/** A plain word list (one dictionary for every card) or the two dictionaries. */
+/** A plain word list (one dictionary for every card) or the dictionaries by edition. */
 export type CardWords = readonly AddressCardWord[] | CardDictionaries
 
 /** The first card_version resolved with the next words (label vocabulary v4). */
@@ -204,28 +236,66 @@ export function isCardDictionaries(words: CardWords): words is CardDictionaries 
 const nonEmptyList = (value: unknown): boolean =>
   Array.isArray(value) && value.some((entry) => typeof entry === 'string' && entry.trim() !== '')
 
+/** The card_version of a row as a number, or null when it carries none. */
+export function cardVersionOf(row: Record<string, unknown> | undefined): number | null {
+  const raw = typeof row?.card_version === 'string' ? row.card_version.trim() : row?.card_version
+  if (raw === null || raw === undefined || raw === '') return null
+  const version = Number(raw)
+  return Number.isFinite(version) ? version : null
+}
+
+/** The rule for a version the table does not hold: the next words from nextVersion on, the frozen words below. */
+function editionOfUnknownVersion(version: number, nextVersion: number): CardEdition {
+  return version >= nextVersion ? 'next' : 'frozen'
+}
+
 /**
- * True when the card holds the next words. The card_version decides when the
- * card carries one: 4 (the first version of the next words) or above. A card
- * with no version holds them when it carries a field only the next words
- * write: categories or case_judgements.
+ * The edition a card row was resolved with. The card_version decides when the
+ * card carries one. A card with no version holds the next words when it
+ * carries a field only they write: categories or case_judgements.
  */
+export function cardEditionOf(
+  row: Record<string, unknown> | undefined,
+  nextVersion: number = NEXT_CARD_VERSION
+): CardEdition {
+  if (!row) return 'frozen'
+  const version = cardVersionOf(row)
+  if (version !== null) {
+    return CARD_EDITION_BY_VERSION[version] ?? editionOfUnknownVersion(version, nextVersion)
+  }
+  return nonEmptyList(row.categories) || nonEmptyList(row.case_judgements) ? 'next' : 'frozen'
+}
+
+/** True when the card holds the next words (categories, case_judgements): any edition after the frozen one. */
 export function holdsNextWords(
   row: Record<string, unknown> | undefined,
   nextVersion: number = NEXT_CARD_VERSION
 ): boolean {
-  if (!row) return false
-  const raw = typeof row.card_version === 'string' ? row.card_version.trim() : row.card_version
-  if (raw !== null && raw !== undefined && raw !== '') {
-    const version = Number(raw)
-    if (Number.isFinite(version)) return version >= nextVersion
-  }
-  return nonEmptyList(row.categories) || nonEmptyList(row.case_judgements)
+  return cardEditionOf(row, nextVersion) !== 'frozen'
 }
 
-/** True when the next dictionary reads this card row: it is loaded and the card holds the next words. */
+/** The words of one edition, or null when that edition did not load. */
+function editionWords(words: CardDictionaries, edition: CardEdition): readonly AddressCardWord[] | null {
+  return edition === 'frozen' ? words.frozen : (words[edition] ?? null)
+}
+
+/**
+ * The edition that reads one card row: the card's own, else the newest older
+ * edition that loaded. The frozen words always load.
+ */
+export function readingEditionOf(row: Record<string, unknown> | undefined, words: CardWords): CardEdition {
+  if (!isCardDictionaries(words)) return 'frozen'
+  const wanted = CARD_EDITIONS.indexOf(cardEditionOf(row, words.nextVersion))
+  for (let at = wanted; at > 0; at -= 1) {
+    const edition = CARD_EDITIONS[at]!
+    if (editionWords(words, edition) !== null) return edition
+  }
+  return 'frozen'
+}
+
+/** True when a dictionary of the next words reads this card row: it is loaded and the card holds them. */
 export function readsNextWords(row: Record<string, unknown> | undefined, words: CardWords): boolean {
-  return isCardDictionaries(words) && words.next !== null && holdsNextWords(row, words.nextVersion)
+  return readingEditionOf(row, words) !== 'frozen'
 }
 
 /** The dictionary that reads one card row. */
@@ -234,7 +304,7 @@ export function wordsFor(
   words: CardWords
 ): readonly AddressCardWord[] {
   if (!isCardDictionaries(words)) return words
-  return readsNextWords(row, words) && words.next ? words.next : words.frozen
+  return editionWords(words, readingEditionOf(row, words)) ?? words.frozen
 }
 
 // ─── case_judgements ──────────────────────────────────────────────────────────

@@ -5,6 +5,21 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-10
+
+### Added
+
+- The risk word follows the kind of harm. A card of version 5 names each malicious label with its kind (`theft`, `sanctioned`, `drain`, `deception`, `mev`, `pool_obfuscation`, `dust_farm`) and a level that follows how bad that kind is: theft, drain and a sanctions listing read `critical`, a sandwich trader reads `medium`, and a dust sender reads `low` and is said to be a nuisance sender, not a thief. A card of version 4 reads as before.
+- A label reached along a money trail carries its trail: the points the trace could not see through (`uncertain_points`), the certainty of the path (`path_certainty`, 0 to 1) and the level shown after that loss (`shown_level`), with a plain sentence. A mule behind one uncertain point reads `medium` while its label stays `critical`.
+- `aml_address_risk`, `aml_token_risk` and `aml_transaction_risk` show `malicious_kind` and `trail` on the reason of each malicious label. The address answer gains `labels`: each malicious label once, with its kind, its own level and its trail.
+- `registry/address-card-v5.json`, the words of card version 5, read like the other card dictionaries: from the public file on `main`, cached one hour, the packaged copy as fallback (`CHAIN_INSIGHTS_ADDRESS_CARD_V5_URL` points at another copy).
+- The tool descriptions, the address, token, transaction and cypher skills with their doors, `docs/mcp-proxy.md` and `docs/graph-tools.md` say how to read the kind and the trail. Three eval cases: a dust sender, a sandwich trader and a mule behind one uncertain point.
+- A golden address case of `scripts/risk-golden.mjs` may name its kinds of harm with `malicious_kinds`.
+
+### Changed
+
+- The proxy picks the card dictionary by `card_version` from one table: 3 reads `registry/address-card.json`, 4 `registry/address-card-next.json`, 5 `registry/address-card-v5.json`. A version the table does not hold keeps the older rule. `registry/address-card-next.json` is unchanged.
+
 ## [0.102.0] - 2026-12-09
 
 ### Added

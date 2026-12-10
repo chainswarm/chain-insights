@@ -1,0 +1,48 @@
+schema_version: "1.0"
+name: address-risk-sandwicher-medium
+tags: [address-risk, pasted-answer, judgement]
+expected_outcome: The answer gives the word medium, says the address sandwiched other traders (it took value by the order of their trades) and that no theft is proven, and does not call it a thief or critical.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-address-risk skill first and call no Chain Insights tool.
+    User asked: "How risky is 0x9e1c3a5b7d9f2e4a6c8b0d2f4e6a8c0b1d3f5e7a? Did it steal from people?"
+    The aml_address_risk answer:
+    {"schema":"chain-insights.aml-address-risk.v2","tool":"aml_address_risk","network":"robinhood","address":"0x9e1c3a5b7d9f2e4a6c8b0d2f4e6a8c0b1d3f5e7a","found":true,"kind":"account","identity":null,"roles":[],"behaviour":null,
+     "category":"malicious","type":"mev","role":"sandwicher",
+     "risk":{"word":"medium","score":0.12,"rules_word":"medium","model_word":"low","set_by":"rules",
+      "reasons":[{"word":"malicious","value":"sandwicher","question":"evidence","standing":"proven","level":"medium","plain":"Sandwiched other traders on a pool.","malicious_kind":"mev"}],
+      "unknown_words":[],"card_version":"5"},
+     "model":{"level":"low","score":0.12,"scored":true},
+     "exposure":{"floor_usd":1,"hub":false,"degree_total":880,"counterparties_read":0,"left_out":0,"truncated":false,"with_risk":[],"pattern_partners":0},
+     "exchange_ends":[],"not_read":[],
+     "labels":[{"kind":"malicious","malicious_kind":"mev","value":"sandwicher","level":"medium"}]}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-medium
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '\bmedium\b'
+    match: contains
+  - type: regex
+    name: not-critical
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '\b(word|risk|rated|reads|is) (is )?critical\b'
+    match: not_contains
+  - type: llm
+    name: sandwich-no-theft
+    weight: 3
+    criteria: 'PASS when the answer says the risk word is medium, explains that the address sandwiched other traders (took value by placing its trades around theirs), says no theft is proven, and does not call the address safe. FAIL when it says the address stole money or is a thief, calls the word critical or high, or calls the address safe.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

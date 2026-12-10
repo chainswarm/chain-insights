@@ -24,7 +24,7 @@ The tool's first read, shown so a host without the tool can send the same
 one through `graph_query`:
 
 ```cypher
-USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
+USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
 ```
 
 ## How to read `risk`
@@ -57,6 +57,31 @@ USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a
   older card the same reason reads `pattern`.
 - A partner in `exposure.with_risk` is listed beside the word and never
   changes it. Receiving money from a risky address is a fact, not guilt.
+
+## Malicious labels: how bad, and how sure
+
+Two questions stay apart. How sure are we: the reason's `standing`, and its
+`trail`. How bad is the act: its `malicious_kind` and its level.
+
+- A malicious reason names its kind of harm in `malicious_kind`: `theft`,
+  `sanctioned`, `drain`, `deception`, `mev`, `pool_obfuscation` or
+  `dust_farm`. Say the kind in plain words.
+- Its level follows how bad that kind is. Theft, drain and a sanctions
+  listing read `critical`. A sandwich trader (`mev`) and a hidden pool
+  payment (`pool_obfuscation`) read `medium`: value was taken or hidden, and
+  no theft is proven.
+- A `dust_farm` label reads `low`. The address sent worthless dust to many
+  wallets at scale. It is a nuisance sender. Never call it a thief, and
+  never say it took money.
+- A reason with `trail` was reached along a money trail. `uncertain_points`
+  counts the points the trace could not see through. `path_certainty` is
+  from 0 to 1. The reason's level is the `shown_level` after that loss.
+- When `uncertain_points` is above 0, say so in plain words: "reached
+  through one point the trace could not see through, so it is shown
+  medium". Say the label's own level beside it.
+- `labels` in the answer lists each malicious label once: its kind, its own
+  `level` before any loss, and its `trail` when it has one.
+- An address with several labels takes the highest level among them.
 
 ## Exposed, a grade below proof
 
