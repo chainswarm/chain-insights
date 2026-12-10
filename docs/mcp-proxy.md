@@ -476,6 +476,20 @@ flowchart LR
   `malicious_kind`, `value`, `level` before any loss, and `trail` when it
   has one. A card that names no label has no `labels`. Every risk tool
   shows the kind and the trail on the reasons of each party it answers.
+- A card may carry the body of the address: the risk of the one holder
+  behind the address and its twin, the address of the same holder on the
+  other side of the network (`body_level`, `body_score`, `body_confirmed`,
+  `body_set_by_side`, `body_twin_address`). The answer shows it as `body`:
+  `level`, `score`, `confirmed`, `set_by_side`, `twin_address`. When the body
+  level is above the word the address's own labels and score give, and the
+  address has a twin, the word is the body level: `risk.raised_by` is `twin`,
+  a reason of word `twin` names the twin, and `body` adds `raised_by` and
+  `reason` ("Raised by its twin address ...: the two addresses belong to one
+  holder, and the twin reads critical."). Otherwise the word stays and the
+  block shows no `raised_by`. The body never lowers a word. A broken or
+  missing field leaves the block out. A party of a token answer, and a
+  transaction party with the full check, carries the same `body`; a
+  screened transaction party takes the raised word.
 - `category`, `type` and `role` show the card's strongest category from
   `categories` (malicious, then suspect, then victim; `suspect` reads
   `pattern` only on an older card) with the type and role of its first case judgement. They set no

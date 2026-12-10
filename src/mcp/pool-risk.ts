@@ -34,6 +34,7 @@
  * which carries a price stays null, never 0.
  */
 
+import { bodyBlockOf, bodyColumns, bodyOf, type BodyBlock } from './body-risk.js'
 import type { CardWords } from './risk-word.js'
 import {
   assertReadAddress,
@@ -70,7 +71,7 @@ function partyColumns(v: string): string {
     `labels(${v}) AS node_labels, ${v}.identity AS identity, ${v}.identity_name AS identity_name, ` +
     `${v}.identities AS identities, ${v}.card_version AS card_version, ${v}.evidence AS evidence, ${v}.judgements AS judgements, ` +
     `${v}.categories AS categories, ${v}.case_judgements AS case_judgements, ${v}.malicious_labels AS malicious_labels, ` +
-    `${v}.risk_level AS risk_level, ${v}.risk_score AS risk_score, ${riskPeakColumns(v)}`
+    `${v}.risk_level AS risk_level, ${v}.risk_score AS risk_score, ${riskPeakColumns(v)}, ${bodyColumns(v)}`
   )
 }
 
@@ -188,6 +189,8 @@ export interface Party {
   risk: AddressRisk
   kind: AddressKind
   identity: { word: string; name: string | null } | null
+  /** The body of the address and its twin (src/mcp/body-risk.ts); absent when the node carries none. */
+  body?: BodyBlock
   /** A gas wallet: when it first paid the founder. */
   first_seen_utc?: string | null
   /** An adder or a remover: its liquidity events and the blocks of the first and the last. */
@@ -210,13 +213,16 @@ export function partyOf(
   > = {}
 ): Party {
   const word = textOrNull(row?.identity)
+  const risk = rowRisk(row, dictionary)
+  const body = bodyBlockOf(bodyOf(row), risk.raised_by)
   return {
     role,
     address,
     ...('tokens_worth_usd' in extra ? { tokens_worth_usd: extra.tokens_worth_usd ?? null } : {}),
-    risk: { ...rowRisk(row, dictionary), card_version: textOrNull(row?.card_version) },
+    risk: { ...risk, card_version: textOrNull(row?.card_version) },
     kind: kindOf(strings(row?.node_labels)),
     identity: word ? { word, name: textOrNull(row?.identity_name) } : null,
+    ...(body ? { body } : {}),
     ...('first_seen_utc' in extra ? { first_seen_utc: extra.first_seen_utc ?? null } : {}),
     ...('events' in extra ? { events: extra.events ?? null } : {}),
     ...('first_seen_height' in extra ? { first_seen_height: extra.first_seen_height ?? null } : {}),

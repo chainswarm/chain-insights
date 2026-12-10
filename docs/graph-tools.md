@@ -50,7 +50,10 @@ current: LOW (0.08) as of 2026-12-08"). Each malicious label names its kind
 of harm (`malicious_kind`) and reads at the level of that kind: a sandwich
 trader reads `medium`, a dust sender `low`. A label reached along a money
 trail carries `trail`, and is shown lower after each point the trace could
-not see through. With no card and no model score, a sanctioned, scam or poisoned mark
+not see through. When the address's twin (the address of the same holder
+on the other side of the network) reads higher, the word is raised to it:
+the answer's `body` block gives the twin, and `risk.raised_by` is `twin`.
+The body never lowers a word. With no card and no model score, a sanctioned, scam or poisoned mark
 sets the word (`set_by: mark`). For an account that runs an EIP-7702
 delegate it adds `delegation`: the delegate, since which block, what the
 delegate lets anyone do, and that a signed delegation to the zero address

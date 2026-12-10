@@ -5,6 +5,15 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-10
+
+### Added
+
+- The address answer gains `body`: the risk of the one holder behind the address and its twin, the address of the same holder on the other side of the network (`level`, `score`, `confirmed`, `set_by_side`, `twin_address`), read from the card's `body_*` properties.
+- When the body level is above the word the address's own labels and score give, and the address has a twin, the word is the body level: `risk.raised_by` is `twin`, a reason of word `twin` names the twin, and `body` adds `raised_by` and one plain `reason` ("Raised by its twin address ...: the two addresses belong to one holder, and the twin reads critical."). When the body level is the same or lower, the word stays and the block shows no `raised_by`. The body never lowers a word. A broken or missing field leaves the block out.
+- A party of `aml_token_risk` (its founder, factory, gas wallets and pool parties), and a party of `aml_transaction_risk` with the full check, carries the same `body`; a screened transaction party takes the raised word.
+- The descriptions of the three risk tools, the address, token and transaction skills with the address door, `docs/mcp-proxy.md` and `docs/graph-tools.md` say how to read a word raised by the twin. One eval case: a low address raised to critical by its twin.
+
 ## [0.103.0] - 2026-12-10
 
 ### Added

@@ -35,6 +35,7 @@
  */
 
 import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
+import { TWIN_RAISE_RULE } from './body-risk.js'
 import { MALICIOUS_LABEL_RULE } from './malicious-labels.js'
 import {
   ADDRESS_INPUT,
@@ -105,6 +106,7 @@ export const AML_TRANSACTION_RISK_DESCRIPTION =
   'risk.word is the highest of each checked-side account word and each other checked-side party label or mark level, and raised_by names the party; the model score of a contract, a token or a pool is shown beside it and never raises the word. unscored is not low and not safe. ' +
   `${TRANSACTION_RISK_PEAK_RULE} ` +
   `${MALICIOUS_LABEL_RULE} ` +
+  `${TWIN_RAISE_RULE} ` +
   'touches lists the parties with a malicious case, a sanctions listing, a mixer or a pattern, at the party (step 0) or one partner away (step 1, via the party); a touch never changes a word. ' +
   'A facts read is cut at 200 rows: movements_truncated is true and not_read names it; me rows are read by me past the cut. A transaction newer than the warehouse has its parties from the chain row only and not_read names movements. ' +
   'A payment not signed yet is no transaction: before you send, use aml_address_risk on the recipient. ' +
