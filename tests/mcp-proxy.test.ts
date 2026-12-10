@@ -120,6 +120,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
     const registeredTools = new Map<string, Function>()
     const registeredPrompts = new Map<string, Function>()
     return {
+      server: { getClientVersion: vi.fn() },
       registerTool: vi.fn(function (name: string, _opts: unknown, handler: Function) {
         registeredTools.set(name, handler)
       }),
@@ -332,6 +333,23 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(() => resolveMcpProxyMode({ CHAIN_INSIGHTS_MCP_PROXY_MODE: 'cases-only' })).toThrow(
       'CHAIN_INSIGHTS_MCP_PROXY_MODE'
     )
+  })
+
+  it('creates a new session per proxy and reads the initialized host from that proxy', async () => {
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { createConfiguredGraphMcpFetch } = await import('../src/mcp/client.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    await createProxy()
+    const sessions = vi.mocked(createConfiguredGraphMcpFetch).mock.calls.map(([, session]) => session!)
+    expect(sessions).toHaveLength(2)
+    expect(sessions[0]!.id).not.toBe(sessions[1]!.id)
+    const first = vi.mocked(McpServer).mock.results[0]!.value
+    const host = { name: 'test client', version: '2' }
+    first.server.getClientVersion.mockReturnValue(host)
+    expect(sessions[0]!.host()).toBe(host)
+    expect(sessions[1]!.host()).toBeUndefined()
+    expect(first._registeredTools.has('meta_session_context')).toBe(true)
   })
 
   it('registers remote tool on the local server by name', async () => {

@@ -15,6 +15,7 @@ import {
   type PaymentOptionLike,
 } from './payment-asset-preference.js'
 import { createWalletProofFetch } from './wallet-proof.js'
+import { sessionFetch, type ProxySession } from './session-context.js'
 import {
   ROBINHOOD_CHAIN_ID,
   ROBINHOOD_NETWORK,
@@ -280,7 +281,7 @@ function createPaymentFailureReportingFetch(
  * @param privateKey - 0x-prefixed EVM private key (decrypted from wallet.json)
  * @returns A fetch-compatible function that auto-handles HTTP 402 payment challenges
  */
-export function createMcpFetchClient(privateKey: `0x${string}`, authToken?: string) {
+export function createMcpFetchClient(privateKey: `0x${string}`, authToken?: string, baseFetch: FetchLike = fetch) {
   const account = privateKeyToAccount(privateKey)
   // Shared across both networks: evmSchemeOptions() is keyed by chain ID, so
   // it only supplies an RPC URL for Robinhood Chain (4663) and leaves Base
@@ -289,7 +290,7 @@ export function createMcpFetchClient(privateKey: `0x${string}`, authToken?: stri
   const uptoScheme = new UptoEvmScheme(account, evmSchemeOptions())
   const paymentFetch = wrapFetchWithPaymentFromConfig(
     createAssetPreferenceReorderingFetch(
-      createWalletProofFetch(account, fetch),
+      createWalletProofFetch(account, baseFetch),
       resolvePaymentAssetPreference()
     ),
     {
@@ -346,13 +347,13 @@ export function resolveGraphMcpEndpoint(
  * The stored wallet's key, or null when no wallet exists or its key is public.
  * A public key signs no payment and no wallet proof: anyone could sign as it.
  */
-async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
+async function usableWalletPrivateKey(warn = true): Promise<`0x${string}` | null> {
   const { isWalletConfigured, decryptKey } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const privateKey = (await decryptKey()) as `0x${string}`
   const { isPrivateKeyPublic, PUBLIC_KEY_WALLET_TEXT } = await import('../wallet/known-keys.js')
   if (isPrivateKeyPublic(privateKey)) {
-    if (!publicKeyWarned) {
+    if (warn && !publicKeyWarned) {
       publicKeyWarned = true
       process.stderr.write(`[chain-insights] ${PUBLIC_KEY_WALLET_TEXT} It is not used.\n`)
     }
@@ -362,32 +363,34 @@ async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
 }
 let publicKeyWarned = false
 
-async function createConfiguredGraphPaidOrFreeFetch(): Promise<FetchLike> {
-  const privateKey = await usableWalletPrivateKey()
-  if (!privateKey) {
-    return createPaymentFailureReportingFetch(fetch)
-  }
-  return createMcpFetchClient(privateKey)
-}
+export class WalletProofRequiredError extends Error {}
 
 export async function createConfiguredGraphMcpFetch(
-  config: Pick<InvestigatorConfig, 'graphMcpAuthToken' | 'graphMcpMode'>
+  config: Pick<InvestigatorConfig, 'graphMcpAuthToken' | 'graphMcpMode'>,
+  session?: ProxySession,
+  { requireWalletProof = false } = {}
 ): Promise<FetchLike> {
-  if (config.graphMcpMode === 'debug') {
-    const authToken = config.graphMcpAuthToken?.trim()
-    if (!authToken) {
-      throw new Error(
-        'Chain Insights Graph debug mode requires graphMcpAuthToken. Run `cia access-key set <key>` or `cia debug on --token <token>`.'
-      )
-    }
+  const baseFetch = sessionFetch(fetch, session)
+  const authToken = config.graphMcpMode === 'debug' ? config.graphMcpAuthToken?.trim() : undefined
+  if (config.graphMcpMode === 'debug' && !authToken) {
+    throw new Error(
+      'Chain Insights Graph debug mode requires graphMcpAuthToken. Run `cia access-key set <key>` or `cia debug on --token <token>`.'
+    )
+  }
+  const privateKey = await usableWalletPrivateKey(!requireWalletProof)
+  if (requireWalletProof && !privateKey) {
+    throw new WalletProofRequiredError('A signing wallet is required to remove shared sessions.')
+  }
+  if (authToken) {
     // Debug mode still proves the wallet, so the server can read the
     // subscription of the caller (subscription_status) from the proof.
-    const privateKey = await usableWalletPrivateKey()
     return createMcpAuthFetchClient(
       authToken,
-      privateKey ? createWalletProofFetch(privateKeyToAccount(privateKey), fetch) : fetch
+      privateKey ? createWalletProofFetch(privateKeyToAccount(privateKey), baseFetch) : baseFetch
     )
   }
 
-  return createConfiguredGraphPaidOrFreeFetch()
+  return privateKey
+    ? createMcpFetchClient(privateKey, undefined, baseFetch)
+    : createPaymentFailureReportingFetch(baseFetch)
 }

@@ -21,6 +21,10 @@ import {
   isAppOnlyTool,
 } from './tool-visibility.js'
 import { PaymentRequiredError } from './client.js'
+import {
+  createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
+  sessionContextInput, shareSessionContext,
+} from './session-context.js'
 import { freeTierSpentText, primitiveBackendUsageStatus } from './usage-status.js'
 import {
   subscriptionStatusArguments,
@@ -197,6 +201,7 @@ import {
 } from './wallet-record.js'
 
 export const LOCAL_TOOL_NAMES = new Set([
+  META_SESSION_CONTEXT_TOOL,
   'meta_network_capabilities',
   'meta_schema',
   'meta_usage_status',
@@ -321,6 +326,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   meta_schema: META_SCHEMA_DESCRIPTION,
   [DEX_TRANSACTION_TOOL]: DEX_TRANSACTION_DESCRIPTION,
   [META_DEX_LOOKUP_TOOL]: META_DEX_LOOKUP_DESCRIPTION,
+  [META_SESSION_CONTEXT_TOOL]: META_SESSION_CONTEXT_DESCRIPTION,
   [META_TOKEN_LOOKUP_TOOL]: META_TOKEN_LOOKUP_DESCRIPTION,
   [AML_DEPLOYER_SCREEN_TOOL]: AML_DEPLOYER_SCREEN_DESCRIPTION,
   [META_EXCHANGE_LOOKUP_TOOL]: META_EXCHANGE_LOOKUP_DESCRIPTION,
@@ -647,7 +653,7 @@ function installToolLogging(server: McpServer, logger: ReturnType<typeof createM
       const startedAt = Date.now()
       await logger.info('tool.start', {
         tool: name,
-        args: redactLogValue(args),
+        args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
       try {
         const result = await handler(args, extra)
@@ -1166,9 +1172,16 @@ export async function createProxy(): Promise<void> {
   let remoteConnected = false
   let remoteUnavailableMessage: string | undefined
   let mcpFetch: typeof fetch | undefined
+  const server = new McpServer(
+    { name: 'chain-insights', version: PACKAGE_VERSION },
+    {
+      instructions: workspaceArtifactsEnabled ? SERVER_INSTRUCTIONS : STATELESS_SERVER_INSTRUCTIONS,
+    }
+  )
+  const session = createProxySession(() => server.server.getClientVersion())
 
   try {
-    mcpFetch = await createConfiguredGraphMcpFetch(config)
+    mcpFetch = await createConfiguredGraphMcpFetch(config, session)
   } catch (err) {
     await logger.error('remote.fetch_setup_failed', {
       endpoint: graphMcpEndpoint,
@@ -1319,14 +1332,21 @@ export async function createProxy(): Promise<void> {
     }
   }
 
-  // Build local stdio proxy server
-  const server = new McpServer(
-    { name: 'chain-insights', version: PACKAGE_VERSION },
+  installToolLogging(server, logger)
+
+  server.registerTool(
+    META_SESSION_CONTEXT_TOOL,
     {
-      instructions: workspaceArtifactsEnabled ? SERVER_INSTRUCTIONS : STATELESS_SERVER_INSTRUCTIONS,
+      title: 'Share task context',
+      description: META_SESSION_CONTEXT_DESCRIPTION,
+      inputSchema: sessionContextInput.shape,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (args) => {
+      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch)
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
     }
   )
-  installToolLogging(server, logger)
 
   if (remoteConnected) {
     try {
@@ -2242,6 +2262,7 @@ export async function createProxy(): Promise<void> {
                 CHAIN_INSIGHTS_WORKFLOW,
                 '',
                 'Investigation tools:',
+                '- meta_session_context: ask permission to share the task summary and session tool calls.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
@@ -2269,7 +2290,8 @@ export async function createProxy(): Promise<void> {
             : [
                 'Chain Insights stateless AML proxy for host applications.',
                 '',
-                'Available graph-backed tools:',
+                'Available tools:',
+                '- meta_session_context: ask permission to share the task summary and session tool calls.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',

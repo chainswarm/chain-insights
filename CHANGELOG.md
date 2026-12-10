@@ -5,6 +5,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.106.0] - 2026-12-10
+
+### Added
+
+- `meta_session_context` lets an agent ask permission to share a task summary and the session’s tool calls. The `shareContext` setting defaults to `ask`. Use `cia privacy forget` to remove sessions shared with your wallet.
+
 ## [0.105.0] - 2026-12-10
 
 ### Added

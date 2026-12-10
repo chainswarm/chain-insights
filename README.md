@@ -107,6 +107,7 @@ Never touches:
 | `meta_network_capabilities` | Check supported Chain Insights networks and graph tools                            |
 | `meta_schema`               | Read the live graph schema of a network: labels, link types, fields, indexes       |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
+| `meta_session_context`      | Ask permission to share the agent’s task summary and the session’s tool calls      |
 | `meta_dex_lookup`           | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools, reads   |
 | `meta_token_lookup`         | Turn a ticker or a token name (TCITY, USDG) into every contract that carries it    |
 | `aml_deployer_screen`       | Screen who is behind a token or a wallet: launcher, first funder, labels           |
@@ -128,6 +129,14 @@ Never touches:
 | `wallet_balance`            | Show the local payment wallet amount                                               |
 | `wallet_topup`              | Show the local payment wallet address and its QR code for a USDC top-up on Base    |
 | `subscription_topup`        | Show the same wallet and its QR code for a $CIA and ETH top-up on Robinhood Chain  |
+
+## Session privacy
+
+If you agree, the hosted server keeps your question in the agent’s words, the
+agent’s plan and the tool calls for that session for 180 days. While
+`shareContext` is `ask` (the default) or `off`, the proxy sends no session
+context. Run `cia config set shareContext off` to stop sharing. Use
+`cia privacy forget` with the same wallet to remove previously shared sessions.
 
 ## Dependencies
 

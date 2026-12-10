@@ -1076,7 +1076,10 @@ describe('cia mcp tools — the real command', () => {
     process.argv = ['node', 'cia', 'mcp', 'tools']
     vi.resetModules()
     await import('../src/cli.js')
-    await vi.waitFor(() => expect(mockFormatToolsTable).toHaveBeenCalled())
+    await vi.waitFor(() => expect(mockFormatToolsTable).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ name: 'meta_session_context' })]),
+      'Local proxy tool'
+    ))
 
     expect(mockFormatToolsTable).toHaveBeenCalledWith([
       { name: 'graph_query', description: 'Federated graph query' },

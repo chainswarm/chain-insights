@@ -4,6 +4,14 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
+### Pending evaluations
+
+| Plugin | Model | Change | Status |
+|---|---|---|---|
+| 0.106.0 | haiku-5.5 | Task-start and consent guidance for `meta_session_context` | Awaiting a run with the plugin eval CLI. |
+
+### Recorded runs
+
 | Date | Plugin | Model | Cases | Runs | Pass rate | Score | Lift | Deposit precision | Deposit recall | False deposits | Cost USD | Note |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-18 | 0.81.0 | haiku-5.5 | 27 | 81 | 97.5 % | 1.00 | n/a | 100.0 % | 97.0 % | 0 | 0.85 | exchange cases, before the deposit profile (no baseline arm) |

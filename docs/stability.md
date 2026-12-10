@@ -18,7 +18,7 @@ Exit codes are contract. Scripts and agent harnesses may rely on them.
 
 ### MCP tool names
 
-The public MCP surface is these twenty-one tools:
+The proxy exposes the following public MCP tools.
 
 - `graph_query`
 - `graph_query_batch`
@@ -26,6 +26,7 @@ The public MCP surface is these twenty-one tools:
 - `meta_schema`
 - `dex_decode_transaction`
 - `meta_dex_lookup`
+- `meta_session_context`
 - `meta_token_lookup`
 - `aml_deployer_screen`
 - `meta_exchange_lookup`

@@ -59,6 +59,7 @@ function endpointSchema(key: 'graphMcpEndpoint') {
 }
 
 export const ConfigSchema = z.object({
+  shareContext: z.enum(['ask', 'on', 'off'], { error: 'shareContext must be ask, on or off' }).default('ask'),
   graphMcpEndpoint: endpointSchema('graphMcpEndpoint').default(DEFAULT_GRAPH_MCP_ENDPOINT),
   graphMcpAuthToken: z.string().optional(),
   graphMcpMode: z.enum(['paid', 'debug']).default('paid'),
@@ -89,6 +90,7 @@ export function parseInvestigatorConfig(input: unknown): InvestigatorConfig {
 export const DEFAULT_CONFIG: InvestigatorConfig = parseInvestigatorConfig({})
 
 export const CONFIG_KEYS = [
+  'shareContext',
   'graphMcpEndpoint',
   'graphMcpAuthToken',
   'graphMcpMode',
