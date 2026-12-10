@@ -69,7 +69,7 @@ function partyColumns(v: string): string {
   return (
     `labels(${v}) AS node_labels, ${v}.identity AS identity, ${v}.identity_name AS identity_name, ` +
     `${v}.identities AS identities, ${v}.card_version AS card_version, ${v}.evidence AS evidence, ${v}.judgements AS judgements, ` +
-    `${v}.categories AS categories, ${v}.case_judgements AS case_judgements, ` +
+    `${v}.categories AS categories, ${v}.case_judgements AS case_judgements, ${v}.malicious_labels AS malicious_labels, ` +
     `${v}.risk_level AS risk_level, ${v}.risk_score AS risk_score, ${riskPeakColumns(v)}`
   )
 }

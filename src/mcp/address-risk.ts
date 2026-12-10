@@ -21,10 +21,13 @@
  *
  * The risk word is the higher of what the labels prove (rules) and what the
  * risk model predicts (model), computed by src/mcp/risk-word.ts from the card
- * entries and the card dictionary: the next words
- * (registry/address-card-next.json) for a card resolved with them, the frozen
- * words (registry/address-card.json) for every other card. The partners' words are computed by the
- * same rule from their own rows, and never change the address's word.
+ * entries and the card dictionary of the card's version (CARD_EDITION_BY_VERSION):
+ * registry/address-card.json, registry/address-card-next.json (version 4) or
+ * registry/address-card-v5.json (version 5). A card of version 5 names its
+ * malicious labels (src/mcp/malicious-labels.ts): each gives the level of its
+ * kind, shown lower when it was reached through a point the trace could not
+ * see through. The partners' words are computed by the same rule from their
+ * own rows, and never change the address's word.
  *
  * The tool states, the host judges: the answer holds facts and measures, no
  * summary, no advice and no verdict. The only prose is each reason's fixed
@@ -53,6 +56,14 @@ import {
   type DelegationAnswer,
 } from './delegation-answer.js'
 import { exposedOf, type ExposedBlock } from './exposed.js'
+import {
+  labelledValuesOf,
+  labelReasonsOf,
+  maliciousLabelEntriesOf,
+  maliciousLabelsOf,
+  MALICIOUS_LABEL_RULE,
+  type MaliciousLabel,
+} from './malicious-labels.js'
 import {
   fallbackMarksOf,
   leveledMarksOf,
@@ -132,6 +143,7 @@ export const AML_ADDRESS_RISK_DESCRIPTION =
   'risk.word is the higher of what labels prove (rules_word) and what the risk model predicts (model_word); critical comes only from a label. ' +
   'risk.score is the model number from 0 to 1, or null: a label never makes a number. ' +
   `${RISK_PEAK_RULE} ` +
+  `${MALICIOUS_LABEL_RULE} labels lists each malicious label once with its own level before any loss. ` +
   'unscored means neither labels nor the model speak about the address: it is not low and not safe. ' +
   'When the address has no card and no model score but carries a judgement mark (sanctioned, scam, poisoned look-alike), the word is the level the card dictionary gives the mark (critical for sanctioned and scam), the highest among the marks present, with set_by mark; the mark and its claims are the reasons, and mark_fallback names them; it is never unscored beside such a mark. ' +
   'delegation, when present, is the delegate this account runs now (EIP-7702, read live from the node): delegate, since_block, delegate_capabilities (what the delegate lets anyone do, in plain words: any caller can make it call any address with its value; whoever calls its setup first owns the account; a signature it accepts can be reused for another call; its state sits where another delegate also writes; it trusts that its caller is a plain key), delegate_classified (false: not classified yet, never safe), signer_facts (the account signed a delegation that works on every chain; it moved between two delegates that keep their state in the same place) and undo: a signed delegation to the zero address removes it. These are facts, never a scam and never a word: delegation does not change risk.word. ' +
@@ -303,6 +315,13 @@ export interface AmlAddressRiskResult {
   exchange_ends: ExchangeEnd[]
   not_read: NotRead[]
   /**
+   * The malicious labels of the card, each with its kind of harm, its own
+   * level and, for a label reached along a money trail, the trail: its
+   * uncertain points, its path certainty and the level shown after them.
+   * Absent when the card names none.
+   */
+  labels?: MaliciousLabel[]
+  /**
    * Exposed, a grade below proof: one block per scam kind the address sits near.
    * It sets no risk word. Absent when the node has nothing to show.
    */
@@ -321,6 +340,8 @@ export interface AddressRiskDependencies {
   loadAddressCard: () => Promise<LoadedAddressCard | null>
   /** The next words' dictionary (registry/address-card-next.json), the same way. Without it a card on the next words reads its words as unknown. */
   loadAddressCardNext?: () => Promise<LoadedAddressCard | null>
+  /** The severity words' dictionary (registry/address-card-v5.json), the same way. Without it a card of version 5 is read by the next words. */
+  loadAddressCardV5?: () => Promise<LoadedAddressCard | null>
   loadExchangeRegistry: (network: string) => Promise<LoadedExchangeRegistry>
   graphQueryBatch: (args: {
     network: string
@@ -359,7 +380,8 @@ export function addressNodeColumns(): string {
   return (
     'labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, ' +
     'a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, ' +
-    'a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.is_malicious AS is_malicious, ' +
+    'a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, ' +
+    'a.is_malicious AS is_malicious, ' +
     'a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, ' +
     `${riskPeakColumns('a')}, ` +
     `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out`
@@ -442,6 +464,7 @@ export function addressPartnerQuery(address: string, direction: 'in' | 'out'): s
     'RETURN b.address AS address, labels(b) AS node_labels, b.identity AS identity, b.identity_name AS identity_name, ' +
     'b.identities AS identities, b.card_version AS card_version, ' +
     'b.evidence AS evidence, b.judgements AS judgements, b.categories AS categories, b.case_judgements AS case_judgements, ' +
+    'b.malicious_labels AS malicious_labels, ' +
     'b.risk_level AS risk_level, ' +
     `${exchangeRoleRead('b')} AS exchange_role, ` +
     'f.amount_usd_sum AS tokens_worth_usd, f.tx_count AS tx_count, ' +
@@ -553,8 +576,20 @@ export function rowRisk(
     if (word.toLowerCase() === identity?.toLowerCase()) continue
     take(word, (reason) => reason.level !== 'none')
   }
-  for (const entry of strings(row?.evidence)) take(entry)
-  for (const entry of strings(row?.judgements)) take(entry)
+  // A card that names its malicious labels (card_version 5): each label gives
+  // its own level, its kind and its trail, and its card entry adds nothing more.
+  const labels = maliciousLabelEntriesOf(row?.malicious_labels)
+  const labelled = labelledValuesOf(labels)
+  const spokenFor = (entry: string) => {
+    const { word, value } = splitCardEntry(entry)
+    return labels.length > 0 && word.toLowerCase() === 'malicious' && labelled.has((value ?? '').toLowerCase())
+  }
+  for (const entry of strings(row?.evidence)) if (!spokenFor(entry)) take(entry)
+  for (const entry of strings(row?.judgements)) if (!spokenFor(entry)) take(entry)
+  if (labels.length > 0) {
+    covered.add('malicious')
+    reasons.push(...labelReasonsOf(labels, dictionary))
+  }
   // On a card of the next words: a case judgement, then a bare category, of a
   // category no entry spoke for. An older card has neither field.
   const cases = (nextWords ? strings(row?.case_judgements) : [])
@@ -942,6 +977,8 @@ export function addressRiskFromMembers(
     exchange_ends: exchangeEnds,
     not_read: notRead,
   }
+  const labels = maliciousLabelsOf(nodeRow.malicious_labels)
+  if (labels.length > 0) result.labels = labels
   const exposed = exposedOf(nodeRow.exposed, wordsFor(nodeRow, dictionary))
   if (exposed.length > 0) result.exposed = exposed
   if (delegation) result.delegation = delegation
@@ -1043,7 +1080,10 @@ export async function handleAmlAddressRisk(
 
   let dictionary: CardDictionaries
   try {
-    dictionary = await cardDictionariesOf(deps.loadAddressCard, deps.loadAddressCardNext)
+    dictionary = await cardDictionariesOf(deps.loadAddressCard, {
+      next: deps.loadAddressCardNext,
+      severity: deps.loadAddressCardV5,
+    })
   } catch (err) {
     return errorResult(
       `No address risk read was sent: the address card dictionary did not load (${(err as Error).message}). ` +

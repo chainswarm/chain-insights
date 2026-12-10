@@ -36,6 +36,7 @@
  */
 
 import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
+import { MALICIOUS_LABEL_RULE } from './malicious-labels.js'
 import type { CardWords } from './risk-word.js'
 import {
   ADDRESS_INPUT,
@@ -136,6 +137,7 @@ export const AML_TOKEN_RISK_DESCRIPTION =
   'A factory or launchpad, a first funder and a liquidity provider never raise the word: each carries its own beside it. ' +
   'Every word is the higher of what labels prove and what the risk model predicts; unscored is not low and not safe. ' +
   `${TOKEN_RISK_PEAK_RULE} ` +
+  `${MALICIOUS_LABEL_RULE} ` +
   'A pool row is one address: the pools inside one pool manager (such as Uniswap v4) are answered as one row for the manager (is_manager true), with its providers and this token side, not pool by pool; a manager row carries no word and never raises it, and a manager asked about itself lists no adders, removers or tokens (pool_tokens is empty): its parties and its tokens are answered per token, so ask the token. ' +
   'pools_found counts every pool address of the token (up to 500); only the 10 biggest are detailed (detail true), pools_truncated says when more exist; providers and token_side count every provider of a pool; parties_truncated says the 5 biggest adders and removers of a pool may miss a party. ' +
   'A token answer also carries three facts for a buyer, each named in not_read when its read fails, none of which changes risk.word or set_by: ' +
@@ -320,6 +322,8 @@ export interface TokenRiskDependencies {
   loadAddressCard: () => Promise<LoadedAddressCard | null>
   /** The next words' dictionary (registry/address-card-next.json). Without it a card on the next words reads its words as unknown. */
   loadAddressCardNext?: () => Promise<LoadedAddressCard | null>
+  /** The severity words' dictionary (registry/address-card-v5.json), the same way. Without it a card of version 5 is read by the next words. */
+  loadAddressCardV5?: () => Promise<LoadedAddressCard | null>
   loadExchangeRegistry: (network: string) => Promise<LoadedExchangeRegistry>
   /** The exchange registry: it names a factory. */
   loadDexRegistry: (network: string) => Promise<LoadedRegistry>
@@ -495,7 +499,10 @@ export async function handleAmlTokenRisk(
 
   let dictionary: CardWords
   try {
-    dictionary = await cardDictionariesOf(deps.loadAddressCard, deps.loadAddressCardNext)
+    dictionary = await cardDictionariesOf(deps.loadAddressCard, {
+      next: deps.loadAddressCardNext,
+      severity: deps.loadAddressCardV5,
+    })
   } catch (err) {
     return errorResult(
       `No token risk read was sent: the address card dictionary did not load (${(err as Error).message}). ` +

@@ -102,6 +102,22 @@ zero address and the dead address, whatever their link count: `exposure.hub` is
 `counterparties`). Its founder, factory and pools are still answered. To see
 who traded with it, ask about one counterparty.
 
+
+## Malicious labels: how bad, and how sure
+
+Every reason of a malicious label names its kind of harm in
+`malicious_kind`: `theft`, `sanctioned`, `drain`, `deception`, `mev`,
+`pool_obfuscation` or `dust_farm`. Its level follows how bad that kind is.
+
+- Theft, drain and a sanctions listing read `critical`.
+- A sandwich trader (`mev`) and a hidden pool payment (`pool_obfuscation`)
+  read `medium`: no theft is proven.
+- A `dust_farm` label reads `low`: a nuisance sender of worthless dust, never
+  a thief.
+- A reason with `trail` was reached along a money trail. Its level is the
+  `shown_level` after the points the trace could not see through
+  (`uncertain_points`). When there is one or more, say so in plain words.
+
 ## The judgement is yours
 
 The tool states facts and measures. You write the judgement:

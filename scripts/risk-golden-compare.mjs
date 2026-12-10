@@ -15,7 +15,7 @@ export const DEFAULT_MIN = { address: 20, pool: 10, token: 20, volume: 9, transa
 
 /** The expect keys each kind may name; a key not listed here is a mistake in the data file. */
 export const EXPECT_KEYS = {
-  address: ['word', 'set_by', 'rules_word', 'model_word', 'reasons', 'kind', 'hub'],
+  address: ['word', 'set_by', 'rules_word', 'model_word', 'reasons', 'malicious_kinds', 'kind', 'hub'],
   pool: ['asked_as', 'word', 'set_by', 'is_manager', 'providers_min', 'hub'],
   token: ['asked_as', 'word', 'set_by', 'raised_by', 'founder', 'factory_name', 'pools_found', 'pools_found_min', 'hub'],
   volume: ['resolved_by', 'token', 'stop', 'swaps', 'wallets', 'net_usd', 'top_10_volume_share', 'from_utc_day', 'to_utc_day'],
@@ -102,6 +102,9 @@ export function valuesOf(kind, answer) {
       rules_word: risk.rules_word ?? null,
       model_word: risk.model_word ?? null,
       reasons: (risk.reasons ?? []).map((reason) => reason.word),
+      malicious_kinds: [
+        ...new Set((risk.reasons ?? []).map((reason) => reason.malicious_kind).filter((kind) => kind)),
+      ],
       kind: answer?.kind ?? null,
       hub: answer?.exposure?.hub ?? null,
       score: risk.score ?? null,
@@ -130,7 +133,8 @@ export function valuesOf(kind, answer) {
 /**
  * Compares one answer with the expect block of its case. Only the keys the
  * block names are compared: `reasons` passes when every listed word is among
- * the answer's reason words, a `*_min` key when the value is at least the
+ * the answer's reason words, `malicious_kinds` when every listed kind is among
+ * the kinds of its malicious reasons, a `*_min` key when the value is at least the
  * number, a volume key of VOLUME_TOLERANCE when the value is a number within
  * its tolerance, a transaction list (`full_checks`, `touches` as
  * `family:address:step`) when it holds the same items in any order, any other
@@ -146,9 +150,9 @@ export function compareCase(kind, expect, answer) {
       mismatches.push({ key, got: undefined, expected })
       continue
     }
-    if (key === 'reasons') {
-      const missing = (expected ?? []).filter((word) => !values.reasons.includes(word))
-      if (missing.length > 0) mismatches.push({ key, got: values.reasons, expected })
+    if (key === 'reasons' || key === 'malicious_kinds') {
+      const missing = (expected ?? []).filter((word) => !values[key].includes(word))
+      if (missing.length > 0) mismatches.push({ key, got: values[key], expected })
       continue
     }
     if (key.endsWith('_min')) {

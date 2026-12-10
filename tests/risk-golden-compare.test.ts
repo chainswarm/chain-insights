@@ -228,4 +228,20 @@ describe('the golden compare', () => {
     // A token gains pools as the chain grows: the count is a minimum, never exact.
     for (const item of data.token) expect(item.expect, item.address).not.toHaveProperty('pools_found')
   })
+  it('malicious_kinds passes when every listed kind is among the kinds of the malicious reasons', () => {
+    const answer = {
+      kind: 'account',
+      risk: {
+        word: 'low',
+        rules_word: 'low',
+        reasons: [{ word: 'malicious', malicious_kind: 'dust_farm' }, { word: 'model' }],
+      },
+    }
+    expect(valuesOf('address', answer).malicious_kinds).toEqual(['dust_farm'])
+    expect(compareCase('address', { malicious_kinds: ['dust_farm'] }, answer).ok).toBe(true)
+    expect(compareCase('address', { malicious_kinds: ['mev'] }, answer)).toEqual({
+      ok: false,
+      mismatches: [{ key: 'malicious_kinds', got: ['dust_farm'], expected: ['mev'] }],
+    })
+  })
 })

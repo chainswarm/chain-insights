@@ -290,15 +290,15 @@ describe('which dictionary reads a card', () => {
   })
 
   it('a next dictionary that fails to load leaves the frozen one answering', async () => {
-    const loaded = await cardDictionariesOf(
-      async () => frozen,
-      async () => {
+    const loaded = await cardDictionariesOf(async () => frozen, {
+      next: async () => {
         throw new Error('offline')
-      }
-    )
+      },
+    })
     expect(loaded).toEqual({
       frozen: frozen.document.words,
       next: null,
+      severity: null,
       nextVersion: NEXT_CARD_VERSION,
     })
     await expect(cardDictionariesOf(async () => null)).rejects.toThrow(/no copy/)

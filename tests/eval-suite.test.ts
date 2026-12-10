@@ -25,7 +25,7 @@ import { AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION } from '../src/mcp/exchange-depo
 const root = process.cwd()
 const evals = join(root, 'plugin', 'evals')
 
-const SKILL_TAGS = ['aml-exchange', 'cypher', 'dex', 'transaction-risk', 'virtuals', 'volume-origin']
+const SKILL_TAGS = ['address-risk', 'aml-exchange', 'cypher', 'dex', 'transaction-risk', 'virtuals', 'volume-origin']
 /** plan-only: writes the calls it would send. pasted-answer: the answer is in the prompt. tool-call: calls the tool. */
 const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 

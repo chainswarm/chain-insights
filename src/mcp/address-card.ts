@@ -28,7 +28,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chainInsightsHome } from './cache-location.js'
 import { loadPublicFile, type LoadedPublicFile, type PublicFileOptions } from './public-file.js'
-import { NEXT_CARD_VERSION, type CardDictionaries } from './risk-word.js'
+import { NEXT_CARD_VERSION, type CardDictionaries, type CardEdition } from './risk-word.js'
 
 export const ADDRESS_CARD_URL_ENV = 'CHAIN_INSIGHTS_ADDRESS_CARD_URL'
 export const ADDRESS_CARD_PUBLIC_URL =
@@ -38,12 +38,23 @@ export const ADDRESS_CARD_FILE = 'registry/address-card.json'
 /**
  * The next words' dictionary (malicious, suspect, victim; categories and
  * case_judgements on the card), read the same way under its own name. A card
- * whose card_version is 4 (NEXT_CARD_VERSION) or above is read by it.
+ * whose card_version is 4 is read by it (CARD_EDITION_BY_VERSION in
+ * src/mcp/risk-word.ts). The file stays as it is: running installs read it.
  */
 export const ADDRESS_CARD_NEXT_URL_ENV = 'CHAIN_INSIGHTS_ADDRESS_CARD_NEXT_URL'
 export const ADDRESS_CARD_NEXT_PUBLIC_URL =
   'https://raw.githubusercontent.com/chainswarm/chain-insights/main/registry/address-card-next.json'
 export const ADDRESS_CARD_NEXT_FILE = 'registry/address-card-next.json'
+
+/**
+ * The severity words' dictionary (card_version 5): the next words, with the
+ * level of each malicious word from its severity and the card's
+ * malicious_labels. Read the same way under its own name.
+ */
+export const ADDRESS_CARD_V5_URL_ENV = 'CHAIN_INSIGHTS_ADDRESS_CARD_V5_URL'
+export const ADDRESS_CARD_V5_PUBLIC_URL =
+  'https://raw.githubusercontent.com/chainswarm/chain-insights/main/registry/address-card-v5.json'
+export const ADDRESS_CARD_V5_FILE = 'registry/address-card-v5.json'
 
 /**
  * The `rule` of registry/address-card.json, word for word. It is the one text
@@ -193,17 +204,22 @@ export function addressCardVersion(document: AddressCardDocument): number {
   return Number.isFinite(version) ? version : 0
 }
 
-/** The two dictionaries a card is read with: frozen and next. */
-type CardEdition = 'frozen' | 'next'
-
-const EDITION = {
-  frozen: { env: ADDRESS_CARD_URL_ENV, url: ADDRESS_CARD_PUBLIC_URL, file: ADDRESS_CARD_FILE },
+/** Where each edition of the card words is served, cached and packaged. */
+const EDITION: Readonly<Record<CardEdition, { env: string; url: string; file: string; log: string }>> = {
+  frozen: { env: ADDRESS_CARD_URL_ENV, url: ADDRESS_CARD_PUBLIC_URL, file: ADDRESS_CARD_FILE, log: 'address-card' },
   next: {
     env: ADDRESS_CARD_NEXT_URL_ENV,
     url: ADDRESS_CARD_NEXT_PUBLIC_URL,
     file: ADDRESS_CARD_NEXT_FILE,
+    log: 'address-card-next',
   },
-} as const
+  severity: {
+    env: ADDRESS_CARD_V5_URL_ENV,
+    url: ADDRESS_CARD_V5_PUBLIC_URL,
+    file: ADDRESS_CARD_V5_FILE,
+    log: 'address-card-v5',
+  },
+}
 
 /** The URL of the served copy: the public file on main, or the override. */
 export function addressCardUrl(
@@ -231,9 +247,8 @@ export function readPackagedAddressCard(
   file: string = packagedAddressCardPath()
 ): AddressCardDocument | null {
   const name =
-    path.basename(file) === path.basename(ADDRESS_CARD_NEXT_FILE)
-      ? ADDRESS_CARD_NEXT_FILE
-      : ADDRESS_CARD_FILE
+    Object.values(EDITION).find((edition) => path.basename(edition.file) === path.basename(file))?.file ??
+    ADDRESS_CARD_FILE
   let parsed: unknown
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8'))
@@ -255,9 +270,7 @@ export interface LoadAddressCardOptions extends PublicFileOptions {
 const logOf =
   (edition: CardEdition) =>
   (line: string): void => {
-    process.stderr.write(
-      `[chain-insights] address-card${edition === 'next' ? '-next' : ''}: ${line}\n`
-    )
+    process.stderr.write(`[chain-insights] ${EDITION[edition].log}: ${line}\n`)
   }
 
 function loadEdition(
@@ -291,30 +304,46 @@ export function loadAddressCardNext(
   return loadEdition('next', options)
 }
 
+/** The severity words' dictionary (registry/address-card-v5.json), loaded the same way under its own cache name. */
+export function loadAddressCardV5(
+  options: LoadAddressCardOptions = {}
+): Promise<LoadedAddressCard | null> {
+  return loadEdition('severity', options)
+}
+
+/** The loader of each edition after the frozen one; an edition with no loader reads as not loaded. */
+export interface LaterCardLoaders {
+  next?: () => Promise<LoadedAddressCard | null>
+  severity?: () => Promise<LoadedAddressCard | null>
+}
+
+/** The words of a later edition, or null when it does not load: a card of it is then read by an older edition. */
+async function laterWords(
+  load: (() => Promise<LoadedAddressCard | null>) | undefined
+): Promise<readonly AddressCardWord[] | null> {
+  try {
+    return (await load?.())?.document.words ?? null
+  } catch {
+    return null
+  }
+}
+
 /**
- * The two dictionaries a risk tool reads cards with. The frozen one must load,
- * or the call throws. The next one is null when it does not load: a card on
- * the next words then lists them under unknown_words.
+ * The dictionaries a risk tool reads cards with. The frozen one must load, or
+ * the call throws. A later one is null when it does not load: a card of that
+ * edition is then read by the newest older edition that did, and the words it
+ * does not hold are listed under unknown_words.
  */
 export async function cardDictionariesOf(
   loadFrozen: () => Promise<LoadedAddressCard | null>,
-  loadNext?: () => Promise<LoadedAddressCard | null>
+  later: LaterCardLoaders = {}
 ): Promise<CardDictionaries> {
   const frozen = await loadFrozen()
   if (!frozen) throw new Error('no copy of the address card dictionary is available')
-  let next: LoadedAddressCard | null = null
-  try {
-    next = (await loadNext?.()) ?? null
-  } catch {
-    next = null
-  }
-  // The first version of the next words, not the file's own version: a card
-  // resolved at 4 still holds the next words when the file moves on to 5.
-  return {
-    frozen: frozen.document.words,
-    next: next ? next.document.words : null,
-    nextVersion: NEXT_CARD_VERSION,
-  }
+  const [next, severity] = await Promise.all([laterWords(later.next), laterWords(later.severity)])
+  // The first version of the next words, not a file's own version: an unknown
+  // card version keeps the rule it always had (CARD_EDITION_BY_VERSION).
+  return { frozen: frozen.document.words, next, severity, nextVersion: NEXT_CARD_VERSION }
 }
 
 // ─── The answer of meta_schema ────────────────────────────────────────────────

@@ -225,7 +225,7 @@ async function runRiskToolCli(
   tool: 'aml_address_risk' | 'aml_token_risk',
   args: { network: unknown; address: unknown; surroundings?: unknown }
 ): Promise<{ text: string; isError: boolean }> {
-  const { loadAddressCard, loadAddressCardNext } = await import('./mcp/address-card.js')
+  const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
   type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
   const session = lazyGraphSession(`chain-insights-cli-${tool.replace(/_/g, '-')}`)
@@ -237,6 +237,7 @@ async function runRiskToolCli(
   const shared = {
     loadAddressCard: () => loadAddressCard(),
     loadAddressCardNext: () => loadAddressCardNext(),
+    loadAddressCardV5: () => loadAddressCardV5(),
     loadExchangeRegistry: (network: string) => loadExchangeRegistry(network),
     graphQueryBatch: async (batchArgs: { network: string; queries: Array<{ id: string; query: string }> }) =>
       (await (await session.client()).callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
@@ -270,7 +271,7 @@ async function runTransactionRiskCli(args: {
   me?: unknown
   surroundings?: unknown
 }): Promise<{ text: string; isError: boolean }> {
-  const { loadAddressCard, loadAddressCardNext } = await import('./mcp/address-card.js')
+  const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
   const { handleAmlTransactionRisk, warehouseThroughOf } = await import('./mcp/transaction-risk.js')
   type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
@@ -286,6 +287,7 @@ async function runTransactionRiskCli(args: {
       {
         loadAddressCard: () => loadAddressCard(),
         loadAddressCardNext: () => loadAddressCardNext(),
+        loadAddressCardV5: () => loadAddressCardV5(),
         loadExchangeRegistry: (network: string) => loadExchangeRegistry(network),
         graphQueryBatch: async (batchArgs) =>
           (await (await session.client()).callTool({
