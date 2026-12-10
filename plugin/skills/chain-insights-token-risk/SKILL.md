@@ -103,6 +103,13 @@ zero address and the dead address, whatever their link count: `exposure.hub` is
 who traded with it, ask about one counterparty.
 
 
+## Raised by its twin
+
+A party's word may be raised by its twin, the address of the same holder on
+the other side of the network. Its `risk.raised_by` is then `twin`, and its
+`body` block gives the twin and the reason. Say "raised by its twin
+address", and write the twin in full. The body never lowers a word.
+
 ## Malicious labels: how bad, and how sure
 
 Every reason of a malicious label names its kind of harm in

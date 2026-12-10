@@ -56,6 +56,7 @@ import {
   type DelegationAnswer,
 } from './delegation-answer.js'
 import { exposedOf, type ExposedBlock } from './exposed.js'
+import { bodyBlockOf, bodyColumns, bodyOf, withBody, BODY_RULE, type BodyBlock, type RaisedBy } from './body-risk.js'
 import {
   labelledValuesOf,
   labelReasonsOf,
@@ -144,6 +145,7 @@ export const AML_ADDRESS_RISK_DESCRIPTION =
   'risk.score is the model number from 0 to 1, or null: a label never makes a number. ' +
   `${RISK_PEAK_RULE} ` +
   `${MALICIOUS_LABEL_RULE} labels lists each malicious label once with its own level before any loss. ` +
+  `${BODY_RULE} ` +
   'unscored means neither labels nor the model speak about the address: it is not low and not safe. ' +
   'When the address has no card and no model score but carries a judgement mark (sanctioned, scam, poisoned look-alike), the word is the level the card dictionary gives the mark (critical for sanctioned and scam), the highest among the marks present, with set_by mark; the mark and its claims are the reasons, and mark_fallback names them; it is never unscored beside such a mark. ' +
   'delegation, when present, is the delegate this account runs now (EIP-7702, read live from the node): delegate, since_block, delegate_capabilities (what the delegate lets anyone do, in plain words: any caller can make it call any address with its value; whoever calls its setup first owns the account; a signature it accepts can be reused for another call; its state sits where another delegate also writes; it trusts that its caller is a plain key), delegate_classified (false: not classified yet, never safe), signer_facts (the account signed a delegation that works on every chain; it moved between two delegates that keep their state in the same place) and undo: a signed delegation to the zero address removes it. These are facts, never a scam and never a word: delegation does not change risk.word. ' +
@@ -208,6 +210,12 @@ export interface AddressRisk {
   current?: CurrentRisk | null
   /** With peak_day: `highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08`. */
   reading?: string
+  /**
+   * Present when the body level (src/mcp/body-risk.ts) is above the word the
+   * address's own labels and score give: the word is then the body level, and
+   * a reason of word `twin` names the twin.
+   */
+  raised_by?: RaisedBy
 }
 
 export interface ModelScore {
@@ -322,6 +330,12 @@ export interface AmlAddressRiskResult {
    */
   labels?: MaliciousLabel[]
   /**
+   * The body: the risk of the one holder behind the address and its twin
+   * (src/mcp/body-risk.ts). raised_by and reason only when it raised the word.
+   * Absent when the node carries no body, or a broken one.
+   */
+  body?: BodyBlock
+  /**
    * Exposed, a grade below proof: one block per scam kind the address sits near.
    * It sets no risk word. Absent when the node has nothing to show.
    */
@@ -383,7 +397,7 @@ export function addressNodeColumns(): string {
     'a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, ' +
     'a.is_malicious AS is_malicious, ' +
     'a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, ' +
-    `${riskPeakColumns('a')}, ` +
+    `${riskPeakColumns('a')}, ${bodyColumns('a')}, ` +
     `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out`
   )
 }
@@ -630,17 +644,19 @@ export function rowRisk(
       ? leveledMarksOf(fallbackMarksOf(strings(row?.node_labels)), frozenWordsOf(dictionaryWords))
       : []
   const markLevel = markLevelOf(marks)
+  // The body of the address and its twin: it raises the word, never lowers it.
+  const body = bodyOf(row)
   if (markLevel !== null) {
-    return {
+    return withBody({
       ...risk,
       word: markLevel,
       set_by: 'mark',
       reasons: [...reasons, ...markReasonsOf(marks, markClaims)],
       unknown_words: unknown,
       mark_fallback: { marks: marks.map(({ mark }) => mark), risk_claims: [...markClaims], source: 'graph marks' },
-    }
+    }, body)
   }
-  return { ...risk, reasons, unknown_words: unknown, ...(peak ?? {}) }
+  return withBody({ ...risk, reasons, unknown_words: unknown, ...(peak ?? {}) }, body)
 }
 
 /** The frozen card words: the list itself, or the frozen half of the two dictionaries. */
@@ -979,6 +995,8 @@ export function addressRiskFromMembers(
   }
   const labels = maliciousLabelsOf(nodeRow.malicious_labels)
   if (labels.length > 0) result.labels = labels
+  const body = bodyBlockOf(bodyOf(nodeRow), risk.raised_by)
+  if (body) result.body = body
   const exposed = exposedOf(nodeRow.exposed, wordsFor(nodeRow, dictionary))
   if (exposed.length > 0) result.exposed = exposed
   if (delegation) result.delegation = delegation

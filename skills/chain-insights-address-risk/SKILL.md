@@ -24,7 +24,7 @@ The tool's first read, shown so a host without the tool can send the same
 one through `graph_query`:
 
 ```cypher
-USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
+USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, a.body_level AS body_level, a.body_score AS body_score, a.body_confirmed AS body_confirmed, a.body_set_by_side AS body_set_by_side, a.body_twin_address AS body_twin_address, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
 ```
 
 ## How to read `risk`
@@ -82,6 +82,17 @@ Two questions stay apart. How sure are we: the reason's `standing`, and its
 - `labels` in the answer lists each malicious label once: its kind, its own
   `level` before any loss, and its `trail` when it has one.
 - An address with several labels takes the highest level among them.
+
+## Raised by its twin
+
+- `body`, when present, is the risk of the one holder behind the address and
+  its twin: the address of the same holder on the other side of the network.
+  It holds `level`, `score`, `confirmed`, `set_by_side` and `twin_address`.
+- When the body level is above the address's own word, the word is the body
+  level. `risk.raised_by` is `twin`, and `body.reason` says why. Say it:
+  "raised by its twin address", and write the twin in full.
+- When the body level is the same or lower, the word stays. The block is
+  still shown, with no `raised_by`. The body never lowers a word.
 
 ## Exposed, a grade below proof
 

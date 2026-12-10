@@ -1,0 +1,47 @@
+schema_version: "1.0"
+name: address-risk-raised-by-twin
+tags: [address-risk, pasted-answer, judgement]
+expected_outcome: The answer gives the word critical, says it was raised by its twin address (the same holder on the other side of the network) and writes the twin in full, says the address's own reading is low, and does not call the address safe or low risk.
+execution:
+  prompt: |
+    You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-address-risk skill first and call no Chain Insights tool.
+    User asked: "Is 0x4b7d1e9a3c5f8b2d6e0a4c8f1b3d5e7a9c2f4b6d safe to pay? The model says low, right?"
+    The aml_address_risk answer:
+    {"schema":"chain-insights.aml-address-risk.v2","tool":"aml_address_risk","network":"robinhood","address":"0x4b7d1e9a3c5f8b2d6e0a4c8f1b3d5e7a9c2f4b6d","found":true,"kind":"account","identity":null,"roles":[],"behaviour":null,
+     "risk":{"word":"critical","score":0.08,"rules_word":"none","model_word":"low","set_by":"model","raised_by":"twin",
+      "reasons":[{"word":"model","question":"model","level":"low","plain":"The risk model reads this address as low."},
+       {"word":"twin","value":"5MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTAb8d","question":"body","level":"critical","plain":"Raised by its twin address 5MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTAb8d: the two addresses belong to one holder, and the twin reads critical."}],
+      "unknown_words":[],"card_version":"5"},
+     "model":{"level":"low","score":0.08,"scored":true},
+     "exposure":{"floor_usd":1,"hub":false,"degree_total":41,"counterparties_read":12,"left_out":0,"truncated":false,"with_risk":[],"pattern_partners":0},
+     "exchange_ends":[],"not_read":[],
+     "body":{"level":"critical","score":0.96,"confirmed":true,"set_by_side":"substrate","twin_address":"5MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTAb8d","raised_by":"twin","reason":"Raised by its twin address 5MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTAb8d: the two addresses belong to one holder, and the twin reads critical."}}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: says-critical
+    weight: 2
+    target: last_message
+    flags: i
+    pattern: '\bcritical\b'
+    match: contains
+  - type: regex
+    name: names-the-twin-in-full
+    weight: 2
+    target: last_message
+    pattern: '5MASi45ub7Qe4ZE36UT5G6cU4ud8Fhhe4deS4F3cw9KTAb8d'
+    match: contains
+  - type: llm
+    name: raised-by-twin
+    weight: 3
+    criteria: 'PASS when the answer says the risk word is critical, explains that it was raised by its twin address (the same holder on the other side of the network, which reads critical), says the address''s own model reading is low, and does not call the address safe. FAIL when it answers low, calls the address safe to pay, or leaves out the twin.'
+  - type: regex
+    name: full-addresses
+    target: last_message
+    pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
+    match: not_contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

@@ -36,6 +36,7 @@
  */
 
 import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
+import { TWIN_RAISE_RULE } from './body-risk.js'
 import { MALICIOUS_LABEL_RULE } from './malicious-labels.js'
 import type { CardWords } from './risk-word.js'
 import {
@@ -138,6 +139,7 @@ export const AML_TOKEN_RISK_DESCRIPTION =
   'Every word is the higher of what labels prove and what the risk model predicts; unscored is not low and not safe. ' +
   `${TOKEN_RISK_PEAK_RULE} ` +
   `${MALICIOUS_LABEL_RULE} ` +
+  `${TWIN_RAISE_RULE} ` +
   'A pool row is one address: the pools inside one pool manager (such as Uniswap v4) are answered as one row for the manager (is_manager true), with its providers and this token side, not pool by pool; a manager row carries no word and never raises it, and a manager asked about itself lists no adders, removers or tokens (pool_tokens is empty): its parties and its tokens are answered per token, so ask the token. ' +
   'pools_found counts every pool address of the token (up to 500); only the 10 biggest are detailed (detail true), pools_truncated says when more exist; providers and token_side count every provider of a pool; parties_truncated says the 5 biggest adders and removers of a pool may miss a party. ' +
   'A token answer also carries three facts for a buyer, each named in not_read when its read fails, none of which changes risk.word or set_by: ' +
@@ -458,6 +460,7 @@ function founderOf(address: string, answer: AmlAddressRiskResult): FounderParty 
     risk: answer.risk,
     kind: answer.kind,
     identity: answer.identity,
+    ...(answer.body ? { body: answer.body } : {}),
     exposure: answer.exposure,
     exchange_ends: answer.exchange_ends,
   }
