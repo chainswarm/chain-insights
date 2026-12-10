@@ -9,7 +9,8 @@ description: Use for AML exchange checks (aml-exchange) — a question that name
 Load `chain-insights-cypher` first. Its answer rules hold here, and these
 hold even when it cannot load:
 
-- Write every address in full, 42 characters, every time. Never shorten
+- Write every address in full: 0x plus 40 hex, or the full Bittensor key
+  of 48 characters with its case as written, every time. Never shorten
   one with `…` or `...`, not even for a repeat mention.
 - A transfer moves tokens: "tokens worth about N USD", never "sent N USD".
   Write USD after the number, never a dollar sign.

@@ -115,6 +115,26 @@ The proxy:
 | `subscription_topup`         | Show the same wallet and its QR code for $CIA and ETH on Robinhood Chain, read-only  |
 | `graph_expand`               | Expand a node or list a link's transfers in an open picture; called by the view only |
 
+### The address each network takes
+
+`aml_address_risk`, `aml_exchange_deposit_check`, `aml_top_counterparties`
+and `aml_deployer_screen` check the address against its network before any
+read is sent:
+
+| Network            | Address                                                                 |
+| ------------------ | ----------------------------------------------------------------------- |
+| an EVM network     | `0x` plus 40 hex characters, any case; sent in lowercase                |
+| `bittensor`        | the full account key: 48 characters of base58, starting with `5`        |
+
+- A Bittensor key is valid when it decodes, has the generic Substrate prefix
+  42 and its checksum (blake2b-512 over `SS58PRE` and the key) holds.
+- Its case is kept: base58 is case-sensitive, and a key with one letter
+  changed in case fails its checksum.
+- A `0x` address on `bittensor`, or a Bittensor key on an EVM network, is
+  refused with `invalid_address` and a line that names what the network takes.
+- A network the table does not name takes the EVM rule.
+- Write a Bittensor key in full, all 48 characters, in every answer.
+
 `meta_schema` reads the live graph schema of one network: the labels, the link
 types, every property key, the indexes, the fields of an address and of each
 main link, the `USE facts` relationships with the `TRANSFER` columns and the
@@ -228,7 +248,8 @@ lookup in a terminal.
 
 `aml_deployer_screen` screens who is behind a token or a wallet. It takes
 `network` and `address` (both required; `address` is a token contract or a
-wallet, 0x plus 40 hex characters, any case). It returns facts only: never a
+wallet, 0x plus 40 hex characters, any case, or a Bittensor account key on
+`bittensor`). It returns facts only: never a
 score, a risk level or a verdict. The caller decides.
 
 ```mermaid

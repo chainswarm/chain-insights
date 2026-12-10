@@ -8,10 +8,26 @@
  * server already set is kept.
  */
 
+import { addressRuleOf } from './network-address.js'
+
 export const ANSWER_HINT =
   'Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); ' +
   'a transfer moves tokens, so write "tokens worth about N USD", never "sent N USD" or a $ figure; ' +
   'never draw the flows in text, ASCII or Mermaid, the host draws them.'
+
+/**
+ * The answer hint in the words of one network's addresses: ANSWER_HINT itself
+ * for a network of 0x addresses, and the key's own length and case rule for a
+ * network of account keys (src/mcp/network-address.ts).
+ */
+export function answerHintFor(network: string): string {
+  const rule = addressRuleOf(network)
+  if (rule.family === 'evm') return ANSWER_HINT
+  return ANSWER_HINT.replace(
+    '(0x plus 40 characters)',
+    `(the ${rule.label} account key, all 48 characters, its case as written)`
+  )
+}
 
 export const FLOW_GAP_HINT =
   'A FlowGap is a transaction evidence marker outside money walks. For an exchange boundary, pass its pinned next_read to dex_decode_transaction and follow only its own proven swap. ' +

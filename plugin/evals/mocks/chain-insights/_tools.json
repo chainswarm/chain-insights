@@ -15,7 +15,7 @@
           "address": {
             "type": "string",
             "minLength": 1,
-            "description": "The address to check: 0x plus 40 hex characters, any case. An exchange name is not an address: call meta_exchange_lookup first."
+            "description": "The address to check: 0x plus 40 hex characters, any case; on network bittensor, the full Bittensor account key, 48 characters starting with 5, as written (the case counts). An exchange name is not an address: call meta_exchange_lookup first."
           }
         },
         "required": [

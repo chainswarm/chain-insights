@@ -33,7 +33,8 @@
  * label word.
  */
 
-import { ANSWER_HINT } from './answer-hint.js'
+import { answerHintFor } from './answer-hint.js'
+import { isReadAddress, parseNetworkAddress, rowAddressOrNull, type NetworkAddress } from './network-address.js'
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import {
   exchangeOfLabels,
@@ -202,13 +203,11 @@ export type AmlExchangeDepositCheckToolResult = {
   isError: boolean
 }
 
-const ADDRESS_INPUT = /^0x[0-9a-fA-F]{40}$/
-const ADDRESS_READ = /^0x[0-9a-f]{40}$/
 
 function assertReadAddress(address: string): void {
-  if (!ADDRESS_READ.test(address)) {
+  if (!isReadAddress(address)) {
     throw new Error(
-      `exchange deposit check: ${JSON.stringify(address)} is not a lowercase 0x address`
+      `exchange deposit check: ${JSON.stringify(address)} is not a lowercase 0x address or an SS58 account key`
     )
   }
 }
@@ -296,8 +295,7 @@ const numberOrNull = (value: unknown): number | null => {
 const textOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 
-const addressOrNull = (value: unknown): string | null =>
-  typeof value === 'string' && ADDRESS_INPUT.test(value.trim()) ? value.trim().toLowerCase() : null
+const addressOrNull = (value: unknown): string | null => rowAddressOrNull(value)
 
 const utcOrNull = (ms: number | null): string | null => (isEpochMs(ms) ? utcText(ms) : null)
 
@@ -520,10 +518,11 @@ function timesText(count: number | null): string {
 
 function hintFor(result: Omit<AmlExchangeDepositCheckResult, 'hint'>): string {
   const { address, network } = result
+  const answerHint = answerHintFor(network)
   const name = result.exchange_display ?? 'its exchange (name it from labels)'
   if (!result.found) {
     return (
-      `${ANSWER_HINT} ${address} is not in the Chain Insights Graph of ${network}: no flow touches it. ` +
+      `${answerHint} ${address} is not in the Chain Insights Graph of ${network}: no flow touches it. ` +
       'Say so in one line, and check the network and the address with the user: name no other network yourself, and say nothing about what the check covers. ' +
       'A claim that it is an exchange deposit address is unproven on this network: never repeat it as a fact.'
     )
@@ -538,7 +537,7 @@ function hintFor(result: Omit<AmlExchangeDepositCheckResult, 'hint'>): string {
         '.'
       : ' The graph holds no SWEPT link of it yet: its sweeps are not drawn.'
     return (
-      `${ANSWER_HINT} Say: "${address} is a deposit address of ${name} on ${network}."${into} ` +
+      `${answerHint} Say: "${address} is a deposit address of ${name} on ${network}."${into} ` +
       'This is where the money entered the exchange: the exchange can name the customer behind the deposit. ' +
       `${behaviourHint(result)}${EXCHANGE_OPENING_RULE}`
     )
@@ -548,7 +547,7 @@ function hintFor(result: Omit<AmlExchangeDepositCheckResult, 'hint'>): string {
   }
   if (result.exchange_role) {
     return (
-      `${ANSWER_HINT} Say: "${address} is a ${result.exchange_role.replace('_', ' ')} of ${name} on ${network}, not a deposit address." ` +
+      `${answerHint} Say: "${address} is a ${result.exchange_role.replace('_', ' ')} of ${name} on ${network}, not a deposit address." ` +
       'A trail that reaches it has entered the exchange: end the trail there.'
     )
   }
@@ -557,7 +556,7 @@ function hintFor(result: Omit<AmlExchangeDepositCheckResult, 'hint'>): string {
       ? `What a deposit address does not do, and this one did: ${result.does_not_fit_deposit.join('; ')}. `
       : 'Its counts alone rule nothing out; the missing mark does: the rule of the graph did not judge it a deposit. '
   return (
-    `${ANSWER_HINT} ${address} carries no deposit mark: no SWEPT link and no exchange_role. ` +
+    `${answerHint} ${address} carries no deposit mark: no SWEPT link and no exchange_role. ` +
     'Say that the graph shows no sweep of it into a listed exchange hot wallet. That is not proof the address belongs to no exchange; ' +
     `its labels and its links say what else it is. ${behaviourHint(result)}${misfit}` +
     'Give these facts as the reason and no other: set no threshold of your own for payers, volume or sweeps.'
@@ -578,6 +577,7 @@ function inferredHint(
   model: string
 ): string {
   const { address, network } = result
+  const answerHint = answerHintFor(network)
   const what = role === 'deposit' ? 'an exchange deposit' : 'an exchange hot wallet'
   const basis = result.inferred_basis ? `${INFERRED_BASIS_TEXT[result.inferred_basis]} ` : ''
   const trail =
@@ -585,7 +585,7 @@ function inferredHint(
       ? 'The graph draws no SWEPT link for it, so no hot wallet is named: name none yourself. '
       : 'A trail that reaches it may have entered an exchange there: say so as inferred, and name no exchange the answer does not name. '
   return (
-    `${ANSWER_HINT} Say: "${address} is ${what}, inferred by model ${model}, on ${network}. ` +
+    `${answerHint} Say: "${address} is ${what}, inferred by model ${model}, on ${network}. ` +
     'No listed source names it as an exchange address." ' +
     `${basis}${trail}` +
     'Report it as inferred, never as a confirmed exchange address: is_deposit (false) and exchange_role (null) are the sourced verdict, and the guess does not change them. ' +
@@ -626,14 +626,14 @@ export async function handleAmlExchangeDepositCheck(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
-  const raw = typeof record.address === 'string' ? record.address.trim() : ''
-  if (!ADDRESS_INPUT.test(raw)) {
+  const parsed = parseNetworkAddress(network, record.address)
+  if (!parsed.ok) {
     return errorResult(
-      'invalid_address: address is required: 0x plus 40 hex characters. ' +
+      `invalid_address: ${parsed.reason} ` +
         'An exchange name is not an address: call meta_exchange_lookup for its wallets.'
     )
   }
-  const address = raw.toLowerCase()
+  const address: NetworkAddress = parsed.address
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
