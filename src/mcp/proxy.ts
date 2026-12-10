@@ -66,6 +66,7 @@ import { BEHAVIOUR_HINT, GRAPH_QUERY_BEHAVIOUR_SENTENCE } from './behaviour-kind
 import { connectFresh, connectRemote } from './remote-connect.js'
 import { withTimestampTextResult, withoutUtcProperties } from './timestamp-text.js'
 import { FLOW_GAP_TOOL_GUIDANCE, withAnswerHintResult } from './answer-hint.js'
+import { addressInputDescription } from './network-address.js'
 import {
   META_DEX_LOOKUP_ANNOTATIONS,
   META_DEX_LOOKUP_DESCRIPTION,
@@ -396,7 +397,7 @@ const RULES_FIRST =
 // that keeps only their start still has them; the skill says the same.
 const ANSWER_RULES = [
   'Answer rules, for every reply to the user:',
-  '1. Write every address in full: 0x plus 40 hex characters, 42 in all, in sentences, lists, tables and summaries. Never shorten one with ... or …, not even a repeat mention of an address named earlier. The drawn picture may shorten its labels; your text never does. A table column that needs a short label names the thing (Pair A, Wallet Y) and the full address is listed above the table.',
+  '1. Write every address in full: 0x plus 40 hex characters, 42 in all, or the full Bittensor key of 48 characters with its case as written, in sentences, lists, tables and summaries. Never shorten one with ... or …, not even a repeat mention of an address named earlier. The drawn picture may shorten its labels; your text never does. A table column that needs a short label names the thing (Pair A, Wallet Y) and the full address is listed above the table.',
   '2. Do not print the query, its USE line, its LIMIT, the epoch numbers you computed, or a Ref: line, unless the user asks how a number was found. Write a time from the <column>_utc twin the answer carries, never by converting milliseconds by head; the twin is in the reply only, so ask the query for the _timestamp column. Say what a value means in plain words and never print a column name such as is_contract, delegated_to or nonce in the answer.',
   '3. Tokens are not dollars: a transfer moves tokens worth an amount at the day price. Say "tokens worth about 183 USD on 2026-10-06", never "sent 183 USD". Write the unit as USD after the number, never a $ sign; head a table column "Tokens worth (USD)".',
   '4. Never draw a graph or a chart in text, ASCII or Mermaid: the host draws the picture from the columns. Write a short answer beside it, and never promise a picture: in a host that draws nothing, such as Claude Code or a terminal, the text answer carries everything.',
@@ -1565,7 +1566,7 @@ export async function createProxy(): Promise<void> {
         address: z
           .string()
           .min(1)
-          .describe('The token contract or the wallet to screen: 0x plus 40 hex characters, any case. A ticker is not an address: call meta_token_lookup first.'),
+          .describe(`The token contract or the wallet to screen: ${addressInputDescription()}. A ticker is not an address: call meta_token_lookup first.`),
       },
       annotations: AML_DEPLOYER_SCREEN_ANNOTATIONS,
     },
@@ -1621,7 +1622,7 @@ export async function createProxy(): Promise<void> {
         address: z
           .string()
           .min(1)
-          .describe('The address to check: 0x plus 40 hex characters, any case. An exchange name is not an address: call meta_exchange_lookup first.'),
+          .describe(`The address to check: ${addressInputDescription()}. An exchange name is not an address: call meta_exchange_lookup first.`),
       },
       annotations: AML_EXCHANGE_DEPOSIT_CHECK_ANNOTATIONS,
     },
@@ -1651,7 +1652,7 @@ export async function createProxy(): Promise<void> {
         address: z
           .string()
           .min(1)
-          .describe('The address to screen: 0x plus 40 hex characters, any case. A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.'),
+          .describe(`The address to screen: ${addressInputDescription()}. A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.`),
         surroundings: z
           .boolean()
           .optional()
@@ -1780,7 +1781,7 @@ export async function createProxy(): Promise<void> {
         address: z
           .string()
           .min(1)
-          .describe('The address whose counterparties are ranked, such as an exchange wallet or any wallet: 0x plus 40 hex characters, any case. A name is not an address: look it up first. A bridge is not an address: use aml_bridge_top_wallets.'),
+          .describe(`The address whose counterparties are ranked, such as an exchange wallet or any wallet: ${addressInputDescription()}. A name is not an address: look it up first. A bridge is not an address: use aml_bridge_top_wallets.`),
         side: z
           .string()
           .optional()

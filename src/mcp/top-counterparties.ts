@@ -22,7 +22,7 @@
  * failing leaves its link an upper bound.
  */
 
-import { ANSWER_HINT } from './answer-hint.js'
+import { answerHintFor } from './answer-hint.js'
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import {
   addressOrNull,
@@ -32,6 +32,7 @@ import {
   numberOrNull,
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer } from './token-lookup.js'
+import { addressInFullDescription, isReadAddress, parseNetworkAddress, type NetworkAddress } from './network-address.js'
 
 export const AML_TOP_COUNTERPARTIES_TOOL = 'aml_top_counterparties' as const
 export const AML_TOP_COUNTERPARTIES_SCHEMA = 'chain-insights.aml-top-counterparties.v1' as const
@@ -45,7 +46,7 @@ export const AML_TOP_COUNTERPARTIES_DESCRIPTION =
   'It reads the money links of the address active in the window, anchored on the address, and the day totals of a link that started before the window, billed as any read. ' +
   'Each counterparty carries tokens_worth_usd and transfers in the window, and basis: exact (the link started in the window), day_reads (summed from the day totals) or at_most (an upper bound the tool could not narrow). ' +
   'complete false means a later place may change: say so. ' +
-  'Write every address in full, all 42 characters, and say "tokens worth about N USD", never "sent N USD".'
+  `Write every address in full, ${addressInFullDescription()}, and say "tokens worth about N USD", never "sent N USD".`
 
 export const AML_TOP_COUNTERPARTIES_ANNOTATIONS = {
   readOnlyHint: true,
@@ -75,7 +76,7 @@ export type CounterpartyBasis = 'exact' | 'day_reads' | 'at_most'
 
 export interface TopCounterpartiesInput {
   network: string
-  address: string
+  address: NetworkAddress
   side: CounterpartySide
   days: number
   limit: number
@@ -150,8 +151,6 @@ export type AmlTopCounterpartiesToolResult = {
 
 // ---------------------------------------------------------------- the input
 
-const ADDRESS_INPUT = /^0x[0-9a-fA-F]{40}$/
-const ADDRESS_READ = /^0x[0-9a-f]{40}$/
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/
 
 /** A whole number from a number or a text of digits; null for anything else. */
@@ -170,11 +169,11 @@ export function parseTopCounterpartiesArgs(args: unknown): { input: TopCounterpa
   } catch (err) {
     return { error: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}` }
   }
-  const raw = typeof record.address === 'string' ? record.address.trim() : ''
-  if (!ADDRESS_INPUT.test(raw)) {
+  const parsed = parseNetworkAddress(network, record.address)
+  if (!parsed.ok) {
     return {
       error:
-        'invalid_address: address is required: 0x plus 40 hex characters. ' +
+        `invalid_address: ${parsed.reason} ` +
         'A name is not an address: call meta_exchange_lookup or meta_token_lookup for its address first.',
     }
   }
@@ -202,7 +201,7 @@ export function parseTopCounterpartiesArgs(args: unknown): { input: TopCounterpa
     }
     limit = given
   }
-  return { input: { network, address: raw.toLowerCase(), side, days, limit } }
+  return { input: { network, address: parsed.address, side, days, limit } }
 }
 
 // ---------------------------------------------------------------- the window
@@ -232,8 +231,8 @@ export function daysToRead(link: CandidateLink, window: CounterpartyWindow): str
 // ---------------------------------------------------------------- the reads
 
 function assertReadAddress(address: string): void {
-  if (!ADDRESS_READ.test(address)) {
-    throw new Error(`top counterparties: ${JSON.stringify(address)} is not a lowercase 0x address`)
+  if (!isReadAddress(address)) {
+    throw new Error(`top counterparties: ${JSON.stringify(address)} is not a lowercase 0x address or an SS58 account key`)
   }
 }
 
@@ -413,18 +412,19 @@ export function rankCounterparties(state: RankingState): { counterparties: Count
 
 function hintFor(result: Omit<AmlTopCounterpartiesResult, 'hint'>): string {
   const { address, side, window } = result
+  const answerHint = answerHintFor(result.network)
   const who = side === 'receivers' ? `the addresses ${address} paid` : `the addresses that paid ${address}`
   const span = `from ${window.from_day} through ${window.to_day} (today so far, UTC)`
   if (result.counterparties.length === 0) {
     return (
-      `${ANSWER_HINT} Say: the graph shows no money link of ${who} ${span}: ${address} has no money link of that side in the window. ` +
+      `${answerHint} Say: the graph shows no money link of ${who} ${span}: ${address} has no money link of that side in the window. ` +
       'A pool, a token contract, a router and a bridge hold no money links of their own, so an empty list for one of them is the answer. ' +
       'That covers this window only: never say the address was never active. ' +
       'Do not call again with other days or the other side, and do not rank by hand.'
     )
   }
   const parts = [
-    `${ANSWER_HINT} List ${who} ${span}, in this order, each address in full with "tokens worth about N USD" and its transfers.`,
+    `${answerHint} List ${who} ${span}, in this order, each address in full with "tokens worth about N USD" and its transfers.`,
     'basis exact and day_reads are the window totals; basis at_most is an upper bound: say "at most".',
   ]
   if (result.counterparties.some((c) => c.unpriced_transfers)) {

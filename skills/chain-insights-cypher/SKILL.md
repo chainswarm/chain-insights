@@ -17,8 +17,9 @@ The one case without the tool is at the end, Shell without the tool.
 
 ## Rules that stop most failures
 
-1. Write every address in full, in lowercase: `0x` plus 40 hex characters, 42
-   in all. Never shorten one with `...` or `…`, in a query, a table, a list, a
+1. Write every address in full: `0x` plus 40 hex characters, 42 in all, in
+   lowercase; or the full Bittensor key of 48 characters, with its case as
+   written. Never shorten one with `...` or `…`, in a query, a table, a list, a
    sentence or a summary: `0xdc63…858a` is wrong, every time. Only the drawn
    picture shortens its own labels; your text never does. Copy addresses from results exactly, all 42 characters, every
    time. A repeat mention is written in full too: `0xd4a9…` as a

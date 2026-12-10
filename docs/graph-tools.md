@@ -897,7 +897,8 @@ Notes:
 ## Full addresses and units
 
 Write every address in full, 42 characters with the `0x` prefix, in every
-query and every answer. Never shorten one with dots or an ellipsis: a shortened
+query and every answer. On `bittensor`, an account key is written in full too:
+all 48 characters, with its case as written. Never shorten one with dots or an ellipsis: a shortened
 address is not an address, and no read can use it. The graph is address-grain,
 so there is no identity-resolution step.
 

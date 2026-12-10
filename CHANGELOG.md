@@ -5,6 +5,16 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.105.0] - 2026-12-10
+
+### Added
+
+- `aml_address_risk`, `aml_exchange_deposit_check`, `aml_top_counterparties` and `aml_deployer_screen` take a Bittensor account key with `network=bittensor`: the full key of 48 characters, starting with `5`, as written. The key is valid when it decodes from base58, carries the generic Substrate prefix 42 and its checksum holds; its case is kept, never lowered. It reaches the graph read unchanged.
+- The address shape of each network comes from one table; a network it does not name keeps the EVM rule (`0x` plus 40 hex characters, any case, sent in lowercase).
+- A `0x` address on `bittensor`, or a Bittensor key on an EVM network, is refused with `invalid_address` and a line that names what the network takes.
+- The answer rows read a counterparty, a partner, a hot wallet or a launcher of either shape. A Bittensor account gets no delegation read: only an EVM account runs a delegate.
+- The tool descriptions, the answer rules of the server instructions, the answer hints of a `bittensor` answer, the address-risk, exchange and cypher skills, `docs/mcp-proxy.md` and `docs/graph-tools.md` say which key each network takes and that a Bittensor key is written in full, all 48 characters.
+
 ## [0.104.0] - 2026-12-10
 
 ### Added

@@ -23,7 +23,8 @@
  * included, which reads no skill.
  */
 
-import { ANSWER_HINT } from './answer-hint.js'
+import { answerHintFor } from './answer-hint.js'
+import { isReadAddress, parseNetworkAddress, rowAddressOrNull, type NetworkAddress } from './network-address.js'
 import {
   SANCTIONED_CASE_TYPE,
   cardFieldsOf,
@@ -166,9 +167,8 @@ export type AmlDeployerScreenToolResult = {
   isError: boolean
 }
 
-// The only address form ever written into a read: 0x and 40 lowercase hex.
-const ADDRESS_INPUT = /^0x[0-9a-fA-F]{40}$/
-const ADDRESS_READ = /^0x[0-9a-f]{40}$/
+// The only address forms ever written into a read: 0x and 40 lowercase hex, or
+// an SS58 account key whose checksum holds (src/mcp/network-address.ts).
 
 // The funder's first inbound flow and the first inbound bridge deposit of the
 // launcher `l`, and the columns both reads return about them.
@@ -224,8 +224,8 @@ const TOKEN_COLUMNS = [
 ].join(', ')
 
 function assertReadAddress(address: string): void {
-  if (!ADDRESS_READ.test(address)) {
-    throw new Error(`deployer screen: ${JSON.stringify(address)} is not a lowercase 0x address`)
+  if (!isReadAddress(address)) {
+    throw new Error(`deployer screen: ${JSON.stringify(address)} is not a lowercase 0x address or an SS58 account key`)
   }
 }
 
@@ -292,8 +292,7 @@ const numberOrNull = (value: unknown): number | null => {
   return null
 }
 
-const addressOrNull = (value: unknown): string | null =>
-  typeof value === 'string' && ADDRESS_INPUT.test(value.trim()) ? value.trim().toLowerCase() : null
+const addressOrNull = (value: unknown): string | null => rowAddressOrNull(value)
 
 const utcOrNull = (ms: number | null): string | null => (isEpochMs(ms) ? utcText(ms) : null)
 
@@ -586,7 +585,7 @@ const FACTS_ONLY =
   'Report these as facts. Give no score, no risk level and no verdict of your own: the user decides.'
 
 function hintFor(result: Omit<AmlDeployerScreenResult, 'hint'>): string {
-  const parts: string[] = [ANSWER_HINT]
+  const parts: string[] = [answerHintFor(result.network)]
   if (!result.found) {
     parts.push(
       `${result.input} is not in the Chain Insights Graph of ${result.network}: no flow, creation or bridge touches it. ` +
@@ -642,14 +641,14 @@ export async function handleAmlDeployerScreen(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
-  const raw = typeof record.address === 'string' ? record.address.trim() : ''
-  if (!ADDRESS_INPUT.test(raw)) {
+  const parsed = parseNetworkAddress(network, record.address)
+  if (!parsed.ok) {
     return errorResult(
-      'invalid_address: address is required: a token contract or a wallet, 0x plus 40 hex characters. ' +
+      `invalid_address: ${parsed.reason.replace('address is required: ', 'address is required: a token contract or a wallet, ')} ` +
         'A ticker or a name is not an address: call meta_token_lookup first.'
     )
   }
-  const address = raw.toLowerCase()
+  const address: NetworkAddress = parsed.address
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {

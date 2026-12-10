@@ -9,13 +9,16 @@ description: Use for the risk of one address (address-risk) — a question that 
 Load `chain-insights-cypher` first. Its answer rules hold here, and these
 hold even when it cannot load:
 
-- Write every address in full, 42 characters, every time. Never shorten
+- Write every address in full: 0x plus 40 hex, or the full Bittensor key
+  of 48 characters with its case as written, every time. Never shorten
   one with `…` or `...`.
 - A transfer moves tokens: "tokens worth about N USD", never "sent N USD".
 
 ## The one call
 
-Call `aml_address_risk` with `network` and the full `address`. Add
+Call `aml_address_risk` with `network` and the full `address`: 0x plus 40
+hex on an EVM network, the full Bittensor account key (48 characters,
+starting with 5, case kept) on `bittensor`. Add
 `surroundings: true` only when the host draws a picture. A token contract
 or a pool goes to `aml_token_risk`; a ticker or a name goes to
 `meta_token_lookup` or `meta_exchange_lookup` first.

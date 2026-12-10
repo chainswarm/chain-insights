@@ -6,8 +6,7 @@
 
 import { isEpochMs, utcText } from './timestamp-text.js'
 import { refusalOf, type Member } from './token-lookup.js'
-
-const ADDRESS_INPUT = /^0x[0-9a-fA-F]{40}$/
+import { rowAddressOrNull } from './network-address.js'
 
 /** The refusal codes a member's text may name anywhere in it. */
 const NAMED_CODE = /\b(query_timeout|family_behind|anchor_missing|facts_query_memory_limit|facts_query_cpu_limit)\b/
@@ -33,9 +32,8 @@ export const numberOrNull = (value: unknown): number | null => {
 export const textOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 
-/** A full 0x address in lowercase, or null. */
-export const addressOrNull = (value: unknown): string | null =>
-  typeof value === 'string' && ADDRESS_INPUT.test(value.trim()) ? value.trim().toLowerCase() : null
+/** A full address: a 0x address in lowercase, an SS58 account key as written; null for anything else. */
+export const addressOrNull = (value: unknown): string | null => rowAddressOrNull(value)
 
 /** The UTC text of an epoch-millisecond time, or null. */
 export const utcOrNull = (value: unknown): string | null => {

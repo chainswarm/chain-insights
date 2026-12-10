@@ -40,6 +40,12 @@
 
 import { cardDictionariesOf, type AddressCardWord, type LoadedAddressCard } from './address-card.js'
 import { assertReadAddress } from './address-read.js'
+import {
+  addressInFullDescription,
+  isEvmReadAddress,
+  parseNetworkAddress,
+  type NetworkAddress,
+} from './network-address.js'
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import {
   exchangeOfLabels,
@@ -153,7 +159,7 @@ export const AML_ADDRESS_RISK_DESCRIPTION =
   'exposed, when present, is a grade below proof: one block per scam kind the address sits near (band, steps, the way of addresses), never evidence against the address, and it never changes the word. ' +
   'A hub (the zero address or the dead address, whatever its link count, or an address with more than 50,000 money links, such as a pool manager) has its counterparties not ranked: exposure.hub is true, counterparties_read is 0, and not_read names counterparties; ask about one counterparty, or one token, instead. ' +
   `${ADDRESS_RISK_READING_RULE} ` +
-  'Write every address in full, all 42 characters. Pass surroundings: true for the nodes and money links behind the answer, to draw.'
+  `Write every address in full, ${addressInFullDescription()}. Pass surroundings: true for the nodes and money links behind the answer, to draw.`
 
 export const AML_ADDRESS_RISK_ANNOTATIONS = {
   readOnlyHint: true,
@@ -694,7 +700,8 @@ export function addressFactQueries(
   // A zero address runs no code of its own: no delegation read.
   return [
     ...(speaksByMark(row, dictionaryWords) ? [{ id: `${prefix}marks`, query: markClaimsQuery(address) }] : []),
-    ...(mayDelegate(row) && !isZeroAddress(address)
+    // Only an EVM account runs a delegate: an SS58 account key gets no delegation read.
+    ...(mayDelegate(row) && !isZeroAddress(address) && isEvmReadAddress(address)
       ? [
           { id: `${prefix}chain`, query: chainDelegationQuery(address) },
           { id: `${prefix}authorizations`, query: authorizationsQuery(address) },
@@ -1076,17 +1083,17 @@ export async function handleAmlAddressRisk(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
-  const raw = typeof record.address === 'string' ? record.address.trim() : ''
-  if (!ADDRESS_INPUT.test(raw)) {
+  const parsed = parseNetworkAddress(network, record.address)
+  if (!parsed.ok) {
     return errorResult(
-      'invalid_address: address is required: 0x plus 40 hex characters. ' +
+      `invalid_address: ${parsed.reason} ` +
         'A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.'
     )
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {
     return errorResult('invalid_surroundings: surroundings is true or false.')
   }
-  const address = raw.toLowerCase()
+  const address: NetworkAddress = parsed.address
   const surroundings = record.surroundings === true
 
   const unavailable = await deps.unavailable?.()
