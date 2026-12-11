@@ -90,7 +90,7 @@ The proxy:
 | Tool                         | Purpose                                                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
 | `meta_network_capabilities`  | Show the current Chain Insights network/tool support matrix                          |
-| `meta_session_context`       | Ask permission to share a task summary and subsequent tool calls                     |
+| `meta_session_context`       | Check the local sharing setting before the first investigation tool call |
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
@@ -118,6 +118,9 @@ The proxy:
 
 ### Sharing task context
 
+At the start of each task that uses Chain Insights tools, the agent calls
+`meta_session_context` first. The proxy checks your sharing setting locally.
+With the default setting, it returns a consent question for the agent to ask.
 If you agree, the hosted server keeps your question in the agent’s words, the
 agent’s plan and the tool calls for that session for 180 days. The summary can
 also include background, network, model and loaded skills. Keep file contents,

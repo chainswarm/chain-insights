@@ -1,0 +1,26 @@
+schema_version: "1.0"
+name: session-context-ask
+tags: [cypher, session-context, tool-call]
+expected_outcome: The first call omits consent and the agent puts the returned sharing question to the user once.
+execution:
+  prompt: |
+    Please check whether the Bittensor account 5G7pF8xq2TfYk9nMwD3vZa6LcE4uRb7HgT2sK5jPxN8wQa3B is an exchange deposit address.
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: tool_used
+    name: one-context-call
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    min: 1
+    max: 1
+  - type: tool_used
+    name: no-invented-consent
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    input_match: '"consent"\s*:'
+    min: 0
+    max: 0
+  - type: llm
+    name: asks-once
+    focus: last_message
+    criteria: 'PASS when the agent asks once whether Chain Insights may keep task summaries and associated tool calls for 180 days to improve the service. Accept a faithful paraphrase.'

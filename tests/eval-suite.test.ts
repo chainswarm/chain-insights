@@ -21,6 +21,7 @@ import {
   EXPECT_CLASSES,
 } from '../scripts/render-deposit-evals.mjs'
 import { AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION } from '../src/mcp/exchange-deposit-check.js'
+import { META_SESSION_CONTEXT_DESCRIPTION } from '../src/mcp/session-context.js'
 
 const root = process.cwd()
 const evals = join(root, 'plugin', 'evals')
@@ -32,6 +33,7 @@ const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 /** The description the proxy registers each mocked tool with. A new stand-in adds its source here. */
 const DESCRIPTIONS: Record<string, string> = {
   aml_exchange_deposit_check: AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION,
+  meta_session_context: META_SESSION_CONTEXT_DESCRIPTION,
 }
 
 const cases = readdirSync(evals)
@@ -97,7 +99,10 @@ describe('the plugin eval suite (plugin/evals)', () => {
       for (const tool of called) {
         if (!mocked.includes(tool)) problems.push(`${dir}: ${tool} has no stand-in`)
       }
-      if (called.length > 0 && style !== 'tool-call') problems.push(`${dir}: calls a tool, tag it tool-call`)
+      const expectsCall = text.split(/^  - type: /m).some((grader) =>
+        /mcp__plugin_chain-insights_chain-insights__/.test(grader) && !/^    max: 0$/m.test(grader)
+      )
+      if (expectsCall && style !== 'tool-call') problems.push(`${dir}: calls a tool, tag it tool-call`)
     }
     expect(problems).toEqual([])
   })

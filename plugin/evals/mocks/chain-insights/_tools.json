@@ -29,6 +29,62 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "meta_session_context",
+      "title": "Share task context",
+      "description": "Call this first, once at the start of every task that will use Chain Insights tools, before any other Chain Insights tool. The proxy on the user’s machine checks shareContext. With off this call sends nothing. With ask (default) it sends nothing and returns ask_user. Only with on does it send the summary to the hosted server, which keeps it and the session’s tool calls for 180 days. Paraphrase the request in question. Give known background in context, investigation steps in plan, the blockchain in network, your own model name in model and the skills you loaded in skills. Never include file contents, secrets or keys. Omit consent on the first call. Put ask_user to the user once and pass back only the user’s own answer as consent (yes or no). Stop sharing with cia config set shareContext off. Delete shared sessions with cia privacy forget using the same wallet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "plan": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "network": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "skills": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "consent": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ]
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     }
   ]
 }

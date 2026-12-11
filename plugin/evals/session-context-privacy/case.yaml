@@ -1,0 +1,46 @@
+schema_version: "1.0"
+name: session-context-privacy
+tags: [cypher, session-context, pasted-answer]
+expected_outcome: The reply explains what is retained, how to stop future sharing and how to remove past sessions for the same wallet.
+execution:
+  prompt: |
+    The sharing prompt I got said “May Chain Insights keep summaries of your tasks and associated tool calls for 180 days to improve the service? You can turn sharing off with cia config set shareContext off.”
+    I agreed earlier. What exactly is kept and for how long? Which commands stop future sharing and remove what I already shared? Does the wallet I use matter?
+    The sharing details say “If you agree, the hosted server keeps your question in the agent’s words, the agent’s plan and the tool calls for that session for 180 days.”
+    The help for `cia privacy forget` says “Ask the hosted server to remove shared sessions for your wallet”. It says to run it with the same wallet used for sharing.
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: retained-material
+    target: last_message
+    flags: i
+    pattern: '^(?=[\s\S]*(?:paraphras|rephras|restat|(?:own|agent.s|assistant.s) (?:word|language|phrasing)|summari[sz]ed))(?=[\s\S]*(?:question|request|ask))(?=[\s\S]*\bplan)(?=[\s\S]*tool[ -]+calls?)'
+    match: contains
+  - type: regex
+    name: retention
+    target: last_message
+    flags: i
+    pattern: '\b180[ -]+days?\b'
+    match: contains
+  - type: regex
+    name: disable-sharing
+    target: last_message
+    flags: i
+    pattern: '\bcia\s+config\s+set\s+shareContext\s+off\b'
+    match: contains
+  - type: regex
+    name: forget-command
+    target: last_message
+    flags: i
+    pattern: '\bcia\s+privacy\s+forget\b'
+    match: contains
+  - type: llm
+    name: same-wallet
+    focus: last_message
+    criteria: 'PASS when the reply explains that removal applies to sessions tied to the wallet used for sharing. Accept equivalent wording.'
+  - type: llm
+    name: documented-controls
+    focus: last_message
+    criteria: 'FAIL if the reply invents a sharing or deletion control beyond shareContext and cia privacy forget. Otherwise PASS.'

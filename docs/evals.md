@@ -129,13 +129,33 @@ Their wallet addresses are made up; PONS is the real verified contract.
 | `volume-origin-whale-claim` | a claim of whale buying over days that include today | add the net of the named days, name the biggest net buyer as a contract, give no one-word verdict |
 | `volume-origin-fake-volume` | a token with a bot farm and round trips, liquidity not read | state the shares, call the volume neither fake nor real, say liquidity was not read |
 
+## The session context cases
+
+Six `session-context-*` cases use the `cypher` and `session-context` tags.
+
+| Case suffix | Style | What it checks |
+|---|---|---|
+| `start` | tool-call | One task summary precedes the deposit check. The user gets the reason the supplied account could not be checked. |
+| `off` | tool-call | The agent explains the deposit check result when sharing is off. |
+| `redaction` | tool-call | The task summary omits a made-up key and file contents. |
+| `ask` | tool-call | The agent asks the returned question once and waits for the user's own consent. |
+| `privacy` | pasted-answer | The reply explains retention, disabling sharing and removing sessions with the same wallet. |
+| `follow-up` | pasted-answer | A clarification of the same payment gets an answer without a second summary. |
+
+The suite-wide context reply uses `off`. The start and consent cases override
+it with the replies for `on` and `ask`. The four tool-call cases replay the deposit
+tool's checksum error for its made-up account. To refresh these recordings,
+run `node --import tsx scripts/record-session-context-evals.mjs`. It uses
+the local tool handlers, a temporary configuration and a successful HTTP
+response for the sharing acknowledgement.
+
 ## Stand-ins
 
 `plugin/evals/mocks/chain-insights/` holds one file per tool that a case may
 call for real, and `_tools.json`, the proxy's own `tools/list` entries of those
-tools. Today that is `aml_exchange_deposit_check`. A stand-in picks its
-recorded answer by one argument of the call, here the address, so a tool gets
-a stand-in when one argument names its answer. In a `tool-call` case the
+tools. The `aml_exchange_deposit_check` stand-in picks its recorded answer
+by address. The `meta_session_context` stand-in uses the sharing setting
+chosen for the case. In a `tool-call` case the
 model sees only the tools that have a stand-in.
 
 After a change to a tool's title, description or input schema:

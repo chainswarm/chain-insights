@@ -4,12 +4,6 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
-### Pending evaluations
-
-| Plugin | Model | Change | Status |
-|---|---|---|---|
-| 0.106.0 | haiku-5.5 | Task-start and consent guidance for `meta_session_context` | Awaiting a run with the plugin eval CLI. |
-
 ### Recorded runs
 
 | Date | Plugin | Model | Cases | Runs | Pass rate | Score | Lift | Deposit precision | Deposit recall | False deposits | Cost USD | Note |
@@ -23,3 +17,4 @@ means.
 | 2026-11-19 | 0.86.0 | haiku-5.5 | 5 | 15 | 100.0 % | 1.00 | +0.31 | n/a | n/a | n/a | 0.30 | behaviour kinds: 5 pasted-answer cases with made-up addresses (kind with group, kind alone, none, trader bot called a scammer, mixer loop hub) |
 | 2026-12-01 | 0.96.1 | haiku-5.5 | 5 | 15 | 73.3 % | 0.94 | +0.40 | n/a | n/a | n/a | 0.17 | volume origin: 5 pasted-answer and plan cases with made-up addresses; the skill names the chosen contract first and offers no second read after a limit. Misses: no-resend on big-token-usdg 2 of 3 (it said it had not re-run the call; after one more skill line, a rerun of that case alone scored 0.92, 2 of 3 pass), ticker-only 1 of 3 |
 | 2026-12-07 | 0.101.0 | haiku-5.5 | 4 | 12 | 100.0 % | 1.00 | +0.33 | n/a | n/a | n/a | 0.22 | transaction risk: 4 pasted-answer cases with made-up addresses (crowded payout cut at 200 rows, zero-value poisoning, pool the model scores high, is it safe). Before two skill lines (open with the facts, never a verdict word; write look-alike addresses in full) the first run scored 0.97, 11 of 12: a judge split on a 'Not cleared.' opening, a grader fault on 'Nothing moved', since fixed in the criterion, and one shortened address |
+| 2026-12-11 | 0.106.1 | claude-haiku-5-5 | 6 | 18 | 77.8 % | 0.92 | +0.33 | n/a | n/a | n/a | 0.23 | Session context: one call in 9/9 ask, off and start trials, before the deposit check in 3/3 start trials. Complete fields in 1/3 start trials and a redacted summary in 1/3 redaction trials. |
