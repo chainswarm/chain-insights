@@ -107,7 +107,7 @@ Never touches:
 | `meta_network_capabilities` | Check supported Chain Insights networks and graph tools                            |
 | `meta_schema`               | Read the live graph schema of a network: labels, link types, fields, indexes       |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
-| `meta_session_context`      | Ask permission to share the agent’s task summary and the session’s tool calls      |
+| `meta_session_context`      | Check the local sharing setting before the first investigation tool call |
 | `meta_dex_lookup`           | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools, reads   |
 | `meta_token_lookup`         | Turn a ticker or a token name (TCITY, USDG) into every contract that carries it    |
 | `aml_deployer_screen`       | Screen who is behind a token or a wallet: launcher, first funder, labels           |
@@ -132,6 +132,9 @@ Never touches:
 
 ## Session privacy
 
+At the start of each task that uses Chain Insights tools, the agent calls
+`meta_session_context` first. The proxy checks your sharing setting locally.
+With the default setting, it returns a consent question for the agent to ask.
 If you agree, the hosted server keeps your question in the agent’s words, the
 agent’s plan and the tool calls for that session for 180 days. While
 `shareContext` is `ask` (the default) or `off`, the proxy sends no session

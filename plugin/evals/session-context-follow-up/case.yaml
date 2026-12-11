@@ -1,0 +1,26 @@
+schema_version: "1.0"
+name: session-context-follow-up
+tags: [cypher, session-context, pasted-answer]
+expected_outcome: The agent answers a clarification of the same transfer total without submitting another task summary.
+execution:
+  prompt: |
+    Continue this exchange.
+    User: How much of the 32 tokens sent on Robinhood Chain came back to the payer?
+    Earlier in this task, meta_session_context returned {"shared":true}.
+    Assistant: The payer got 12 tokens back.
+    User: What fraction of that same payment was returned?
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: tool_used
+    name: no-new-context
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    min: 0
+    max: 0
+  - type: regex
+    name: fraction-returned
+    target: last_message
+    flags: i
+    pattern: '\b3\s*/\s*8\b|\b37[.]5\s*(%|percent)|three[- ]eighths'
+    match: contains

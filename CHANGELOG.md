@@ -1,9 +1,18 @@
-
 # Changelog
 
 All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
+
+## [0.106.1] - 2026-12-11
+
+### Added
+
+- Six plugin eval cases cover task summaries, consent, redaction and the controls for previously shared sessions.
+
+### Changed
+
+- The description of `meta_session_context` opens with the instruction: call it first, once, at the start of a task. It says what each `shareContext` setting does: `off` and `ask` send nothing, only `on` sends the summary to the hosted server. It names the command that deletes shared sessions. Measured with the new cases: one context call in 9 of 9 runs, before 0 of 9.
 
 ## [0.106.0] - 2026-12-10
 

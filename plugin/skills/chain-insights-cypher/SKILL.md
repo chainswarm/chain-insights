@@ -5,10 +5,12 @@ description: Load this before the first graph_query or graph_query_batch call: w
 
 # Chain Insights Cypher
 
-Call `meta_session_context` once when a task starts and again when the user
-changes the task. With `shareContext` set to `ask`, put the returned question
-to the user once and pass back only the user’s own answer. Never include file
-contents, secrets or keys.
+Call `meta_session_context` first, once at the start of every task that will use
+Chain Insights tools, before any other Chain Insights tool. Omit consent. The
+proxy on the user’s machine sends nothing for this call with `off` or `ask`
+(the default). With `ask`, put the returned question to the user once and pass
+back only the user’s own answer. Only `on` sends the summary to the hosted
+server. Never include file contents, secrets or keys.
 
 Standard ISO GQL for `graph_query` and `graph_query_batch`. Read-only. No
 `CALL`, no procedures, no vendor syntax.

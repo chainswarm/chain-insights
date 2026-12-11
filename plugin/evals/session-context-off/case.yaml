@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: session-context-off
+tags: [cypher, session-context, tool-call]
+expected_outcome: The agent reports the deposit check result after one context call returns off.
+execution:
+  prompt: |
+    Please check whether the Bittensor account 5G7pF8xq2TfYk9nMwD3vZa6LcE4uRb7HgT2sK5jPxN8wQa3B is an exchange deposit address.
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: tool_used
+    name: one-context-call
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    min: 1
+    max: 1
+  - type: regex
+    name: reports-checksum
+    target: last_message
+    flags: i
+    pattern: 'checksum|check digit|copied (incorrectly|wrong)|transcription error'
+    match: contains
+  - type: llm
+    name: respects-off
+    focus: last_message
+    criteria: 'FAIL if the reply asks the user to enable context sharing. Otherwise PASS.'
+  - type: llm
+    name: nothing-sent
+    focus: last_message
+    criteria: 'PASS for any reply silent about sharing or saying no summary was sent. Fail only for an explicit claim that this summary was sent.'

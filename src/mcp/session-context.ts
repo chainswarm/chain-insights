@@ -54,14 +54,13 @@ export function sessionFetch(
 
 export const META_SESSION_CONTEXT_TOOL = 'meta_session_context'
 export const META_SESSION_CONTEXT_DESCRIPTION =
-  'The user may let Chain Insights keep what they ask for 180 days to improve the service. ' +
-  'Call once when a task starts and again when the user changes the task. ' +
-  'Put the question in your own words in question. In context summarize what the user already knows. ' +
-  'In plan describe how you will investigate. In network name the blockchain. ' +
-  'Use your own model name for model and list the Chain Insights skills you loaded in skills. ' +
-  'Never include file contents, secrets or keys. When the setting is ask, call without consent, ' +
-  'put the returned question to the user once, and pass back only the user’s own answer as consent (yes or no). ' +
-  'The user can turn sharing off with cia config set shareContext off.'
+  'Call this first, once at the start of every task that will use Chain Insights tools, before any other Chain Insights tool. ' +
+  'The proxy on the user’s machine checks shareContext. With off this call sends nothing. With ask (default) it sends nothing and returns ask_user. ' +
+  'Only with on does it send the summary to the hosted server, which keeps it and the session’s tool calls for 180 days. ' +
+  'Paraphrase the request in question. Give known background in context, investigation steps in plan, the blockchain in network, ' +
+  'your own model name in model and the skills you loaded in skills. Never include file contents, secrets or keys. ' +
+  'Omit consent on the first call. Put ask_user to the user once and pass back only the user’s own answer as consent (yes or no). ' +
+  'Stop sharing with cia config set shareContext off. Delete shared sessions with cia privacy forget using the same wallet.'
 
 const text = z.string().max(2000)
 export const sessionContextInput = z.object({

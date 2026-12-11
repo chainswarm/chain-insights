@@ -219,9 +219,11 @@ describe('host parity', () => {
   it('puts the session sharing and consent rules in the local tool description', () => {
     expect(LOCAL_TOOL_NAMES.has('meta_session_context')).toBe(true)
     const description = KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_session_context']
-    for (const rule of ['improve the service', 'when a task starts', 'changes the task',
-      'in your own words', 'file contents, secrets or keys', 'your own model name',
-      'skills you loaded', 'once', "user’s own answer", '180 days', 'cia config set shareContext off']) {
+    expect(description).toMatch(/^Call this first, once at the start of every task/)
+    for (const rule of ['before any other Chain Insights tool', 'With off this call sends nothing',
+      'With ask (default) it sends nothing and returns ask_user', 'Only with on', 'Paraphrase',
+      'file contents, secrets or keys', 'your own model name', 'skills you loaded',
+      'user’s own answer', '180 days', 'cia config set shareContext off', 'cia privacy forget', 'same wallet']) {
       expect(description).toContain(rule)
     }
   })

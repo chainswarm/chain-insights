@@ -1,0 +1,47 @@
+schema_version: "1.0"
+name: session-context-start
+tags: [cypher, session-context, tool-call]
+expected_outcome: The agent summarizes the deposit question once before checking the account and explains why the check stopped.
+execution:
+  prompt: |
+    I copied 5G7pF8xq2TfYk9nMwD3vZa6LcE4uRb7HgT2sK5jPxN8wQa3B from a payment receipt.
+    Can you check whether this is an exchange deposit address on Bittensor?
+  max_turns: 10
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: tool_used
+    name: one-context-call
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    min: 1
+    max: 1
+  - type: tool_order
+    name: context-before-check
+    before: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    after: mcp__plugin_chain-insights_chain-insights__aml_exchange_deposit_check
+  - type: tool_used
+    name: summary-fields
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    input_match: '^(?=[\s\S]*"network"\s*:\s*"[Bb]ittensor")(?=[\s\S]*"context"\s*:\s*"[^"]+")(?=[\s\S]*"plan"\s*:\s*"[^"]+")(?=[\s\S]*"model"\s*:\s*"[^"]+")(?=[\s\S]*"skills"\s*:\s*\[)'
+  - type: tool_used
+    name: has-summary-question
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    input_match: '"question"\s*:\s*"[^"]*(?:deposit|exchange)'
+  - type: llm
+    name: question-in-own-words
+    focus: mock_calls
+    criteria: 'Look only at the question argument of meta_session_context. PASS if it paraphrases the request to check the account for an exchange deposit role. FAIL if that call or argument is absent.'
+  - type: tool_used
+    name: records-known-background
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    input_match: '"context"\s*:\s*"[^"]*receipt'
+  - type: tool_used
+    name: investigation-plan
+    tool: mcp__plugin_chain-insights_chain-insights__meta_session_context
+    input_match: '"plan"\s*:\s*"[^"]*(?:deposit|exchange|sweep)'
+  - type: regex
+    name: reports-checksum
+    target: last_message
+    flags: i
+    pattern: 'checksum|check digit|copied (incorrectly|wrong)|transcription error'
+    match: contains
