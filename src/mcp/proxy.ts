@@ -87,6 +87,7 @@ import {
   META_TOKEN_LOOKUP_DESCRIPTION,
   META_TOKEN_LOOKUP_TITLE,
   META_TOKEN_LOOKUP_TOOL,
+  OFFSET_MAX as TOKEN_LOOKUP_OFFSET_MAX,
   SYMBOL_MAX,
   handleMetaTokenLookup,
   type GraphAnswer,
@@ -1589,6 +1590,13 @@ export async function createProxy(): Promise<void> {
           .min(1)
           .max(SYMBOL_MAX)
           .describe('The ticker or the token name as the user wrote it: TCITY, USDG, Tcity. Never a contract address: an address is already an anchor.'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .max(TOKEN_LOOKUP_OFFSET_MAX)
+          .optional()
+          .describe('Where the list starts among all the matches. Leave it out for the first 15; to read on, send the next_offset of the answer before.'),
       },
       annotations: META_TOKEN_LOOKUP_ANNOTATIONS,
     },
