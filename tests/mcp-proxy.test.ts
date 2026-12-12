@@ -3351,16 +3351,23 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     ]
     let home: string
     let previousHome: string | undefined
+    let previousCardUrl: string | undefined
 
     beforeEach(() => {
       home = mkdtempSync(join(tmpdir(), 'ci-proxy-meta-schema-'))
       previousHome = process.env['HOME']
       process.env['HOME'] = home
+      // The card dictionary is read from a closed local port, so the packaged
+      // copy answers and no test reads the public file over the network.
+      previousCardUrl = process.env['CHAIN_INSIGHTS_ADDRESS_CARD_URL']
+      process.env['CHAIN_INSIGHTS_ADDRESS_CARD_URL'] = 'http://127.0.0.1:9/address-card.json'
     })
 
     afterEach(() => {
       if (previousHome === undefined) delete process.env['HOME']
       else process.env['HOME'] = previousHome
+      if (previousCardUrl === undefined) delete process.env['CHAIN_INSIGHTS_ADDRESS_CARD_URL']
+      else process.env['CHAIN_INSIGHTS_ADDRESS_CARD_URL'] = previousCardUrl
       rmSync(home, { recursive: true, force: true })
     })
 
