@@ -3,18 +3,17 @@
  *
  * A local tool of the proxy. It sends one anchored facts read of the Asset
  * lookup by symbol, the same read by name when the symbol answers nothing, and
- * then the creator and the factory of each candidate from topology, one batch
- * member per candidate. Nothing is matched here: the graph server matches the
- * symbol or the name, case-insensitively and exactly, and orders the rows
- * verified first, then oldest first. The proxy keeps that order.
+ * then one topology read of the creator and the factory of the first 10
+ * candidates. Nothing is matched here: the graph server matches the symbol or
+ * the name, case-insensitively and exactly, and orders the rows verified
+ * first, then oldest first. The proxy keeps that order.
  *
- * The read also asks the server how many contracts match. When more match than
- * the 25 of the first read, the proxy reads every one of them, page by page
- * (SKIP and LIMIT): a copy of a verified token is made after it, so the oldest
- * 25 alone hide exactly the copies, and a record of every copy is the point.
- * A server that does not page yet is read the old way: the newest 25 beside the
- * oldest, and the answer says the lists are a part. A server that does not count
- * yet is read the oldest way, and the answer says the list is a part.
+ * The read also asks the server how many contracts match (match_count). One
+ * call lists 15 of them, from `offset`. When more match, the answer says so
+ * and names the offset of the next call: the agent reads on only when the
+ * question needs it, so a ticker with a hundred copies costs one page, not a
+ * hundred rows read twice. A server that does not count yet is read without
+ * the count, and the answer says the list is a part.
  *
  * Tickers collide on purpose: clones reuse a symbol to borrow its trust. The
  * tool never picks one. The description below is the contract with every
@@ -26,12 +25,13 @@ import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import { isEpochMs, utcText } from './timestamp-text.js'
 
 export const META_TOKEN_LOOKUP_TOOL = 'meta_token_lookup'
-export const META_TOKEN_LOOKUP_SCHEMA = 'chain-insights.meta-token-lookup.v1' as const
+export const META_TOKEN_LOOKUP_SCHEMA = 'chain-insights.meta-token-lookup.v2' as const
 export const META_TOKEN_LOOKUP_TITLE = 'Token by ticker or name'
 export const META_TOKEN_LOOKUP_DESCRIPTION =
   'Call this first when a question names a token by its ticker or name and gives no contract ' +
   '(TCITY, USDG, SPCX). It returns the contracts on the network that carry that symbol, ' +
-  'verified first, then oldest first, every one of them with the count of all of them. ' +
+  'verified first, then oldest first: 15 of them from offset, with match_count, the count of all of them, ' +
+  'and the creator of the first 10. When next_offset is set, more match: call again with offset set to it to read on. ' +
   'Tickers collide: never treat the first row as the token. ' +
   'When several match, name them and ask, or pick by the evidence the user gave. Zero candidates ' +
   'means no contract carries the symbol: say so, and do not search the web.'
@@ -40,16 +40,17 @@ export const META_TOKEN_LOOKUP_ANNOTATIONS = {
   idempotentHint: true,
   openWorldHint: false,
 } as const
-export const META_TOKEN_LOOKUP_ARGS = ['network', 'symbol'] as const
+export const META_TOKEN_LOOKUP_ARGS = ['network', 'symbol', 'offset'] as const
 
-/** The candidates returned. The read asks for one more, so a full page says there are more. */
-export const CANDIDATES_MAX = 25
-export const ROWS_READ = CANDIDATES_MAX + 1
-/** The graph server admits at most 20 members in one graph_query_batch. */
-export const CREATOR_BATCH_MAX = 20
+/** The candidates of one call. */
+export const CANDIDATES_MAX = 15
+/** The leading candidates of one call whose creator and factory are read. */
+export const CREATORS_MAX = 10
+/** The rows of the read with no page: 25 and one more, so a full read says there are more. */
+export const ROWS_READ = 26
 export const SYMBOL_MAX = 64
-/** The rows of one page when the proxy reads every match. */
-export const PAGE_ROWS = 500
+/** The largest offset a call may name. */
+export const OFFSET_MAX = 100_000
 
 export const ADDRESS_INPUT_HINT = 'an address is already an anchor: read it on USE topology'
 
@@ -76,10 +77,14 @@ export interface MetaTokenLookupResult {
   /** More contracts carry the key than the candidates listed. */
   truncated: boolean
   /** How many contracts carry the key, counted by the server; null when the server does not count. */
-  matches: number | null
-  /** When more match than the candidates listed: the newest that are not among them, newest first. */
-  newest: TokenCandidate[]
-  /** With exactly one verified candidate: how many contracts were first seen after it. */
+  match_count: number | null
+  /** The place of the first candidate among all the matches: 0 is the first call. */
+  offset: number
+  /** The offset of the call that reads on, or null when this call reached the last match. */
+  next_offset: number | null
+  /** How many of the candidates, from the first, had their creator and factory read. */
+  creators_read: number
+  /** With exactly one verified candidate: how many of the candidates listed were first seen after it. */
   first_seen_after_verified: { verified_contract: string; count: number; at_least: boolean } | null
   hint: string
 }
@@ -148,21 +153,22 @@ function textResult(structured: MetaTokenLookupResult): MetaTokenLookupToolResul
  * The facts Asset read by symbol or by name. `counted` asks the server for the
  * number of contracts that match, on every row. `newest` reads the newest 25
  * instead of verified first, then oldest first. With neither it is the read
- * every server admits.
+ * every server admits. With a page it is the counted read of `limit` rows
+ * from `offset`.
  */
 export function assetQuery(
   key: 'symbol' | 'name',
   value: string,
   form: 'plain' | 'counted' | 'newest' = 'plain',
-  skip?: number
+  page?: { offset: number; limit: number }
 ): string {
-  if (skip !== undefined) {
+  if (page !== undefined) {
     return (
       `USE facts MATCH (t:Asset {${key}: "${value}"}) ` +
       'RETURN t.asset_contract AS contract, t.asset_symbol AS symbol, t.name AS name, ' +
       't.token_standard AS token_standard, t.decimals AS decimals, t.verified AS verified, ' +
       't.verification_source AS verification_source, t.first_seen_timestamp AS first_seen_timestamp, ' +
-      `t.match_count AS match_count SKIP ${skip} LIMIT ${PAGE_ROWS}`
+      `t.match_count AS match_count${page.offset > 0 ? ` SKIP ${page.offset}` : ''} LIMIT ${page.limit}`
     )
   }
   return (
@@ -171,17 +177,19 @@ export function assetQuery(
     't.token_standard AS token_standard, t.decimals AS decimals, t.verified AS verified, ' +
     't.verification_source AS verification_source, t.first_seen_timestamp AS first_seen_timestamp' +
     (form === 'counted' ? ', t.match_count AS match_count' : '') +
-    (form === 'newest'
-      ? ` ORDER BY t.first_seen_timestamp DESC LIMIT ${CANDIDATES_MAX}`
-      : ` LIMIT ${ROWS_READ}`)
+    (form === 'newest' ? ' ORDER BY t.first_seen_timestamp DESC LIMIT 25' : ` LIMIT ${ROWS_READ}`)
   )
 }
 
-/** The topology read of who deployed one contract: the deploying address and the transaction's sender. */
-export function creatorQuery(contract: string): string {
+/**
+ * The topology read of who deployed each of a few contracts, in one read: the
+ * contract, the deploying address and the transaction's sender.
+ */
+export function creatorsQuery(contracts: string[]): string {
   return (
-    `USE topology MATCH (f:Address)-[d:DEPLOYED_CONTRACT]->(t:Address {address: "${contract}"}) ` +
-    'RETURN f.address AS factory, d.tx_origin AS creator LIMIT 1'
+    'USE topology MATCH (f:Address)-[d:DEPLOYED_CONTRACT]->(t:Address) ' +
+    `WHERE t.address IN [${contracts.map((contract) => `"${contract}"`).join(', ')}] ` +
+    `RETURN t.address AS contract, f.address AS factory, d.tx_origin AS creator LIMIT ${contracts.length}`
   )
 }
 
@@ -282,12 +290,12 @@ async function readAssets(
   network: string,
   key: 'symbol' | 'name',
   value: string,
-  form: 'plain' | 'counted' | 'newest',
-  skip?: number
+  form: 'plain' | 'counted',
+  page?: { offset: number; limit: number }
 ): Promise<Read> {
   let answer: GraphAnswer
   try {
-    answer = await deps.graphQuery({ network, query: assetQuery(key, value, form, skip) })
+    answer = await deps.graphQuery({ network, query: assetQuery(key, value, form, page) })
   } catch (err) {
     return { kind: 'failed', text: deps.describeFailure(err) }
   }
@@ -299,40 +307,10 @@ async function readAssets(
 }
 
 /**
- * Every contract that carries the key, page by page, in the server's order:
- * verified first, then oldest first. Null when the server does not page (it
- * refuses SKIP, a page fails, or a page repeats one already read): the caller
- * then answers with the lists it has and calls them a part.
- */
-async function readAllPages(
-  deps: TokenToolDependencies,
-  network: string,
-  key: 'symbol' | 'name',
-  value: string,
-  expected: number
-): Promise<TokenCandidate[] | null> {
-  const all: TokenCandidate[] = []
-  const seen = new Set<string>()
-  for (let skip = 0; ; skip += PAGE_ROWS) {
-    const page = await readAssets(deps, network, key, value, 'counted', skip)
-    if (page.kind !== 'rows') return null
-    for (const row of page.rows) {
-      const candidate = candidateOf(row)
-      if (!candidate) continue
-      // A server that ignores SKIP sends the first page again: that is no paging.
-      if (seen.has(candidate.contract)) return null
-      seen.add(candidate.contract)
-      all.push(candidate)
-    }
-    if (page.rows.length < PAGE_ROWS || all.length >= expected) return all
-  }
-}
-
-/**
- * The creator and the factory of each candidate, written in place. Returns why
- * some creators were not read, or null when every read answered. A read that
- * answered with no row leaves the candidate's creator empty with no note: the
- * graph holds no deployment for it.
+ * The creator and the factory of the first candidates, written in place, in
+ * one read. Returns why they were not read, or null when the read answered. A
+ * contract the read holds no row for keeps its creator empty with no note:
+ * the graph holds no deployment for it.
  */
 async function readCreators(
   deps: TokenToolDependencies,
@@ -342,48 +320,29 @@ async function readCreators(
   const contracts = [
     ...new Set(candidates.map((c) => c.contract).filter((c) => CONTRACT_FORM.test(c))),
   ]
+  if (contracts.length === 0) return `${candidates.length} of ${candidates.length}`
+  let answer: GraphAnswer
+  try {
+    answer = await deps.graphQuery({ network, query: creatorsQuery(contracts) })
+  } catch (err) {
+    return `${candidates.length} of ${candidates.length}: ${deps.describeFailure(err)}`
+  }
+  const rows = rowsOf(answer)
+  if (answer.isError === true || rows === null) {
+    return `${candidates.length} of ${candidates.length}: ${refusalOf(answer).text}`
+  }
   const found = new Map<string, { creator: string | null; factory: string | null }>()
-  const reasons: string[] = []
-  let unread = candidates.length - candidates.filter((c) => CONTRACT_FORM.test(c.contract)).length
-  for (let at = 0; at < contracts.length; at += CREATOR_BATCH_MAX) {
-    const chunk = contracts.slice(at, at + CREATOR_BATCH_MAX)
-    const queries = chunk.map((contract) => ({
-      id: `creator:${contract}`,
-      query: creatorQuery(contract),
-    }))
-    let members = new Map<string, Member>()
-    try {
-      const answer = await deps.graphQueryBatch({ network, queries })
-      members = membersOf(answer)
-      if (members.size === 0) {
-        reasons.push(
-          answer.isError === true ? refusalOf(answer).text : 'the batch answer held no reads'
-        )
-      }
-    } catch (err) {
-      reasons.push(deps.describeFailure(err))
-    }
-    for (const contract of chunk) {
-      const member = members.get(`creator:${contract}`)
-      if (member?.ok === true && Array.isArray(member.results)) {
-        const row = member.results.find(isRecord)
-        found.set(contract, {
-          creator: row ? addressOrNull(row.creator) : null,
-          factory: row ? addressOrNull(row.factory) : null,
-        })
-        continue
-      }
-      unread += 1
-      if (member && typeof member.error === 'string' && !reasons.includes(member.error))
-        reasons.push(member.error)
-    }
+  for (const row of rows) {
+    const contract = addressOrNull(row.contract)
+    if (contract && !found.has(contract))
+      found.set(contract, { creator: addressOrNull(row.creator), factory: addressOrNull(row.factory) })
   }
   for (const candidate of candidates) {
     const read = found.get(candidate.contract)
     if (read) Object.assign(candidate, read)
   }
-  if (unread === 0) return null
-  return `${unread} of ${candidates.length}${reasons.length > 0 ? `: ${reasons.join('; ')}` : ''}`
+  const unread = candidates.length - candidates.filter((c) => CONTRACT_FORM.test(c.contract)).length
+  return unread === 0 ? null : `${unread} of ${candidates.length}`
 }
 
 const NO_WEB =
@@ -393,9 +352,17 @@ function hintFor(
   result: Omit<MetaTokenLookupResult, 'hint'>,
   creatorsNotRead: string | null
 ): string {
-  const { network, query, candidates, matched_on, truncated, matches, newest } = result
+  const { network, query, candidates, matched_on, truncated, match_count, offset, next_offset } =
+    result
   const later = result.first_seen_after_verified
   const parts: string[] = [ANSWER_HINT]
+  if (candidates.length === 0 && offset > 0) {
+    parts.push(
+      `No contract on ${network} that carries "${query}" stands at offset ${offset}: the list ends before it. ` +
+        'Call again with offset 0 for the first candidates.'
+    )
+    return parts.join(' ')
+  }
   if (candidates.length === 0) {
     parts.push(
       `No contract on ${network} carries the symbol or the name "${query}". Say so in one line. ${NO_WEB} ` +
@@ -406,25 +373,29 @@ function hintFor(
   if (matched_on === 'name') {
     parts.push(`No contract carries "${query}" as its symbol; these carry it as their name.`)
   }
-  if (candidates.length === 1) {
+  const readOn =
+    next_offset === null
+      ? ''
+      : ` Call ${META_TOKEN_LOOKUP_TOOL} again with offset ${next_offset} to read the next ones, when the question needs them.`
+  if (candidates.length === 1 && !truncated && offset === 0) {
     parts.push(
       `One contract on ${network} carries "${query}": ${candidates[0]!.contract}. ` +
         'Say it is the only one on this network, then read it by this full contract on USE topology.'
     )
   } else {
-    if (!truncated) {
+    if (!truncated && offset === 0) {
       parts.push(`${candidates.length} contracts on ${network} carry "${query}".`)
-    } else if (matches === null) {
+    } else if (match_count === null) {
       parts.push(
-        `More than ${CANDIDATES_MAX} contracts on ${network} carry "${query}": how many is not in this answer. ` +
+        `More than ${candidates.length} contracts on ${network} carry "${query}": how many is not in this answer. ` +
           `candidates lists the ${candidates.length} oldest, the verified first. ` +
-          `The list is a part: never give ${candidates.length} or ${ROWS_READ} as the count, say "more than ${CANDIDATES_MAX}", and never say that none exist beyond it.`
+          `The list is a part: never give ${candidates.length} as the count, say "more than ${candidates.length}", and never say that none exist beyond it.${readOn}`
       )
     } else {
       parts.push(
-        `${matches} contracts on ${network} carry "${query}". candidates lists ${candidates.length} of them, verified first, then oldest first` +
-          `${newest.length > 0 ? `, and newest lists the ${newest.length} newest that are not among them, newest first` : ''}. ` +
-          `The lists are a part: the count is ${matches}, never the number of rows.`
+        `${match_count} contracts on ${network} carry "${query}". candidates lists ${candidates.length} of them, ` +
+          `from number ${offset + 1}, verified first, then oldest first. ` +
+          `The list is a part: the count is ${match_count}, never the number of rows.${readOn}`
       )
     }
     parts.push(
@@ -441,10 +412,16 @@ function hintFor(
   }
   if (later && later.at_least) {
     parts.push(
-      `This answer does not list every contract first seen after the verified contract ${later.verified_contract}` +
-        `${matches === null ? ': it lists the oldest only' : ''}. How many were made after it is not known from this answer` +
+      `This answer does not list every contract first seen after the verified contract ${later.verified_contract}: ` +
+        'it lists the oldest only. How many were made after it is not known from this answer' +
         `${later.count === 0 ? ', and a list that shows none does not mean none exist' : ''}. ` +
         'Never answer that none, or no contract, was created after it; say the list holds the oldest contracts and the later ones are not in it.'
+    )
+  }
+  if (result.creators_read < candidates.length) {
+    parts.push(
+      `creator and factory are read for the first ${result.creators_read} candidates only. They are empty on the others because they were not read, ` +
+        `not because the chain holds none: call again with offset ${offset + result.creators_read} to read them.`
     )
   }
   if (creatorsNotRead) {
@@ -457,7 +434,16 @@ function hintFor(
   return parts.join(' ')
 }
 
-/** meta_token_lookup, {network, symbol}. Every argument is checked before a read is sent. */
+/** The offset argument: a whole number from 0, absent is 0. Null when it is neither. */
+function offsetOf(value: unknown): number | null {
+  if (value === undefined || value === null) return 0
+  const offset = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0 || offset > OFFSET_MAX)
+    return null
+  return offset
+}
+
+/** meta_token_lookup, {network, symbol, offset}. Every argument is checked before a read is sent. */
 export async function handleMetaTokenLookup(
   args: unknown,
   deps: TokenToolDependencies
@@ -480,22 +466,33 @@ export async function handleMetaTokenLookup(
   if (symbol.length > SYMBOL_MAX) {
     return errorResult(`invalid_symbol: symbol holds at most ${SYMBOL_MAX} characters`)
   }
+  const offset = offsetOf(record.offset)
+  if (offset === null) {
+    return errorResult(
+      `invalid_offset: offset is a whole number from 0 to ${OFFSET_MAX}: the next_offset of the answer before. Leave it out for the first candidates.`
+    )
+  }
   const base = {
     schema: META_TOKEN_LOOKUP_SCHEMA,
     network,
     query: symbol,
   }
+  const empty = {
+    ...base,
+    matched_on: null,
+    candidates: [],
+    truncated: false,
+    match_count: null,
+    offset,
+    next_offset: null,
+    creators_read: 0,
+    first_seen_after_verified: null,
+  }
 
   if (ADDRESS_FORM.test(symbol)) {
     const address = symbol.toLowerCase()
     return textResult({
-      ...base,
-      matched_on: null,
-      candidates: [],
-      truncated: false,
-      matches: null,
-      newest: [],
-      first_seen_after_verified: null,
+      ...empty,
       hint: `${ANSWER_HINT} ${address} is a contract address, not a ticker: ${ADDRESS_INPUT_HINT}. Send no token lookup for it.`,
     })
   }
@@ -512,18 +509,22 @@ export async function handleMetaTokenLookup(
     )
   }
 
-  // A server that does not count refuses the counted read; the plain read is
-  // the one every server admits.
-  let form: 'counted' | 'plain' = 'counted'
+  // One read: the page of candidates with the count of all of them. A server
+  // that does not count refuses it; the read with no count is the one every
+  // server admits, and it has no page.
+  const page = { offset, limit: CANDIDATES_MAX }
+  let counted = true
   let matchedOn: 'symbol' | 'name' = 'symbol'
-  let read = await readAssets(deps, network, 'symbol', symbol, form)
-  if (read.kind === 'not_served') {
-    form = 'plain'
-    read = await readAssets(deps, network, 'symbol', symbol, form)
+  let read = await readAssets(deps, network, 'symbol', symbol, 'counted', page)
+  if (read.kind === 'not_served' && offset === 0) {
+    counted = false
+    read = await readAssets(deps, network, 'symbol', symbol, 'plain')
   }
   if (read.kind === 'rows' && read.rows.length === 0) {
     matchedOn = 'name'
-    read = await readAssets(deps, network, 'name', symbol, form)
+    read = counted
+      ? await readAssets(deps, network, 'name', symbol, 'counted', page)
+      : await readAssets(deps, network, 'name', symbol, 'plain')
   }
   if (read.kind === 'failed') {
     return errorResult(
@@ -532,87 +533,67 @@ export async function handleMetaTokenLookup(
   }
   if (read.kind === 'not_served') {
     return textResult({
-      ...base,
-      matched_on: null,
-      candidates: [],
-      truncated: false,
-      matches: null,
-      newest: [],
-      first_seen_after_verified: null,
+      ...empty,
       hint:
         `${ANSWER_HINT} This lookup gave no answer (${read.refusal.code}). ` +
         `That is not "no contract carries ${symbol}": ask the user for the token's contract, 0x plus 40 hex characters. ${NO_WEB}`,
     })
   }
 
-  const total = read.rows.length
-  const counted = form === 'counted' ? numberOrNull(read.rows[0]?.match_count) : null
-  // More match than the first read lists: read every one of them, page by page.
-  const everyPage =
-    total > CANDIDATES_MAX && form === 'counted'
-      ? await readAllPages(deps, network, matchedOn, symbol, counted ?? Number.MAX_SAFE_INTEGER)
-      : null
-  const truncated = everyPage === null && total > CANDIDATES_MAX
-  const candidates =
-    everyPage ??
-    read.rows
-      .slice(0, CANDIDATES_MAX)
-      .map(candidateOf)
-      .filter((candidate): candidate is TokenCandidate => candidate !== null)
-  const matches =
-    everyPage !== null
-      ? Math.max(counted ?? 0, everyPage.length)
-      : counted !== null && counted >= total
-        ? counted
-        : truncated
-          ? null
-          : total
+  const candidates = read.rows
+    .slice(0, CANDIDATES_MAX)
+    .map(candidateOf)
+    .filter((candidate): candidate is TokenCandidate => candidate !== null)
+  const reached = offset + read.rows.length
+  const count = counted ? numberOrNull(read.rows[0]?.match_count) : null
+  // More match than this call lists: the count says so, or the read with no
+  // count came back full.
+  const truncated =
+    count !== null
+      ? count > reached
+      : counted
+        ? read.rows.length >= CANDIDATES_MAX
+        : read.rows.length > CANDIDATES_MAX
+  let matchCount: number | null
+  if (read.rows.length === 0) matchCount = offset === 0 ? 0 : null
+  else if (count !== null) matchCount = Math.max(count, reached)
+  else if (counted) matchCount = truncated ? null : reached
+  // The read with no count holds every match when it came back short of full.
+  else matchCount = read.rows.length < ROWS_READ ? read.rows.length : null
+  const nextOffset = truncated && counted ? offset + candidates.length : null
 
-  // More match than are listed: the newest page. A failed or refused page
-  // leaves the answer as the oldest list, which the hint calls a part.
-  let newestPage: TokenCandidate[] | null = null
-  if (truncated && form === 'counted') {
-    const page = await readAssets(deps, network, matchedOn, symbol, 'newest')
-    if (page.kind === 'rows') {
-      newestPage = page.rows
-        .map(candidateOf)
-        .filter((candidate): candidate is TokenCandidate => candidate !== null)
-    }
-  }
-  const listed = new Set(candidates.map((candidate) => candidate.contract))
   const verified = candidates.filter((candidate) => candidate.verified)
   const anchor =
-    verified.length === 1 && verified[0]!.first_seen_timestamp !== null ? verified[0]! : null
-  const after = (candidate: TokenCandidate): boolean =>
-    anchor !== null &&
-    candidate.first_seen_timestamp !== null &&
-    candidate.first_seen_timestamp > anchor.first_seen_timestamp!
-  let firstSeenAfterVerified: MetaTokenLookupResult['first_seen_after_verified'] = null
-  if (anchor) {
-    // Every later contract is known when the lists reach back to the verified
-    // one: nothing was cut, or the newest page holds a row that is not later.
-    const pool = !truncated ? candidates : (newestPage ?? candidates)
-    const reachesBack =
-      !truncated ||
-      (newestPage !== null &&
-        (newestPage.length < CANDIDATES_MAX || newestPage.some((row) => !after(row))))
-    firstSeenAfterVerified = {
-      verified_contract: anchor.contract,
-      count: pool.filter(after).length,
-      at_least: !reachesBack,
-    }
-  }
-  const newest = (newestPage ?? []).filter((candidate) => !listed.has(candidate.contract))
+    offset === 0 && verified.length === 1 && verified[0]!.first_seen_timestamp !== null
+      ? verified[0]!
+      : null
+  const firstSeenAfterVerified: MetaTokenLookupResult['first_seen_after_verified'] = anchor
+    ? {
+        verified_contract: anchor.contract,
+        count: candidates.filter(
+          (candidate) =>
+            candidate.first_seen_timestamp !== null &&
+            candidate.first_seen_timestamp > anchor.first_seen_timestamp!
+        ).length,
+        // The later contracts stand at the end of the order: a list that was cut hides them.
+        at_least: truncated,
+      }
+    : null
 
+  // The creator and the factory of the first candidates only: the ones an
+  // agent names first. The others are read by the call that starts at them.
+  const withCreators = candidates.slice(0, CREATORS_MAX)
   const creatorsNotRead =
-    candidates.length > 0 ? await readCreators(deps, network, [...candidates, ...newest]) : null
+    withCreators.length > 0 ? await readCreators(deps, network, withCreators) : null
   const result = {
     ...base,
     matched_on: candidates.length > 0 ? matchedOn : null,
     candidates,
     truncated,
-    matches,
-    newest,
+    match_count: matchCount,
+    offset,
+    next_offset: nextOffset,
+    creators_read: withCreators.length,
     first_seen_after_verified: firstSeenAfterVerified,
   }
   return textResult({ ...result, hint: hintFor(result, creatorsNotRead) })

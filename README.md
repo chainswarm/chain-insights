@@ -17,7 +17,7 @@ Chain Insights is open-source AML and forensics infrastructure for AI agents
 and analysts: a hosted Chain Insights Graph you reach over MCP, screened
 through one CLI. It screens blockchain addresses for risk, explores fund flows
 through read-only graph queries, and returns structured investigation facts.
-The hosted graph has a free tier — up to 2,000 units a day for each
+The hosted graph has a free tier — up to 5,000 units a day for each
 installation, with no payment setup — so you can run a first screen in minutes.
 
 ## Quickstart
@@ -109,7 +109,7 @@ Never touches:
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_session_context`      | Report the task summary before the first investigation tool call; shared or recorded only when you switched that on |
 | `meta_dex_lookup`           | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools, reads   |
-| `meta_token_lookup`         | Turn a ticker or a token name (TCITY, USDG) into every contract that carries it    |
+| `meta_token_lookup`         | Turn a ticker or a token name (TCITY, USDG) into the contracts that carry it       |
 | `aml_deployer_screen`       | Screen who is behind a token or a wallet: launcher, first funder, labels           |
 | `meta_exchange_lookup`      | Turn a centralized exchange name (Binance, OKX) into its wallets proven on chain   |
 | `aml_exchange_deposit_check`| Check an address: an exchange deposit, of which exchange, swept into which wallet  |
@@ -227,23 +227,45 @@ question names their protocol:
   created an agent, who is behind a creator wallet, whether an agent was
   dumped, and whether its buyers form a cartel.
 
-## Billing: Billable Units
+## Billing: Units
 
-Chain Insights Graph bills by **billable units**.
+Chain Insights Graph bills in **units**. A query costs its rows or its time
+on the database, whichever is larger, and at least 5 units.
 
-- A **billable unit** is one row, node, or edge in your returned payload.
-- Bigger responses cost more. Narrow queries cost less.
-- The server reports `billable_units` on every graph response.
+- **Rows.** One unit for each row, node, edge and list element in the
+  answer. The server reports them as `billable_units`.
+- **Time.** 100 units for each second the query ran on the database: one
+  unit per 10 ms. Waiting in line is not billed.
+- **The floor.** 5 units for every query that reached a database, and for
+  each query of a batch.
+- **The cap.** One query costs at most 5,000 units.
+- A query the server refuses before it runs costs nothing. A query that
+  fails on the database costs the 5 units. A query that runs into its time
+  limit pays for that limit.
+- Every answer states `billed_units` and `billed_by`: `answer`, `time` or
+  `floor`. `cia mcp call` prints both as `Billed units: 7 (by time)`.
+
+| Query | Units |
+| --- | --- |
+| A ticker lookup (`meta_token_lookup`) | about 25 |
+| An address risk check | about 55 |
+| A count over 26,714 links that runs 63 ms | 7 |
+| A heavy trace that runs 20 seconds and returns 15 rows | 2,000 |
+| The free day | 5,000 units, so at most 50 seconds of database time |
+
+A narrow query that names its address is cheap. A wide summary pays for the
+time it takes.
 
 | Door | Price | Limits |
 | --- | --- | --- |
-| Free tier | Free | Up to 2,000 units a day for each installation and 5,000 for one network address ([how it is counted](#free-tier)), 30 requests a minute, resets at midnight UTC |
-| Pay as you go (USDC per call, and the ACP offering) | One cent per 100 units, rounded up to the next cent, one cent minimum per call. A batch is one call. | No daily limit, no rate limit for paying agents |
+| Free tier | Free | Up to 5,000 units a day for each installation and 10,000 for one network address ([how it is counted](#free-tier)), 30 requests a minute, resets at midnight UTC |
+| Pay as you go (USDC per call, and the ACP offering) | One cent per 100 units. Paid per call in USDC, the queries of one minute add up and round up to the next cent together. | No daily limit, no rate limit for paying agents |
 | Subscription | 4 USD a day, paid in $CIA or native TAO ([how](#subscription)) | 100,000 units (10 USD) a day, 60 requests a minute |
 
 **Check your own count.** `src/lib/recount-units.ts` mirrors the server's
-counting logic. Use it client-side to recount units in a response and
-confirm the billed amount matches what you received.
+counting of rows. Use it client-side to recount `billable_units` in a
+response. When `billed_by` is `time`, the bill is `elapsed_ms` divided by 10,
+rounded up.
 
 **Watch for `truncated: true`.** A response can hit the row limit and get
 cut off. When you see `truncated: true`:
@@ -463,12 +485,15 @@ Each installation has its own free-tier key, the file
 
 | Caller | Free units a day (current values) |
 | --- | --- |
-| An installation that shares context, from its seventh day of use | 2,000 |
-| A new installation that shares context | 500 on its first day of use, 250 more with each day of use |
-| An installation linked to a payment wallet, sharing context | 2,000 from the first day |
-| A session that does not share context | 500 |
-| A host that sends no key (a remote connector without the proxy) | 500 for each network address |
-| One network address, all users behind it together | 5,000 |
+| An installation that shares context, from its seventh day of use | 5,000 |
+| A new installation that shares context | 1,250 on its first day of use, 625 more with each day of use |
+| An installation linked to a payment wallet, sharing context | 5,000 from the first day |
+| A session that does not share context | 1,250 |
+| A host that sends no key (a remote connector without the proxy) | 1,250 for each network address |
+| One network address, all users behind it together | 10,000 |
+
+Units count database time too: 5,000 units are at most 50 seconds of
+database time a day, and 1,250 units at most 12.5 seconds.
 
 **Sharing context gives the full free allowance.** Switch it on with
 `cia config set shareContext on`. What is shared is kept 180 days and cannot
