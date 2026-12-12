@@ -4,6 +4,16 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- Receipts in mining mode. With mining on, each call to the hosted server asks for a receipt: a signed note from the hosted server that a recorded call was really served, so a recorded session can be proven later. The receipt is kept in the session file beside the call and its full arguments. With mining off no receipt is asked for.
+- `cia mining show <session>` checks the receipts on your machine and prints `receipts: N of M valid` and the wallet they name. When the public keys cannot be read it prints `receipts: not checked (keys unavailable)`.
+- `cia mining bind <text>` signs a binding text with your payment wallet or the free-tier key (`--wallet free|payment`), so another tool can show that your recorded sessions are yours. It signs only a text that starts with `mining-bind/` and is at most 200 characters, and prints the address and the signature, never a key.
+
+### Changed
+
+- The session file is format version 2: each `call` line gains `served`, the calls the hosted server answered for it, each with its tool, arguments and receipt. `cia mining list --json` carries `format_version` per session, and `cia mining show --json` carries `receipts`. Version 1 files are still listed and shown. The receipt's fields and the three check steps are in `docs/mcp-proxy.md`, so another tool can verify a session without cia.
+
 ## [0.108.0] - 2026-12-12
 
 ### Added

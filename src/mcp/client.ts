@@ -357,7 +357,7 @@ export function resolveGraphMcpEndpoint(
  * The stored wallet's key, or null when no wallet exists or its key is public.
  * A public key signs no payment and no wallet proof: anyone could sign as it.
  */
-async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
+export async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
   const { isWalletConfigured, decryptKey } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const privateKey = (await decryptKey()) as `0x${string}`

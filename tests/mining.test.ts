@@ -41,7 +41,7 @@ function session() {
   const call = (network: string) =>
     recorder.call({
       tool: 'graph_query', arguments: { network, query: 'MATCH (a) RETURN a LIMIT 1' },
-      outcome: 'ok', answer: answerSummary(answer), durationMs: 7,
+      outcome: 'ok', answer: answerSummary(answer), durationMs: 7, served: [],
     })
   return { id, report, call }
 }

@@ -146,6 +146,13 @@ Both are off by default, and the agent never asks you to change them.
 server. `cia mining list`, `show`, `path` and `delete` manage single sessions.
 The file format is in [docs/mcp-proxy.md](docs/mcp-proxy.md#mining-mode-local-session-files).
 
+With mining on, each recorded call also keeps a receipt: a signed note from
+the hosted server that the call was really served, so a recorded session can
+be proven later. `cia mining show <session>` checks the receipts on your
+machine. `cia mining bind <text>` signs a binding text, so another tool can
+show that your recorded sessions are yours. Both are described in
+[docs/mcp-proxy.md](docs/mcp-proxy.md#receipts).
+
 ## Dependencies
 
 Upstream:
