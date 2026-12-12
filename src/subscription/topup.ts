@@ -49,6 +49,9 @@ export async function runSubscriptionTopup(opts: { open?: boolean; json?: boolea
   const { assertWalletKeyNotPublic, getWalletAccount } = await import('../wallet/tools.js')
   const account = await getWalletAccount()
   assertWalletKeyNotPublic(account)
+  // The free-tier key is an identity, never a wallet: it is refused by name.
+  const { assertNotThisFreeTierKey } = await import('../wallet/free-key.js')
+  await assertNotThisFreeTierKey(account.address)
   const url = await startTopupServer(account.address, 'robinhood-cia')
   const facts = subscriptionTopupFacts(account.address, url)
   console.log(opts.json ? JSON.stringify(facts, null, 2) : subscriptionTopupText(facts))

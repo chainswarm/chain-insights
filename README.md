@@ -17,8 +17,8 @@ Chain Insights is open-source AML and forensics infrastructure for AI agents
 and analysts: a hosted Chain Insights Graph you reach over MCP, screened
 through one CLI. It screens blockchain addresses for risk, explores fund flows
 through read-only graph queries, and returns structured investigation facts.
-The hosted graph has a free tier — 5,000 units a day per address,
-no key and no payment setup — so you can run a first screen in minutes.
+The hosted graph has a free tier — up to 2,000 units a day for each
+installation, with no payment setup — so you can run a first screen in minutes.
 
 ## Quickstart
 
@@ -232,7 +232,7 @@ Chain Insights Graph bills by **billable units**.
 
 | Door | Price | Limits |
 | --- | --- | --- |
-| Free tier | Free | 5,000 units a day per address, 30 requests a minute, resets at midnight UTC |
+| Free tier | Free | Up to 2,000 units a day for each installation and 5,000 for one network address ([how it is counted](#free-tier)), 30 requests a minute, resets at midnight UTC |
 | Pay as you go (USDC per call, and the ACP offering) | One cent per 100 units, rounded up to the next cent, one cent minimum per call. A batch is one call. | No daily limit, no rate limit for paying agents |
 | Subscription | 4 USD a day, paid in $CIA or native TAO ([how](#subscription)) | 100,000 units (10 USD) a day, 60 requests a minute |
 
@@ -439,12 +439,45 @@ a prepared wallet. For paid access, run `cia wallet ready` — it checks
 funding and finishes one-time payment setup. Setup commands live in
 [MCP proxy](docs/mcp-proxy.md).
 
+### Free tier
+
 The hosted graph includes a free tier for `graph_query` and
-`graph_query_batch`: 5,000 units a day per address (an IP address block),
-no key, 30 requests a minute, reset at midnight UTC. Schema reads
-(`meta_schema`) cost nothing on every door. Use `meta_usage_status` to see
-the current caller allowance. Prepared wallet users receive the free tier
-first, then paid access continues automatically.
+`graph_query_batch`: 30 requests a minute, reset at midnight UTC. Schema reads
+(`meta_schema`) cost nothing on every door. Prepared wallet users receive the
+free tier first, then paid access continues automatically.
+
+Each installation has its own free-tier key, the file
+`~/.chain-insights/free-key`. `cia setup` makes it, and so does the first run.
+
+- The key signs every request. The free allowance is counted for the
+  installation and for its network address together, and the first one used
+  up stops the free calls.
+- The key holds no money. It is never a deposit address, and
+  `cia subscription topup` refuses it. It needs no backup: if the file is
+  lost, `cia` makes a new one, and a new key starts small again.
+
+| Caller | Free units a day (current values) |
+| --- | --- |
+| An installation that shares context, from its seventh day of use | 2,000 |
+| A new installation that shares context | 500 on its first day of use, 250 more with each day of use |
+| An installation linked to a payment wallet, sharing context | 2,000 from the first day |
+| A session that does not share context | 500 |
+| A host that sends no key (a remote connector without the proxy) | 500 for each network address |
+| One network address, all users behind it together | 5,000 |
+
+**Sharing context gives the full free allowance.** Switch it on with
+`cia config set shareContext on`. What is shared is kept 180 days and cannot
+be recalled. Without sharing you still get answers, up to the small
+allowance. A paying user gets what they paid for, with sharing on or off.
+
+**One user, one free allowance.** `cia wallet create` and `cia wallet import`
+link the payment wallet with the installation's free-tier key, once. From
+then the free calls count with the wallet, at the full size from the first
+day. One wallet links up to three installations. `cia wallet unlink` removes
+the oldest one, and `cia wallet link` sends the link again.
+
+`meta_usage_status` shows what is left for the installation and for the
+network address, and the day of the ramp.
 
 ## Test
 

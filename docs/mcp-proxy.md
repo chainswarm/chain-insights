@@ -1128,8 +1128,9 @@ cia mcp call graph_query \
 ```
 
 Hosted Chain Insights Graph can allow anonymous `graph_query` and
-`graph_query_batch` calls before wallet setup. The free tier is 5,000 units a
-day per address (an IP address block), at 30 requests a minute, reset at
+`graph_query_batch` calls before wallet setup. The free tier is up to 2,000
+units a day for each installation and 5,000 for one network address, counted
+together ([README](../README.md#free-tier)), at 30 requests a minute, reset at
 midnight UTC. A unit is one returned row, node, edge or list element.
 Schema reads (`meta_schema`) cost nothing on every door.
 `meta_usage_status` returns only the current caller's allowance status.

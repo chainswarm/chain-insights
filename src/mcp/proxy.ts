@@ -25,7 +25,7 @@ import {
   createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
   sessionContextInput, shareSessionContext,
 } from './session-context.js'
-import { freeTierSpentText, primitiveBackendUsageStatus } from './usage-status.js'
+import { freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
 import {
   subscriptionStatusArguments,
   subscriptionStatusNeedsWallet,
@@ -1963,7 +1963,7 @@ export async function createProxy(): Promise<void> {
           arguments: {},
         })) as RemoteToolResult
         const structuredContent = isRecord(result.structuredContent)
-          ? { ...result.structuredContent, tool: 'meta_usage_status' }
+          ? withFreeTierHint({ ...result.structuredContent, tool: 'meta_usage_status' })
           : undefined
         return {
           content: structuredContent
