@@ -6,14 +6,18 @@
 // The file format and the `--json` shapes are a public contract, written down
 // in docs/mcp-proxy.md ("Mining mode: local session files"). A change to
 // either raises MINING_FORMAT_VERSION.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, type UUID } from 'node:crypto'
 import { appendFile, chmod, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { readMining } from '../config/index.js'
 import { PACKAGE_VERSION } from '../version.js'
+import {
+  checkServedCall, servedCalls, trustedKeys, type ReceiptKey, type ServedCall,
+} from './receipt.js'
 
-export const MINING_FORMAT_VERSION = 1
+export const MINING_FORMAT_VERSION = 2
 
 const SESSION_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -73,6 +77,11 @@ export interface CallEvent {
   answer: CallAnswer | null
   duration_ms: number
   at: string
+  /**
+   * The calls the hosted server answered for this tool call, in order, each
+   * with its full arguments and its receipt. Absent in a format 1 file.
+   */
+  served?: ServedCall[]
 }
 export type MiningEvent = HeaderEvent | TurnEvent | WhyEvent | CallEvent
 
@@ -110,7 +119,24 @@ export interface RecordedCall {
   outcome: CallEvent['outcome']
   answer: CallAnswer | null
   durationMs: number
+  served: ServedCall[]
 }
+
+// The served calls of the tool call that is running now. Each tool call gets
+// its own list, carried along its own chain of awaits, so two tool calls
+// that run at the same time never share one.
+const servedOfThisCall = new AsyncLocalStorage<ServedCall[]>()
+
+/** Runs one tool call. Every answer of the hosted server it gets is added to `served`. */
+export function runCollectingServed<T>(served: ServedCall[], run: () => Promise<T>): Promise<T> {
+  return servedOfThisCall.run(served, run)
+}
+
+/** Adds one answer of the hosted server to the tool call that is running. */
+export function noteServed(tool: string, args: unknown, result: unknown): void {
+  servedOfThisCall.getStore()?.push(...servedCalls(tool, args, result))
+}
+
 export interface MiningRecorder {
   turn(input: RecordedTurn): Promise<void>
   why(reason: string): Promise<void>
@@ -198,12 +224,15 @@ export function createMiningRecorder(
         answer: input.answer,
         duration_ms: input.durationMs,
         at: now(),
+        served: input.served,
       })),
   }
 }
 
 export interface SessionSummary {
   session: string
+  /** The format version of the session file, from its header line. */
+  format_version: number
   started_at: string
   turns: number
   calls: number
@@ -252,6 +281,7 @@ export async function listSessions(): Promise<SessionSummary[]> {
     const calls = events.filter((event) => event.event === 'call')
     sessions.push({
       session: id,
+      format_version: header.format_version,
       started_at: header.at,
       turns: events.filter((event) => event.event === 'turn').length,
       calls: calls.length,
@@ -285,6 +315,59 @@ export async function deleteAllSessions(): Promise<number> {
   const ids = await sessionIds()
   for (const id of ids) await rm(sessionFile(id), { force: true })
   return ids.length
+}
+
+/** Every served call of a session, in order. A format 1 file has none. */
+export function servedOfSession(events: readonly MiningEvent[]): ServedCall[] {
+  return events.flatMap((event) => (event.event === 'call' && Array.isArray(event.served) ? event.served : []))
+}
+
+export interface SessionReceipts {
+  /** False when the public keys could not be read: nothing was checked. */
+  checked: boolean
+  /** The served calls whose receipt holds, or null when nothing was checked. */
+  valid: number | null
+  /** The served calls of the session. */
+  total: number
+  /** The wallet each receipt names, with the number of receipts that name it. */
+  wallets: Record<string, number>
+}
+
+/**
+ * Checks every served call of a session against the public keys: the key is
+ * listed, the signature holds, the stored arguments hash to the receipt's.
+ * `keys` is null when they could not be read.
+ */
+export function sessionReceipts(
+  events: readonly MiningEvent[],
+  keys: readonly ReceiptKey[] | null
+): SessionReceipts {
+  const served = servedOfSession(events)
+  const wallets: Record<string, number> = {}
+  for (const { receipt } of served) {
+    if (receipt && typeof receipt.wallet === 'string') wallets[receipt.wallet] = (wallets[receipt.wallet] ?? 0) + 1
+  }
+  if (!keys) return { checked: false, valid: null, total: served.length, wallets }
+  const trusted = trustedKeys(keys)
+  const valid = served.filter((call) => checkServedCall(call, trusted) === 'valid').length
+  return { checked: true, valid, total: served.length, wallets }
+}
+
+export function formatSessionReceipts(receipts: SessionReceipts): string {
+  if (receipts.total === 0) return 'receipts: none recorded'
+  const named = Object.entries(receipts.wallets).sort((a, b) => b[1] - a[1])
+  const wallet =
+    named.length === 0
+      ? []
+      : named.length === 1
+        ? [`wallet: ${named[0]![0]}`]
+        : [`wallet: mixed: ${named.map(([address, count]) => `${count} of ${address}`).join(', ')}`]
+  return [
+    receipts.checked
+      ? `receipts: ${receipts.valid} of ${receipts.total} valid`
+      : 'receipts: not checked (keys unavailable)',
+    ...wallet,
+  ].join('\n')
 }
 
 export function formatSessionList(sessions: SessionSummary[]): string {

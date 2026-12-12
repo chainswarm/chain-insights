@@ -861,6 +861,8 @@ program
           console.log('of its answer and the time it took.')
           console.log('Not recorded: answer text, file contents, secrets, keys.')
           console.log(`Where: ${miningDir()}, one file per session, readable by you only.`)
+          console.log('Receipts: each call asks the hosted server for a signed note that it was')
+          console.log('served, kept in the file, so a recorded session can be proven later.')
           console.log('Sent: nothing. cia never sends a session file.')
           console.log('Stop with cia mining off. Delete with cia mining delete <session> or --all.')
           await saveConfig({ mining: 'on' })
@@ -898,20 +900,47 @@ program
   )
   .addCommand(
     createCliCommand('show')
-      .description('Print one recorded session')
+      .description('Print one recorded session and check its receipts')
       .argument('<session>', 'Session id, as cia mining list prints it')
       .option('--json', 'Print the session as JSON')
       .action(
         sessionAction(async (session: string, opts: { json?: boolean }) => {
-          const { MINING_FORMAT_VERSION, formatSession, parseSessionId, readSession } =
-            await import('./mcp/mining.js')
+          const {
+            MINING_FORMAT_VERSION, formatSession, formatSessionReceipts, parseSessionId, readSession,
+            servedOfSession, sessionReceipts,
+          } = await import('./mcp/mining.js')
           const id = parseSessionId(session)
           const events = await readSession(id)
+          // The receipts are checked on this machine, against the public keys
+          // the configured endpoint lists. A session with none asks for no key.
+          let keys: Awaited<ReturnType<typeof import('./mcp/receipt.js').fetchReceiptKeys>> = []
+          if (servedOfSession(events).length > 0) {
+            const { loadConfig } = await import('./config/index.js')
+            const { resolveGraphMcpEndpoint } = await import('./mcp/client.js')
+            const { fetchReceiptKeys } = await import('./mcp/receipt.js')
+            keys = await fetchReceiptKeys(resolveGraphMcpEndpoint(await loadConfig()))
+          }
+          const receipts = sessionReceipts(events, keys)
           console.log(
             opts.json
-              ? JSON.stringify({ format_version: MINING_FORMAT_VERSION, session: id, events })
-              : formatSession(events)
+              ? JSON.stringify({ format_version: MINING_FORMAT_VERSION, session: id, events, receipts })
+              : [formatSession(events), '', formatSessionReceipts(receipts)].join('\n')
           )
+        })
+      )
+  )
+  .addCommand(
+    createCliCommand('bind')
+      .description('Sign a binding text, so another tool can show that your recorded sessions are yours')
+      .argument('<text>', 'The binding text. It must start with mining-bind/ and be at most 200 characters')
+      .option('--wallet <key>', 'The key to sign with: free (the free-tier key) or payment (the payment wallet)')
+      .option('--json', 'Print the wallet address and the signature as JSON')
+      .action(
+        sessionAction(async (text: string, opts: { wallet?: string; json?: boolean }) => {
+          const { formatBinding, parseBindText, parseBindWallet, signBinding } =
+            await import('./mcp/mining-bind.js')
+          const binding = await signBinding(parseBindText(text), parseBindWallet(opts.wallet))
+          console.log(opts.json ? JSON.stringify(binding) : formatBinding(binding))
         })
       )
   )
