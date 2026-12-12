@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.107.1] - 2026-12-12
+
+### Removed
+
+- `cia doctor`, added in 0.107.0 as a second name of `cia status`. `cia status` shows the toolkit status and both settings.
+
 ## [0.107.0] - 2026-12-12
 
 ### Added

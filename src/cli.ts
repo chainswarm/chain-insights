@@ -518,7 +518,6 @@ addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
 
 program
   .command('status')
-  .alias('doctor')
   .description('Show toolkit status and configuration')
   .action(async () => {
     const { loadConfig, readMining, readShareContext } = await import('./config/index.js')
