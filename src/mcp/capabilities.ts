@@ -2,6 +2,7 @@ import type { InvestigatorConfig } from '../config/schema.js'
 import { applyMcpAuthHeaders, resolveGraphMcpEndpoint } from './client.js'
 import { sessionFetch } from './session-context.js'
 import { swapLinkShape, type SwapLinkShape } from './layer-routing.js'
+import { authKindsOf, type AuthKind } from './auth-kind.js'
 
 export interface NetworkTopologyLayer {
   enabled: boolean
@@ -106,6 +107,13 @@ export interface NetworkCapability {
   }
   lane_progress?: NetworkLaneProgress[]
   graph_progress?: NetworkGraphProgress
+  /**
+   * How the accounts of this network prove they own their address: the
+   * `auth_kind` values `aml_address_risk` can answer here. Added by
+   * withAuthKinds, in the answer of `meta_network_capabilities` only, for a
+   * network the proxy knows; absent for any other.
+   */
+  auth_kinds?: AuthKind[]
 }
 
 /** One writer lane's committed height. null: the lane has not started. */
@@ -287,6 +295,22 @@ export function mirrorGraphNetworkCapabilities(document: {
     networks: document.networks
       .map((network) => advertisedNetwork(network))
       .filter((network): network is NetworkCapability => network !== null),
+  }
+}
+
+/**
+ * The answer of `meta_network_capabilities`: the mirrored list, with
+ * `auth_kinds` on each network the proxy knows (src/mcp/auth-kind.ts). It adds
+ * no network, and nothing to a network it does not know. `cia network --json`
+ * stays the server's reply and never comes through here.
+ */
+export function withAuthKinds(document: NetworkCapabilitiesDocument): NetworkCapabilitiesDocument {
+  return {
+    ...document,
+    networks: document.networks.map((network) => {
+      const authKinds = authKindsOf(network.network)
+      return authKinds ? { ...network, auth_kinds: authKinds } : network
+    }),
   }
 }
 
