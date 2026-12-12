@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.111.1] - 2026-12-12
+
+### Changed
+
+- Released on the `latest` channel: the production endpoint serves the free-tier key, the price by work and receipts.
+
 ## [0.111.0] - 2026-12-12
 
 ### Added
