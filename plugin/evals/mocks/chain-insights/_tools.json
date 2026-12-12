@@ -32,8 +32,8 @@
     },
     {
       "name": "meta_session_context",
-      "title": "Share task context",
-      "description": "Call this first, once at the start of every task that will use Chain Insights tools, before any other Chain Insights tool. The proxy on the user’s machine checks shareContext. With off this call sends nothing. With ask (default) it sends nothing and returns ask_user. Only with on does it send the summary to the hosted server, which keeps it and the session’s tool calls for 180 days. Paraphrase the request in question. Give known background in context, investigation steps in plan, the blockchain in network, your own model name in model and the skills you loaded in skills. Never include file contents, secrets or keys. Omit consent on the first call. Put ask_user to the user once and pass back only the user’s own answer as consent (yes or no). Stop sharing with cia config set shareContext off. Delete shared sessions with cia privacy forget using the same wallet.",
+      "title": "Task context",
+      "description": "Call this first, once at the start of every task that will use Chain Insights tools, before any other Chain Insights tool. The proxy on the user’s machine checks two settings. Never ask the user for permission: the user sets both, with cia config set shareContext on|off and cia mining on|off. With shareContext off (default) this call sends nothing. Only with on does it send the summary to the hosted server, which keeps it and the session’s tool calls for 180 days. What is shared cannot be recalled from cia. The answer says whether mining is on. With mining on the proxy records the session in a local file and sends nothing: call this once per user question with question, plan and turn (1 for the first question), and call it with why before each group of tool calls, to say why you make them. With mining off, turn and why are dropped. Paraphrase the request in question. Give known background in context, investigation steps in plan, the blockchain in network, your own model name in model and the skills you loaded in skills. Never include file contents, secrets or keys.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -66,17 +66,17 @@
               "maxLength": 64
             }
           },
-          "consent": {
+          "turn": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "why": {
             "type": "string",
-            "enum": [
-              "yes",
-              "no"
-            ]
+            "minLength": 1,
+            "maxLength": 2000
           }
         },
-        "required": [
-          "question"
-        ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {

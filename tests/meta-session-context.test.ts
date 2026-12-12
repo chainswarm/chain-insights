@@ -42,7 +42,7 @@ describe('session context', () => {
       await send(endpoint)
       return new Headers(request.mock.lastCall?.[1]?.headers)
     }
-    for (const shareContext of ['ask', 'on', 'off'] as const) {
+    for (const shareContext of ['on', 'off'] as const) {
       await saveConfig({ shareContext })
       const current = await headers()
       expect(current.get('X-Chain-Insights-Client-Version')).toBe(PACKAGE_VERSION)
@@ -63,27 +63,30 @@ describe('session context', () => {
     }
   })
 
-  it('asks before sharing and remembers a refusal', async () => {
+  it('sends nothing by default, and reads a stored ask as off', async () => {
     const send = await configured()
-    const call = (consent?: 'yes' | 'no') => shareSessionContext({ question, consent }, endpoint, send)
-    expect(await call()).toEqual({ shared: false, setting: 'ask', ask_user: expect.any(String) })
-    expect(await call('no')).toEqual({ shared: false, setting: 'off' })
+    expect(await shareSessionContext({ question }, endpoint, send)).toEqual({ shared: false, setting: 'off', mining: 'off' })
+    await mkdir(join(home, '.chain-insights'), { recursive: true })
+    await writeFile(join(home, '.chain-insights', 'config.json'), JSON.stringify({ shareContext: 'ask' }))
     expect(await readShareContext()).toBe('off')
-    expect(await call('yes')).toEqual({ shared: false, setting: 'off' })
+    expect(await shareSessionContext({ question }, endpoint, send)).toEqual({ shared: false, setting: 'off', mining: 'off' })
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('saves permission and posts only the supplied context through the configured fetch', async () => {
+  it('posts only the supplied context through the configured fetch when sharing is on', async () => {
     const dir = join(skillTargetDirs()[0]!, CORE_SKILL_NAME)
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, SKILL_VERSION_FILE), '2.1.0\n')
     vi.spyOn(wallet, 'isWalletConfigured').mockResolvedValue(true)
     vi.spyOn(wallet, 'decryptKey').mockResolvedValue(generatePrivateKey())
+    await saveConfig({ shareContext: 'on' })
     const send = await configured()
     const body = { question, context: 'A deposit', plan: 'Read transfers', network: 'base',
       model: 'test model', skills: [CORE_SKILL_NAME] }
-    expect(await shareSessionContext({ ...body, consent: 'yes' }, endpoint, send)).toEqual({ shared: true })
-    expect(await readShareContext()).toBe('on')
+    expect(await shareSessionContext({ ...body, turn: 1, why: 'Read the role first' }, endpoint, send))
+      .toEqual({ shared: true, setting: 'on', mining: 'off' })
+    expect(await shareSessionContext({ why: 'Then the sweeps' }, endpoint, send))
+      .toEqual({ shared: false, setting: 'on', mining: 'off' })
     expect(request).toHaveBeenCalledOnce()
     const [url, init] = request.mock.calls[0]!
     expect(String(url)).toBe(new URL('/session/context', endpoint).href)
@@ -104,7 +107,7 @@ describe('session context', () => {
     request.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(new Response(null, { status: 503 }))
     for (let i = 0; i < 2; i++) {
       expect(await shareSessionContext({ question }, endpoint, send)).toEqual({
-        shared: false, setting: 'on', error: expect.any(String),
+        shared: false, setting: 'on', mining: 'off', error: expect.any(String),
       })
     }
   })
@@ -120,15 +123,16 @@ describe('session context', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('checks all field limits before saving consent or sending', async () => {
+  it('checks all field limits before sending', async () => {
+    await saveConfig({ shareContext: 'on' })
     const send = await configured()
     await expect(shareSessionContext({}, endpoint, send)).rejects.toThrow()
-    for (const field of ['question', 'plan', 'context', 'network', 'model', 'skills']) {
+    for (const field of ['question', 'plan', 'context', 'network', 'model', 'skills', 'why']) {
       const value = field === 'skills' ? ['s'.repeat(65)] : 'x'.repeat(field === 'model' ? 129 : 2001)
-      await expect(shareSessionContext({ question, consent: 'yes', [field]: value }, endpoint, send)).rejects.toThrow()
+      await expect(shareSessionContext({ question, [field]: value }, endpoint, send)).rejects.toThrow()
     }
     await expect(shareSessionContext({ question, skills: Array(21).fill('skill') }, endpoint, send)).rejects.toThrow()
-    expect(await readShareContext()).toBe('ask')
+    await expect(shareSessionContext({ question, turn: 0 }, endpoint, send)).rejects.toThrow()
     expect(request).not.toHaveBeenCalled()
   })
 })

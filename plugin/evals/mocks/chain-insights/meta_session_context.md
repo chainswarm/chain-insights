@@ -1,4 +1,4 @@
 ---
 type: fixed
 ---
-{"shared":false,"setting":"off"}
+{"shared":false,"setting":"off","mining":"off"}

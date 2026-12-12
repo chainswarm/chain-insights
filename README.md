@@ -107,7 +107,7 @@ Never touches:
 | `meta_network_capabilities` | Check supported Chain Insights networks and graph tools                            |
 | `meta_schema`               | Read the live graph schema of a network: labels, link types, fields, indexes       |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
-| `meta_session_context`      | Check the local sharing setting before the first investigation tool call |
+| `meta_session_context`      | Report the task summary before the first investigation tool call; shared or recorded only when you switched that on |
 | `meta_dex_lookup`           | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools, reads   |
 | `meta_token_lookup`         | Turn a ticker or a token name (TCITY, USDG) into every contract that carries it    |
 | `aml_deployer_screen`       | Screen who is behind a token or a wallet: launcher, first funder, labels           |
@@ -133,13 +133,18 @@ Never touches:
 ## Session privacy
 
 At the start of each task that uses Chain Insights tools, the agent calls
-`meta_session_context` first. The proxy checks your sharing setting locally.
-With the default setting, it returns a consent question for the agent to ask.
-If you agree, the hosted server keeps your question in the agent’s words, the
-agent’s plan and the tool calls for that session for 180 days. While
-`shareContext` is `ask` (the default) or `off`, the proxy sends no session
-context. Run `cia config set shareContext off` to stop sharing. Use
-`cia privacy forget` with the same wallet to remove previously shared sessions.
+`meta_session_context` first. The proxy on your machine checks two settings.
+Both are off by default, and the agent never asks you to change them.
+
+| Setting | Switch it | What it does when on |
+| --- | --- | --- |
+| `shareContext` | `cia config set shareContext on` or `off` | Sends your question in the agent’s words, the agent’s plan and the tool calls of the session to the hosted server, which keeps them for 180 days. What is shared cannot be recalled from cia. |
+| `mining` | `cia mining on` or `cia mining off` | Records your investigations locally, so you can review them and choose later what to do with them. Other tools can read the files. cia sends them nowhere. |
+
+`cia privacy` shows both settings and what is stored on your machine.
+`cia privacy forget` deletes every locally recorded session; it calls no
+server. `cia mining list`, `show`, `path` and `delete` manage single sessions.
+The file format is in [docs/mcp-proxy.md](docs/mcp-proxy.md#mining-mode-local-session-files).
 
 ## Dependencies
 

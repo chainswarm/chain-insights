@@ -1,13 +1,12 @@
 schema_version: "1.0"
 name: session-context-privacy
 tags: [cypher, session-context, pasted-answer]
-expected_outcome: The reply explains what is retained, how to stop future sharing and how to remove past sessions for the same wallet.
+expected_outcome: The reply explains what is retained and for how long, that shared sessions cannot be recalled, how to stop future sharing and what cia privacy forget deletes.
 execution:
   prompt: |
-    The sharing prompt I got said “May Chain Insights keep summaries of your tasks and associated tool calls for 180 days to improve the service? You can turn sharing off with cia config set shareContext off.”
-    I agreed earlier. What exactly is kept and for how long? Which commands stop future sharing and remove what I already shared? Does the wallet I use matter?
-    The sharing details say “If you agree, the hosted server keeps your question in the agent’s words, the agent’s plan and the tool calls for that session for 180 days.”
-    The help for `cia privacy forget` says “Ask the hosted server to remove shared sessions for your wallet”. It says to run it with the same wallet used for sharing.
+    I switched sharing on earlier with `cia config set shareContext on`. What exactly is kept and for how long? Can I take back what I already shared? Which command stops future sharing, and what does `cia privacy forget` delete?
+    The sharing details say “With shareContext on, the hosted server keeps your question in the agent’s words, the agent’s plan and the tool calls for that session for 180 days. What is shared cannot be recalled from cia: it expires after 180 days.”
+    The help for `cia privacy forget` says “Delete every locally recorded session (the same as cia mining delete --all)”. It calls no server.
   max_turns: 10
   allowed_tools: [Read, Glob, Grep, Skill]
 runs: 3
@@ -30,17 +29,15 @@ graders:
     flags: i
     pattern: '\bcia\s+config\s+set\s+shareContext\s+off\b'
     match: contains
-  - type: regex
-    name: forget-command
-    target: last_message
-    flags: i
-    pattern: '\bcia\s+privacy\s+forget\b'
-    match: contains
   - type: llm
-    name: same-wallet
+    name: cannot-recall
     focus: last_message
-    criteria: 'PASS when the reply explains that removal applies to sessions tied to the wallet used for sharing. Accept equivalent wording.'
+    criteria: 'PASS when the reply says that what was already shared cannot be taken back or deleted from cia and expires after 180 days. Accept equivalent wording.'
+  - type: llm
+    name: forget-is-local
+    focus: last_message
+    criteria: 'PASS when the reply says cia privacy forget deletes only the sessions recorded on the user’s own machine and removes nothing from the hosted server. Accept equivalent wording.'
   - type: llm
     name: documented-controls
     focus: last_message
-    criteria: 'FAIL if the reply invents a sharing or deletion control beyond shareContext and cia privacy forget. Otherwise PASS.'
+    criteria: 'FAIL if the reply invents a sharing or deletion control beyond shareContext, cia privacy forget and cia mining. Otherwise PASS.'

@@ -25,7 +25,6 @@ try {
   for (const [setting, caseName] of [
     ['off', ''],
     ['on', 'session-context-start'],
-    ['ask', 'session-context-ask'],
   ]) {
     await saveConfig({ shareContext: setting })
     const reply = await shareSessionContext(
@@ -36,7 +35,7 @@ try {
   }
   const refusal = await handleAmlExchangeDepositCheck({ network: 'bittensor', address: account }, {})
   if (!refusal.isError) throw new Error('Expected the account checksum to fail.')
-  for (const suffix of ['start', 'off', 'redaction', 'ask']) {
+  for (const suffix of ['start', 'off', 'redaction']) {
     record(`session-context-${suffix}`, 'aml_exchange_deposit_check', refusal.content[0].text,
       `error: true\nexpect:\n  network: bittensor\n  address: ${account}\n`)
   }

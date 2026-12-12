@@ -347,13 +347,13 @@ export function resolveGraphMcpEndpoint(
  * The stored wallet's key, or null when no wallet exists or its key is public.
  * A public key signs no payment and no wallet proof: anyone could sign as it.
  */
-async function usableWalletPrivateKey(warn = true): Promise<`0x${string}` | null> {
+async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
   const { isWalletConfigured, decryptKey } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const privateKey = (await decryptKey()) as `0x${string}`
   const { isPrivateKeyPublic, PUBLIC_KEY_WALLET_TEXT } = await import('../wallet/known-keys.js')
   if (isPrivateKeyPublic(privateKey)) {
-    if (warn && !publicKeyWarned) {
+    if (!publicKeyWarned) {
       publicKeyWarned = true
       process.stderr.write(`[chain-insights] ${PUBLIC_KEY_WALLET_TEXT} It is not used.\n`)
     }
@@ -363,12 +363,9 @@ async function usableWalletPrivateKey(warn = true): Promise<`0x${string}` | null
 }
 let publicKeyWarned = false
 
-export class WalletProofRequiredError extends Error {}
-
 export async function createConfiguredGraphMcpFetch(
   config: Pick<InvestigatorConfig, 'graphMcpAuthToken' | 'graphMcpMode'>,
-  session?: ProxySession,
-  { requireWalletProof = false } = {}
+  session?: ProxySession
 ): Promise<FetchLike> {
   const baseFetch = sessionFetch(fetch, session)
   const authToken = config.graphMcpMode === 'debug' ? config.graphMcpAuthToken?.trim() : undefined
@@ -377,10 +374,7 @@ export async function createConfiguredGraphMcpFetch(
       'Chain Insights Graph debug mode requires graphMcpAuthToken. Run `cia access-key set <key>` or `cia debug on --token <token>`.'
     )
   }
-  const privateKey = await usableWalletPrivateKey(!requireWalletProof)
-  if (requireWalletProof && !privateKey) {
-    throw new WalletProofRequiredError('A signing wallet is required to remove shared sessions.')
-  }
+  const privateKey = await usableWalletPrivateKey()
   if (authToken) {
     // Debug mode still proves the wallet, so the server can read the
     // subscription of the caller (subscription_status) from the proof.
