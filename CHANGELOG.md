@@ -4,8 +4,15 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-13
+
+### Added
+
+- In mining mode cia asks the hosted server for receipts with `X-CIA-Receipt: 2`. A receipt then also carries `rows_sha256`: a fingerprint of the answer without the parts that report time and the bill, so the same answer asked for again has the same `rows_sha256`. `cia mining show --json` lists it with the other receipt fields.
+
 ### Fixed
 
+- A receipt is kept whole. cia kept only the eleven receipt fields it knew, so a field the hosted server added and signed was dropped from the session file, and `cia mining show` counted a valid receipt as not valid. Every field the server sends is now stored and checked; receipts already recorded check as before. The session file stays at format version 2.
 - `meta_help` describes `meta_token_lookup` as it answers: the contracts that carry a ticker, 15 a page, with the creator of the first 10.
 - The test suite no longer reaches the hosted server. The `cia wallet create` test sent a real free-tier link to `https://mcp.chain-insights.ai/` on every run, linking a throwaway key to a throwaway wallet; it now sends it to a local stand-in server. Every test now fails when it sends a request to a host other than this machine, also from a `cia` child process.
 

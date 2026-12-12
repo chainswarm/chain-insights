@@ -5,7 +5,8 @@
 //
 // The file format and the `--json` shapes are a public contract, written down
 // in docs/mcp-proxy.md ("Mining mode: local session files"). A change to
-// either raises MINING_FORMAT_VERSION.
+// either raises MINING_FORMAT_VERSION. A receipt is kept as the hosted server
+// sent it, so a field the server adds to a receipt does not raise it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash, type UUID } from 'node:crypto'
 import { appendFile, chmod, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'

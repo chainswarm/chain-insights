@@ -14,22 +14,50 @@ export const RECEIPT_SCHEMA = 'tool-receipt/v1'
 export const RECEIPT_META_KEY = 'chain-insights/receipt'
 /** The request header that asks the hosted server for receipts. */
 export const RECEIPT_HEADER = 'X-CIA-Receipt'
+/**
+ * The value of RECEIPT_HEADER: the receipt fields this client asks for.
+ * `1` asks for the eleven fields of the first release. `2` also asks for
+ * `rows_sha256`, a fingerprint of the answer that stays the same when the
+ * same answer is asked for again. Either way the receipt is kept whole and
+ * checked over every field the server sent.
+ */
+export const RECEIPT_REQUEST_VERSION = '2'
 /** The tool whose answer carries one receipt per member. */
 const BATCH_TOOL = 'graph_query_batch'
 
+/** A JSON value, as a receipt field the client does not know may hold. */
+export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
+
+/**
+ * A receipt as the hosted server sent it. The known fields are checked and
+ * typed. Any other field is kept as it came, because the signature is over
+ * every field but `signature`: a receipt cut down to the known fields would
+ * no longer check.
+ */
 export interface ToolReceipt {
   schema: typeof RECEIPT_SCHEMA
   nonce: string
   tool: string
   arguments_sha256: string
   answer_sha256: string
+  /** The answer's fingerprint without the parts that report time and the bill. Absent from older receipts. */
+  rows_sha256?: string
   wallet: string
   tools_release: string
   answered_at: number
   charged: boolean
   key_id: string
   signature: string
+  /** A signed field this client does not know yet, kept as the server sent it. */
+  [field: string]: JsonValue | undefined
 }
+
+const KNOWN_FIELDS: ReadonlySet<string> = new Set([
+  'schema', 'nonce', 'tool', 'arguments_sha256', 'answer_sha256', 'rows_sha256',
+  'wallet', 'tools_release', 'answered_at', 'charged', 'key_id', 'signature',
+])
+// Deeper than this, a field is not part of a receipt.
+const MAX_FIELD_DEPTH = 32
 
 /** One call the hosted server answered, as the session file keeps it. */
 export interface ServedCall {
@@ -83,7 +111,23 @@ export function receiptSignedText(receipt: ToolReceipt): string {
 
 const HEX_64 = /^[0-9a-f]{64}$/
 
-/** Reads a receipt from outside input. Anything that is not one reads as null. */
+/** True for a value JSON can carry unchanged: no undefined, no function, no NaN or Infinity. */
+function isJsonValue(value: unknown, depth = 0): value is JsonValue {
+  if (depth > MAX_FIELD_DEPTH) return false
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return true
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.every((item) => isJsonValue(item, depth + 1))
+  if (isRecord(value) && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.values(value).every((item) => isJsonValue(item, depth + 1))
+  }
+  return false
+}
+
+/**
+ * Reads a receipt from outside input. Anything that is not one reads as null.
+ * The known fields are checked; every other field is kept, and must be a
+ * JSON value.
+ */
 export function parseReceipt(value: unknown): ToolReceipt | null {
   if (!isRecord(value) || value.schema !== RECEIPT_SCHEMA) return null
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null)
@@ -104,18 +148,26 @@ export function parseReceipt(value: unknown): ToolReceipt | null {
   ) {
     return null
   }
+  const rowsHash = value.rows_sha256
+  if (rowsHash !== undefined && (typeof rowsHash !== 'string' || !HEX_64.test(rowsHash))) return null
+  // Object.fromEntries keeps every key as a plain field, also one named __proto__.
+  const unknown = Object.entries(value).filter(([key]) => !KNOWN_FIELDS.has(key))
+  if (!unknown.every(([, field]) => isJsonValue(field))) return null
+  const rest: Record<string, JsonValue> = Object.fromEntries(unknown as [string, JsonValue][])
   return {
     schema: RECEIPT_SCHEMA,
     nonce,
     tool,
     arguments_sha256: argumentsHash,
     answer_sha256: answerHash,
+    ...(rowsHash === undefined ? {} : { rows_sha256: rowsHash }),
     wallet,
     tools_release: release,
     answered_at: value.answered_at as number,
     charged: value.charged,
     key_id: keyId,
     signature,
+    ...rest,
   }
 }
 

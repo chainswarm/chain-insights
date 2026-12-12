@@ -190,7 +190,7 @@ answer later and compare it.
 {"event":"header","format_version":2,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
 {"event":"turn","turn":1,"request":"Is this address an exchange deposit?","plan":"Check the deposit, then its sweeps","model":"claude","skills":["chain-insights-cypher"],"at":"2026-12-12T10:00:00.000Z"}
 {"event":"why","turn":1,"why":"Read the exchange role before any walk","at":"2026-12-12T10:00:01.000Z"}
-{"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"served":[{"tool":"graph_query","arguments":{"network":"robinhood","query":"USE topology MATCH (a:Address {address: \"0x0000000000000000000000000000000000000001\"}) RETURN a.exchange_role AS role"},"receipt":{"schema":"tool-receipt/v1","nonce":"000102030405060708090a0b0c0d0e0f","tool":"graph_query","arguments_sha256":"<64 hex>","answer_sha256":"<64 hex>","wallet":"0x00000000000000000000000000000000000000aa","tools_release":"1.4.0","answered_at":1797090002,"charged":false,"key_id":"56475aa75463474c","signature":"<base64>"}}],"at":"2026-12-12T10:00:02.000Z"}
+{"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"served":[{"tool":"graph_query","arguments":{"network":"robinhood","query":"USE topology MATCH (a:Address {address: \"0x0000000000000000000000000000000000000001\"}) RETURN a.exchange_role AS role"},"receipt":{"schema":"tool-receipt/v1","nonce":"000102030405060708090a0b0c0d0e0f","tool":"graph_query","arguments_sha256":"<64 hex>","answer_sha256":"<64 hex>","rows_sha256":"<64 hex>","wallet":"0x00000000000000000000000000000000000000aa","tools_release":"1.4.0","answered_at":1797090002,"charged":false,"key_id":"56475aa75463474c","signature":"<base64>"}}],"at":"2026-12-12T10:00:02.000Z"}
 ```
 
 **The `--json` output.** `cia mining list --json` prints one object:
@@ -218,6 +218,9 @@ it does not know.
   session of the list, and `receipts` to `cia mining show --json`.
 - A version 1 file is still listed and shown. Its calls have no `served`,
   so it holds no receipts.
+- A field the hosted server adds to a receipt, such as `rows_sha256`, does
+  not raise it: the receipt is kept as the server sent it (see
+  [Receipts](#receipts)).
 
 ### Receipts
 
@@ -232,15 +235,18 @@ sequenceDiagram
     participant S as hosted server
     participant V as any tool, later
     A->>P: tool call
-    P->>S: server call, "X-CIA-Receipt: 1"
+    P->>S: server call, "X-CIA-Receipt: 2"
     S-->>P: answer + signed receipt
     P->>P: writes the call, its arguments and the receipt to the session file
     V->>V: checks the receipt with the public key
 ```
 
 - With mining on, each request to the hosted server carries the header
-  `X-CIA-Receipt: 1`. With mining off the header is not sent, and no receipt
+  `X-CIA-Receipt: 2`. With mining off the header is not sent, and no receipt
   is made.
+- The value names the receipt fields the client asks for. `1` asks for the
+  eleven fields of the first release. `2` also asks for `rows_sha256`. cia
+  sends `2` since 0.112.0.
 - The receipt comes back in the answer's `_meta`, under
   `chain-insights/receipt`. The answer itself does not change.
 - A receipt is made for the wallet that proves your calls: your payment
@@ -282,12 +288,21 @@ the three check steps below hold for it as for any other call.
 | `tool` | the tool that was called |
 | `arguments_sha256` | SHA-256 of the call's arguments in the canonical form, in hex |
 | `answer_sha256` | SHA-256 of the answer's text parts joined by a line break, in hex. For a query of a batch: SHA-256 of the canonical form of that query's entry in the answer |
+| `rows_sha256` | only when the request asked with `X-CIA-Receipt: 2`: SHA-256, in hex, of the canonical form of the answer without the keys that report time and the bill (`elapsed_ms`, `billed_units`, `billed_by`, `timeout_seconds`, `chain.node_calls`). The same answer asked for again has the same `rows_sha256`, while `answer_sha256` changes with the time the query took |
 | `wallet` | the wallet the caller proved |
 | `tools_release` | the release of the server that answered |
 | `answered_at` | the time of the answer, in Unix seconds |
 | `charged` | `true` when the call was paid for, `false` on the free allowance |
 | `key_id` | the first 16 hex characters of the SHA-256 of the public key |
 | `signature` | Ed25519 signature over the canonical form of every other field, in base64 |
+
+**A receipt is kept whole.** The session file keeps every field the server
+sent, also a field this release of cia does not know, and the signature is
+checked over all of them. A field the server adds later is part of the
+receipt's `tool-receipt/v1` schema, not of the session file's format, so it
+does not raise `format_version`. A reader of the file should keep and check
+a receipt's fields the same way. cia 0.111.1 and older keep only the eleven
+known fields, so they count a receipt with `rows_sha256` as not valid.
 
 **The canonical form** is RFC 8785, the JSON Canonicalization Scheme: object
 keys sorted, no spaces, UTF-8, numbers and strings written as
@@ -329,7 +344,8 @@ wallet: 0x00000000000000000000000000000000000000aa
 
 What a verifier decides beyond the three steps is its own: whether a nonce
 was seen before, how old `answered_at` may be, and whether a replay of the
-call gives the same `answer_sha256`.
+call gives the same `rows_sha256` (or, for a receipt without it, the same
+`answer_sha256`).
 
 **Bind a session to its owner.** `cia mining bind <text>` lets you sign a
 binding text so another tool can show that your recorded sessions are yours.
