@@ -11,6 +11,9 @@ export default defineConfig({
           // starts; a test run must never write there.
           env: { CHAIN_INSIGHTS_SKILL_REFRESH: '0' },
           include: ['tests/**/*.test.ts'],
+          // No test reaches a host other than this machine: a request to one
+          // is refused and fails the test that sent it.
+          setupFiles: ['tests/setup/offline.ts'],
         },
       },
     ],

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { execFileSync, execSync, spawnSync } from 'node:child_process'
+import { execFileSync, execSync, spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import {
   copyFileSync,
   existsSync,
@@ -11,11 +13,30 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { LINKED_TEXT } from '../src/wallet/free-key-link.js'
 
 const srcCli = join(process.cwd(), 'src', 'cli.ts')
 const tsxLoader = join(process.cwd(), 'node_modules', 'tsx', 'dist', 'loader.mjs')
 const cliBin = join(process.cwd(), 'bin', 'cli.js')
 const cli = `node ${JSON.stringify(cliBin)}`
+
+/** Runs node with the arguments and stdin, without blocking this process (a local stand-in server must answer meanwhile). */
+function runWithInput(
+  args: string[],
+  input: string,
+  env: NodeJS.ProcessEnv
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, { env })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+    child.on('error', reject)
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+    child.stdin.end(input)
+  })
+}
 
 const commandHelpPaths: string[][] = [
   [],
@@ -395,26 +416,41 @@ describe('CLI scaffold (FOUND-02)', () => {
     }
   })
 
-  it('wallet create stores the wallet only after backup confirmation', () => {
+  it('wallet create stores the wallet only after backup confirmation, then links the free-tier key', async () => {
     const home = mkdtempSync(join(tmpdir(), 'chain-insights-wallet-create-'))
+    // A local stand-in for the graph endpoint: the free-tier link goes here,
+    // never to the hosted server.
+    const links: { url: string; body: string }[] = []
+    const server = createServer((request, response) => {
+      let body = ''
+      request.on('data', (chunk) => (body += chunk))
+      request.on('end', () => {
+        links.push({ url: request.url ?? '', body })
+        response.writeHead(request.url === '/free-key/link' ? 204 : 404)
+        response.end()
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`
     try {
-      const result = spawnSync(
-        process.execPath,
+      const result = await runWithInput(
         ['--import', tsxLoader, srcCli, 'wallet', 'create'],
-        {
-          encoding: 'utf8',
-          input: 'BACKED UP\n',
-          env: { ...process.env, HOME: home, NO_COLOR: '1' },
-        }
+        'BACKED UP\n',
+        { ...process.env, HOME: home, NO_COLOR: '1', CHAIN_INSIGHTS_GRAPH_MCP_ENDPOINT: endpoint }
       )
       expect(result.status).toBe(0)
       expect(result.stderr).toContain('BACK UP YOUR PRIVATE KEY NOW')
       expect(result.stderr).toMatch(/Type BACKED UP to continue:[\s\S]*> \n$/)
       expect(result.stdout).toContain('Wallet created: 0x')
       expect(result.stdout).toContain('Encrypted local copy:')
+      expect(result.stdout).toContain(LINKED_TEXT)
       expect(result.stdout).toContain('Next: cia wallet ready')
       expect(existsSync(join(home, '.chain-insights', 'wallet.json'))).toBe(true)
+      expect(links.map((link) => link.url)).toEqual(['/free-key/link'])
+      const wallet = /Wallet created: (0x[0-9a-fA-F]{40})/.exec(result.stdout)?.[1]
+      expect(JSON.parse(links[0]!.body).wallet).toBe(wallet?.toLowerCase())
     } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
       rmSync(home, { recursive: true, force: true })
     }
   })

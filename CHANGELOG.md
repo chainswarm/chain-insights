@@ -4,6 +4,10 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The test suite no longer reaches the hosted server. The `cia wallet create` test sent a real free-tier link to `https://mcp.chain-insights.ai/` on every run, linking a throwaway key to a throwaway wallet; it now sends it to a local stand-in server. Every test now fails when it sends a request to a host other than this machine, also from a `cia` child process.
+
 ## [0.111.1] - 2026-12-12
 
 ### Changed
