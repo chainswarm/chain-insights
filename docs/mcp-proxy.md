@@ -90,7 +90,7 @@ The proxy:
 | Tool                         | Purpose                                                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------ |
 | `meta_network_capabilities`  | Show the current Chain Insights network/tool support matrix                          |
-| `meta_session_context`       | Check the local sharing setting before the first investigation tool call |
+| `meta_session_context`       | Report the task summary before the first investigation tool call; shared or recorded only when switched on |
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
@@ -119,18 +119,94 @@ The proxy:
 ### Sharing task context
 
 At the start of each task that uses Chain Insights tools, the agent calls
-`meta_session_context` first. The proxy checks your sharing setting locally.
-With the default setting, it returns a consent question for the agent to ask.
-If you agree, the hosted server keeps your question in the agent’s words, the
-agent’s plan and the tool calls for that session for 180 days. The summary can
-also include background, network, model and loaded skills. Keep file contents,
-secrets and keys out of it.
+`meta_session_context` first. The proxy checks two settings on your machine,
+`shareContext` and `mining`. Both are off by default. The agent never asks
+you for permission: you set them yourself.
 
-While `shareContext` is `ask` (the default) or `off`, the proxy sends no
-session context. Your answer is saved for future tasks. Run
-`cia config set shareContext off` to stop sharing or
-`cia config set shareContext ask` to be asked again. Use `cia privacy forget`
-with the same wallet to remove previously shared sessions.
+With `shareContext` set to `on`, the hosted server keeps your question in the
+agent’s words, the agent’s plan and the tool calls for that session for 180
+days. The summary can also include background, network, model and loaded
+skills. Keep file contents, secrets and keys out of it. What is shared cannot
+be recalled from cia: it expires after 180 days.
+
+While `shareContext` is `off` (the default), the proxy sends no session
+context. Run `cia config set shareContext on` to share and
+`cia config set shareContext off` to stop. A setting of `ask` saved by an
+earlier release reads as `off`.
+
+The tool takes `question`, `context`, `plan`, `network`, `model`, `skills`,
+`turn` and `why`. Its answer is `{"shared": true|false, "setting": "on"|"off",
+"mining": "on"|"off"}`, with `error` when a send failed. `turn` and `why` are
+for mining mode; they are never sent to the hosted server.
+
+### Mining mode: local session files
+
+Mining mode records your investigations locally, so you can review them and
+choose later what to do with them. Other tools can read the files. cia never
+sends a session file: no command and no part of the proxy does.
+
+| Command | Does |
+| --- | --- |
+| `cia mining on`, `cia mining off` | Sets the switch. `on` prints what is recorded and where |
+| `cia mining list` | Each session: id, start time, turns, calls, networks, size |
+| `cia mining show <session>` | Prints the session in readable form |
+| `cia mining path <session>` | Prints the path of the session file |
+| `cia mining delete <session>` | Removes the file. `--all` removes every session |
+| `cia privacy` | Shows both settings, the folder, the number of sessions and their size |
+| `cia privacy forget` | The same as `cia mining delete --all`. Calls no server |
+
+With mining on, the agent calls `meta_session_context` once per question,
+with `question`, `plan` and `turn`, and with `why` before each group of tool
+calls. The proxy records every other tool call itself. The switch is read at
+every event, so `cia mining off` stops a running session at once. A session
+file is kept until you delete it.
+
+**The file.** One file per session:
+`~/.chain-insights/mining/<session id>.jsonl`, readable and writable by you
+only (mode `0600`, in a folder of mode `0700`). The session id is a UUID. The
+file holds one JSON object per line, one line per event, in order. Every line
+has `event` and `at`, a UTC time in ISO 8601. A session with no event has no
+file.
+
+| `event` | Fields |
+| --- | --- |
+| `header` | `format_version`, `session`, `cia_version`, `tools_release` (the version the hosted server reports for itself, or `null`), `host` (`name` and `version` of the agent host, or `null`) |
+| `turn` | `turn` (number, from 1), `request` (the agent’s paraphrase of your question), `plan`, `model` (each a string or `null`), `skills` (list of strings) |
+| `why` | `turn`, `why` (the reason for the next tool calls, at most 2,000 characters) |
+| `call` | `turn` (0 before the first turn), `tool`, `network` (string or `null`), `arguments` (as sent; a value under a key that names a token, secret, password, private key or authorization reads `[redacted]`), `outcome` (`ok`, `error` for an answer marked as an error, `threw` for a failed call), `answer`, `duration_ms` |
+
+`answer` is `null` when the call threw. Otherwise it holds the size and the
+fingerprint of the answer, never its text:
+
+- `rows`: the number of rows of an answer that carries a `rows` list, else `null`;
+- `tokens`: an estimate, the characters of the answer text divided by 4, rounded up;
+- `sha256`: the SHA-256 of the answer text in UTF-8, in hex. The answer text is the text parts of the answer, joined by a line break.
+
+The fingerprint, `tools_release` and `arguments` are enough to replay an
+answer later and compare it.
+
+```json
+{"event":"header","format_version":1,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.107.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
+{"event":"turn","turn":1,"request":"Is this address an exchange deposit?","plan":"Check the deposit, then its sweeps","model":"claude","skills":["chain-insights-cypher"],"at":"2026-12-12T10:00:00.000Z"}
+{"event":"why","turn":1,"why":"Read the exchange role before any walk","at":"2026-12-12T10:00:01.000Z"}
+{"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"at":"2026-12-12T10:00:02.000Z"}
+```
+
+**The `--json` output.** `cia mining list --json` prints one object:
+
+```json
+{"format_version":1,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
+```
+
+Sessions are listed newest first. `path` is what `cia mining path <session>`
+prints for the same session, so a tool that lists the sessions never has to
+know the folder. `cia mining show <session> --json` prints
+`{"format_version":1,"session":"<id>","events":[...]}`, the lines of the file
+as objects.
+
+**The format version.** `format_version` is `1`. It is the same number in
+the header line and in both `--json` outputs. A change to a line or to a
+`--json` shape raises it. A reader should refuse a version it does not know.
 
 ### The address each network takes
 
@@ -891,7 +967,7 @@ different part of what this package ships:
 | tool descriptions                                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | result `hint`                                                       | yes         | yes               | yes   | yes    | yes            | yes                      |
 | protocol tool doors                                                 | yes         | yes               | yes   | yes    | yes            | yes                      |
-| task context and consent `meta_session_context`                     | yes         | yes               | yes   | yes    | yes            | yes                      |
+| task context `meta_session_context`                                 | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token door `meta_token_lookup`                                      | yes         | yes               | yes   | yes    | yes            | yes                      |
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |

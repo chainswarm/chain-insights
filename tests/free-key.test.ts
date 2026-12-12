@@ -55,7 +55,7 @@ describe('the free-tier key', () => {
 
     await freeKey.announceFreeKeyForSetup(print)
     notice.printFirstRunNotice('off', print)
-    notice.printFirstRunNotice('ask', print)
+    notice.printFirstRunNotice(undefined, print)
     notice.printFirstRunNotice('on', print)
     printed.push(
       freeKey.FREE_KEY_SETUP_TEXT,

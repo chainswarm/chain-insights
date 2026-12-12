@@ -52,6 +52,8 @@ function parseStoredConfig(stored: Record<string, unknown>): InvestigatorConfig 
   const saved = typeof stored.graphMcpEndpoint === 'string' ? stored.graphMcpEndpoint : undefined
   const choice = savedGraphMcpEndpointChoice(saved)
   const { graphMcpEndpoint: _ignored, ...rest } = stored
+  // Earlier releases stored `ask` here. It never shared anything, so it reads as `off`.
+  if (rest.shareContext === 'ask') rest.shareContext = 'off'
   return parseInvestigatorConfig(choice ? { ...rest, graphMcpEndpoint: choice } : rest)
 }
 
@@ -90,6 +92,11 @@ export async function loadConfig(): Promise<InvestigatorConfig> {
 /** Sharing can be switched off by a separate CLI process between requests. */
 export async function readShareContext(): Promise<InvestigatorConfig['shareContext']> {
   return (await loadStoredConfig()).shareContext
+}
+
+/** Recording can be switched off by a separate CLI process between tool calls. */
+export async function readMining(): Promise<InvestigatorConfig['mining']> {
+  return (await loadStoredConfig()).mining
 }
 
 export async function saveConfig(updates: Partial<InvestigatorConfig>): Promise<void> {

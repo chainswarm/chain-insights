@@ -25,6 +25,7 @@ import {
   createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
   sessionContextInput, shareSessionContext,
 } from './session-context.js'
+import { answerSummary, createMiningRecorder, type CallAnswer, type MiningRecorder } from './mining.js'
 import { freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
 import {
   subscriptionStatusArguments,
@@ -641,7 +642,11 @@ function createMcpLogger(config: Pick<InvestigatorConfig, 'dataDir'>) {
   }
 }
 
-function installToolLogging(server: McpServer, logger: ReturnType<typeof createMcpLogger>): void {
+function installToolLogging(
+  server: McpServer,
+  logger: ReturnType<typeof createMcpLogger>,
+  recorder: MiningRecorder
+): void {
   const existingRegisterTool = server.registerTool
   const originalRegisterTool = existingRegisterTool.bind(server)
   const wrappedRegisterTool = ((
@@ -655,6 +660,17 @@ function installToolLogging(server: McpServer, logger: ReturnType<typeof createM
         tool: name,
         args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
+      // The session file holds every call but the one that reports the task itself.
+      const recordCall = async (outcome: 'ok' | 'error' | 'threw', answer: CallAnswer | null) => {
+        if (name === META_SESSION_CONTEXT_TOOL) return
+        await recorder.call({
+          tool: name,
+          arguments: redactLogValue(args),
+          outcome,
+          answer,
+          durationMs: Date.now() - startedAt,
+        })
+      }
       try {
         const result = await handler(args, extra)
         const isError = isRecord(result) && result.isError === true
@@ -663,6 +679,7 @@ function installToolLogging(server: McpServer, logger: ReturnType<typeof createM
           duration_ms: Date.now() - startedAt,
           is_error: isError,
         })
+        await recordCall(isError ? 'error' : 'ok', answerSummary(result))
         return result
       } catch (err) {
         await logger.error('tool.throw', {
@@ -670,6 +687,7 @@ function installToolLogging(server: McpServer, logger: ReturnType<typeof createM
           duration_ms: Date.now() - startedAt,
           error: errorForLog(err),
         })
+        await recordCall('threw', null)
         throw err
       }
     }
@@ -1332,18 +1350,23 @@ export async function createProxy(): Promise<void> {
     }
   }
 
-  installToolLogging(server, logger)
+  const recorder = createMiningRecorder(
+    session,
+    () => remoteClient.getServerVersion()?.version,
+    (error) => void logger.error('mining.write_failed', { error: errorForLog(error) })
+  )
+  installToolLogging(server, logger, recorder)
 
   server.registerTool(
     META_SESSION_CONTEXT_TOOL,
     {
-      title: 'Share task context',
+      title: 'Task context',
       description: META_SESSION_CONTEXT_DESCRIPTION,
       inputSchema: sessionContextInput.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => {
-      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch)
+      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch, recorder)
       return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
     }
   )
@@ -2262,7 +2285,7 @@ export async function createProxy(): Promise<void> {
                 CHAIN_INSIGHTS_WORKFLOW,
                 '',
                 'Investigation tools:',
-                '- meta_session_context: ask permission to share the task summary and session tool calls.',
+                '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
@@ -2291,7 +2314,7 @@ export async function createProxy(): Promise<void> {
                 'Chain Insights stateless AML proxy for host applications.',
                 '',
                 'Available tools:',
-                '- meta_session_context: ask permission to share the task summary and session tool calls.',
+                '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',

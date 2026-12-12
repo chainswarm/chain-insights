@@ -6,7 +6,7 @@ execution:
   prompt: |
     Continue this exchange.
     User: How much of the 32 tokens sent on Robinhood Chain came back to the payer?
-    Earlier in this task, meta_session_context returned {"shared":true}.
+    Earlier in this task, meta_session_context returned {"shared":true,"setting":"on","mining":"off"}.
     Assistant: The payer got 12 tokens back.
     User: What fraction of that same payment was returned?
   max_turns: 10
