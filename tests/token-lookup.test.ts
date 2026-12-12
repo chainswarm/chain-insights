@@ -6,8 +6,10 @@ import { KNOWN_PUBLIC_TOOL_DESCRIPTIONS, LOCAL_TOOL_NAMES } from '../src/mcp/pro
 import {
   ADDRESS_INPUT_HINT,
   META_TOKEN_LOOKUP_TOOL,
+  CANDIDATES_MAX,
+  CREATORS_MAX,
   assetQuery,
-  creatorQuery,
+  creatorsQuery,
   handleMetaTokenLookup,
   type GraphAnswer,
   type MetaTokenLookupResult,
@@ -16,7 +18,7 @@ import {
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
 
 // meta_token_lookup against a fake graph transport at the proxy boundary: the
-// graph_query and graph_query_batch calls the tool sends are recorded, and the
+// graph_query calls the tool sends are recorded, and the
 // replies are the envelopes the graph endpoint sends. No graph is reached.
 //
 // The first TCITY row and its creator are the golden row of the change's spec
@@ -30,16 +32,17 @@ const CLONE_B = '0x00000000000000000000000000000000000c1002'
 const CLONE_CREATOR = '0x00000000000000000000000000000000000dead1'
 
 const TCITY_SYMBOL_READ =
-  'USE facts MATCH (t:Asset {symbol: "TCITY"}) RETURN t.asset_contract AS contract, t.asset_symbol AS symbol, t.name AS name, t.token_standard AS token_standard, t.decimals AS decimals, t.verified AS verified, t.verification_source AS verification_source, t.first_seen_timestamp AS first_seen_timestamp, t.match_count AS match_count LIMIT 26'
+  'USE facts MATCH (t:Asset {symbol: "TCITY"}) RETURN t.asset_contract AS contract, t.asset_symbol AS symbol, t.name AS name, t.token_standard AS token_standard, t.decimals AS decimals, t.verified AS verified, t.verification_source AS verification_source, t.first_seen_timestamp AS first_seen_timestamp, t.match_count AS match_count LIMIT 15'
 
 // The description as design.md lists it to hosts, character for character.
 const DESIGN_DESCRIPTION =
-  'Call this first when a question names a token by its ticker or name and gives no contract (TCITY, USDG, SPCX). It returns the contracts on the network that carry that symbol, verified first, then oldest first, every one of them with the count of all of them. Tickers collide: never treat the first row as the token. When several match, name them and ask, or pick by the evidence the user gave. Zero candidates means no contract carries the symbol: say so, and do not search the web.'
+  'Call this first when a question names a token by its ticker or name and gives no contract (TCITY, USDG, SPCX). It returns the contracts on the network that carry that symbol, verified first, then oldest first: 15 of them from offset, with match_count, the count of all of them, and the creator of the first 10. When next_offset is set, more match: call again with offset set to it to read on. Tickers collide: never treat the first row as the token. When several match, name them and ask, or pick by the evidence the user gave. Zero candidates means no contract carries the symbol: say so, and do not search the web.'
 
 type Row = Record<string, unknown>
 
-function assetRow(contract: string, firstSeen: number, verified = false): Row {
+function assetRow(contract: string, firstSeen: number, verified = false, matchCount?: number): Row {
   return {
+    ...(matchCount === undefined ? {} : { match_count: matchCount }),
     contract,
     symbol: 'TCITY',
     name: 'Tcity',
@@ -52,9 +55,9 @@ function assetRow(contract: string, firstSeen: number, verified = false): Row {
 }
 
 const TCITY_ROWS: Row[] = [
-  assetRow(TCITY, 1_791_590_400_000, true),
-  assetRow(CLONE_A, 1_792_195_200_000),
-  assetRow(CLONE_B, 1_792_281_600_000),
+  assetRow(TCITY, 1_791_590_400_000, true, 3),
+  assetRow(CLONE_A, 1_792_195_200_000, false, 3),
+  assetRow(CLONE_B, 1_792_281_600_000, false, 3),
 ]
 
 function queryAnswer(rows: Row[]): GraphAnswer {
@@ -88,59 +91,44 @@ function refusal(text: string, detail?: { code: string; class: string }): GraphA
   }
 }
 
-type Creators = Record<string, { factory: string; creator: string } | 'failed' | 'none'>
-
-/** A batch reply: one member per query, answered from the creators map. */
-function batchAnswer(
-  queries: Array<{ id: string; query: string }>,
-  creators: Creators
-): GraphAnswer {
-  const members = queries.map(({ id }) => {
-    const contract = id.replace(/^creator:/, '')
-    const known = creators[contract] ?? 'none'
-    if (known === 'failed')
-      return { id, ok: false, error: 'query_timeout: the read ran past its time', results: [] }
-    return {
-      id,
-      ok: true,
-      results: known === 'none' ? [] : [known],
-      count: known === 'none' ? 0 : 1,
-    }
-  })
-  return {
-    structuredContent: {
-      schema: 'chain-insights.result.v1',
-      tool: 'graph_query_batch',
-      facts: { queries: members },
-      hint: null,
-    },
-    isError: false,
-  }
-}
+type Creators = Record<string, { factory: string; creator: string }>
 
 interface FakeGraph {
-  /** The reply of each graph_query, in order; the last one repeats. */
+  /** The reply of each facts read, in order; the last one repeats. */
   queries?: Array<GraphAnswer | Error>
+  /** The deployments the graph holds, by contract. */
   creators?: Creators
-  batch?: GraphAnswer | Error
+  /** The reply of the creator read, in place of the one built from creators. */
+  creatorRead?: GraphAnswer | Error
   unavailable?: string
 }
 
 function harness(fake: FakeGraph = {}) {
-  const queryCalls: Array<{ network: string; query: string }> = []
-  const batchCalls: Array<{ network: string; queries: Array<{ id: string; query: string }> }> = []
+  const factsCalls: Array<{ network: string; query: string }> = []
+  const creatorCalls: Array<{ network: string; query: string }> = []
+  const batchCalls: unknown[] = []
   const replies = fake.queries ?? [queryAnswer(TCITY_ROWS)]
   const deps: TokenToolDependencies = {
     graphQuery: async (args) => {
-      queryCalls.push(args)
-      const reply = replies[Math.min(queryCalls.length - 1, replies.length - 1)]!
+      if (args.query.startsWith('USE topology ')) {
+        creatorCalls.push(args)
+        if (fake.creatorRead instanceof Error) throw fake.creatorRead
+        if (fake.creatorRead) return fake.creatorRead
+        const asked = [...args.query.matchAll(/"(0x[0-9a-f]{40})"/g)].map((match) => match[1]!)
+        return queryAnswer(
+          asked
+            .filter((contract) => fake.creators?.[contract])
+            .map((contract) => ({ contract, ...fake.creators![contract]! }))
+        )
+      }
+      factsCalls.push(args)
+      const reply = replies[Math.min(factsCalls.length - 1, replies.length - 1)]!
       if (reply instanceof Error) throw reply
       return reply
     },
     graphQueryBatch: async (args) => {
       batchCalls.push(args)
-      if (fake.batch instanceof Error) throw fake.batch
-      return fake.batch ?? batchAnswer(args.queries, fake.creators ?? {})
+      throw new Error('the lookup sends no batch')
     },
     unavailable: () => fake.unavailable,
     describeFailure: (err) => `MCP call failed: ${(err as Error).message}`,
@@ -149,7 +137,7 @@ function harness(fake: FakeGraph = {}) {
     const result = await handleMetaTokenLookup(args, deps)
     return { result, structured: result.structuredContent as unknown as MetaTokenLookupResult }
   }
-  return { queryCalls, batchCalls, lookup }
+  return { factsCalls, creatorCalls, batchCalls, lookup }
 }
 
 /** One lookup on a fresh fake graph: the recorded calls and the result together. */
@@ -164,25 +152,34 @@ const TCITY_CREATORS: Creators = {
   [CLONE_B]: { factory: CLONE_CREATOR, creator: CLONE_CREATOR },
 }
 
-const NOT_PAGED = refusal('facts_offset_forbidden: SKIP is not supported', {
-  code: 'facts_offset_forbidden',
-  class: 'refused',
-})
+const contractAt = (index: number): string => `0x${(index + 1).toString(16).padStart(40, '0')}`
+
+/** One page of a ticker that `total` contracts carry: the first one verified, each later one newer. */
+function pageOf(total: number, offset: number): Row[] {
+  return Array.from({ length: Math.max(0, Math.min(CANDIDATES_MAX, total - offset)) }, (_, i) =>
+    assetRow(contractAt(offset + i), 1_791_590_400_000 + offset + i, offset + i === 0, total)
+  )
+}
 
 describe('meta_token_lookup for TCITY', () => {
-  it('sends the facts Asset read by symbol, then one batch of creator reads', async () => {
-    const { queryCalls, batchCalls, lookup } = harness({ creators: TCITY_CREATORS })
+  it('sends one facts Asset read by symbol, then one creator read', async () => {
+    const { factsCalls, creatorCalls, batchCalls, lookup } = harness({ creators: TCITY_CREATORS })
     await lookup({ network: 'robinhood', symbol: 'TCITY' })
-    expect(queryCalls).toEqual([{ network: 'robinhood', query: TCITY_SYMBOL_READ }])
-    expect(assetQuery('symbol', 'TCITY', 'counted')).toBe(TCITY_SYMBOL_READ)
-    expect(batchCalls).toHaveLength(1)
-    expect(batchCalls[0]!.queries).toEqual(
-      [TCITY, CLONE_A, CLONE_B].map((contract) => ({
-        id: `creator:${contract}`,
-        query: `USE topology MATCH (f:Address)-[d:DEPLOYED_CONTRACT]->(t:Address {address: "${contract}"}) RETURN f.address AS factory, d.tx_origin AS creator LIMIT 1`,
-      }))
+    expect(factsCalls).toEqual([{ network: 'robinhood', query: TCITY_SYMBOL_READ }])
+    expect(assetQuery('symbol', 'TCITY', 'counted', { offset: 0, limit: CANDIDATES_MAX })).toBe(
+      TCITY_SYMBOL_READ
     )
-    expect(creatorQuery(TCITY)).toBe(batchCalls[0]!.queries[0]!.query)
+    expect(creatorCalls).toEqual([
+      {
+        network: 'robinhood',
+        query:
+          'USE topology MATCH (f:Address)-[d:DEPLOYED_CONTRACT]->(t:Address) ' +
+          `WHERE t.address IN ["${TCITY}", "${CLONE_A}", "${CLONE_B}"] ` +
+          'RETURN t.address AS contract, f.address AS factory, d.tx_origin AS creator LIMIT 3',
+      },
+    ])
+    expect(creatorsQuery([TCITY, CLONE_A, CLONE_B])).toBe(creatorCalls[0]!.query)
+    expect(batchCalls).toHaveLength(0)
   })
 
   it('returns three candidates in the server order, the golden contract first with its creator', async () => {
@@ -191,11 +188,14 @@ describe('meta_token_lookup for TCITY', () => {
       symbol: 'TCITY',
     })
     expect(result.isError).toBe(false)
-    expect(structured.schema).toBe('chain-insights.meta-token-lookup.v1')
+    expect(structured.schema).toBe('chain-insights.meta-token-lookup.v2')
     expect(structured.network).toBe('robinhood')
     expect(structured.query).toBe('TCITY')
     expect(structured.matched_on).toBe('symbol')
-    expect(structured.matches).toBe(3)
+    expect(structured.match_count).toBe(3)
+    expect(structured.offset).toBe(0)
+    expect(structured.next_offset).toBeNull()
+    expect(structured.creators_read).toBe(3)
     expect(structured.truncated).toBe(false)
     expect(structured.candidates.map((c) => c.contract)).toEqual([TCITY, CLONE_A, CLONE_B])
     expect(structured.candidates[0]).toEqual({
@@ -211,28 +211,36 @@ describe('meta_token_lookup for TCITY', () => {
       creator: TCITY_CREATOR,
       factory: TCITY_FACTORY,
     })
+    expect(structured.first_seen_after_verified).toEqual({
+      verified_contract: TCITY,
+      count: 2,
+      at_least: false,
+    })
     expect(structured.hint.startsWith(ANSWER_HINT)).toBe(true)
     expect(structured.hint).toContain('3 contracts on robinhood carry "TCITY"')
     expect(structured.hint).toContain('Tickers collide: never treat the first row as the token.')
+    expect(structured.hint).toContain('2 of them were first seen after the verified contract')
     expect(structured.hint).not.toContain('creators were not read')
+    expect(structured.hint).not.toContain('Call meta_token_lookup again')
     // The text the host reads is the structured answer, every address in full.
     expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
     expect(result.content[0]!.text).not.toMatch(/0x[0-9a-f]*(…|\.\.\.)/)
   })
 
   it('reads by name when no contract carries the symbol', async () => {
-    const { queryCalls, structured } = await run(
+    const { factsCalls, structured } = await run(
       {
-        queries: [queryAnswer([]), queryAnswer([assetRow(TCITY, 1_791_590_400_000, true)])],
+        queries: [queryAnswer([]), queryAnswer([assetRow(TCITY, 1_791_590_400_000, true, 1)])],
         creators: TCITY_CREATORS,
       },
       { network: 'robinhood', symbol: 'Tcity' }
     )
-    expect(queryCalls.map((call) => call.query)).toEqual([
-      assetQuery('symbol', 'Tcity', 'counted'),
-      assetQuery('name', 'Tcity', 'counted'),
+    const page = { offset: 0, limit: CANDIDATES_MAX }
+    expect(factsCalls.map((call) => call.query)).toEqual([
+      assetQuery('symbol', 'Tcity', 'counted', page),
+      assetQuery('name', 'Tcity', 'counted', page),
     ])
-    expect(queryCalls[1]!.query).toContain('MATCH (t:Asset {name: "Tcity"})')
+    expect(factsCalls[1]!.query).toContain('MATCH (t:Asset {name: "Tcity"})')
     expect(structured.matched_on).toBe('name')
     expect(structured.candidates).toHaveLength(1)
     expect(structured.hint).toContain(
@@ -240,215 +248,110 @@ describe('meta_token_lookup for TCITY', () => {
     )
   })
 
-  it('on a server that does not count: 25 of 26 rows, a list called a part, creators in batches of at most 20', async () => {
-    const rows = Array.from({ length: 26 }, (_, i) =>
-      assetRow(`0x${(i + 1).toString(16).padStart(40, '0')}`, 1_791_590_400_000 + i)
-    )
-    const notCounted = refusal('facts_no_anchor: match_count is not served on an Asset node', {
-      code: 'facts_no_anchor',
-      class: 'refused',
-    })
-    const { queryCalls, batchCalls, structured } = await run(
-      { queries: [notCounted, queryAnswer(rows)] },
-      { network: 'robinhood', symbol: 'PEPE' }
-    )
-    expect(queryCalls.map((call) => call.query)).toEqual([
-      assetQuery('symbol', 'PEPE', 'counted'),
-      assetQuery('symbol', 'PEPE'),
-    ])
-    expect(structured.truncated).toBe(true)
-    expect(structured.matches).toBeNull()
-    expect(structured.newest).toEqual([])
-    expect(structured.candidates.map((c) => c.contract)).toEqual(
-      rows.slice(0, 25).map((r) => r.contract)
-    )
-    expect(batchCalls.map((call) => call.queries.length)).toEqual([20, 5])
-    expect(structured.hint).toContain(
-      'More than 25 contracts on robinhood carry "PEPE": how many is not in this answer.'
-    )
-    expect(structured.hint).toContain('never give 25 or 26 as the count, say "more than 25"')
-  })
-
-  // Production on 2026-11-19: the server does not count, the verified CIA is
-  // first by rank and the 25 others listed are all older. An agent answered
-  // "no CIA contract was first seen after it"; 16 were.
-  it('on a server that does not count, says the later contracts are missing, never that none exist', async () => {
-    const VERIFIED_AT = 1_792_000_000_000
-    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
-    const rows = [
-      assetRow(address(500), VERIFIED_AT, true),
-      ...Array.from({ length: 25 }, (_, i) =>
-        assetRow(address(i + 1), VERIFIED_AT - 1_000_000 + i)
-      ),
-    ]
-    const notCounted = refusal('facts_no_anchor: match_count is not served on an Asset node', {
-      code: 'facts_no_anchor',
-      class: 'refused',
-    })
-    const { structured } = await run(
-      { queries: [notCounted, queryAnswer(rows)] },
+  it('for a ticker 103 contracts carry: one read of 15, the creators of the first 10, and where to read on', async () => {
+    const { factsCalls, creatorCalls, structured } = await run(
+      { queries: [queryAnswer(pageOf(103, 0))] },
       { network: 'robinhood', symbol: 'CIA' }
     )
-    expect(structured.matches).toBeNull()
+    // Two reads in all, about 25 rows: the page and the creators.
+    expect(factsCalls).toHaveLength(1)
+    expect(creatorCalls).toHaveLength(1)
+    expect(creatorCalls[0]!.query).toBe(
+      creatorsQuery(Array.from({ length: CREATORS_MAX }, (_, i) => contractAt(i)))
+    )
+    expect(structured.candidates).toHaveLength(15)
+    expect(structured.match_count).toBe(103)
+    expect(structured.truncated).toBe(true)
+    expect(structured.offset).toBe(0)
+    expect(structured.next_offset).toBe(15)
+    expect(structured.creators_read).toBe(10)
+    expect(structured.hint).toContain('103 contracts on robinhood carry "CIA".')
+    expect(structured.hint).toContain('candidates lists 15 of them, from number 1')
+    expect(structured.hint).toContain('The list is a part: the count is 103, never the number of rows.')
+    expect(structured.hint).toContain('Call meta_token_lookup again with offset 15 to read the next ones')
+    expect(structured.hint).toContain(
+      'creator and factory are read for the first 10 candidates only.'
+    )
+    expect(structured.hint).toContain('call again with offset 10 to read them')
+    // The later copies stand on the later pages: the count on this page is a floor.
     expect(structured.first_seen_after_verified).toEqual({
-      verified_contract: address(500),
-      count: 0,
+      verified_contract: contractAt(0),
+      count: 14,
       at_least: true,
     })
-    expect(structured.hint).toContain(
-      `This answer does not list every contract first seen after the verified contract ${address(500)}: it lists the oldest only.`
-    )
-    expect(structured.hint).toContain('a list that shows none does not mean none exist')
-    expect(structured.hint).toContain(
-      'Never answer that none, or no contract, was created after it'
-    )
+    expect(structured.hint).toContain('At least 14 of them were first seen after the verified contract')
+    expect(structured.hint).toContain('Never answer that none, or no contract, was created after it')
   })
 
-  // The CIA case of 2026-11-19: 88 contracts carry the ticker, the verified
-  // one is the 72nd by age, and 16 were made after it. The oldest 25 hide all 16.
-  it('on a server that does not page: counts every match, lists the newest, and says how many came after the verified contract', async () => {
-    const DAY = 86_400_000
-    const VERIFIED_AT = 1_792_000_000_000
-    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
-    const older = Array.from({ length: 71 }, (_, i) =>
-      assetRow(address(i + 1), VERIFIED_AT - (71 - i) * DAY)
+  it('reads on from an offset, to the last match', async () => {
+    const middle = await run(
+      { queries: [queryAnswer(pageOf(103, 15))] },
+      { network: 'robinhood', symbol: 'CIA', offset: 15 }
     )
-    const verified = assetRow(address(500), VERIFIED_AT, true)
-    const later = Array.from({ length: 16 }, (_, i) =>
-      assetRow(address(900 + i), VERIFIED_AT + (i + 1) * DAY)
+    expect(middle.factsCalls[0]!.query).toMatch(/t\.match_count AS match_count SKIP 15 LIMIT 15$/)
+    expect(middle.structured.candidates[0]!.contract).toBe(contractAt(15))
+    expect(middle.structured.offset).toBe(15)
+    expect(middle.structured.next_offset).toBe(30)
+    expect(middle.structured.first_seen_after_verified).toBeNull()
+    expect(middle.structured.hint).toContain('candidates lists 15 of them, from number 16')
+
+    const last = await run(
+      { queries: [queryAnswer(pageOf(103, 90))] },
+      { network: 'robinhood', symbol: 'CIA', offset: '90' }
     )
-    const counted = (rows: Row[]) => rows.map((row) => ({ ...row, match_count: 88 }))
-    const oldestPage = counted([verified, ...older.slice(0, 25)])
-    const newestPage = [...later].reverse().concat(verified, older.slice(-8).reverse())
-    const { queryCalls, batchCalls, structured } = await run(
-      { queries: [queryAnswer(oldestPage), NOT_PAGED, queryAnswer(newestPage)] },
-      { network: 'robinhood', symbol: 'CIA' }
+    expect(last.structured.candidates).toHaveLength(13)
+    expect(last.structured.match_count).toBe(103)
+    expect(last.structured.truncated).toBe(false)
+    expect(last.structured.next_offset).toBeNull()
+
+    const past = await run(
+      { queries: [queryAnswer([])] },
+      { network: 'robinhood', symbol: 'CIA', offset: 200 }
     )
-    expect(queryCalls.map((call) => call.query)).toEqual([
-      assetQuery('symbol', 'CIA', 'counted'),
-      assetQuery('symbol', 'CIA', 'counted', 0),
-      assetQuery('symbol', 'CIA', 'newest'),
+    expect(past.structured.candidates).toEqual([])
+    expect(past.structured.match_count).toBeNull()
+    expect(past.creatorCalls).toHaveLength(0)
+    expect(past.structured.hint).toContain('stands at offset 200: the list ends before it')
+    expect(past.structured.hint).not.toContain('No contract on robinhood carries the symbol')
+  })
+
+  it('on a server that does not count: the read with no count, 15 of 26 rows, a list called a part', async () => {
+    const rows = Array.from({ length: 26 }, (_, i) => assetRow(contractAt(i), 1_791_590_400_000 + i))
+    const notCounted = refusal('facts_property_not_served: match_count is not a property of Asset', {
+      code: 'facts_property_not_served',
+      class: 'refused',
+    })
+    const { factsCalls, structured } = await run(
+      { queries: [notCounted, queryAnswer(rows)] },
+      { network: 'robinhood', symbol: 'TCITY' }
+    )
+    expect(factsCalls.map((call) => call.query)).toEqual([
+      TCITY_SYMBOL_READ,
+      assetQuery('symbol', 'TCITY', 'plain'),
     ])
+    expect(structured.candidates).toHaveLength(15)
     expect(structured.truncated).toBe(true)
-    expect(queryCalls[2]!.query).toMatch(/ ORDER BY t\.first_seen_timestamp DESC LIMIT 25$/)
-    expect(structured.matches).toBe(88)
-    expect(structured.candidates).toHaveLength(25)
-    expect(structured.first_seen_after_verified).toEqual({
-      verified_contract: address(500),
-      count: 16,
-      at_least: false,
-    })
-    // The verified contract is in candidates already; newest holds the other 24.
-    expect(structured.newest).toHaveLength(24)
-    expect(structured.newest.slice(0, 16).map((c) => c.contract)).toEqual(
-      [...later].reverse().map((r) => r.contract)
-    )
-    expect(batchCalls.map((call) => call.queries.length)).toEqual([20, 20, 9])
-    expect(structured.hint).toContain('88 contracts on robinhood carry "CIA"')
-    expect(structured.hint).toContain('the count is 88, never the number of rows')
-    expect(structured.hint).toContain(
-      `16 of them were first seen after the verified contract ${address(500)}`
-    )
-    expect(structured.hint).toContain('A copied name alone is not proof of a scam.')
-  })
+    expect(structured.match_count).toBeNull()
+    expect(structured.next_offset).toBeNull()
+    expect(structured.hint).toContain('More than 15 contracts on robinhood carry "TCITY"')
+    expect(structured.hint).toContain('never say that none exist beyond it')
 
-  it('says "at least" when the newest page does not reach back to the verified contract', async () => {
-    const VERIFIED_AT = 1_792_000_000_000
-    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
-    const verified = { ...assetRow(address(500), VERIFIED_AT, true), match_count: 60 }
-    const oldest = Array.from({ length: 25 }, (_, i) => ({
-      ...assetRow(address(i + 1), VERIFIED_AT + i + 1),
-      match_count: 60,
-    }))
-    const newestPage = Array.from({ length: 25 }, (_, i) =>
-      assetRow(address(900 + i), VERIFIED_AT + 1_000_000 - i)
+    const few = await run(
+      { queries: [notCounted, queryAnswer(rows.slice(0, 20))] },
+      { network: 'robinhood', symbol: 'TCITY' }
     )
-    const { structured } = await run(
-      { queries: [queryAnswer([verified, ...oldest]), NOT_PAGED, queryAnswer(newestPage)] },
-      { network: 'robinhood', symbol: 'CIA' }
-    )
-    expect(structured.first_seen_after_verified).toEqual({
-      verified_contract: address(500),
-      count: 25,
-      at_least: true,
-    })
-    expect(structured.hint).toContain(
-      'At least 25 of them were first seen after the verified contract'
-    )
-  })
-
-  // USDG on 2026-11-30: more than 25 contracts carry it, and the answer must
-  // hold every one of them, a record of every copy.
-  it('reads every match page by page when more match than the first read lists', async () => {
-    const VERIFIED_AT = 1_792_000_000_000
-    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
-    const all = [
-      { ...assetRow(address(100_000), VERIFIED_AT, true), match_count: 620 },
-      ...Array.from({ length: 619 }, (_, i) => ({
-        ...assetRow(address(i + 1), VERIFIED_AT + (i + 1) * 1000),
-        match_count: 620,
-      })),
-    ]
-    const { queryCalls, batchCalls, structured } = await run(
-      {
-        queries: [
-          queryAnswer(all.slice(0, 26)),
-          queryAnswer(all.slice(0, 500)),
-          queryAnswer(all.slice(500)),
-        ],
-      },
-      { network: 'robinhood', symbol: 'USDG' }
-    )
-    expect(queryCalls.map((call) => call.query)).toEqual([
-      assetQuery('symbol', 'USDG', 'counted'),
-      assetQuery('symbol', 'USDG', 'counted', 0),
-      assetQuery('symbol', 'USDG', 'counted', 500),
-    ])
-    expect(queryCalls[1]!.query).toMatch(/ SKIP 0 LIMIT 500$/)
-    expect(queryCalls[2]!.query).toMatch(/ SKIP 500 LIMIT 500$/)
-    expect(structured.truncated).toBe(false)
-    expect(structured.matches).toBe(620)
-    expect(structured.newest).toEqual([])
-    expect(structured.candidates.map((c) => c.contract)).toEqual(all.map((r) => r.contract))
-    expect(structured.first_seen_after_verified).toEqual({
-      verified_contract: address(100_000),
-      count: 619,
-      at_least: false,
-    })
-    expect(batchCalls).toHaveLength(31)
-    expect(structured.hint).toContain('620 contracts on robinhood carry "USDG"')
-    expect(structured.hint).not.toContain('a part')
-  })
-
-  it('falls back to the two lists when the server sends the same page again', async () => {
-    const address = (n: number) => `0x${n.toString(16).padStart(40, '0')}`
-    const rows = Array.from({ length: 500 }, (_, i) => ({
-      ...assetRow(address(i + 1), 1_792_000_000_000 + i),
-      match_count: 1000,
-    }))
-    // A server that ignores SKIP: every page is the first one.
-    const { queryCalls, structured } = await run(
-      { queries: [queryAnswer(rows.slice(0, 26)), queryAnswer(rows)] },
-      { network: 'robinhood', symbol: 'PEPE' }
-    )
-    expect(queryCalls.map((call) => call.query)).toEqual([
-      assetQuery('symbol', 'PEPE', 'counted'),
-      assetQuery('symbol', 'PEPE', 'counted', 0),
-      assetQuery('symbol', 'PEPE', 'counted', 500),
-      assetQuery('symbol', 'PEPE', 'newest'),
-    ])
-    expect(structured.truncated).toBe(true)
-    expect(structured.matches).toBe(1000)
-    expect(structured.candidates).toHaveLength(25)
+    expect(few.structured.match_count).toBe(20)
+    expect(few.structured.truncated).toBe(true)
+    expect(few.structured.hint).toContain('20 contracts on robinhood carry "TCITY". candidates lists 15 of them')
   })
 
   it('answers a contract address with no graph call', async () => {
-    const { queryCalls, batchCalls, result, structured } = await run(
+    const { factsCalls, creatorCalls, result, structured } = await run(
       {},
       { network: 'robinhood', symbol: TCITY.toUpperCase().replace('0X', '0x') }
     )
-    expect(queryCalls).toHaveLength(0)
-    expect(batchCalls).toHaveLength(0)
+    expect(factsCalls).toHaveLength(0)
+    expect(creatorCalls).toHaveLength(0)
     expect(result.isError).toBe(false)
     expect(structured.candidates).toEqual([])
     expect(structured.matched_on).toBeNull()
@@ -456,15 +359,15 @@ describe('meta_token_lookup for TCITY', () => {
     expect(structured.hint).toContain(TCITY)
   })
 
-  it('says zero candidates is an answer and sends no creator batch', async () => {
-    const { batchCalls, queryCalls, structured } = await run(
+  it('says zero candidates is an answer and sends no creator read', async () => {
+    const { creatorCalls, factsCalls, structured } = await run(
       { queries: [queryAnswer([])] },
       { network: 'robinhood', symbol: 'NOPE' }
     )
-    expect(queryCalls).toHaveLength(2)
-    expect(batchCalls).toHaveLength(0)
+    expect(factsCalls).toHaveLength(2)
+    expect(creatorCalls).toHaveLength(0)
     expect(structured.candidates).toEqual([])
-    expect(structured.matches).toBe(0)
+    expect(structured.match_count).toBe(0)
     expect(structured.matched_on).toBeNull()
     expect(structured.hint).toContain(
       'No contract on robinhood carries the symbol or the name "NOPE".'
@@ -474,11 +377,10 @@ describe('meta_token_lookup for TCITY', () => {
 })
 
 describe('meta_token_lookup when a read fails', () => {
-  it('keeps the candidates with empty creators when the batch throws', async () => {
-    const { result, structured } = await harness({ batch: new Error('socket hang up') }).lookup({
-      network: 'robinhood',
-      symbol: 'TCITY',
-    })
+  it('keeps the candidates with empty creators when the creator read throws', async () => {
+    const { result, structured } = await harness({
+      creatorRead: new Error('socket hang up'),
+    }).lookup({ network: 'robinhood', symbol: 'TCITY' })
     expect(result.isError).toBe(false)
     expect(structured.candidates.map((c) => [c.contract, c.creator, c.factory])).toEqual([
       [TCITY, null, null],
@@ -490,9 +392,9 @@ describe('meta_token_lookup when a read fails', () => {
     )
   })
 
-  it('keeps the candidates when the batch is refused whole', async () => {
+  it('keeps the candidates when the creator read is refused', async () => {
     const { structured } = await harness({
-      batch: refusal('topology_busy: the topology layer is busy', {
+      creatorRead: refusal('topology_busy: the topology layer is busy', {
         code: 'topology_busy',
         class: 'capacity',
       }),
@@ -500,18 +402,6 @@ describe('meta_token_lookup when a read fails', () => {
     expect(structured.candidates).toHaveLength(3)
     expect(structured.candidates.every((c) => c.creator === null)).toBe(true)
     expect(structured.hint).toContain('The creators were not read for 3 of 3: topology_busy')
-  })
-
-  it('keeps a candidate whose own member timed out, and fills the others', async () => {
-    const { structured } = await harness({
-      creators: { ...TCITY_CREATORS, [CLONE_B]: 'failed' },
-    }).lookup({ network: 'robinhood', symbol: 'TCITY' })
-    expect(structured.candidates.map((c) => c.creator)).toEqual([
-      TCITY_CREATOR,
-      CLONE_CREATOR,
-      null,
-    ])
-    expect(structured.hint).toContain('The creators were not read for 1 of 3: query_timeout')
   })
 
   it('leaves a creator empty with no note when the graph holds no deployment', async () => {
@@ -522,7 +412,7 @@ describe('meta_token_lookup when a read fails', () => {
     expect(structured.hint).not.toContain('creators were not read')
   })
 
-  it('tells the agent an older server does not serve the lookup, and does not throw', async () => {
+  it('tells the agent a server that does not serve the lookup gave no answer, and does not throw', async () => {
     for (const answer of [
       refusal('facts_no_anchor: a facts read names an address pair with one day', {
         code: 'facts_no_anchor',
@@ -530,12 +420,12 @@ describe('meta_token_lookup when a read fails', () => {
       }),
       refusal('unknown label Asset on USE facts'),
     ]) {
-      const { batchCalls, result, structured } = await run(
+      const { creatorCalls, result, structured } = await run(
         { queries: [answer] },
         { network: 'robinhood', symbol: 'TCITY' }
       )
       expect(result.isError).toBe(false)
-      expect(batchCalls).toHaveLength(0)
+      expect(creatorCalls).toHaveLength(0)
       expect(structured.candidates).toEqual([])
       expect(structured.matched_on).toBeNull()
       expect(structured.hint).toContain('This lookup gave no answer')
@@ -552,23 +442,23 @@ describe('meta_token_lookup when a read fails', () => {
       }),
       new Error('402 payment required'),
     ]) {
-      const { batchCalls, result } = await run(
+      const { creatorCalls, result } = await run(
         { queries: [reply] },
         { network: 'robinhood', symbol: 'TCITY' }
       )
       expect(result.isError).toBe(true)
-      expect(batchCalls).toHaveLength(0)
+      expect(creatorCalls).toHaveLength(0)
       expect(result.content[0]!.text).toMatch(/^The token read failed: /)
       expect(result.content[0]!.text).toContain('This is not "no contract"')
     }
   })
 
   it('sends nothing when the graph is not connected', async () => {
-    const { queryCalls, result } = await run(
+    const { factsCalls, result } = await run(
       { unavailable: 'Chain Insights Graph is not connected at https://mcp.chain-insights.ai/.' },
       { network: 'robinhood', symbol: 'TCITY' }
     )
-    expect(queryCalls).toHaveLength(0)
+    expect(factsCalls).toHaveLength(0)
     expect(result.isError).toBe(true)
     expect(result.content[0]!.text).toMatch(
       /^No token read was sent: Chain Insights Graph is not connected/
@@ -597,28 +487,40 @@ describe('meta_token_lookup arguments', () => {
       /^invalid_symbol: a symbol holds no double quote/,
     ],
     [{ symbol: 'TCITY' }, /^invalid_network: network is required/],
+    [{ network: 'robinhood', symbol: 'TCITY', offset: -1 }, /^invalid_offset: offset is a whole number/],
+    [{ network: 'robinhood', symbol: 'TCITY', offset: 1.5 }, /^invalid_offset: offset is a whole number/],
+    [{ network: 'robinhood', symbol: 'TCITY', offset: 'ten' }, /^invalid_offset: offset is a whole number/],
   ])('refuses %j before any read', async (args, message) => {
-    const { queryCalls, lookup } = harness()
+    const { factsCalls, lookup } = harness()
     const { result } = await lookup(args)
     expect(result.isError).toBe(true)
     expect(result.content[0]!.text).toMatch(message)
-    expect(queryCalls).toHaveLength(0)
+    expect(factsCalls).toHaveLength(0)
   })
 
   it('takes a 64-character name and an apostrophe as written', async () => {
-    const { queryCalls, lookup } = harness({ queries: [queryAnswer([])] })
+    const { factsCalls, lookup } = harness({ queries: [queryAnswer([])] })
     await lookup({ network: 'robinhood', symbol: "Trump's Coin" })
-    expect(queryCalls[0]!.query).toContain(`{symbol: "Trump's Coin"}`)
+    expect(factsCalls[0]!.query).toContain(`{symbol: "Trump's Coin"}`)
     await lookup({ network: 'robinhood', symbol: 'Y'.repeat(64) })
-    expect(queryCalls.at(-1)!.query).toContain(`"${'Y'.repeat(64)}"`)
+    expect(factsCalls.at(-1)!.query).toContain(`"${'Y'.repeat(64)}"`)
   })
 
-  it('carries the symbol from `cia mcp call` as text', () => {
+  it('carries the symbol and the offset from `cia mcp call`', () => {
     expect(metaTokenLookupArgs({ network: 'robinhood', symbol: 'TCITY' })).toEqual({
       network: 'robinhood',
       symbol: 'TCITY',
     })
-    expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS[META_TOKEN_LOOKUP_TOOL]).toEqual(['network', 'symbol'])
+    expect(metaTokenLookupArgs({ network: 'robinhood', symbol: 42, offset: 15 })).toEqual({
+      network: 'robinhood',
+      symbol: '42',
+      offset: 15,
+    })
+    expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS[META_TOKEN_LOOKUP_TOOL]).toEqual([
+      'network',
+      'symbol',
+      'offset',
+    ])
   })
 })
 

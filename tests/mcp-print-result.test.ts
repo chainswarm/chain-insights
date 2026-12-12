@@ -41,6 +41,21 @@ describe('printMcpTextContent', () => {
     expect(formatted).toContain('Network: robinhood')
     expect(formatted).toContain('Rows: 2')
     expect(formatted).toContain('Billed units: 2')
+    expect(formatted).not.toContain('(by ')
+
+    // A server that prices by work states the bill and the part that set it.
+    const byTime = formatMcpTextContent(
+      JSON.stringify({
+        schema: 'chain-insights.result.v1',
+        tool: 'graph_query',
+        facts: {
+          query: { count: 1, results: [{ total: 26714 }], billable_units: 1, billed_units: 7, billed_by: 'time', elapsed_ms: 63 },
+        },
+      }),
+      'graph_query'
+    )
+    expect(byTime).toContain('Billed units: 7 (by time)')
+    expect(byTime).not.toContain('Billed units: 1')
     expect(formatted).toContain('0xabc')
     expect(formatted).toContain('0xdef')
     expect(formatted).not.toContain('"schema"')

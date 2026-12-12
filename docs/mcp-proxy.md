@@ -94,7 +94,7 @@ The proxy:
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
-| `meta_token_lookup`          | Turn a ticker or a token name into every contract that carries it, with its creator  |
+| `meta_token_lookup`          | Turn a ticker or a token name into the contracts that carry it, with their creators  |
 | `aml_deployer_screen`        | Screen who is behind a token or a wallet: launcher, first funder, labels, facts only |
 | `meta_exchange_lookup`       | Turn a centralized exchange name, or one of its wallets, into its listed wallets     |
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
@@ -187,7 +187,7 @@ The fingerprint, `tools_release` and `arguments` are enough to replay an
 answer later and compare it.
 
 ```json
-{"event":"header","format_version":2,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.109.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
+{"event":"header","format_version":2,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
 {"event":"turn","turn":1,"request":"Is this address an exchange deposit?","plan":"Check the deposit, then its sweeps","model":"claude","skills":["chain-insights-cypher"],"at":"2026-12-12T10:00:00.000Z"}
 {"event":"why","turn":1,"why":"Read the exchange role before any walk","at":"2026-12-12T10:00:01.000Z"}
 {"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"served":[{"tool":"graph_query","arguments":{"network":"robinhood","query":"USE topology MATCH (a:Address {address: \"0x0000000000000000000000000000000000000001\"}) RETURN a.exchange_role AS role"},"receipt":{"schema":"tool-receipt/v1","nonce":"000102030405060708090a0b0c0d0e0f","tool":"graph_query","arguments_sha256":"<64 hex>","answer_sha256":"<64 hex>","wallet":"0x00000000000000000000000000000000000000aa","tools_release":"1.4.0","answered_at":1797090002,"charged":false,"key_id":"56475aa75463474c","signature":"<base64>"}}],"at":"2026-12-12T10:00:02.000Z"}
@@ -458,35 +458,37 @@ carry it. It takes `network` and `symbol` (both required, `symbol` 1 to 64
 characters). Tickers collide: a clone reuses a symbol on purpose, so the tool
 never picks one.
 
-1. One `graph_query` reads the `Asset` lookup on `USE facts` by symbol. When
-   no contract carries the symbol, the same read runs by name. The server
-   matches exactly, in any case, and orders the rows verified first, then
-   oldest first. The proxy keeps that order. The read also asks for
-   `match_count`, the number of contracts that carry the key, and the answer
-   gives it as `matches`.
-   When more match than the 25 listed, one more `graph_query` reads the 25
-   newest (`ORDER BY t.first_seen_timestamp DESC`), and the answer lists the
-   ones not among the candidates as `newest`. With exactly one verified
-   candidate, `first_seen_after_verified` says how many contracts were first
-   seen after it: a copy of a verified token is made after it, so the oldest
-   25 alone hide the copies. A server that does not count yet is read the
-   old way; `matches` is then null and the hint calls the list a part.
-2. One `graph_query_batch` reads, for each candidate, the address that
-   deployed it (`factory`) and the sender of that transaction (`creator`) on
-   `USE topology`. A batch holds at most 20 reads, so 25 candidates take two.
-   A failed or refused creator read keeps the candidate, with `creator` and
-   `factory` empty, and the `hint` says the creators were not read.
-3. The answer carries at most 25 `candidates`, `matches` (the count of all
-   contracts that carry the key, null when the server does not count) and
-   `truncated` (true when there are more than 25).
+1. One `graph_query` reads the `Asset` lookup on `USE facts` by symbol: 15
+   rows from `offset` (0 when the call names none). When no contract carries
+   the symbol, the same read runs by name. The server matches exactly, in any
+   case, and orders the rows verified first, then oldest first. The proxy
+   keeps that order. The read also asks for `match_count`, the number of
+   contracts that carry the key, and the answer gives it under the same name.
+2. One more `graph_query` reads, for the first 10 candidates, the address
+   that deployed each (`factory`) and the sender of that transaction
+   (`creator`) on `USE topology`. `creators_read` says how many candidates it
+   covered. A failed or refused creator read keeps the candidates, with
+   `creator` and `factory` empty, and the `hint` says the creators were not
+   read.
+3. The answer carries at most 15 `candidates`, `match_count`, `truncated`
+   (true when more match than the call reached), `offset` and `next_offset`.
+   When `next_offset` is a number, a second call with `offset` set to it
+   reads the next 15. With exactly one verified candidate,
+   `first_seen_after_verified` says how many of the listed contracts were
+   first seen after it: a copy of a verified token is made after it. While
+   `truncated` is true that number is a floor, and the hint says so.
    Each candidate has `first_seen_timestamp_utc` beside the milliseconds.
+4. A ticker that 103 contracts carry costs about 25 units: 15 rows and 10
+   creators. A server that does not count yet is read without the count;
+   `match_count` is then null when more than 25 match, and the hint calls
+   the list a part.
 
 Zero candidates is an answer: no contract on the network carries the symbol
 or the name. A contract address sent as `symbol` sends no read: an address is
 already an anchor, read it on `USE topology`. When the `Asset` read is refused, the
 tool answers with no candidates and a `hint` to ask the user for the contract. Both reads are billed as any read.
 `cia mcp call meta_token_lookup network=robinhood symbol=TCITY` runs the same
-lookup in a terminal.
+lookup in a terminal; add `offset=15` to read on.
 
 `aml_deployer_screen` screens who is behind a token or a wallet. It takes
 `network` and `address` (both required; `address` is a token contract or a
@@ -1353,18 +1355,22 @@ cia mcp call graph_query \
 ```
 
 Hosted Chain Insights Graph can allow anonymous `graph_query` and
-`graph_query_batch` calls before wallet setup. The free tier is up to 2,000
-units a day for each installation and 5,000 for one network address, counted
+`graph_query_batch` calls before wallet setup. The free tier is up to 5,000
+units a day for each installation and 10,000 for one network address, counted
 together ([README](../README.md#free-tier)), at 30 requests a minute, reset at
-midnight UTC. A unit is one returned row, node, edge or list element.
+midnight UTC. A query costs its rows or its time on the database, whichever
+is larger, and at least 5 units. Rows are one unit for each returned row,
+node, edge or list element; time is 100 units a second on the database. Each
+answer states `billed_units` and `billed_by` (`answer`, `time` or `floor`)
+([README](../README.md#billing-units)).
 Schema reads (`meta_schema`) cost nothing on every door.
 `meta_usage_status` returns only the current caller's allowance status.
 Wallet users receive the same free tier first; after it is exhausted, x402
 payment continues automatically when `wallet ready` reports ready.
 
 The free tier includes `graph_query_batch`. Pay as you go on x402 (and the ACP
-offering) costs one cent per 100 units, rounded up to the next cent, with one
-cent minimum per call; a batch is one call. It has no daily limit and no rate
+offering) costs one cent per 100 units. Paid per call in USDC, the queries of
+one minute add up and round up to the next cent together. It has no daily limit and no rate
 limit for paying agents. A subscription costs 4 USD a
 day and gives 100,000 units (10 USD) a day at 60 requests a minute; the user
 buys it with `cia subscription buy --days N` for $CIA or adds `--pay-with tao` for native TAO. Both payments extend the same subscription.

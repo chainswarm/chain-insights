@@ -108,6 +108,19 @@ function formatTable(rows: Array<JsonRecord>): string[] {
   return [line(columns), widths.map((width) => '-'.repeat(width)).join('-+-'), ...values.map(line)]
 }
 
+/**
+ * What a query cost. A query costs its rows or its time on the database,
+ * whichever is larger, and at least the floor: the server states the bill as
+ * billed_units and the part that set it as billed_by (answer, time or floor).
+ * A server that states no bill is read by billable_units, the units of the rows.
+ */
+function billedUnitsLine(query: JsonRecord): string | null {
+  const units = query.billed_units ?? query.billable_units
+  if (units === undefined) return null
+  const by = typeof query.billed_by === 'string' && query.billed_by !== '' ? query.billed_by : null
+  return `Billed units: ${displayValue(units)}${by ? ` (by ${by})` : ''}`
+}
+
 function formatGraphResult(value: JsonRecord, fallbackTool?: string): string | null {
   const facts = isRecord(value.facts) ? value.facts : undefined
   const query = facts && isRecord(facts.query) ? facts.query : undefined
@@ -126,9 +139,8 @@ function formatGraphResult(value: JsonRecord, fallbackTool?: string): string | n
     const results = Array.isArray(query.results) ? query.results.filter(isRecord) : []
     if (query.count !== undefined) lines.push(`Rows: ${displayValue(query.count)}`)
     else lines.push(`Rows: ${results.length}`)
-    if (query.billable_units !== undefined) {
-      lines.push(`Billed units: ${displayValue(query.billable_units)}`)
-    }
+    const billed = billedUnitsLine(query)
+    if (billed) lines.push(billed)
     if (query.elapsed_ms !== undefined) lines.push(`Elapsed: ${displayValue(query.elapsed_ms)} ms`)
     if (query.truncated !== undefined) lines.push(`Truncated: ${displayValue(query.truncated)}`)
     if (query.error !== undefined) lines.push(`Error: ${displayValue(query.error)}`)
@@ -145,6 +157,8 @@ function formatGraphResult(value: JsonRecord, fallbackTool?: string): string | n
       lines.push('', `[${id}]`)
       if (entry.error !== undefined) lines.push(`Error: ${displayValue(entry.error)}`)
       lines.push(`Rows: ${displayValue(entry.count ?? results.length)}`)
+      const billed = entry.billed_units !== undefined ? billedUnitsLine(entry) : null
+      if (billed) lines.push(billed)
       if (results.length > 0) lines.push(...formatTable(results))
       else lines.push('Results: none')
     }
