@@ -71,6 +71,13 @@ describe('accountAuthOf reads the card once, at the edge', () => {
     expect(accountAuthOf({ auth_kind: 'quantum_magic' })).toBeNull()
   })
 
+  it('answers classical for a plain account that has no auth label, and for no contract', () => {
+    expect(accountAuthOf({ node_labels: ['Address', 'Account'] })).toEqual({ auth_kind: 'classical' })
+    expect(accountAuthOf({ node_labels: ['Address', 'Contract'] })).toBeNull()
+    expect(accountAuthOf({ node_labels: ['Address'] })).toBeNull()
+    expect(accountAuthOf({ node_labels: ['Address', 'Account'], auth_kind: 'delegated' })?.auth_kind).toBe('delegated')
+  })
+
   it('leaves out a scheme of another shape and kinds it does not know', () => {
     expect(
       accountAuthOf({ auth_kind: 'pq_ml_dsa', auth_scheme: 'ml dsa <65>', auth_all: ['other', 7] })
@@ -94,7 +101,7 @@ describe('aml_address_risk names the auth kind beside the word', () => {
 
   it('carries auth_kind, auth_scheme and auth_all, and the risk word is the same as without them', async () => {
     const plain = await answerOf(ROW)
-    expect(plain.auth_kind).toBeUndefined()
+    expect(plain.auth_kind).toBe('classical')
     expect(plain).not.toHaveProperty('auth_scheme')
     expect(plain).not.toHaveProperty('auth_all')
     for (const kind of AUTH_KINDS) {

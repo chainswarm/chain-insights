@@ -155,6 +155,7 @@ const ANSWER_KEYS = [
   'exposure',
   'exchange_ends',
   'not_read',
+  'auth_kind',
 ]
 
 describe('aml_address_risk', () => {
@@ -284,7 +285,7 @@ describe('aml_address_risk', () => {
   it('an address the graph does not hold is not found and unscored', async () => {
     const { result, structured } = await call([nodeMember(null)])
     expect(result.isError).toBe(false)
-    expect(Object.keys(structured)).toEqual(ANSWER_KEYS)
+    expect(Object.keys(structured)).toEqual(ANSWER_KEYS.filter((key) => key !== 'auth_kind'))
     expect(structured).toMatchObject({
       schema: AML_ADDRESS_RISK_SCHEMA,
       found: false,

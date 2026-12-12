@@ -79,9 +79,18 @@ export function authKindsOf(network: string): AuthKind[] | undefined {
  * another shape is left out; `auth_all` keeps the known kinds other than
  * `auth_kind`, once each, strongest first.
  */
+/**
+ * A plain key is the absence of an auth label: the graph writes no row for it, so an
+ * `Account` with no auth kind and no contract label answers `classical`.
+ */
+function isPlainAccount(row: Record<string, unknown> | undefined): boolean {
+  const labels = strings(row?.node_labels)
+  return labels.includes('Account') && !labels.includes('Contract')
+}
+
 export function accountAuthOf(row: Record<string, unknown> | undefined): AccountAuth | null {
   const kind = authKindOf(row?.auth_kind)
-  if (kind === null) return null
+  if (kind === null) return isPlainAccount(row) ? { auth_kind: 'classical' } : null
   const scheme = textOrNull(row?.auth_scheme)
   const others = new Set(
     strings(row?.auth_all)
