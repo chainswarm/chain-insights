@@ -340,7 +340,9 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       return fail(label, err instanceof Error ? err.message : String(err), haltOfError(err))
     }
     const block = answerQuery(answer ?? {})
-    if (block && typeof block.billable_units === 'number') billed += block.billable_units
+    // What the read cost: billed_units, or the units of its rows on a server that states no bill.
+    const cost = block?.billed_units ?? block?.billable_units
+    if (typeof cost === 'number') billed += cost
     if (answer?.isError === true) {
       return fail(label, refusalText(answer), haltOfAnswer(answer))
     }

@@ -94,7 +94,7 @@ The proxy:
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
 | `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
 | `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
-| `meta_token_lookup`          | Turn a ticker or a token name into every contract that carries it, with its creator  |
+| `meta_token_lookup`          | Turn a ticker or a token name into the contracts that carry it, with their creators  |
 | `aml_deployer_screen`        | Screen who is behind a token or a wallet: launcher, first funder, labels, facts only |
 | `meta_exchange_lookup`       | Turn a centralized exchange name, or one of its wallets, into its listed wallets     |
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
@@ -149,7 +149,8 @@ sends a session file: no command and no part of the proxy does.
 | --- | --- |
 | `cia mining on`, `cia mining off` | Sets the switch. `on` prints what is recorded and where |
 | `cia mining list` | Each session: id, start time, turns, calls, networks, size |
-| `cia mining show <session>` | Prints the session in readable form |
+| `cia mining show <session>` | Prints the session in readable form, checks its receipts and names the wallet they are for |
+| `cia mining bind <text>` | Signs a binding text, so another tool can show that your recorded sessions are yours |
 | `cia mining path <session>` | Prints the path of the session file |
 | `cia mining delete <session>` | Removes the file. `--all` removes every session |
 | `cia privacy` | Shows both settings, the folder, the number of sessions and their size |
@@ -173,7 +174,7 @@ file.
 | `header` | `format_version`, `session`, `cia_version`, `tools_release` (the version the hosted server reports for itself, or `null`), `host` (`name` and `version` of the agent host, or `null`) |
 | `turn` | `turn` (number, from 1), `request` (the agent’s paraphrase of your question), `plan`, `model` (each a string or `null`), `skills` (list of strings) |
 | `why` | `turn`, `why` (the reason for the next tool calls, at most 2,000 characters) |
-| `call` | `turn` (0 before the first turn), `tool`, `network` (string or `null`), `arguments` (as sent; a value under a key that names a token, secret, password, private key or authorization reads `[redacted]`), `outcome` (`ok`, `error` for an answer marked as an error, `threw` for a failed call), `answer`, `duration_ms` |
+| `call` | `turn` (0 before the first turn), `tool`, `network` (string or `null`), `arguments` (as sent; a value under a key that names a token, secret, password, private key or authorization reads `[redacted]`), `outcome` (`ok`, `error` for an answer marked as an error, `threw` for a failed call), `answer`, `duration_ms`, `served` (since format 2: the calls the hosted server answered for this tool call, see [Receipts](#receipts)) |
 
 `answer` is `null` when the call threw. Otherwise it holds the size and the
 fingerprint of the answer, never its text:
@@ -186,27 +187,175 @@ The fingerprint, `tools_release` and `arguments` are enough to replay an
 answer later and compare it.
 
 ```json
-{"event":"header","format_version":1,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.107.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
+{"event":"header","format_version":2,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
 {"event":"turn","turn":1,"request":"Is this address an exchange deposit?","plan":"Check the deposit, then its sweeps","model":"claude","skills":["chain-insights-cypher"],"at":"2026-12-12T10:00:00.000Z"}
 {"event":"why","turn":1,"why":"Read the exchange role before any walk","at":"2026-12-12T10:00:01.000Z"}
-{"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"at":"2026-12-12T10:00:02.000Z"}
+{"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"served":[{"tool":"graph_query","arguments":{"network":"robinhood","query":"USE topology MATCH (a:Address {address: \"0x0000000000000000000000000000000000000001\"}) RETURN a.exchange_role AS role"},"receipt":{"schema":"tool-receipt/v1","nonce":"000102030405060708090a0b0c0d0e0f","tool":"graph_query","arguments_sha256":"<64 hex>","answer_sha256":"<64 hex>","wallet":"0x00000000000000000000000000000000000000aa","tools_release":"1.4.0","answered_at":1797090002,"charged":false,"key_id":"56475aa75463474c","signature":"<base64>"}}],"at":"2026-12-12T10:00:02.000Z"}
 ```
 
 **The `--json` output.** `cia mining list --json` prints one object:
 
 ```json
-{"format_version":1,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
+{"format_version":2,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","format_version":2,"started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
 ```
 
 Sessions are listed newest first. `path` is what `cia mining path <session>`
 prints for the same session, so a tool that lists the sessions never has to
-know the folder. `cia mining show <session> --json` prints
-`{"format_version":1,"session":"<id>","events":[...]}`, the lines of the file
-as objects.
+know the folder. Each session carries the `format_version` of its own file.
+`cia mining show <session> --json` prints
+`{"format_version":2,"session":"<id>","events":[...],"receipts":{...}}`: the
+lines of the file as objects, and the result of the receipt check
+(`checked`, `valid`, `total`, and `wallets`, the receipts counted by the
+wallet they name). `checked` is `false` and `valid` is `null` when the public
+keys could not be read.
 
-**The format version.** `format_version` is `1`. It is the same number in
-the header line and in both `--json` outputs. A change to a line or to a
-`--json` shape raises it. A reader should refuse a version it does not know.
+**The format version.** `format_version` is `2`. It is the number in the
+header line of a new file and at the top of both `--json` outputs. A change
+to a line or to a `--json` shape raises it. A reader should refuse a version
+it does not know.
+
+- Version 2 adds `served` to every `call` line, `format_version` to each
+  session of the list, and `receipts` to `cia mining show --json`.
+- A version 1 file is still listed and shown. Its calls have no `served`,
+  so it holds no receipts.
+
+### Receipts
+
+A receipt is a signed note from the hosted server that a recorded call was
+really served, so a recorded session can be proven later. Anyone who has the
+server's public key can check a receipt, without asking the server.
+
+```mermaid
+sequenceDiagram
+    participant A as agent
+    participant P as cia proxy (mining on)
+    participant S as hosted server
+    participant V as any tool, later
+    A->>P: tool call
+    P->>S: server call, "X-CIA-Receipt: 1"
+    S-->>P: answer + signed receipt
+    P->>P: writes the call, its arguments and the receipt to the session file
+    V->>V: checks the receipt with the public key
+```
+
+- With mining on, each request to the hosted server carries the header
+  `X-CIA-Receipt: 1`. With mining off the header is not sent, and no receipt
+  is made.
+- The receipt comes back in the answer's `_meta`, under
+  `chain-insights/receipt`. The answer itself does not change.
+- A receipt is made for the wallet that proves your calls: your payment
+  wallet, or the free-tier key of this installation when you have none.
+- A call that was refused or failed has no receipt.
+
+**`served`.** One tool of the proxy may send several calls to the hosted
+server. A `call` line lists them in order:
+
+| Field | Value |
+| --- | --- |
+| `tool` | the tool of the hosted server that was called |
+| `arguments` | the full arguments of that call, as sent. A verifier needs them to check the receipt and to replay the call |
+| `receipt` | the receipt, or `null` when the server gave none |
+
+**A batch.** For `graph_query_batch` the hosted server puts a list under
+`_meta["chain-insights/receipt"]`, not one receipt:
+
+- the list is in the order of `queries`: entry `i` belongs to `queries[i]`;
+- a query that was served has a receipt, and a query that was refused or
+  failed has `null`;
+- a query's `arguments_sha256` is over the batch's arguments with `queries`
+  cut down to that one query: every other argument as sent, and `queries` a
+  list of one;
+- a query's `answer_sha256` is over the canonical form of its entry in
+  `facts.queries` of the answer's `structuredContent`, at the same index.
+
+The session file lists such a call as one `served` entry per query. The
+`arguments` of an entry are the batch's arguments with `queries` cut down to
+that one query, so the entry's receipt is over exactly those arguments, and
+the three check steps below hold for it as for any other call.
+
+**The receipt's fields.**
+
+| Field | Value |
+| --- | --- |
+| `schema` | `tool-receipt/v1` |
+| `nonce` | 128 random bits in hex, new for each receipt |
+| `tool` | the tool that was called |
+| `arguments_sha256` | SHA-256 of the call's arguments in the canonical form, in hex |
+| `answer_sha256` | SHA-256 of the answer's text parts joined by a line break, in hex. For a query of a batch: SHA-256 of the canonical form of that query's entry in the answer |
+| `wallet` | the wallet the caller proved |
+| `tools_release` | the release of the server that answered |
+| `answered_at` | the time of the answer, in Unix seconds |
+| `charged` | `true` when the call was paid for, `false` on the free allowance |
+| `key_id` | the first 16 hex characters of the SHA-256 of the public key |
+| `signature` | Ed25519 signature over the canonical form of every other field, in base64 |
+
+**The canonical form** is RFC 8785, the JSON Canonicalization Scheme: object
+keys sorted, no spaces, UTF-8, numbers and strings written as
+`JSON.stringify` writes them.
+
+**The public keys.** `GET /receipt-keys` on the endpoint's host lists them:
+
+```json
+{"schema":"tool-receipt/v1","keys":[{"key_id":"56475aa75463474c","public_key":"<base64 of 32 bytes>","began":"2026-12-12","retired":null}]}
+```
+
+A retired key stays listed, so older receipts still check.
+
+**Check a receipt in three steps.** No secret and no call to the server is
+needed, only the list of public keys.
+
+1. **Find the key.** `key_id` must name a key of the list.
+2. **Check the signature.** Remove `signature` from the receipt, write the
+   rest in the canonical form, and verify the signature over that text with
+   Ed25519 and the public key.
+3. **Check the arguments.** Write the `arguments` stored beside the receipt
+   in the canonical form and hash them with SHA-256. The result must equal
+   `arguments_sha256`, and `tool` must equal the receipt's `tool`. So a
+   receipt cannot be moved onto another call.
+
+`cia mining show <session>` runs the three steps on your machine, with the
+keys of the configured endpoint, and prints two lines:
+
+```text
+receipts: 12 of 12 valid
+wallet: 0x00000000000000000000000000000000000000aa
+```
+
+- A session recorded partly with the free-tier key and partly with a payment
+  wallet prints `wallet: mixed: 8 of 0x…, 4 of 0x…`.
+- When the keys cannot be read it prints
+  `receipts: not checked (keys unavailable)` and still exits with 0.
+- A session with no server call prints `receipts: none recorded`.
+
+What a verifier decides beyond the three steps is its own: whether a nonce
+was seen before, how old `answered_at` may be, and whether a replay of the
+call gives the same `answer_sha256`.
+
+**Bind a session to its owner.** `cia mining bind <text>` lets you sign a
+binding text so another tool can show that your recorded sessions are yours.
+
+```bash
+cia mining bind "mining-bind/<what the other tool asks you to sign>"
+cia mining bind "mining-bind/..." --wallet free --json
+```
+
+- It signs the text with the wallet that proves your calls: the payment
+  wallet when you have one, else the free-tier key of this installation,
+  which is made when it is missing. The signature is an EIP-191 message
+  signature, the same kind the proxy puts on every request.
+- `--wallet free` or `--wallet payment` names the key. Use it when a session
+  was recorded with the free-tier key and you made a payment wallet later:
+  the binding must be signed by the wallet that `cia mining show` prints for
+  the session. `--wallet payment` with no payment wallet is refused.
+- It prints the wallet's address and the signature, as JSON with `--json`
+  (`text`, `wallet`, `signed_with`, `signature`). It never prints a key.
+- **It signs binding texts only.** The text must start with `mining-bind/`
+  and be at most 200 characters. So the command cannot be used to sign a
+  login or a payment for another site.
+- The other tool recovers the address from the text and the signature, and
+  compares it with `wallet` in the receipts, ignoring the case of the
+  letters: a receipt writes the address in lower case. cia sends the
+  signature nowhere.
 
 ### The address each network takes
 
@@ -309,35 +458,37 @@ carry it. It takes `network` and `symbol` (both required, `symbol` 1 to 64
 characters). Tickers collide: a clone reuses a symbol on purpose, so the tool
 never picks one.
 
-1. One `graph_query` reads the `Asset` lookup on `USE facts` by symbol. When
-   no contract carries the symbol, the same read runs by name. The server
-   matches exactly, in any case, and orders the rows verified first, then
-   oldest first. The proxy keeps that order. The read also asks for
-   `match_count`, the number of contracts that carry the key, and the answer
-   gives it as `matches`.
-   When more match than the 25 listed, one more `graph_query` reads the 25
-   newest (`ORDER BY t.first_seen_timestamp DESC`), and the answer lists the
-   ones not among the candidates as `newest`. With exactly one verified
-   candidate, `first_seen_after_verified` says how many contracts were first
-   seen after it: a copy of a verified token is made after it, so the oldest
-   25 alone hide the copies. A server that does not count yet is read the
-   old way; `matches` is then null and the hint calls the list a part.
-2. One `graph_query_batch` reads, for each candidate, the address that
-   deployed it (`factory`) and the sender of that transaction (`creator`) on
-   `USE topology`. A batch holds at most 20 reads, so 25 candidates take two.
-   A failed or refused creator read keeps the candidate, with `creator` and
-   `factory` empty, and the `hint` says the creators were not read.
-3. The answer carries at most 25 `candidates`, `matches` (the count of all
-   contracts that carry the key, null when the server does not count) and
-   `truncated` (true when there are more than 25).
+1. One `graph_query` reads the `Asset` lookup on `USE facts` by symbol: 15
+   rows from `offset` (0 when the call names none). When no contract carries
+   the symbol, the same read runs by name. The server matches exactly, in any
+   case, and orders the rows verified first, then oldest first. The proxy
+   keeps that order. The read also asks for `match_count`, the number of
+   contracts that carry the key, and the answer gives it under the same name.
+2. One more `graph_query` reads, for the first 10 candidates, the address
+   that deployed each (`factory`) and the sender of that transaction
+   (`creator`) on `USE topology`. `creators_read` says how many candidates it
+   covered. A failed or refused creator read keeps the candidates, with
+   `creator` and `factory` empty, and the `hint` says the creators were not
+   read.
+3. The answer carries at most 15 `candidates`, `match_count`, `truncated`
+   (true when more match than the call reached), `offset` and `next_offset`.
+   When `next_offset` is a number, a second call with `offset` set to it
+   reads the next 15. With exactly one verified candidate,
+   `first_seen_after_verified` says how many of the listed contracts were
+   first seen after it: a copy of a verified token is made after it. While
+   `truncated` is true that number is a floor, and the hint says so.
    Each candidate has `first_seen_timestamp_utc` beside the milliseconds.
+4. A ticker that 103 contracts carry costs about 25 units: 15 rows and 10
+   creators. A server that does not count yet is read without the count;
+   `match_count` is then null when more than 25 match, and the hint calls
+   the list a part.
 
 Zero candidates is an answer: no contract on the network carries the symbol
 or the name. A contract address sent as `symbol` sends no read: an address is
 already an anchor, read it on `USE topology`. When the `Asset` read is refused, the
 tool answers with no candidates and a `hint` to ask the user for the contract. Both reads are billed as any read.
 `cia mcp call meta_token_lookup network=robinhood symbol=TCITY` runs the same
-lookup in a terminal.
+lookup in a terminal; add `offset=15` to read on.
 
 `aml_deployer_screen` screens who is behind a token or a wallet. It takes
 `network` and `address` (both required; `address` is a token contract or a
@@ -1226,18 +1377,22 @@ cia mcp call graph_query \
 ```
 
 Hosted Chain Insights Graph can allow anonymous `graph_query` and
-`graph_query_batch` calls before wallet setup. The free tier is up to 2,000
-units a day for each installation and 5,000 for one network address, counted
+`graph_query_batch` calls before wallet setup. The free tier is up to 5,000
+units a day for each installation and 10,000 for one network address, counted
 together ([README](../README.md#free-tier)), at 30 requests a minute, reset at
-midnight UTC. A unit is one returned row, node, edge or list element.
+midnight UTC. A query costs its rows or its time on the database, whichever
+is larger, and at least 5 units. Rows are one unit for each returned row,
+node, edge or list element; time is 100 units a second on the database. Each
+answer states `billed_units` and `billed_by` (`answer`, `time` or `floor`)
+([README](../README.md#billing-units)).
 Schema reads (`meta_schema`) cost nothing on every door.
 `meta_usage_status` returns only the current caller's allowance status.
 Wallet users receive the same free tier first; after it is exhausted, x402
 payment continues automatically when `wallet ready` reports ready.
 
 The free tier includes `graph_query_batch`. Pay as you go on x402 (and the ACP
-offering) costs one cent per 100 units, rounded up to the next cent, with one
-cent minimum per call; a batch is one call. It has no daily limit and no rate
+offering) costs one cent per 100 units. Paid per call in USDC, the queries of
+one minute add up and round up to the next cent together. It has no daily limit and no rate
 limit for paying agents. A subscription costs 4 USD a
 day and gives 100,000 units (10 USD) a day at 60 requests a minute; the user
 buys it with `cia subscription buy --days N` for $CIA or adds `--pay-with tao` for native TAO. Both payments extend the same subscription.

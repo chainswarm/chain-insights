@@ -25,7 +25,10 @@ import {
   createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
   sessionContextInput, shareSessionContext,
 } from './session-context.js'
-import { answerSummary, createMiningRecorder, type CallAnswer, type MiningRecorder } from './mining.js'
+import {
+  answerSummary, createMiningRecorder, noteServed, runCollectingServed, type CallAnswer, type MiningRecorder,
+} from './mining.js'
+import type { ServedCall } from './receipt.js'
 import { freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
 import {
   subscriptionStatusArguments,
@@ -88,6 +91,7 @@ import {
   META_TOKEN_LOOKUP_DESCRIPTION,
   META_TOKEN_LOOKUP_TITLE,
   META_TOKEN_LOOKUP_TOOL,
+  OFFSET_MAX as TOKEN_LOOKUP_OFFSET_MAX,
   SYMBOL_MAX,
   handleMetaTokenLookup,
   type GraphAnswer,
@@ -662,6 +666,8 @@ function installToolLogging(
         tool: name,
         args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
+      // The calls the hosted server answers for this tool call, with their receipts.
+      const served: ServedCall[] = []
       // The session file holds every call but the one that reports the task itself.
       const recordCall = async (outcome: 'ok' | 'error' | 'threw', answer: CallAnswer | null) => {
         if (name === META_SESSION_CONTEXT_TOOL) return
@@ -671,10 +677,11 @@ function installToolLogging(
           outcome,
           answer,
           durationMs: Date.now() - startedAt,
+          served,
         })
       }
       try {
-        const result = await handler(args, extra)
+        const result = await runCollectingServed(served, async () => handler(args, extra))
         const isError = isRecord(result) && result.isError === true
         await logger.info('tool.end', {
           tool: name,
@@ -718,6 +725,7 @@ function installRemoteCypherLogging(
     }
     try {
       const result = await originalCallTool(...args)
+      noteServed(input.name, toolArgs, result)
       if (queryPayload) {
         await logger.info('topology.end', {
           tool: input.name,
@@ -1591,6 +1599,13 @@ export async function createProxy(): Promise<void> {
           .min(1)
           .max(SYMBOL_MAX)
           .describe('The ticker or the token name as the user wrote it: TCITY, USDG, Tcity. Never a contract address: an address is already an anchor.'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .max(TOKEN_LOOKUP_OFFSET_MAX)
+          .optional()
+          .describe('Where the list starts among all the matches. Leave it out for the first 15; to read on, send the next_offset of the answer before.'),
       },
       annotations: META_TOKEN_LOOKUP_ANNOTATIONS,
     },

@@ -4,13 +4,40 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.109.0] - 2026-12-12
+## [0.111.0] - 2026-12-12
 
 ### Added
 
 - `aml_address_risk` names how the account proves it owns its address: `auth_kind` (`classical`, `delegated`, `smart_account`, `pq_ml_dsa`, `pq_slh_dsa`, `rotating`, `pq_h160` or `recovered`), `auth_scheme` and, for an account with more than one kind, `auth_all`. They are present only where the chain holds the fact. A kind is a fact, never a risk: it never changes the risk word.
 - `meta_network_capabilities` lists, in `auth_kinds`, the kinds each network serves.
 - The address risk skill says the answer names the auth kind, and that a post-quantum, delegated or smart account is not by itself a risk.
+
+## [0.110.1] - 2026-12-12
+
+### Fixed
+
+- The description of `meta_session_context` names every summary field before the mining rules. An agent that read the mining sentence as the full field list left out `context` and `model`.
+
+## [0.110.0] - 2026-12-12
+
+### Added
+
+- Receipts in mining mode. With mining on, each call to the hosted server asks for a receipt: a signed note from the hosted server that a recorded call was really served, so a recorded session can be proven later. The receipt is kept in the session file beside the call and its full arguments. With mining off no receipt is asked for.
+- `cia mining show <session>` checks the receipts on your machine and prints `receipts: N of M valid` and the wallet they name. When the public keys cannot be read it prints `receipts: not checked (keys unavailable)`.
+- `cia mining bind <text>` signs a binding text with your payment wallet or the free-tier key (`--wallet free|payment`), so another tool can show that your recorded sessions are yours. It signs only a text that starts with `mining-bind/` and is at most 200 characters, and prints the address and the signature, never a key.
+
+### Changed
+
+- The session file is format version 2: each `call` line gains `served`, the calls the hosted server answered for it, each with its tool, arguments and receipt. `cia mining list --json` carries `format_version` per session, and `cia mining show --json` carries `receipts`. Version 1 files are still listed and shown. The receipt's fields and the three check steps are in `docs/mcp-proxy.md`, so another tool can verify a session without cia.
+
+## [0.109.0] - 2026-12-12
+
+### Changed
+
+- `meta_token_lookup` reads once. One call lists 15 contracts that carry the ticker, verified first, then oldest first, with the creator of the first 10 and `match_count`, the count of all of them. It read every match before, and the same rows twice: a ticker that 103 contracts carry cost 232 units and now costs about 25.
+- `meta_token_lookup` takes `offset`. When `next_offset` is a number, a second call with `offset` set to it reads the next 15. `creators_read` says how many candidates carry a creator. The answer's `matches` is now `match_count`, `newest` is gone, and the schema is `chain-insights.meta-token-lookup.v2`.
+- `cia mcp call` prints what set the bill beside `Billed units`: `(by answer)`, `(by time)` or `(by floor)`, when the server states it.
+- The docs state the price rule: a query costs its rows or its time on the database, whichever is larger, and at least 5 units. Time is 100 units a second on the database, and one query costs at most 5,000 units. Paid per call in USDC, the queries of one minute round up to the next cent together.
 
 ## [0.108.0] - 2026-12-12
 

@@ -57,7 +57,11 @@ function recount(batch: Record<string, unknown>, members: Member[]): Record<stri
     (sum, m) => sum + (typeof m.billable_units === 'number' ? m.billable_units : 0),
     0
   )
-  return { ...batch, completed, failed: members.length - completed, billable_units: billable }
+  // billed_units is what each member cost, by its rows, its time or the floor.
+  const billed = members.some((m) => typeof m.billed_units === 'number')
+    ? { billed_units: members.reduce((sum, m) => sum + (typeof m.billed_units === 'number' ? m.billed_units : 0), 0) }
+    : {}
+  return { ...batch, completed, failed: members.length - completed, billable_units: billable, ...billed }
 }
 
 /**

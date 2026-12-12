@@ -11,7 +11,8 @@ for permission: the user sets sharing and mining themselves. The proxy on the
 user’s machine sends nothing for this call while `shareContext` is `off` (the
 default). Only `on` sends the summary to the hosted server. When the answer
 says `"mining":"on"`, the proxy records the session in a local file: call the
-tool once per user question with `question`, `plan` and `turn`, and with `why`
+tool once per user question with every field you can fill (`question`,
+`context`, `plan`, `network`, `model`, `skills`) and `turn`, and with `why`
 before each group of tool calls. Never include file contents, secrets or keys.
 
 Standard ISO GQL for `graph_query` and `graph_query_batch`. Read-only. No
@@ -118,6 +119,11 @@ The one case without the tool is at the end, Shell without the tool.
    call as the option until then. Lead with the wallet only when the free
    units are not spent. A new user who reads "fund the wallet" first
    believes the service must be paid for to try, and it must not.
+   A query costs its rows or its time on the database, whichever is larger,
+   and at least 5 units. Each answer states `billed_units` and `billed_by`
+   (`answer`, `time` or `floor`). So one read that names its address with a
+   small `LIMIT` is cheap, and a count or a sum over many links pays for the
+   time it runs: 100 units a second.
 12. The subscription is bought by the user, never by you. The user runs
    `cia subscription buy --days N` in a terminal and says yes to it; no tool
    can buy or pay. To fund it, `subscription_topup` (send `{}`) shows the
@@ -647,7 +653,7 @@ A `TRANSFERRED` search over the whole chain, with no address anchor, must name o
 
 An `asset` that names no token of the graph, or a symbol such as `USDC`, is refused with `anchor_missing` whose fix names the contract: the graph holds no token at that address. That refusal is not a family behind and not a missing anchor: do not ask for an address. Check the contract, all 42 characters in lowercase, and send the same query again with the right one.
 
-A token named by its ticker or its name, with no contract (TCITY, USDG): call `meta_token_lookup {network, symbol}` first, before any read. It returns the contracts on the network that carry that symbol, verified first, then oldest first, each with its creator, and `matches`, the count of all of them. It lists every one of them, read page by page. Only a server that does not page yet lists 25 and puts the newest ones in `newest`; then `truncated` is true. `first_seen_after_verified` counts the contracts first seen after the one verified contract: each of those copied its symbol. A copied name alone is not proof of a scam. When `truncated` is true the lists are a part: give `matches` as the count, never the number of rows, and never say none exist beyond a list. Tickers collide: a clone copies a symbol on purpose, so never treat the first row as the token. When several come back, name each contract in full with its creator and first seen time, and ask which one the user means, or pick one by the evidence the user gave and say why. Zero candidates is an answer: say no contract on the network carries the symbol, and do not search the web. Then read the chosen contract as the `asset` of the reads above.
+A token named by its ticker or its name, with no contract (TCITY, USDG): call `meta_token_lookup {network, symbol}` first, before any read. It returns the contracts on the network that carry that symbol, verified first, then oldest first: 15 of them, the first 10 with their creator, and `match_count`, the count of all of them. When `next_offset` is a number, more match: call `meta_token_lookup {network, symbol, offset}` with it to read the next 15, when the question needs them. `creators_read` says how many candidates carry a creator; an empty creator beyond it was not read. `first_seen_after_verified` counts the listed contracts first seen after the one verified contract: each of those copied its symbol. A copied name alone is not proof of a scam. When `truncated` is true the list is a part: give `match_count` as the count, never the number of rows, and never say none exist beyond the list. Tickers collide: a clone copies a symbol on purpose, so never treat the first row as the token. When several come back, name each contract in full with its creator and first seen time, and ask which one the user means, or pick one by the evidence the user gave and say why. Zero candidates is an answer: say no contract on the network carries the symbol, and do not search the web. Then read the chosen contract as the `asset` of the reads above.
 
 How to answer from these rows:
 

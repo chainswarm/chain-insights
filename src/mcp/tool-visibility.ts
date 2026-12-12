@@ -43,7 +43,7 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   dex_decode_transaction: ['network', 'tx_hash', 'expected_block_hash', 'next_read'],
   meta_dex_lookup: ['network', 'name', 'address', 'pools'],
   // A local tool of the proxy (src/mcp/token-lookup.ts): the contracts of a ticker.
-  meta_token_lookup: ['network', 'symbol'],
+  meta_token_lookup: ['network', 'symbol', 'offset'],
   // A local tool of the proxy (src/mcp/deployer-screen.ts): who is behind a token or a wallet.
   aml_deployer_screen: ['network', 'address'],
   // A local tool of the proxy (src/mcp/exchange-tool.ts): a centralized exchange by name.

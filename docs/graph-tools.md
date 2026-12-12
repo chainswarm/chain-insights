@@ -715,15 +715,23 @@ A busy account can carry two more properties. Neither is a mark, a word in
 - Use `meta_usage_status` through Chain Insights before public hosted reads
   when you need the caller's remaining free-tier allowance.
 - Hosted endpoints expose a free tier for graph_query and graph_query_batch:
-  up to 2,000 units a day for each installation and 5,000 for one network
+  up to 5,000 units a day for each installation and 10,000 for one network
   address, counted together, 30 requests a minute, reset at midnight UTC. A
-  new installation starts at 500 units and reaches 2,000 on its seventh day
-  of use; a session that does not share context gets 500. `meta_usage_status`
-  names what is left for both counts. A unit is one returned row, node, edge
-  or list element. Schema reads (`meta_schema`) cost nothing on every door.
-- Pay as you go on x402 (and the ACP offering) costs one cent per 100 units,
-  rounded up to the next cent, one cent minimum per call. A batch is one call.
-  There is no daily limit and no rate limit for paying agents.
+  new installation starts at 1,250 units and reaches 5,000 on its seventh day
+  of use; a session that does not share context gets 1,250. `meta_usage_status`
+  names what is left for both counts. Schema reads (`meta_schema`) cost
+  nothing on every door.
+- A query costs its rows or its time on the database, whichever is larger,
+  and at least 5 units. Rows: one unit for each returned row, node, edge or
+  list element (`billable_units`). Time: 100 units for each second on the
+  database. One query costs at most 5,000 units. Each answer states
+  `billed_units` and `billed_by` (`answer`, `time` or `floor`). A query that
+  names its address and a small `LIMIT` stays cheap; a count or a sum over
+  many links pays for its time.
+- Pay as you go on x402 (and the ACP offering) costs one cent per 100 units.
+  Paid per call in USDC, the queries of one minute add up and round up to
+  the next cent together. There is no daily limit and no rate limit for
+  paying agents.
 - A subscription in $CIA (not yet live) gives 100,000 units a day at 60
   requests a minute.
 - Prepared wallet users receive the daily free tier first; after it is used,
@@ -787,7 +795,8 @@ cia mcp call graph_query_batch \
   'queries=[{"id":"count","query":"USE topology MATCH (a:Address) RETURN count(a) AS count LIMIT 1"},{"id":"flows","query":"USE topology MATCH (src:Address)-[f:FLOWED_TO]->(dst:Address) RETURN src.address AS source, dst.address AS target, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count LIMIT 3"},{"id":"linked","query":"USE topology MATCH (a:Address)-[l:LINKED]-(b:Address) RETURN a.address AS address, b.address AS linked_address, l.basis AS basis, l.confidence AS confidence LIMIT 3"}]'
 ```
 
-A batch is one call and counts the units of all its returned rows. The free
+A batch is one call. Each of its queries is billed on its own, the floor
+included, and the call costs their sum (`billed_units`). The free
 tier includes batches. On public hosted endpoints, a batch that would pass
 the remaining free-tier allowance can ask for paid x402 access.
 
@@ -802,7 +811,8 @@ Batch result facts include:
     "live_tier_timeout_seconds": 60,
     "starrocks_tier_timeout_seconds": 30,
     "total_query_elapsed_ms": 1345,
-    "billable_units": 12
+    "billable_units": 12,
+    "billed_units": 135
   }
 }
 ```
