@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-12
+
+### Added
+
+- `aml_address_risk` names how the account proves it owns its address: `auth_kind` (`classical`, `delegated`, `smart_account`, `pq_ml_dsa`, `pq_slh_dsa`, `rotating`, `pq_h160` or `recovered`), `auth_scheme` and, for an account with more than one kind, `auth_all`. They are present only where the chain holds the fact. A kind is a fact, never a risk: it never changes the risk word.
+- `meta_network_capabilities` lists, in `auth_kinds`, the kinds each network serves.
+- The address risk skill says the answer names the auth kind, and that a post-quantum, delegated or smart account is not by itself a risk.
+
 ## [0.110.1] - 2026-12-12
 
 ### Fixed

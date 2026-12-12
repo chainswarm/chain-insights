@@ -808,6 +808,24 @@ flowchart LR
   names `delegation`, `delegation_since` or `delegate_capabilities` for a
   read that did not answer. These are facts: they never change `risk.word`
   and are never called a scam.
+- `auth_kind`, `auth_scheme` and `auth_all` say how the account proves it
+  owns its address, read from the same properties of the address card. They
+  are present only where the chain holds the fact. `auth_kind` is one of
+  `classical` (one ordinary signing key), `delegated` (it runs an EIP-7702
+  delegate), `smart_account` (a contract account its owners sign for, with a
+  key or a passkey), `pq_ml_dsa` and `pq_slh_dsa` (a post-quantum key),
+  `rotating` (a hashed key commitment that rolls to a new key), `pq_h160`
+  (an EVM address bound to a post-quantum key) and `recovered` (the chain
+  recorded a recovery of the account to a post-quantum key). An account with
+  several kinds shows the strongest (`recovered`, then the post-quantum
+  kinds, `rotating`, `smart_account`, `delegated`, `classical`) and lists
+  the others in `auth_all`. `auth_scheme` names the
+  scheme behind the kind, such as `secp256k1`, `eip7702`, `p256` or
+  `ml-dsa-65`. A kind is a fact, never a risk: a post-quantum, delegated or
+  smart account is not by itself a risk, and the kind never changes
+  `risk.word`. A value the proxy does not know is left out.
+  `meta_network_capabilities` lists the kinds each network serves in
+  `auth_kinds`.
 - The node is read first, alone, in its own call. A hub has its
   counterparties not ranked: the two partner reads are not sent,
   `exposure.hub` is `true` with its `degree_total`, `counterparties_read` is
@@ -1265,7 +1283,11 @@ Remote graph tools are discovered from the configured Chain Insights Graph endpo
 The minimum graph primitive surface is `graph_query` and `graph_query_batch`;
 backends can also expose capability metadata such as `network_capabilities`.
 Chain Insights presents this as local, prefixed metadata through
-`meta_network_capabilities`.
+`meta_network_capabilities`. The proxy repeats the backend's network list and
+adds one field to a network it knows: `auth_kinds`, how the accounts of that
+network prove they own their address, the `auth_kind` values
+`aml_address_risk` answers there (robinhood: `classical`, `delegated`,
+`smart_account`).
 
 The CLI keeps these catalogs distinct: `cia workflows` lists high-level CIA
 workflow tools, while `cia mcp tools` lists remote GraphRAG tools and caches

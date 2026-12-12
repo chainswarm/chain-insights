@@ -6,7 +6,7 @@
  *
  *   node  the address: its node labels and its card (identity, roles,
  *         behaviour, evidence, judgements, categories, case_judgements,
- *         sources, card_version), the risk
+ *         sources, card_version, the auth kind), the risk
  *         model's `risk_level` and `risk_score`, and its exchange role;
  *   in    its senders: the newest FLOWED_TO links into it worth 1 USD or more,
  *         with each sender's own card words (identities included) and model
@@ -40,6 +40,7 @@
 
 import { cardDictionariesOf, type AddressCardWord, type LoadedAddressCard } from './address-card.js'
 import { assertReadAddress } from './address-read.js'
+import { accountAuthOf, authColumns, AUTH_KIND_RULE, type AccountAuth } from './auth-kind.js'
 import {
   addressInFullDescription,
   isEvmReadAddress,
@@ -155,6 +156,7 @@ export const AML_ADDRESS_RISK_DESCRIPTION =
   'unscored means neither labels nor the model speak about the address: it is not low and not safe. ' +
   'When the address has no card and no model score but carries a judgement mark (sanctioned, scam, poisoned look-alike), the word is the level the card dictionary gives the mark (critical for sanctioned and scam), the highest among the marks present, with set_by mark; the mark and its claims are the reasons, and mark_fallback names them; it is never unscored beside such a mark. ' +
   'delegation, when present, is the delegate this account runs now (EIP-7702, read live from the node): delegate, since_block, delegate_capabilities (what the delegate lets anyone do, in plain words: any caller can make it call any address with its value; whoever calls its setup first owns the account; a signature it accepts can be reused for another call; its state sits where another delegate also writes; it trusts that its caller is a plain key), delegate_classified (false: not classified yet, never safe), signer_facts (the account signed a delegation that works on every chain; it moved between two delegates that keep their state in the same place) and undo: a signed delegation to the zero address removes it. These are facts, never a scam and never a word: delegation does not change risk.word. ' +
+  `${AUTH_KIND_RULE} ` +
   'A risky partner is listed beside the word and never changes it. ' +
   'exposed, when present, is a grade below proof: one block per scam kind the address sits near (band, steps, the way of addresses), never evidence against the address, and it never changes the word. ' +
   'A hub (the zero address or the dead address, whatever its link count, or an address with more than 50,000 money links, such as a pool manager) has its counterparties not ranked: exposure.hub is true, counterparties_read is 0, and not_read names counterparties; ask about one counterparty, or one token, instead. ' +
@@ -352,6 +354,14 @@ export interface AmlAddressRiskResult {
    * runs no delegate. A fact: it never changes the word.
    */
   delegation?: DelegationAnswer
+  /**
+   * How the account proves it owns its address (src/mcp/auth-kind.ts), from
+   * the card's auth_kind, auth_scheme and auth_all. Absent when the card names
+   * no kind. A fact: it never changes the word.
+   */
+  auth_kind?: AccountAuth['auth_kind']
+  auth_scheme?: string
+  auth_all?: AccountAuth['auth_all']
   surroundings?: Surroundings
 }
 
@@ -404,7 +414,8 @@ export function addressNodeColumns(): string {
     'a.is_malicious AS is_malicious, ' +
     'a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, ' +
     `${riskPeakColumns('a')}, ${bodyColumns('a')}, ` +
-    `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out`
+    `${exchangeRoleRead('a')} AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out, ` +
+    authColumns('a')
   )
 }
 
@@ -1007,6 +1018,9 @@ export function addressRiskFromMembers(
   const exposed = exposedOf(nodeRow.exposed, wordsFor(nodeRow, dictionary))
   if (exposed.length > 0) result.exposed = exposed
   if (delegation) result.delegation = delegation
+  // The auth kind is read after the word and never feeds it.
+  const auth = accountAuthOf(nodeRow)
+  if (auth) Object.assign(result, auth)
   if (options.surroundings === true) {
     result.surroundings = surroundingsOf(
       {

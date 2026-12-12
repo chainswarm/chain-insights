@@ -57,7 +57,12 @@ The body never lowers a word. With no card and no model score, a sanctioned, sca
 sets the word (`set_by: mark`). For an account that runs an EIP-7702
 delegate it adds `delegation`: the delegate, since which block, what the
 delegate lets anyone do, and that a signed delegation to the zero address
-removes it; see [MCP proxy](mcp-proxy.md#local-tools). `aml_token_risk` screens
+removes it; see [MCP proxy](mcp-proxy.md#local-tools). The answer names how
+the account proves it owns its address (`auth_kind`, with `auth_scheme` and
+`auth_all`), where the chain holds the fact: a classical key, a delegate, a
+smart account, or a post-quantum key. A kind is a fact, never a risk, and it
+never changes the word; `meta_network_capabilities` lists the kinds each
+network serves in `auth_kinds`. `aml_token_risk` screens
 one token or pool on the same rule: its founder, factory, first funders and
 pools, each party with its own word, and the token's word the highest of the
 token, its founder and its pools. A token answer adds three facts that never

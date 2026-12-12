@@ -40,6 +40,7 @@ import {
   keptSwapLinkShape,
   mirrorGraphNetworkCapabilities,
   readSwapLinkShape,
+  withAuthKinds,
 } from './capabilities.js'
 import {
   levelLines,
@@ -327,7 +328,8 @@ export const GRAPH_QUERY_ROLE_MARKS_SENTENCE =
 
 export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   meta_network_capabilities:
-    'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}.',
+    'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}. ' +
+    'auth_kinds, on a network, lists how its accounts prove they own their address: the auth_kind values aml_address_risk answers there. A kind is a fact, never a risk.',
   meta_schema: META_SCHEMA_DESCRIPTION,
   [DEX_TRANSACTION_TOOL]: DEX_TRANSACTION_DESCRIPTION,
   [META_DEX_LOOKUP_TOOL]: META_DEX_LOOKUP_DESCRIPTION,
@@ -1103,7 +1105,7 @@ function cleanNetworkCapabilities(value: unknown) {
     tool: 'meta_network_capabilities',
     hint: null,
     facts: {
-      capabilities: mirrorGraphNetworkCapabilities({ networks }),
+      capabilities: withAuthKinds(mirrorGraphNetworkCapabilities({ networks })),
     },
   }
 }

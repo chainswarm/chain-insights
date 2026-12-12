@@ -27,7 +27,7 @@ The tool's first read, shown so a host without the tool can send the same
 one through `graph_query`:
 
 ```cypher
-USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, a.body_level AS body_level, a.body_score AS body_score, a.body_confirmed AS body_confirmed, a.body_set_by_side AS body_set_by_side, a.body_twin_address AS body_twin_address, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out LIMIT 1
+USE topology MATCH (a:Address {address: "0x766bd6598182586beda76414dc5f8deb1530a213"}) RETURN labels(a) AS node_labels, a.card_version AS card_version, a.identity AS identity, a.identity_name AS identity_name, a.identities AS identities, a.address_roles AS address_roles, a.behaviour AS behaviour, a.evidence AS evidence, a.judgements AS judgements, a.categories AS categories, a.case_judgements AS case_judgements, a.malicious_labels AS malicious_labels, a.is_malicious AS is_malicious, a.exposed AS exposed, a.sources AS sources, a.risk_level AS risk_level, a.risk_score AS risk_score, a.risk_peak_day AS risk_peak_day, a.risk_current_score AS risk_current_score, a.risk_current_level AS risk_current_level, a.risk_current_day AS risk_current_day, a.body_level AS body_level, a.body_score AS body_score, a.body_confirmed AS body_confirmed, a.body_set_by_side AS body_set_by_side, a.body_twin_address AS body_twin_address, coalesce(a.exchange_role, a.cex_role) AS exchange_role, a.degree_total AS degree_total, a.degree_out AS degree_out, a.auth_kind AS auth_kind, a.auth_scheme AS auth_scheme, a.auth_all AS auth_all LIMIT 1
 ```
 
 ## How to read `risk`
@@ -134,6 +134,14 @@ now, read live from the node. Say, in plain words:
 
 These are facts. They never change `risk.word`, and you never call one a
 scam. Never print a capability word or a column name: say what it means.
+
+## How the account signs
+
+The answer names the account's auth kind in `auth_kind`, with
+`auth_scheme` and, for an account with more than one, `auth_all`: how the
+account proves it owns its address. A post-quantum, delegated or smart
+account is not by itself a risk: the kind never changes `risk.word`. No
+`auth_kind` in the answer: say nothing about it.
 
 ## A hub
 
