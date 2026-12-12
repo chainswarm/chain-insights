@@ -15,7 +15,7 @@ import {
 } from '../src/mcp/mining.js'
 import {
   RECEIPT_HEADER, RECEIPT_META_KEY, argumentsSha256, canonicalJson, checkServedCall, fetchReceiptKeys,
-  receiptSignedText, trustedKeys, type ReceiptKey, type ServedCall, type ToolReceipt,
+  parseReceipt, receiptSignedText, trustedKeys, type ReceiptKey, type ServedCall, type ToolReceipt,
 } from '../src/mcp/receipt.js'
 import { createProxySession } from '../src/mcp/session-context.js'
 import { freeKeyAddress } from '../src/wallet/free-key.js'
@@ -51,6 +51,42 @@ const receipt: ToolReceipt = {
   key_id: vector.keyId,
   signature: vector.signature,
 }
+// The second test vector: a receipt with `rows_sha256`. The hosted server's
+// own test holds the same values. `rows_sha256` is the SHA-256 of the answer
+// without the keys that report time and the bill, in the canonical form.
+const rowsVector = {
+  reply:
+    '{"schema":"chain-insights.result.v1","tool":"graph_query","hint":null,"facts":{"subject":{"network":"robinhood"},' +
+    '"query":{"results":[{"a":"0x01","n":1}],"count":1,"elapsed_ms":12,"billable_units":1,"billed_units":3,' +
+    '"billed_by":"time","timeout_seconds":5,"truncated":false}}}',
+  rowsText:
+    '{"facts":{"query":{"billable_units":1,"count":1,"results":[{"a":"0x01","n":1}],"truncated":false},' +
+    '"subject":{"network":"robinhood"}},"hint":null,"schema":"chain-insights.result.v1","tool":"graph_query"}',
+  signedText:
+    '{"answer_sha256":"bfed1aa6d737c8c5c45f70c243b97046e5fa562f88d4413cc4cef998776873d2","answered_at":1797090000,' +
+    '"arguments_sha256":"aafebc1b59d5cac3fe8cd13a697a4b111987c406b95d7bf4194c4a028aba1b11","charged":true,' +
+    '"key_id":"56475aa75463474c","nonce":"000102030405060708090a0b0c0d0e0f",' +
+    '"rows_sha256":"fae3cd6f1dd77d106d1a11d97257cf4ab2d8ccf1a30d960f4d9227d448a1f5a3","schema":"tool-receipt/v1",' +
+    '"tool":"graph_query","tools_release":"test-release","wallet":"0x00000000000000000000000000000000000000aa"}',
+  signature: 'fQscTjmEZo4i+tlF60KRnDltht8bs3mf8SgxMUf8PWf/CkGGsLaC0URbCI8+oqOWjoh1I1mwCjSRhJpi3teJAg==',
+} as const
+const rowsReceipt: ToolReceipt = {
+  ...receipt,
+  answer_sha256: createHash('sha256').update(rowsVector.reply).digest('hex'),
+  rows_sha256: createHash('sha256').update(rowsVector.rowsText).digest('hex'),
+  signature: rowsVector.signature,
+}
+const testKey = createPrivateKey({
+  key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(vector.seed, 'base64')]),
+  format: 'der',
+  type: 'pkcs8',
+})
+/** Signs a receipt with the test key, over every field but `signature`. */
+function signed(fields: Omit<ToolReceipt, 'signature'>): ToolReceipt {
+  const unsigned = { ...fields, signature: '' }
+  return { ...unsigned, signature: sign(null, Buffer.from(receiptSignedText(unsigned)), testKey).toString('base64') }
+}
+
 const keys: ReceiptKey[] = [{ key_id: vector.keyId, public_key: vector.publicKey, began: '2026-12-12', retired: null }]
 const served: ServedCall = { tool: 'graph_query', arguments: vector.arguments, receipt }
 const answer = {
@@ -109,7 +145,7 @@ describe('receipts in mining mode', () => {
     }
     expect(await asked()).toBeNull()
     await saveConfig({ mining: 'on' })
-    expect(await asked()).toBe('1')
+    expect(await asked()).toBe('2')
     await saveConfig({ mining: 'off' })
     expect(await asked()).toBeNull()
   })
@@ -179,6 +215,54 @@ describe('receipts in mining mode', () => {
     expect(checkServedCall({ ...served, receipt: null }, trusted)).toBe('no_receipt')
     // Spacing and key order of the stored arguments do not matter.
     expect(checkServedCall({ ...served, arguments: { timeout_seconds: 5, network: 'robinhood', query: vector.arguments.query } }, trusted)).toBe('valid')
+  })
+
+  it('keeps a receipt with rows_sha256 whole and checks every field the server signed', async () => {
+    // The second vector agrees with the hosted server, byte for byte.
+    expect(receiptSignedText(rowsReceipt)).toBe(rowsVector.signedText)
+    expect(sign(null, Buffer.from(rowsVector.signedText), testKey).toString('base64')).toBe(rowsVector.signature)
+    const trusted = trustedKeys(keys)
+    const rowsServed: ServedCall = { tool: 'graph_query', arguments: vector.arguments, receipt: rowsReceipt }
+    expect(checkServedCall(rowsServed, trusted)).toBe('valid')
+
+    // Stored whole: the session file holds rows_sha256, and the stored receipt still checks.
+    await saveConfig({ mining: 'on' })
+    const id = randomUUID()
+    const recorder = createMiningRecorder({ id, host: () => undefined }, () => 'test-release', (error) => { throw error })
+    const collected: ServedCall[] = []
+    const wire = JSON.parse(JSON.stringify({ content: [{ type: 'text', text: rowsVector.reply }], _meta: { [RECEIPT_META_KEY]: rowsReceipt } }))
+    await runCollectingServed(collected, async () => noteServed('graph_query', vector.arguments, wire))
+    await recorder.call({ tool: 'graph_query', arguments: vector.arguments, outcome: 'ok', answer: null, durationMs: 1, served: collected })
+    const events = await readSession(parseSessionId(id))
+    expect(events[0]).toMatchObject({ event: 'header', format_version: 2 })
+    expect(events.find((event) => event.event === 'call')).toMatchObject({ served: [{ receipt: rowsReceipt }] })
+    expect(sessionReceipts(events, keys)).toMatchObject({ valid: 1, total: 1 })
+
+    // A changed or removed rows_sha256 breaks the signature.
+    const { rows_sha256: _rows, ...dropped } = rowsReceipt
+    expect(checkServedCall({ ...rowsServed, receipt: { ...rowsReceipt, rows_sha256: '0'.repeat(64) } }, trusted)).toBe('bad_signature')
+    expect(checkServedCall({ ...rowsServed, receipt: dropped as ToolReceipt }, trusted)).toBe('bad_signature')
+    // A rows_sha256 that is not 64 hex characters is not a receipt.
+    expect(parseReceipt({ ...rowsReceipt, rows_sha256: 'ABC' })).toBeNull()
+    // The eleven-field receipt of the first vector still checks as before.
+    expect(Object.keys(parseReceipt(receipt)!)).toHaveLength(11)
+    expect(checkServedCall(served, trusted)).toBe('valid')
+  })
+
+  it('keeps a signed field it does not know, as the server sent it', () => {
+    // As it comes off the wire: a nested value, a number in the canonical form and a key named __proto__.
+    const extra = JSON.parse('{"later_field":{"z":[1,2.5,null,"é"],"a":true},"__proto__":"kept"}') as Record<string, unknown>
+    const sent = signed({ ...rowsReceipt, ...extra } as Omit<ToolReceipt, 'signature'>)
+    const parsed = parseReceipt(JSON.parse(JSON.stringify(sent)))!
+    expect(parsed).toEqual(sent)
+    expect(Object.hasOwn(parsed, '__proto__')).toBe(true)
+    expect(receiptSignedText(parsed)).toContain('"__proto__":"kept"')
+    expect(receiptSignedText(parsed)).toContain('"later_field":{"a":true,"z":[1,2.5,null,"é"]}')
+    const trusted = trustedKeys(keys)
+    expect(checkServedCall({ tool: 'graph_query', arguments: vector.arguments, receipt: parsed }, trusted)).toBe('valid')
+    expect(checkServedCall({ tool: 'graph_query', arguments: vector.arguments, receipt: { ...parsed, later_field: 1 } }, trusted)).toBe('bad_signature')
+    // A field JSON cannot carry makes the whole receipt unreadable.
+    expect(parseReceipt({ ...sent, later_field: Number.NaN })).toBeNull()
   })
 
   it('still lists and shows a format 1 file', async () => {

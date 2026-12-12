@@ -2,7 +2,7 @@ import { randomUUID, type UUID } from 'node:crypto'
 import * as z from 'zod'
 import { readMining, readShareContext } from '../config/index.js'
 import type { MiningRecorder } from './mining.js'
-import { RECEIPT_HEADER } from './receipt.js'
+import { RECEIPT_HEADER, RECEIPT_REQUEST_VERSION } from './receipt.js'
 import { installedSkillsVersion } from '../skill-refresh.js'
 import { PACKAGE_VERSION } from '../version.js'
 
@@ -38,7 +38,7 @@ export function sessionFetch(
     headers.set('X-Chain-Insights-Client-Version', PACKAGE_VERSION)
     // A receipt is asked for only while mining is on: it is kept in the local session file.
     headers.delete(RECEIPT_HEADER)
-    if ((await readMining().catch(() => 'off')) === 'on') headers.set(RECEIPT_HEADER, '1')
+    if ((await readMining().catch(() => 'off')) === 'on') headers.set(RECEIPT_HEADER, RECEIPT_REQUEST_VERSION)
     const setting = await readShareContext().catch(() => 'off')
     if (setting === 'on') {
       headers.set(sharedHeaders.session, session.id)
