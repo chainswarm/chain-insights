@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.110.1] - 2026-12-12
+
+### Fixed
+
+- The description of `meta_session_context` names every summary field before the mining rules. An agent that read the mining sentence as the full field list left out `context` and `model`.
+
 ## [0.110.0] - 2026-12-12
 
 ### Added
