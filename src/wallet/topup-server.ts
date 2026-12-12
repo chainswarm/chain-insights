@@ -130,6 +130,9 @@ export async function startTopupServer(
   rail: TopupRail = 'base-usdc'
 ): Promise<string> {
   const walletAddress = toWalletAddress(account)
+  // No top-up page is ever opened for the free-tier key: it holds no money.
+  const { assertNotThisFreeTierKey } = await import('./free-key.js')
+  await assertNotThisFreeTierKey(walletAddress)
 
   if (
     artifactServerState &&

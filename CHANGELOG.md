@@ -4,6 +4,20 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-12
+
+### Added
+
+- Every installation has its own free-tier key, the file `~/.chain-insights/free-key`. `cia setup` and the first run make it. It signs each request, so the free allowance is counted for the installation and for its network address together. The key holds no money, is never shown and needs no backup.
+- `cia wallet create` and `cia wallet import` link the payment wallet with the installation's free-tier key, once. `cia wallet link` sends the link again and `cia wallet unlink` removes the oldest linked installation.
+- `meta_usage_status` gains a line: the units left for the installation, the units left for the network address and the day of the ramp.
+- One line tells a free user that sharing context gives the full free allowance: on the first run, and when a call is refused for the small allowance.
+
+### Changed
+
+- `cia subscription topup` and `cia wallet topup` refuse the free-tier key by name.
+- A used-up free tier names what is used up: this installation, or the network address with all users behind it.
+
 ## [0.107.1] - 2026-12-12
 
 ### Removed

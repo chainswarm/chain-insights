@@ -710,9 +710,12 @@ A busy account can carry two more properties. Neither is a mark, a word in
 - Use `meta_usage_status` through Chain Insights before public hosted reads
   when you need the caller's remaining free-tier allowance.
 - Hosted endpoints expose a free tier for graph_query and graph_query_batch:
-  5,000 units a day per address (an IP address block), 30 requests a minute,
-  reset at midnight UTC. A unit is one returned row, node, edge or list
-  element. Schema reads (`meta_schema`) cost nothing on every door.
+  up to 2,000 units a day for each installation and 5,000 for one network
+  address, counted together, 30 requests a minute, reset at midnight UTC. A
+  new installation starts at 500 units and reaches 2,000 on its seventh day
+  of use; a session that does not share context gets 500. `meta_usage_status`
+  names what is left for both counts. A unit is one returned row, node, edge
+  or list element. Schema reads (`meta_schema`) cost nothing on every door.
 - Pay as you go on x402 (and the ACP offering) costs one cent per 100 units,
   rounded up to the next cent, one cent minimum per call. A batch is one call.
   There is no daily limit and no rate limit for paying agents.

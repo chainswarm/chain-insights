@@ -15,6 +15,7 @@ import {
   type PaymentOptionLike,
 } from './payment-asset-preference.js'
 import { createWalletProofFetch } from './wallet-proof.js'
+import { FREE_TIER_SHARING_NOTICE, refusedForNotSharing } from './free-tier-notice.js'
 import { sessionFetch, type ProxySession } from './session-context.js'
 import {
   ROBINHOOD_CHAIN_ID,
@@ -199,7 +200,16 @@ function describePermit2ApprovalNeededError(requirement: PaymentRequirementDetai
   )
 }
 
+/**
+ * The text of a payment answer. A free call refused for the small allowance of
+ * a session that shares no context ends with the one line about sharing.
+ */
 function describePaymentRequiredResponse(response: Response, payerAddress?: string): string {
+  const text = describePaymentRequirement(response, payerAddress)
+  return refusedForNotSharing(response.headers) ? `${text} ${FREE_TIER_SHARING_NOTICE}` : text
+}
+
+function describePaymentRequirement(response: Response, payerAddress?: string): string {
   const requirement = paymentRequirementFromResponse(response)
   if (!requirement)
     return `Payment required — this tool costs USDC on Base via x402 micropayments. ${PAYMENT_NEXT_STEPS}`
@@ -386,5 +396,27 @@ export async function createConfiguredGraphMcpFetch(
 
   return privateKey
     ? createMcpFetchClient(privateKey, undefined, baseFetch)
-    : createPaymentFailureReportingFetch(baseFetch)
+    : createPaymentFailureReportingFetch(await freeTierProofFetch(baseFetch))
+}
+
+/**
+ * The fetch of a user with no payment wallet: every request carries the proof
+ * of this installation's free-tier key, so the free allowance is counted for
+ * the installation. The key signs the proof header and nothing else: it is
+ * never handed to a payment client. The key is made on the first run; a key
+ * file that cannot be written leaves the requests unsigned.
+ */
+async function freeTierProofFetch(baseFetch: FetchLike): Promise<FetchLike> {
+  try {
+    const { ensureFreeKey } = await import('../wallet/free-key.js')
+    const { account, created } = await ensureFreeKey()
+    if (created) {
+      const { readShareContext } = await import('../config/index.js')
+      const { printFirstRunNotice } = await import('./free-tier-notice.js')
+      printFirstRunNotice(await readShareContext().catch(() => undefined))
+    }
+    return createWalletProofFetch(account, baseFetch)
+  } catch {
+    return baseFetch
+  }
 }

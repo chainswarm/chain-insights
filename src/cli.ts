@@ -7,6 +7,7 @@ import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
 import { CIA_WORKFLOWS, formatCiaWorkflows } from './investigation/workflows.js'
 import { printMcpTextContent } from './mcp/print-result.js'
 import { registerSubscriptionCommands } from './subscription/cli.js'
+import { linkAfterWalletSaved, registerFreeKeyCommands } from './wallet/free-key-link.js'
 
 // Resolve bin/install.cjs relative to this file's location in dist/
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -75,6 +76,8 @@ function runInstaller(flag: '--claude' | '--claude-desktop' | '--codex' | '--her
     console.error('Installation failed:', (err as Error).message)
     process.exit(1)
   }
+  // Every installation has its own free-tier key; setup makes it.
+  void import('./wallet/free-key.js').then((freeKey) => freeKey.announceFreeKeyForSetup())
 }
 
 async function withGraphMcpClient<T>(
@@ -1023,6 +1026,7 @@ program
           }
           console.log(`Wallet created: ${address}`)
           console.log(`Encrypted local copy: ${walletPath()}`)
+          await linkAfterWalletSaved()
           console.log('Next: cia wallet ready')
         } catch (err) {
           console.error((err as Error).message)
@@ -1051,6 +1055,7 @@ program
             'Keep your original private key backed up securely; it cannot be recovered from the encrypted local copy.'
           )
           console.log('Encrypted local copy: ~/.chain-insights/wallet.json')
+          await linkAfterWalletSaved()
           console.log('Next: cia wallet ready')
         } catch (err) {
           console.error((err as Error).message)
@@ -1170,6 +1175,7 @@ program
   )
 
 registerSubscriptionCommands(program, createCliCommand)
+registerFreeKeyCommands(program, createCliCommand)
 
 const mcpCommand = program
   .command('mcp')
