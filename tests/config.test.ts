@@ -50,7 +50,8 @@ describe('Config system (FOUND-05)', () => {
     expect(config.serverPort).toBe(4321)
     expect(config.version).toBe('1')
     expect(config.graphMcpMode).toBe('paid')
-    expect(config.shareContext).toBe('ask')
+    expect(config.shareContext).toBe('off')
+    expect(config.mining).toBe('off')
     expect(config.graphMcpEndpoint).toBe('https://mcp.chain-insights.ai/')
   })
 
@@ -58,12 +59,12 @@ describe('Config system (FOUND-05)', () => {
     const { readShareContext, saveConfig } = await import('../src/config/index.js')
     const { CONFIG_KEYS } = await import('../src/config/schema.js')
     expect(CONFIG_KEYS).toContain('shareContext')
-    for (const shareContext of ['off', 'on', 'ask'] as const) {
+    for (const shareContext of ['on', 'off'] as const) {
       await saveConfig({ shareContext })
       expect(await readShareContext()).toBe(shareContext)
     }
-    await expect(saveConfig({ shareContext: 'unknown' as never })).rejects.toThrow(/shareContext.*ask.*on.*off/)
-    expect(await readShareContext()).toBe('ask')
+    await expect(saveConfig({ shareContext: 'unknown' as never })).rejects.toThrow(/shareContext must be on or off/)
+    expect(await readShareContext()).toBe('off')
   })
 
   it('loads config values from config.json on disk', async () => {

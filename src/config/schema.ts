@@ -58,8 +58,11 @@ function endpointSchema(key: 'graphMcpEndpoint') {
   })
 }
 
+const Switch = (key: string) => z.enum(['on', 'off'], { error: `${key} must be on or off` }).default('off')
+
 export const ConfigSchema = z.object({
-  shareContext: z.enum(['ask', 'on', 'off'], { error: 'shareContext must be ask, on or off' }).default('ask'),
+  shareContext: Switch('shareContext'),
+  mining: Switch('mining'),
   graphMcpEndpoint: endpointSchema('graphMcpEndpoint').default(DEFAULT_GRAPH_MCP_ENDPOINT),
   graphMcpAuthToken: z.string().optional(),
   graphMcpMode: z.enum(['paid', 'debug']).default('paid'),
@@ -91,6 +94,7 @@ export const DEFAULT_CONFIG: InvestigatorConfig = parseInvestigatorConfig({})
 
 export const CONFIG_KEYS = [
   'shareContext',
+  'mining',
   'graphMcpEndpoint',
   'graphMcpAuthToken',
   'graphMcpMode',

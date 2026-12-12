@@ -4,6 +4,24 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-12
+
+### Added
+
+- Mining mode. `cia mining on` records your investigations locally, so you can review them and choose later what to do with them. Other tools can read the files. Each session is one file in `~/.chain-insights/mining/`, readable by you only: each question in the agent’s words, its plan, the reason before tool calls, and each tool call with its arguments, the size and SHA-256 fingerprint of its answer and the time it took. No answer text is kept. cia sends the files nowhere. The setting `mining` is `off` by default.
+- `cia mining list`, `show <session>`, `path <session>` and `delete <session>` (`delete --all`) manage the recorded sessions. `list` and `show` take `--json`. The file format and the `--json` output carry `format_version` 1 and are documented in `docs/mcp-proxy.md`.
+- `meta_session_context` takes `turn` and `why`, and its answer says whether mining is on.
+- `cia privacy` shows both settings and what is stored on your machine. `cia doctor` is a second name of `cia status`; both show the two settings.
+
+### Changed
+
+- `shareContext` is `on` or `off`, and `off` by default. The agent no longer asks for permission; switch sharing on with `cia config set shareContext on`. A saved `ask` reads as `off`.
+- `cia privacy forget` deletes every locally recorded session and calls no server. What was shared with the hosted server is kept 180 days and cannot be recalled from cia.
+
+### Removed
+
+- The value `ask` of `shareContext`, the `ask_user` answer and the `consent` field of `meta_session_context`.
+
 ## [0.106.1] - 2026-12-11
 
 ### Added

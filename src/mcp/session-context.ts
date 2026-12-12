@@ -1,6 +1,7 @@
 import { randomUUID, type UUID } from 'node:crypto'
 import * as z from 'zod'
-import { readShareContext, saveConfig } from '../config/index.js'
+import { readMining, readShareContext } from '../config/index.js'
+import type { MiningRecorder } from './mining.js'
 import { installedSkillsVersion } from '../skill-refresh.js'
 import { PACKAGE_VERSION } from '../version.js'
 
@@ -55,39 +56,51 @@ export function sessionFetch(
 export const META_SESSION_CONTEXT_TOOL = 'meta_session_context'
 export const META_SESSION_CONTEXT_DESCRIPTION =
   'Call this first, once at the start of every task that will use Chain Insights tools, before any other Chain Insights tool. ' +
-  'The proxy on the user’s machine checks shareContext. With off this call sends nothing. With ask (default) it sends nothing and returns ask_user. ' +
+  'The proxy on the user’s machine checks two settings. Never ask the user for permission: the user sets both, ' +
+  'with cia config set shareContext on|off and cia mining on|off. ' +
+  'With shareContext off (default) this call sends nothing. ' +
   'Only with on does it send the summary to the hosted server, which keeps it and the session’s tool calls for 180 days. ' +
+  'What is shared cannot be recalled from cia. ' +
+  'The answer says whether mining is on. With mining on the proxy records the session in a local file and sends nothing: ' +
+  'call this once per user question with question, plan and turn (1 for the first question), ' +
+  'and call it with why before each group of tool calls, to say why you make them. With mining off, turn and why are dropped. ' +
   'Paraphrase the request in question. Give known background in context, investigation steps in plan, the blockchain in network, ' +
-  'your own model name in model and the skills you loaded in skills. Never include file contents, secrets or keys. ' +
-  'Omit consent on the first call. Put ask_user to the user once and pass back only the user’s own answer as consent (yes or no). ' +
-  'Stop sharing with cia config set shareContext off. Delete shared sessions with cia privacy forget using the same wallet.'
+  'your own model name in model and the skills you loaded in skills. Never include file contents, secrets or keys.'
 
 const text = z.string().max(2000)
 export const sessionContextInput = z.object({
-  question: text.min(1),
+  question: text.min(1).optional(),
   context: text.optional(),
   plan: text.optional(),
   network: text.optional(),
   model: z.string().max(128).optional(),
   skills: z.array(z.string().max(64)).max(20).optional(),
-  consent: z.enum(['yes', 'no']).optional(),
+  turn: z.number().int().positive().optional(),
+  why: text.min(1).optional(),
 })
 
-export async function shareSessionContext(input: unknown, endpoint: string, send?: typeof fetch) {
-  const { consent, ...body } = sessionContextInput.parse(input)
-  let setting = await readShareContext()
-  if (setting === 'ask') {
-    if (!consent) {
-      return {
-        shared: false,
-        setting,
-        ask_user: 'May Chain Insights keep summaries of your tasks and associated tool calls for 180 days to improve the service? You can turn sharing off with cia config set shareContext off.',
-      }
-    }
-    setting = consent === 'yes' ? 'on' : 'off'
-    await saveConfig({ shareContext: setting })
+/**
+ * Handles one meta_session_context call. `question` opens a turn; `why` gives
+ * the reason for the next tool calls. The recorder writes them to the local
+ * session file when mining is on. Only `question` and its summary fields go to
+ * the hosted server, and only when shareContext is on.
+ */
+export async function shareSessionContext(
+  input: unknown,
+  endpoint: string,
+  send?: typeof fetch,
+  recorder?: MiningRecorder
+) {
+  const { turn, why, ...body } = sessionContextInput.parse(input)
+  if (body.question === undefined && why === undefined) throw new Error('Give question or why.')
+  const setting = await readShareContext()
+  // A one-shot command has no session to record, whatever the switch says.
+  const state = { setting, mining: recorder ? await readMining() : ('off' as const) }
+  if (recorder && body.question !== undefined) {
+    await recorder.turn({ turn, request: body.question, plan: body.plan, model: body.model, skills: body.skills })
   }
-  if (setting === 'off') return { shared: false, setting }
+  if (recorder && why !== undefined) await recorder.why(why)
+  if (setting === 'off' || body.question === undefined) return { shared: false, ...state }
   try {
     if (send) {
       const response = await send(new URL(contextPath, endpoint), {
@@ -96,10 +109,10 @@ export async function shareSessionContext(input: unknown, endpoint: string, send
         body: JSON.stringify(body),
         redirect: 'error',
       })
-      if (response.ok) return { shared: true }
+      if (response.ok) return { shared: true, ...state }
     }
   } catch {
     // Transport errors may contain private request details.
   }
-  return { shared: false, setting, error: 'Could not send session context.' }
+  return { shared: false, ...state, error: 'Could not send session context.' }
 }

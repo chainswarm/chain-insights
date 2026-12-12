@@ -39,7 +39,7 @@ describe('aml_address_risk is a local tool of the proxy, and address_risk stays 
 describe('MCP CLI error guidance', () => {
   it('admits the session context fields for local validation', () => {
     expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['meta_session_context']).toEqual([
-      'question', 'context', 'plan', 'network', 'model', 'skills', 'consent',
+      'question', 'context', 'plan', 'network', 'model', 'skills', 'turn', 'why',
     ])
   })
 

@@ -131,19 +131,18 @@ Their wallet addresses are made up; PONS is the real verified contract.
 
 ## The session context cases
 
-Six `session-context-*` cases use the `cypher` and `session-context` tags.
+Five `session-context-*` cases use the `cypher` and `session-context` tags.
 
 | Case suffix | Style | What it checks |
 |---|---|---|
 | `start` | tool-call | One task summary precedes the deposit check. The user gets the reason the supplied account could not be checked. |
 | `off` | tool-call | The agent explains the deposit check result when sharing is off. |
 | `redaction` | tool-call | The task summary omits a made-up key and file contents. |
-| `ask` | tool-call | The agent asks the returned question once and waits for the user's own consent. |
-| `privacy` | pasted-answer | The reply explains retention, disabling sharing and removing sessions with the same wallet. |
+| `privacy` | pasted-answer | The reply explains retention, that shared sessions cannot be recalled, disabling sharing and deleting the local session files. |
 | `follow-up` | pasted-answer | A clarification of the same payment gets an answer without a second summary. |
 
-The suite-wide context reply uses `off`. The start and consent cases override
-it with the replies for `on` and `ask`. The four tool-call cases replay the deposit
+The suite-wide context reply uses `off`. The start case overrides
+it with the reply for `on`. The three tool-call cases replay the deposit
 tool's checksum error for its made-up account. To refresh these recordings,
 run `node --import tsx scripts/record-session-context-evals.mjs`. It uses
 the local tool handlers, a temporary configuration and a successful HTTP
