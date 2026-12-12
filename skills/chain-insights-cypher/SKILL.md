@@ -11,7 +11,8 @@ for permission: the user sets sharing and mining themselves. The proxy on the
 user’s machine sends nothing for this call while `shareContext` is `off` (the
 default). Only `on` sends the summary to the hosted server. When the answer
 says `"mining":"on"`, the proxy records the session in a local file: call the
-tool once per user question with `question`, `plan` and `turn`, and with `why`
+tool once per user question with every field you can fill (`question`,
+`context`, `plan`, `network`, `model`, `skills`) and `turn`, and with `why`
 before each group of tool calls. Never include file contents, secrets or keys.
 
 Standard ISO GQL for `graph_query` and `graph_query_batch`. Read-only. No
