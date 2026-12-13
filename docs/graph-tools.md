@@ -760,13 +760,14 @@ A busy account can carry two more properties. Neither is a mark, a word in
   day to read only the internal rows.
 - Use `meta_usage_status` through Chain Insights before public hosted reads
   when you need the caller's remaining free-tier allowance.
-- Hosted endpoints expose a free tier for graph_query and graph_query_batch:
-  up to 5,000 units a day for each installation and 10,000 for one network
-  address, counted together, 30 requests a minute, reset at midnight UTC. A
-  new installation starts at 1,250 units and reaches 5,000 on its seventh day
-  of use; a session that does not share context gets 1,250. `meta_usage_status`
-  names what is left for both counts. Schema reads (`meta_schema`) cost
-  nothing on every door.
+- Free `graph_query` and `graph_query_batch` calls draw from a shared
+  25,000 units per day. Each installation can use up to 1,250 units or
+  2,500 with context sharing. One network address gets up to 5,000 units
+  across all callers. Daily limits reset at midnight UTC.
+  Check `meta_usage_status` for the [limits](../README.md#free-tier).
+  In `facts.usage.free_tier`, `global_units_remaining` shows the shared
+  balance. `global_full` is false or names the limit reached
+  (`units`, `calls` or `slots`). Schema reads (`meta_schema`) stay free.
 - A query costs its rows or its time on the database, whichever is larger,
   and at least 5 units. Rows: one unit for each returned row, node, edge or
   list element (`billable_units`). Time: 100 units for each second on the

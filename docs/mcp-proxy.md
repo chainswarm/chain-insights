@@ -1400,16 +1400,19 @@ cia mcp call graph_query \
 ```
 
 Hosted Chain Insights Graph can allow anonymous `graph_query` and
-`graph_query_batch` calls before wallet setup. The free tier is up to 5,000
-units a day for each installation and 10,000 for one network address, counted
-together ([README](../README.md#free-tier)), at 30 requests a minute, reset at
-midnight UTC. A query costs its rows or its time on the database, whichever
+`graph_query_batch` calls before wallet setup. The [shared free pool](../README.md#free-tier)
+has 25,000 units per day. An installation can use up to 1,250 units or
+2,500 with context sharing. All callers behind one network address share a
+5,000-unit limit. Daily limits reset at midnight UTC. A query costs its rows or its time on the database, whichever
 is larger, and at least 5 units. Rows are one unit for each returned row,
 node, edge or list element; time is 100 units a second on the database. Each
 answer states `billed_units` and `billed_by` (`answer`, `time` or `floor`)
 ([README](../README.md#billing-units)).
 Schema reads (`meta_schema`) cost nothing on every door.
-`meta_usage_status` returns only the current caller's allowance status.
+`meta_usage_status` shows the installation, network and shared balances.
+On HTTP 402, `X-CIA-Free-Spent: global` means a shared limit stopped the call.
+`X-CIA-Free-Full` names the limit (`units`, `calls` or `slots`).
+`X-CIA-Free-Until` gives the retry time when known.
 Wallet users receive the same free tier first; after it is exhausted, x402
 payment continues automatically when `wallet ready` reports ready.
 

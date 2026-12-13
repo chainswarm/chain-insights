@@ -17,8 +17,9 @@ Chain Insights is open-source AML and forensics infrastructure for AI agents
 and analysts: a hosted Chain Insights Graph you reach over MCP, screened
 through one CLI. It screens blockchain addresses for risk, explores fund flows
 through read-only graph queries, and returns structured investigation facts.
-The hosted graph has a free tier — up to 5,000 units a day for each
-installation, with no payment setup — so you can run a first screen in minutes.
+Run a first screen without a payment wallet. The [free tier](#free-tier)
+offers up to 1,250 units a day, or 2,500 with context sharing, while the
+shared pool lasts.
 
 ## Quickstart
 
@@ -267,14 +268,14 @@ on the database, whichever is larger, and at least 5 units.
 | An address risk check | about 55 |
 | A count over 26,714 links that runs 63 ms | 7 |
 | A heavy trace that runs 20 seconds and returns 15 rows | 2,000 |
-| The free day | 5,000 units, so at most 50 seconds of database time |
+| The free day | Up to 12.5 seconds of database time, or 25 seconds with context sharing |
 
 A narrow query that names its address is cheap. A wide summary pays for the
 time it takes.
 
 | Door | Price | Limits |
 | --- | --- | --- |
-| Free tier | Free | Up to 5,000 units a day for each installation and 10,000 for one network address ([how it is counted](#free-tier)), 30 requests a minute, resets at midnight UTC |
+| Free tier | Free | Up to 1,250 units a day or 2,500 with context sharing from a [shared pool](#free-tier) of 25,000 units |
 | Pay as you go (USDC per call, and the ACP offering) | One cent per 100 units. Paid per call in USDC, the queries of one minute add up and round up to the next cent together. | No daily limit, no rate limit for paying agents |
 | Subscription | 4 USD a day, paid in $CIA or native TAO ([how](#subscription)) | 100,000 units (10 USD) a day, 60 requests a minute |
 
@@ -484,46 +485,38 @@ funding and finishes one-time payment setup. Setup commands live in
 
 ### Free tier
 
-The hosted graph includes a free tier for `graph_query` and
-`graph_query_batch`: 30 requests a minute, reset at midnight UTC. Schema reads
-(`meta_schema`) cost nothing on every door. Prepared wallet users receive the
-free tier first, then paid access continues automatically.
+All free `graph_query` and `graph_query_batch` calls draw from the same
+**25,000 units a day**. The first limit reached stops free calls for you.
+Daily limits reset at midnight UTC. Schema reads (`meta_schema`) stay free.
 
-Each installation has its own free-tier key, the file
-`~/.chain-insights/free-key`. `cia setup` makes it, and so does the first run.
+| Who uses the units | Daily limit |
+| --- | ---: |
+| Installation without context sharing | 1,250 |
+| Installation with context sharing, from day one | 2,500 |
+| Callers without a key, per network address | 1,250 |
+| All callers behind one network address | 5,000 |
+| All free callers together | 25,000 |
 
-- The key signs every request. The free allowance is counted for the
-  installation and for its network address together, and the first one used
-  up stops the free calls.
-- The key holds no money. It is never a deposit address, and
-  `cia subscription topup` refuses it. It needs no backup: if the file is
-  lost, `cia` makes a new one, and a new key starts small again.
+**Check availability** with `meta_usage_status`. It shows your allowance,
+your network address's allowance and `free_tier.global_units_remaining`.
+Even with units left, free calls can pause when all free callers together
+reach 120 calls a minute or occupy the available free query slots.
+Try again after the reported wait or when a query finishes.
+A wallet set up for pay as you go can continue automatically.
+Paid queries use no free units.
 
-| Caller | Free units a day (current values) |
-| --- | --- |
-| An installation that shares context, from its seventh day of use | 5,000 |
-| A new installation that shares context | 1,250 on its first day of use, 625 more with each day of use |
-| An installation linked to a payment wallet, sharing context | 5,000 from the first day |
-| A session that does not share context | 1,250 |
-| A host that sends no key (a remote connector without the proxy) | 1,250 for each network address |
-| One network address, all users behind it together | 10,000 |
+**Context sharing is optional.** Run `cia config set shareContext on`
+to raise your daily limit. Shared context is kept for 180 days and cannot
+be recalled. Sharing does not increase the shared pool or network limit.
 
-Units count database time too: 5,000 units are at most 50 seconds of
-database time a day, and 1,250 units at most 12.5 seconds.
+**Your free-tier key** signs requests. `cia setup` or the first run creates
+`~/.chain-insights/free-key`. It holds no money and needs no backup.
+If lost, `cia` creates a new key. Never send funds to it.
 
-**Sharing context gives the full free allowance.** Switch it on with
-`cia config set shareContext on`. What is shared is kept 180 days and cannot
-be recalled. Without sharing you still get answers, up to the small
-allowance. A paying user gets what they paid for, with sharing on or off.
-
-**One user, one free allowance.** `cia wallet create` and `cia wallet import`
-link the payment wallet with the installation's free-tier key, once. From
-then the free calls count with the wallet, at the full size from the first
-day. One wallet links up to three installations. `cia wallet unlink` removes
-the oldest one, and `cia wallet link` sends the link again.
-
-`meta_usage_status` shows what is left for the installation and for the
-network address, and the day of the ramp.
+`cia wallet create` and `cia wallet import` link the installation to your
+wallet. Up to three installations can share one wallet allowance.
+Linking does not raise the limit. `cia wallet unlink` removes the oldest
+link. `cia wallet link` sends the link again.
 
 ## Test
 

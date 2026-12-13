@@ -15,7 +15,8 @@ import {
   type PaymentOptionLike,
 } from './payment-asset-preference.js'
 import { createWalletProofFetch } from './wallet-proof.js'
-import { FREE_TIER_SHARING_NOTICE, refusedForNotSharing } from './free-tier-notice.js'
+import { freeLimit, globalLimitText, type FreeLimit } from './usage-status.js'
+import { FREE_TIER_SHARING_NOTICE, printFirstRunNotice, refusedForNotSharing } from './free-tier-notice.js'
 import { sessionFetch, type ProxySession } from './session-context.js'
 import {
   ROBINHOOD_CHAIN_ID,
@@ -89,7 +90,10 @@ function createAssetPreferenceReorderingFetch(baseFetch: FetchLike, preference: 
 }
 
 export class PaymentRequiredError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly globalLimit?: FreeLimit
+  ) {
     super(message)
     this.name = 'PaymentRequiredError'
   }
@@ -204,9 +208,19 @@ function describePermit2ApprovalNeededError(requirement: PaymentRequirementDetai
  * The text of a payment answer. A free call refused for the small allowance of
  * a session that shares no context ends with the one line about sharing.
  */
-function describePaymentRequiredResponse(response: Response, payerAddress?: string): string {
+function paymentRequiredError(response: Response, payerAddress?: string): PaymentRequiredError {
   const text = describePaymentRequirement(response, payerAddress)
-  return refusedForNotSharing(response.headers) ? `${text} ${FREE_TIER_SHARING_NOTICE}` : text
+  if (response.headers.get('X-CIA-Free-Spent') === 'global') {
+    const limit = freeLimit(response.headers.get('X-CIA-Free-Full'))
+    if (limit)
+      return new PaymentRequiredError(
+        `${globalLimitText(limit, response.headers.get('X-CIA-Free-Until'))} ${text}`,
+        limit
+      )
+  }
+  return new PaymentRequiredError(
+    refusedForNotSharing(response.headers) ? `${text} ${FREE_TIER_SHARING_NOTICE}` : text
+  )
 }
 
 function describePaymentRequirement(response: Response, payerAddress?: string): string {
@@ -272,9 +286,9 @@ function createPaymentFailureReportingFetch(
       }
       const retryResponse = await baseFetch(input, init)
       if (retryResponse.status !== 402) return retryResponse
-      throw new PaymentRequiredError(describePaymentRequiredResponse(retryResponse, payerAddress))
+      throw paymentRequiredError(retryResponse, payerAddress)
     }
-    throw new PaymentRequiredError(describePaymentRequiredResponse(response, payerAddress))
+    throw paymentRequiredError(response, payerAddress)
   }) as FetchLike
   return Object.assign(reportingFetch, baseFetch)
 }
@@ -412,7 +426,6 @@ async function freeTierProofFetch(baseFetch: FetchLike): Promise<FetchLike> {
     const { account, created } = await ensureFreeKey()
     if (created) {
       const { readShareContext } = await import('../config/index.js')
-      const { printFirstRunNotice } = await import('./free-tier-notice.js')
       printFirstRunNotice(await readShareContext().catch(() => undefined))
     }
     return createWalletProofFetch(account, baseFetch)

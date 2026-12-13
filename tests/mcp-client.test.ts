@@ -403,6 +403,30 @@ describe('MCP client (02-01)', () => {
     expect(headers.get('Authorization')).toBe('Bearer debug-secret')
   })
 
+  it.each([
+    ['units', 'shared daily pool resets at 2026-12-14 00:00 UTC'],
+    ['calls', 'Retry at 2026-12-14 00:00 UTC'],
+    ['slots', 'Retry when a query finishes'],
+  ])('reports a shared %s refusal before payment steps', async (limit, message) => {
+    const { createMcpAuthFetchClient } = await import('../src/mcp/client.js')
+    const client = createMcpAuthFetchClient(
+      'test',
+      async () =>
+        new Response('', {
+          status: 402,
+          headers: {
+            'X-CIA-Free-Spent': 'global',
+            'X-CIA-Free-Full': limit,
+            'X-CIA-Free-Until': '2026-12-14T00:00:00Z',
+            'X-CIA-Free-Allowance': 'small_not_shared',
+          },
+        })
+    )
+    const error = await client('https://mcp.example.test/mcp').catch((err: Error) => err)
+    expect(error).toMatchObject({ globalLimit: limit, message: expect.stringContaining(message) })
+    expect(error).toMatchObject({ message: expect.not.stringContaining('shareContext') })
+  })
+
   it('createMcpAuthFetchClient intercepts 402 with actionable guidance instead of generic transport error', async () => {
     const paymentRequired = Buffer.from(
       JSON.stringify({
