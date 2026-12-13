@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.112.1] - 2026-12-13
+
+### Changed
+
+- Released on the `latest` channel: the production endpoint serves receipts with `rows_sha256`.
+
 ## [0.112.0] - 2026-12-13
 
 ### Added
