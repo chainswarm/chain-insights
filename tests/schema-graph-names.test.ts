@@ -65,7 +65,6 @@ const RETIRED = [
   'owner_last_height',
   'BRIDGE_CROSSED',
   ':Instrument',
-  ':Subnet',
   ':Coinbase',
   ':Neuron',
 ]
@@ -73,7 +72,8 @@ const RETIRED = [
 describe.each([COMPAT])('%s', (file) => {
   const text = read(file).replace(/\s+/g, ' ')
 
-  it('names no retired property and no Bittensor label', () => {
+  it('documents registered subnets and excludes retired names', () => {
+    expect(text).toContain(':Subnet {address: "subnet:90@8618670"}')
     for (const name of RETIRED) expect(text.includes(name), `${file} names ${name}`).toBe(false)
   })
 

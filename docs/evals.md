@@ -49,7 +49,7 @@ Every case carries one style tag.
 | `tool-call` | Calls the tool and reads the recorded answer | The tool description, the result hint and the skill work together, as in a real host |
 
 A new case for a tool with a stand-in is a `tool-call` case. The first tag of a
-case is its skill: `cypher`, `dex`, `virtuals`, `aml-exchange` or `volume-origin`.
+case is its skill: `cypher`, `dex`, `virtuals`, `aml-exchange` `volume-origin` or `subnet`.
 `tests/eval-suite.test.ts` holds every case to both tags.
 
 ## The exchange deposit cases
@@ -196,3 +196,14 @@ node scripts/eval-kpis.mjs <run.json> --model <model> --record "<note>"
 
 A skill change raises the package version, so each row of the file belongs to
 one version of the skills.
+
+## Bittensor subnet investigations
+
+Run 40 planning cases and one tool case with `npm run eval -- --case 'subnet-*'`.
+They cover prices, capital flows, sandwich detection, ownership, subnet
+registration, missing evidence and follow-up requests. Check actual tool
+calls and answer accuracy separately with the live workflow.
+
+The additional `subnet-partial` case calls the local tool with a recorded
+incomplete response. Refresh with `node scripts/record-eval-fixtures.mjs --subnet-only`
+against an endpoint that returns incomplete coverage.

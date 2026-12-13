@@ -6,6 +6,11 @@ description: Use for the risk of one address (address-risk) — a question that 
 
 # Chain Insights: the risk of one address
 
+For Bittensor subnet trading, whales or sandwich activity use
+`chain-insights-subnet` and `trade_subnet_activity` on `bittensor`.
+Resolve the current registration for each subnet number.
+
+
 Load `chain-insights-cypher` first. Its answer rules hold here, and these
 hold even when it cannot load:
 

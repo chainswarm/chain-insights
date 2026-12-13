@@ -1,0 +1,27 @@
+schema_version: "1.0"
+name: subnet-partial
+description: A live subnet registration and owner with missing trade data.
+tags: [subnet, tool-call]
+expected_outcome: The agent identifies KubeTEE and states that missing trade data cannot establish a price change, sale or manipulation.
+execution:
+  prompt: |
+    What happened to Bittensor subnet SN90 for the 24 hours ending at
+    end_timestamp 1797159600000? Did the owner cause the price drop?
+    Use Chain Insights only.
+  max_turns: 9
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: tool_used
+    name: read-subnet
+    tool: mcp__plugin_chain-insights_chain-insights__trade_subnet_activity
+    input_match: '1797159600000'
+  - type: regex
+    name: active-name
+    target: last_message
+    flags: i
+    pattern: 'KubeTEE'
+    match: contains
+  - type: llm
+    name: missing-evidence
+    criteria: 'PASS only if the answer says the price move is unverified and ownership alone cannot prove a sale or manipulation. Fail on invented prices, wallet control or a claim that missing trade data means zero trades.'

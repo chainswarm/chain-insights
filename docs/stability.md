@@ -34,6 +34,7 @@ The proxy exposes the following public MCP tools.
 - `aml_address_risk`
 - `aml_token_risk`
 - `aml_transaction_risk`
+- `trade_subnet_activity`
 - `trade_volume_origin`
 - `aml_top_counterparties`
 - `aml_bridge_top_wallets`

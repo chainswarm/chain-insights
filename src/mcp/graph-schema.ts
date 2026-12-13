@@ -37,7 +37,7 @@ export const GRAPH_SCHEMA_SOURCE = 'live catalog' as const
 export const META_SCHEMA_TITLE = 'Graph schema'
 export const META_SCHEMA_DESCRIPTION =
   'Return the live graph schema of one network: the labels, the link types, the field names of an address and of each main link, the indexes, the USE facts relationships with the TRANSFER columns and the properties of the Contract read, and the USE chain lookups. ' +
-  'Call it first when you need field names. It is cached for 24 hours; pass refresh=true to rebuild it. ' +
+  'For Bittensor, see the subnet reads and the directions of the main links. Call it first when you need field names. It is cached for 24 hours; pass refresh=true to rebuild it. ' +
   `It also lists the address card on every address, each property with its question and its values. ${ADDRESS_CARD_RULE}`
 
 /** Fields of an address come from this many sampled nodes, and of a link from this many sampled links. */
@@ -56,6 +56,19 @@ export const SAMPLED_LINK_TYPES = [
   'REMOVED_LIQUIDITY',
   'SWEPT',
 ] as const
+
+const SUBNET_LINKS = [
+  'TRADED_ALPHA', 'SWAPPED_STAKE_TO', 'TRANSFERRED_STAKE_TO', 'STAKED_TO',
+  'UNSTAKED_FROM', 'OWNS_HOTKEY', 'OWNS_SUBNET', 'SANDWICHED',
+  'ADDED_SUBNET_LIQUIDITY', 'REMOVED_SUBNET_LIQUIDITY',
+]
+
+const SUBNET_COLUMNS: Record<string, string[]> = {
+  summary: ['open', 'high', 'low', 'close', 'buy_tao', 'sell_tao', 'buys', 'sells', 'first_timestamp', 'last_timestamp'],
+  trades: ['block_height', 'block_timestamp', 'extrinsic_index', 'event_index', 'coldkey', 'hotkey', 'side', 'tao', 'alpha', 'destination_netuid'],
+  wallets: ['coldkey', 'buy_tao', 'sell_tao', 'buys', 'sells'],
+  sandwiches: ['block_height', 'block_timestamp', 'actor', 'shape', 'victims', 'victim_tao', 'profit_tao', 'front_extrinsic_index', 'back_extrinsic_index'],
+}
 
 /**
  * The values of `exchange_role` on an `:Exchange` address: which wallet of its
@@ -153,7 +166,7 @@ export interface GraphSchemaDocument {
       samples: Record<string, string[]>
     }
     /** `contract_properties` is what `MATCH (c:Contract {address})` returns; a schema cached before it has none. */
-    facts: { relationships: string[]; transfer_columns: string[]; contract_properties?: string[] }
+    facts: { relationships: string[]; transfer_columns: string[]; contract_properties?: string[]; subnet_reads?: Record<string, string[]> }
     chain: { lookups: string[] }
   }
   /** `levels` when the lane serves ROUTED_TO; absent on the graph of before. */
@@ -443,7 +456,8 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       if (rows) topology.samples['Address'] = unionOfKeys(rows)
     }
 
-    const sampled = SAMPLED_LINK_TYPES.filter((type) => topology.link_types.includes(type))
+    const types = network === 'bittensor' ? ['FLOWED_TO', ...SUBNET_LINKS] : [...SAMPLED_LINK_TYPES]
+    const sampled = types.filter((type) => topology.link_types.includes(type))
     if (linkTypes === null && !halted) {
       problems.push('The link samples were skipped: the link types are unknown.')
     }
@@ -453,7 +467,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     }
 
     const unsampled = topology.link_types.filter(
-      (type) => !(SAMPLED_LINK_TYPES as readonly string[]).includes(type)
+      (type) => !sampled.includes(type)
     )
     if (unsampled.length > 0) {
       remarks.push(
@@ -473,7 +487,19 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       if (facts.relationships.includes('TRANSFER')) {
         facts.transfer_columns = [...FACTS_TRANSFER_COLUMNS]
       }
-      facts.contract_properties = [...CONTRACT_READ_PROPERTIES]
+      if (network !== 'bittensor') {
+        facts.contract_properties = [...CONTRACT_READ_PROPERTIES]
+      } else {
+        const reads = stringList(capability.layers?.facts?.subnet_reads)
+        if (reads.length) {
+          facts.subnet_reads = Object.fromEntries(reads.map(read => [read, SUBNET_COLUMNS[read] ?? []]))
+          remarks.push(
+            'Subnet reads take one registered pool and an inclusive start and exclusive end in epoch milliseconds, up to 168 hours. ' +
+            'Prices are execution TAO per alpha. Use the summary for totals. Wallets rank by absolute net TAO. ' +
+            'Example for one registration: USE facts MATCH (s:Subnet {address: "subnet:90@8618670"}) WHERE s.block_timestamp >= 1797073200000 AND s.block_timestamp < 1797159600000 RETURN s.summary AS summary LIMIT 1.'
+          )
+        }
+      }
     }
     const admission = capability.chain_admission
     if (admission?.enabled === false) {
@@ -483,6 +509,14 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     }
   }
 
+  if (network === 'bittensor' && topology.labels.includes('Subnet')) {
+    remarks.push(
+      'Start with trade_subnet_activity. Resolve the current registration with USE topology MATCH (s:Subnet) WHERE s.netuid = 90 AND s.removed_height IS NULL RETURN s.address, s.name LIMIT 2. ' +
+      'TRADED_ALPHA runs from coldkey to registered subnet for both sides. SWAPPED_STAKE_TO runs from source subnet to destination subnet. ' +
+      'OWNS_SUBNET and OWNS_HOTKEY point from the owner to the subnet and hotkey. SANDWICHED points from actor to affected wallet across subnets. ' +
+      'These are aggregate links. Never take lifetime totals as window totals.'
+    )
+  }
   const words = [...topology.property_keys, ...Object.values(topology.samples).flat()]
   if (words.includes('synced_through_height') || words.includes('pair_key')) {
     remarks.push(
@@ -617,6 +651,7 @@ export function formatGraphSchemaText(document: GraphSchemaDocument): string {
     'USE facts',
     listLine('Relationships', facts.relationships),
     listLine('TRANSFER columns', facts.transfer_columns),
+    ...Object.entries(facts.subnet_reads ?? {}).map(([read, fields]) => listLine(`Subnet ${read}`, fields)),
     ...(facts.contract_properties?.length
       ? [listLine('Contract properties, one contract by its address', facts.contract_properties)]
       : []),

@@ -4,6 +4,29 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
+### Bittensor planning checks
+
+On 2026-12-13 we gave each model 40 scenarios in one prompt per round.
+The prompt included skill excerpts. The model proposed calls with tools
+disabled. Each column counts matching plans out of 40. The last column
+counts proposals to use external data. All rounds chose Bittensor 40 times.
+
+| Plugin | Model | Round | Subnet tool | Hours | Target subnet | External |
+|---|---|---|---:|---:|---:|---:|
+| 0.112.1 | claude-haiku-5-5 | Before the tool existed | 0 | 22 | 35 | 2 |
+| 0.113.0 | claude-haiku-5-5 | 1 | 40 | 38 | 39 | 0 |
+| 0.113.0 | claude-haiku-5-5 | 2 | 39 | 39 | 39 | 0 |
+| 0.113.0 | claude-haiku-5-5 | 3 | 39 | 40 | 40 | 0 |
+| 0.113.0 | claude-haiku-5-5 | 4 | 40 | 40 | 40 | 0 |
+| 0.113.0 | claude-haiku-5-5 | 5 | 40 | 40 | 39 | 0 |
+| 0.113.0 | opus (alias) | Comparison | 40 | 40 | 40 | 0 |
+
+In round five Haiku retained SN75 after a request to switch to SN4.
+A separate two-turn Haiku check with the skill and the live proxy switched
+from KubeTEE to SN4, retained 24 hours and reported missing market data.
+These checks measure routing. The standard plugin evaluator stopped at
+authentication, so answer scores and plugin lift remain unmeasured.
+
 ### Recorded runs
 
 | Date | Plugin | Model | Cases | Runs | Pass rate | Score | Lift | Deposit precision | Deposit recall | False deposits | Cost USD | Note |

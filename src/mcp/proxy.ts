@@ -1,3 +1,4 @@
+import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransaction, dexTransactionArgs } from './dex-transaction.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -223,6 +224,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   AML_ADDRESS_RISK_TOOL,
   AML_TOKEN_RISK_TOOL,
   AML_TRANSACTION_RISK_TOOL,
+  SUBNET_TOOL,
   TRADE_VOLUME_ORIGIN_TOOL,
   AML_TOP_COUNTERPARTIES_TOOL,
   AML_BRIDGE_TOP_WALLETS_TOOL,
@@ -341,6 +343,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [AML_ADDRESS_RISK_TOOL]: AML_ADDRESS_RISK_DESCRIPTION,
   [AML_TOKEN_RISK_TOOL]: AML_TOKEN_RISK_DESCRIPTION,
   [AML_TRANSACTION_RISK_TOOL]: AML_TRANSACTION_RISK_DESCRIPTION,
+  [SUBNET_TOOL]: SUBNET_DESCRIPTION,
   [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
   [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
   [AML_BRIDGE_TOP_WALLETS_TOOL]: AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
@@ -354,8 +357,8 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
     'Return the Chain Insights rules: how to write graph_query and graph_query_batch reads that are served, how to name columns so the answer is drawn as a graph, a time series or a table, and how to write the answer. Call it once per chat, before the first graph query, when the chain-insights-cypher skill is not loaded. Takes no arguments: send {}.',
   wallet_balance:
     'Show the local Chain Insights payment wallet address, payment network, token, and amount.',
-  graph_query: `${TOOL_RULES_FIRST} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${FLOW_GAP_TOOL_GUIDANCE} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 characters, in your answer: never shorten one with ... or ….`,
-  graph_query_batch: `${TOOL_RULES_FIRST} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. ${FLOW_GAP_TOOL_GUIDANCE} For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 characters.`,
+  graph_query: `${TOOL_RULES_FIRST} ${SUBNET_ROUTE} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${FLOW_GAP_TOOL_GUIDANCE} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 EVM or 48 case-sensitive Bittensor characters, in your answer: never shorten one with ... or ….`,
+  graph_query_batch: `${TOOL_RULES_FIRST} ${SUBNET_ROUTE} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. ${FLOW_GAP_TOOL_GUIDANCE} For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 EVM or 48 case-sensitive Bittensor characters.`,
 }
 // Titles for proxied tools whose graph endpoint definition carries none.
 const KNOWN_PUBLIC_TOOL_TITLES: Record<string, string> = {
@@ -375,7 +378,7 @@ type RemoteToolCaller = {
   callTool: Client['callTool']
 }
 const NETWORK_DESCRIPTION =
-  'Network to query: robinhood, the one public network. CIA does not pick a default network, so always pass it. meta_network_capabilities (no arguments) lists the live networks.'
+  'Network to query. Use bittensor for Bittensor and robinhood for Robinhood Chain. CIA does not pick a default network, so always pass it. meta_network_capabilities (no arguments) lists the live networks.'
 const NETWORK_SCHEMA = z.string().min(1).describe(NETWORK_DESCRIPTION)
 
 const EMPTY_INPUT_SCHEMA = z.strictObject({})
@@ -425,7 +428,8 @@ const CHAIN_INSIGHTS_WORKFLOW = [
 
 const GRAPH_SCHEMA_HINTS = [
   'Graph query hints:',
-  '- Pass network=robinhood, the one public network, on every graph tool call. CIA does not pick a default network. meta_network_capabilities takes no arguments (send {}); call it only to check which tools and layers are live.',
+  '- Pass network=robinhood for Robinhood Chain and network=bittensor for Bittensor. CIA does not pick a default network. meta_network_capabilities takes no arguments (send {}); call it only to check which tools and layers are live.',
+  '- Use meta_schema on bittensor for active subnet generations, TRADED_ALPHA, SWAPPED_STAKE_TO and SANDWICHED. Subnet reads have their own time limits. The following EVM recipes apply to Robinhood Chain.',
   ...routingHintLines(),
   '- Coverage is per kind of data. coverage.complete_through_block is the floor of USE facts: below it every raw relationship is indexed. graph_progress.complete_through_block is the floor of USE topology, and graph_progress.layers gives each link kind its own height. An empty answer above the floor may mean not indexed yet, not absent on chain. An absent chain_tip_block means the indexers are catching up: read freshness.max_data_age_seconds for the lag.',
   "- The graph is address-grain. The only topology money node label is Address, keyed by the raw chain-native H160 address on EVM networks, for example 0x1874a43d7c6d888f9eda3d22a3a49704e3cadb24. There is no separate identity key. network is the query's network on every node and relationship, never stored, except on :Chain, where it names the remote chain.",
@@ -469,6 +473,7 @@ const SERVER_INSTRUCTIONS = [
   RULES_FIRST,
   ANSWER_RULES,
   CHAIN_INSIGHTS_WORKFLOW,
+  SUBNET_ROUTE,
   ROUTING_HEAD,
   PICTURE_RULES,
   GRAPH_SCHEMA_HINTS,
@@ -479,7 +484,8 @@ const STATELESS_SERVER_INSTRUCTIONS = [
   'Chain Insights is running as a stateless AML proxy for a host application.',
   RULES_FIRST,
   ANSWER_RULES,
-  'Call graph_query or graph_query_batch with network=robinhood. meta_network_capabilities takes no arguments (send {}); call it only to check which tools and layers are live.',
+  'Call graph_query or graph_query_batch with network=bittensor for Bittensor and network=robinhood for Robinhood Chain. meta_network_capabilities takes no arguments (send {}); call it only to check which tools and layers are live.',
+  SUBNET_ROUTE,
   ROUTING_HEAD,
   PICTURE_RULES,
   'Use wallet_balance to inspect the local payment wallet when payment setup is needed.',
@@ -1791,6 +1797,22 @@ export async function createProxy(): Promise<void> {
     async (args) => handleAmlTransactionRisk(args, transactionRiskDependencies)
   )
 
+  server.registerTool(
+    SUBNET_TOOL,
+    {
+      title: 'Bittensor subnet activity',
+      description: SUBNET_DESCRIPTION,
+      inputSchema: subnetInput,
+      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) => handleSubnetActivity(args, {
+      graphQueryBatch: tokenDependencies.graphQueryBatch,
+      unavailable: tokenDependencies.unavailable,
+      describeFailure: dexDependencies.describeFailure,
+      capabilities: () => remoteClient.callTool({ name: 'network_capabilities', arguments: {} }),
+    })
+  )
+
   // trade_volume_origin: one token, as the user wrote it, becomes who made its
   // last 30 days of DEX volume and who is net buying it: shares by wallet kind,
   // growth, net flow per day and wallet, liquidity cycling. Facts lookups and
@@ -2304,6 +2326,7 @@ export async function createProxy(): Promise<void> {
                 'Investigation tools:',
                 '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
+                '- trade_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
                 '- meta_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
@@ -2333,6 +2356,7 @@ export async function createProxy(): Promise<void> {
                 'Available tools:',
                 '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
+                '- trade_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
                 '- meta_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',

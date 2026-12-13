@@ -1,3 +1,4 @@
+import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
 import { Command, Option } from 'commander'
 import { execFileSync } from 'node:child_process'
@@ -351,6 +352,24 @@ function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: str
   )
 }
 
+async function runSubnetCli(args: Record<string, unknown>): Promise<void> {
+  const { handleSubnetActivity } = await import('./mcp/subnet-activity.js')
+  const session = lazyGraphSession('chain-insights-cli-trade-subnet-activity')
+  try {
+    const result = await handleSubnetActivity(args, {
+      graphQueryBatch: async (batchArgs) =>
+        (await session.client()).callTool({ name: 'graph_query_batch', arguments: batchArgs }) as Promise<GraphAnswer>,
+      capabilities: async () =>
+        (await session.client()).callTool({ name: 'network_capabilities', arguments: {} }),
+      describeFailure: (err) => String(err),
+    })
+    console.log(result.content[0]?.text)
+    if (result.isError) process.exitCode = 1
+  } finally {
+    await session.close()
+  }
+}
+
 /** The proxy's volume origin tool, run with the CLI's own graph session. Every argument is checked before the session opens. */
 async function runVolumeOriginCli(args: {
   network: unknown
@@ -518,6 +537,17 @@ addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_address_risk')
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_token_risk')
 addTransactionRiskWorkflowCommand(workflowCommand, 'cia networks')
 addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
+workflowCommand.addCommand(
+  createCliCommand('trade-subnet-activity')
+    .description('Read Bittensor subnet price action, wallet activity and sandwich evidence')
+    .requiredOption('--network <network>', 'Use bittensor')
+    .requiredOption('--subnet <subnet>', 'Subnet number or current name')
+    .option('--hours <hours>', 'Length of window, 1 to 168 hours (default 24)', Number)
+    .option('--end-timestamp <ms>', 'Exclusive end in epoch milliseconds', Number)
+    .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
+    .action(({network, subnet, hours, endTimestamp}) =>
+      runSubnetCli({network, subnet, hours, end_timestamp: endTimestamp}))
+)
 
 program
   .command('status')
@@ -1500,6 +1530,8 @@ mcpCommand.addCommand(
           if (result.isError) process.exitCode = 1
           return
         }
+
+        if (tool === 'trade_subnet_activity') return runSubnetCli(args)
 
         if (tool === 'trade_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.

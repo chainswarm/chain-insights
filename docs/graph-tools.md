@@ -87,6 +87,52 @@ backends, `meta_usage_status` can reflect remote quota telemetry. On
 backends without a quota tool, Chain Insights returns a local unmetered
 primitive-backend status instead.
 
+## Bittensor subnet activity
+
+Ask which coldkeys sold, where stake moved and whether the same period
+contains sandwich detections. Supply a subnet number such as `SN90` or
+a current name such as `KubeTEE`. Check the registration height first.
+Bittensor can reuse a subnet number.
+
+```bash
+cia workflow trade-subnet-activity --network bittensor --subnet SN90 --hours 24
+```
+
+The MCP tool `trade_subnet_activity` accepts this input:
+
+```json
+{"network":"bittensor","subnet":"KubeTEE","hours":24}
+```
+
+Choose 1 to 168 whole hours. The default is 24. For repeatable comparisons
+set `end_timestamp` to an exclusive end in epoch milliseconds. The CLI
+option is `--end-timestamp`. The start is included.
+
+### Reading the answer
+
+- **Price** is TAO per alpha at execution. Open and close use the first and
+  last trades in the window. High and low use the extremes. A large trade
+  can execute at a different price from the pool quote.
+- **Net buying** is TAO spent on alpha less TAO received. Gross volume adds
+  both. Compare the summary with the wallets ranked by absolute net TAO.
+  A wallet that trades both ways can have large volume and little net flow.
+- **Rotation** needs a destination on the same operation. Use block,
+  extrinsic and event position to check it. A later trade in another pool
+  alone does not establish a rotation.
+- **Sandwiches** identify ordered trades around another trader. A mirror
+  starts with a sale. Keep the affected trade size separate from actor profit.
+  A seller's size or an account's role alone cannot establish intent.
+
+The wallet, trade and sandwich lists show up to 25 rows each. Check
+`possibly_truncated` and `not_read`. Use the summary for totals. A missing
+section leaves a question open. The owner is current. The topology block
+positions describe link updates and cannot certify event completeness.
+
+Use `meta_schema` for current Bittensor reads. On topology, `TRADED_ALPHA`,
+`SWAPPED_STAKE_TO` and `SANDWICHED` accumulate history. Filtering on last
+activity cannot give a day's totals. Use [bounded subnet reads](graph-query-compatibility.md#subnet-event-reads)
+for a specific period.
+
 ## Pick the layer first
 
 A graph query goes to one of three layers. Name the layer at the start of the

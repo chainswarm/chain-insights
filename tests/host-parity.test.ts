@@ -117,6 +117,19 @@ export function hostParityProblems(root: string = repoRoot): string[] {
       problems.push(`${path}: no door: line in the frontmatter`)
       continue
     }
+    if (name === 'chain-insights-subnet') {
+      const door = 'trade_subnet_activity'
+      if (doors.length !== 1 || doors[0] !== door || !LOCAL_TOOL_NAMES.has(door) ||
+          !text.replace(/^---\n[\s\S]*?\n---\n/, '').includes('`trade_subnet_activity`')) {
+        problems.push(`${path}: use the local ${door} tool`)
+      }
+      for (const word of ['bittensor', 'subnet', 'tao', 'alpha']) {
+        for (const description of [meta.description, KNOWN_PUBLIC_TOOL_DESCRIPTIONS[door]]) {
+          if (!description?.toLowerCase().includes(word)) problems.push(`${path}: missing ${word} trigger`)
+        }
+      }
+      continue
+    }
     const screen = (SCREEN_SKILLS as readonly string[]).includes(name)
     const triggers = screen ? [] : exchangeNames(meta['description'] ?? '', root)
     if (!screen && triggers.length === 0) {
@@ -240,6 +253,7 @@ describe('host parity', () => {
       'chain-insights-dex-gauge',
       'chain-insights-dex-launchpad',
       'chain-insights-dex-vault',
+      'chain-insights-subnet',
       'chain-insights-token-risk',
       'chain-insights-transaction-risk',
       'chain-insights-virtuals',
@@ -267,7 +281,7 @@ describe('host parity', () => {
 
   it('the exchange skills and Virtuals open on meta_dex_lookup', () => {
     for (const name of protocolSkills(repoRoot).filter(
-      (skill) => skill !== 'chain-insights-aml-exchange' && !(SCREEN_SKILLS as readonly string[]).includes(skill)
+      (skill) => skill !== 'chain-insights-subnet' && skill !== 'chain-insights-aml-exchange' && !(SCREEN_SKILLS as readonly string[]).includes(skill)
     )) {
       expect(
         frontMatter(readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8'))['door'],

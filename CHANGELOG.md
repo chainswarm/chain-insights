@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-13
+
+### Added
+
+- Investigate Bittensor subnets by name or number with `trade_subnet_activity`. Compare execution prices and net trading by coldkey, check rotations and review detected sandwich events.
+
 ## [0.112.1] - 2026-12-13
 
 ### Changed

@@ -34,6 +34,14 @@ cia network robinhood --schema     # live graph schema, cached for 24 hours
 cia mcp tools                      # list remote graph tools
 ```
 
+For Bittensor, ask “What moved KubeTEE over the last day?” or run:
+
+```bash
+cia workflow trade-subnet-activity --network bittensor --subnet SN90 --hours 24
+```
+
+See [subnet activity](docs/graph-tools.md#bittensor-subnet-activity) for the time window, execution prices and evidence behind a trade.
+
 Sixty seconds gets you the CLI, a network overview, and the available remote
 graph tools for Robinhood.
 To call the same tools from an agent, register the MCP proxy:
@@ -116,6 +124,7 @@ Never touches:
 | `aml_address_risk`          | Screen an address: who it is, its risk word with reasons, highest model score ever seen with its day, risky partners |
 | `aml_token_risk`            | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word |
 | `aml_transaction_risk`      | Know your transaction: every party of one mined transaction, its word, who raised it |
+| `trade_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
 | `trade_volume_origin`         | Who made a token's last 30 days of trading volume, and who is net buying it        |
 | `aml_top_counterparties`    | Rank the biggest receivers or senders of one address over the last N days          |
 | `aml_bridge_top_wallets`    | Rank the wallets that bridged in or out the most over the last N days               |

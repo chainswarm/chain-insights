@@ -185,8 +185,7 @@ property names for the active network.
 
 The address-grain graph schema:
 
-- Pass \`network=robinhood\`, the one public network, on every graph tool
-  call. CIA does not pick a default network. \`meta_network_capabilities\`
+- Pass \`network=robinhood\` for Robinhood Chain and \`network=bittensor\` for Bittensor. CIA does not pick a default network. \`meta_network_capabilities\`
   takes no arguments; call it only to check which tools and layers are live.
   Address format follows that network. Every topology node is
   \`(:Address {address})\`, keyed by the raw chain-native

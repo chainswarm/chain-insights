@@ -17,6 +17,11 @@ const NAMES = [
   'Account', 'Address', 'Bridge', 'Bundler', 'Chain', 'Contract', 'EntryPoint', 'Exchange', 'IssuerFrozen', 'Launchpad',
   'Mixer', 'NFT', 'OnMoneyTrail', 'Paymaster', 'Poisoned', 'Pool', 'Protocol', 'Sanctioned', 'Scam', 'SmartAccount',
   'Targeted', 'Token', 'Victim',
+  // Bittensor subnet registrations, participants and activity
+  'Subnet', 'SubnetOwner', 'Hotkey', 'Coldkey', 'Miner', 'Validator',
+  'TRADED_ALPHA', 'SWAPPED_STAKE_TO', 'TRANSFERRED_STAKE_TO', 'STAKED_TO',
+  'UNSTAKED_FROM', 'OWNS_HOTKEY', 'OWNS_SUBNET', 'SANDWICHED', 'TRADED_THROUGH',
+  'ADDED_SUBNET_LIQUIDITY', 'REMOVED_SUBNET_LIQUIDITY', 'MINES_ON', 'VALIDATES_ON',
   // chain lookups
   'Transaction', 'Block', 'Head',
   // topology link types

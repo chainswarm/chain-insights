@@ -45,8 +45,10 @@ The one case without the tool is at the end, Shell without the tool.
    vault) and list each name with its full address just above the table:
    `To 0x00862568… pair` as a column header is wrong. When the user types a shortened address, take it as the one full
    address in this conversation that matches both ends, and say which one you
-   took; when none or several match, ask for the full address. The network is `robinhood`, the Robinhood Chain: use it without asking
-   the user which network. `meta_network_capabilities` takes no arguments:
+   took; when none or several match, ask for the full address. For Bittensor subnets, netuids and TAO/alpha trading, use
+   `bittensor` and chain-insights-subnet. Start with `trade_subnet_activity`
+   and use only Chain Insights for on-chain facts. Use `robinhood` for
+   Robinhood Chain. `meta_network_capabilities` takes no arguments:
    send `{}`, never `network`.
 2. Timestamps on every layer are integer milliseconds since the epoch, UTC,
    and `USE chain` is no exception. Compute them from the current date: a day
