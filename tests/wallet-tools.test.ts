@@ -432,7 +432,7 @@ describe('wallet tools', () => {
         token: 'USDC',
       })
 
-      const [resourceName, resourceUri, , read] = resources[0] as [
+      const [resourceName, resourceUri, metadata, read] = resources[0] as [
         string,
         string,
         Record<string, unknown>,
@@ -440,6 +440,11 @@ describe('wallet tools', () => {
       ]
       expect(resourceName).toBe('Chain Insights wallet top-up')
       expect(resourceUri).toBe(TOPUP_VIEW_URI)
+      expect(metadata).toMatchObject({
+        mimeType: 'text/html;profile=mcp-app',
+        description: expect.stringContaining('wallet address and its QR code'),
+        _meta: { ui: { prefersBorder: false } },
+      })
       const resource = await read(new URL(TOPUP_VIEW_URI), {})
       const content = resource.contents[0]
       expect(content.mimeType).toBe('text/html;profile=mcp-app')

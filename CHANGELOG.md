@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.1] - 2026-12-13
+
+### Changed
+
+- Update MCP Apps and payment libraries. Keep the wallet top-up description,
+  QR code and display settings available to MCP hosts.
+- Update development tools and the GitHub Actions used for builds and releases.
+
 ## [0.114.0] - 2026-12-13
 
 ### Changed
