@@ -10,6 +10,7 @@ All notable changes to Chain Insights are recorded here.
 
 - Update MCP Apps and payment libraries. Keep the wallet top-up description,
   QR code and display settings available to MCP hosts.
+- Start the plugin with the published 0.114.0 proxy so it understands the shared free pool.
 - Update development tools and the GitHub Actions used for builds and releases.
 
 ## [0.114.0] - 2026-12-13
