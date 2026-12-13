@@ -1257,8 +1257,7 @@ export async function registerTopupView(
   server: TopupViewServer,
   deps: TopupViewDependencies
 ): Promise<void> {
-  const { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } =
-    await import('@modelcontextprotocol/ext-apps/server')
+  const { registerAppTool, RESOURCE_MIME_TYPE } = await import('@modelcontextprotocol/ext-apps/server')
   const uiMeta = { prefersBorder: false, csp: { resourceDomains: ['https://assets.claude.ai'] } }
 
   registerAppTool(
@@ -1317,11 +1316,11 @@ export async function registerTopupView(
     }
   )
 
-  registerAppResource(
-    server,
+  server.registerResource(
     'Chain Insights wallet top-up',
     TOPUP_VIEW_URI,
     {
+      mimeType: RESOURCE_MIME_TYPE,
       description:
         'The local wallet address and its QR code: on Base Mainnet with USDC, or on Robinhood Chain with $CIA.',
       _meta: { ui: uiMeta },
