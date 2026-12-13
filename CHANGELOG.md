@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-13
+
+### Changed
+
+- Show remaining shared free units alongside personal and network allowances.
+  Explain when free calls must wait for a reset or a query to finish.
+- Update the investigation skill and plugin for the shared daily pool.
+
 ## [0.113.0] - 2026-12-13
 
 ### Added

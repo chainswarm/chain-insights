@@ -48,22 +48,33 @@ export function isMissingUsageStatusToolError(err: unknown): boolean {
   )
 }
 
-/**
- * The first sentence of a payment failure when the caller's free tier for the
- * day is spent. The server gives every caller free units a day before it
- * answers 402, so a payment failure right after that is a used-up free tier,
- * not a service that must be paid for to try. When the server names which
- * count is spent (`free_tier.spent`), the sentence names it: this
- * installation, or the network address with all users behind it. `usage` is the
- * `facts.usage` object a `usage_status` read answers with. Undefined when the
- * quota is not spent, or the object is not a free-tier quota.
- */
+export type FreeLimit = 'units' | 'calls' | 'slots'
+
+export function freeLimit(value: unknown): FreeLimit | undefined {
+  return value === 'units' || value === 'calls' || value === 'slots' ? value : undefined
+}
+
+export function globalLimitText(limit: FreeLimit, until?: unknown): string {
+  const reset =
+    typeof until === 'string' && Number.isFinite(Date.parse(until)) ? resetAtText(until) : undefined
+  const reason = {
+    units: `The shared daily pool resets at ${reset ?? 'midnight UTC'}.`,
+    calls: `The shared request limit was reached. Retry ${reset ? 'at ' + reset : 'in a minute'}.`,
+    slots: 'All free query slots are busy. Retry when a query finishes.',
+  }
+  return `Free use is full right now. ${reason[limit]} Pay as you go is available.`
+}
+
+/** A shared limit can block a call even when the caller has units left. */
 export function freeTierSpentText(usage: unknown): string | undefined {
   if (typeof usage !== 'object' || usage === null) return undefined
   const u = usage as Record<string, unknown>
   if (u['access_mode'] !== 'public_free') return undefined
   // The address's total can be spent while the caller's own count has units left.
   const freeTier = freeTierOf(u)
+  const limitReached = freeLimit(freeTier?.['global_full'])
+  if (limitReached)
+    return globalLimitText(limitReached, limitReached === 'units' ? u['reset_at'] : undefined)
   const addressSpent = freeTier?.['spent'] === 'ip'
   const remaining = Number(u['remaining_units'])
   if (!addressSpent && (!Number.isFinite(remaining) || remaining > 0)) return undefined
@@ -100,21 +111,43 @@ function freeTierOf(usage: Record<string, unknown>): Record<string, unknown> | u
 /**
  * One line about the free allowance of this installation, from the
  * `free_tier` object of a `usage_status` answer: what is left for the
- * installation, what is left for the network address, and the ramp day.
+ * installation, what is left for the network address, and the shared pool.
  * Undefined when the server sends no `free_tier`.
  */
 export function freeTierStatusLine(usage: unknown): string | undefined {
   if (typeof usage !== 'object' || usage === null) return undefined
   const freeTier = freeTierOf(usage as Record<string, unknown>)
   if (!freeTier) return undefined
-  const n = (key: string) => Number(freeTier[key]).toLocaleString('en-US')
+  const n = (key: string) => {
+    const value = freeTier[key]
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+      ? value.toLocaleString('en-US')
+      : undefined
+  }
   const own =
     freeTier['counted_on'] === 'ip' ? 'this network address without a key' : 'this installation'
-  return (
-    `Free tier: ${n('key_units_remaining')} of ${n('key_units_limit')} units left for ${own}, ` +
-    `${n('ip_units_remaining')} of ${n('ip_units_limit')} left for this network address, ` +
-    `ramp day ${n('ramp_day')} of ${n('ramp_days')}.`
-  )
+  const counts: string[] = []
+  const keyRemaining = n('key_units_remaining')
+  const keyLimit = n('key_units_limit')
+  const ipRemaining = n('ip_units_remaining')
+  const ipLimit = n('ip_units_limit')
+  const pool = n('global_units_remaining')
+  if (keyRemaining && keyLimit) counts.push(`${keyRemaining} of ${keyLimit} units left for ${own}`)
+  if (ipRemaining && ipLimit) counts.push(`${ipRemaining} of ${ipLimit} left for this network address`)
+  if (pool) counts.push(`${pool} units left in the shared pool`)
+  const limit = freeLimit(freeTier['global_full'])
+  const line = counts.length ? `Free tier: ${counts.join(', ')}.` : undefined
+  if (!limit) return line
+  return [
+    line,
+    globalLimitText(
+      limit,
+      limit === 'units' ? (usage as Record<string, unknown>)['reset_at'] : undefined
+    ),
+    'Check payment setup with \`cia wallet ready\`.',
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /**

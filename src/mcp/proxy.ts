@@ -30,7 +30,7 @@ import {
   answerSummary, createMiningRecorder, noteServed, runCollectingServed, type CallAnswer, type MiningRecorder,
 } from './mining.js'
 import type { ServedCall } from './receipt.js'
-import { freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
+import { freeLimit, freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
 import {
   subscriptionStatusArguments,
   subscriptionStatusNeedsWallet,
@@ -350,7 +350,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [TRADE_SMART_FLOW_TOOL]: TRADE_SMART_FLOW_DESCRIPTION,
   [TRADE_WALLET_RECORD_TOOL]: TRADE_WALLET_RECORD_DESCRIPTION,
   [TRADE_TOKEN_SMART_MONEY_TOOL]: TRADE_TOKEN_SMART_MONEY_DESCRIPTION,
-  meta_usage_status: "Return the caller's public free graph_query quota for the current UTC day.",
+  meta_usage_status: "Check personal, network and shared free units after HTTP 402. In free_tier, global_full names a shared limit (units, calls or slots), even if personal units remain.",
   meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
   meta_help: 'Show a short guide to Chain Insights tools and workflow.',
   meta_rules:
@@ -1326,6 +1326,8 @@ export async function createProxy(): Promise<void> {
   }
   async function paymentRefusal(toolName: string, err: unknown): Promise<PaymentRefusal> {
     const text = remoteCallFailureText(toolName, err)
+    if (err instanceof PaymentRequiredError && err.globalLimit)
+      return { text, payment: true, spent: err.globalLimit === 'units' }
     const isPayment =
       err instanceof PaymentRequiredError || /\b402\b|payment/i.test((err as Error).message ?? '')
     if (!isPayment || !remoteConnected || !remoteToolNames.has('usage_status'))
@@ -1338,7 +1340,14 @@ export async function createProxy(): Promise<void> {
       const facts = isRecord(result.structuredContent) ? result.structuredContent['facts'] : undefined
       const usage = isRecord(facts) && isRecord(facts['usage']) ? facts['usage'] : undefined
       const spent = freeTierSpentText(usage)
-      return { text: spent ? `${spent} ${text}` : text, payment: true, usage, spent: Boolean(spent) }
+      const tier = usage?.['free_tier']
+      const limit = isRecord(tier) ? freeLimit(tier['global_full']) : undefined
+      return {
+        text: spent ? `${spent} ${text}` : text,
+        payment: true,
+        usage,
+        spent: limit ? limit === 'units' : Boolean(spent),
+      }
     } catch {
       return { text, payment: true, spent: false }
     }
@@ -2336,7 +2345,7 @@ export async function createProxy(): Promise<void> {
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
                 '- aml_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
                 '- aml_transaction_risk: know your transaction, as facts: every party of one mined transaction with its role and its risk word, the side me picks (received: who paid; sent: who was paid), the word and who raised it, and the malicious, sanctioned, mixer and pattern touches. Before you send, use aml_address_risk on the recipient. No verdict.',
-                '- meta_usage_status: check the caller public free graph_query quota.',
+                '- meta_usage_status: check personal, network and shared free units.',
                 '- meta_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
                 '- graph_query: run read-only GQL/Cypher through the universal graph endpoint. Use USE topology or USE facts.',
                 '- graph_query_batch: run related read-only graph-language queries through one paid graph call.',
@@ -2366,7 +2375,7 @@ export async function createProxy(): Promise<void> {
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
                 '- aml_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
                 '- aml_transaction_risk: know your transaction, as facts: every party of one mined transaction with its role and its risk word, the side me picks (received: who paid; sent: who was paid), the word and who raised it, and the malicious, sanctioned, mixer and pattern touches. Before you send, use aml_address_risk on the recipient. No verdict.',
-                '- meta_usage_status: check the caller public free graph_query quota.',
+                '- meta_usage_status: check personal, network and shared free units.',
                 '- meta_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
                 '- graph_query: run read-only GQL/Cypher through the universal graph endpoint. Use USE topology or USE facts.',
                 '- graph_query_batch: run related read-only graph-language queries through one paid graph call.',

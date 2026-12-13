@@ -4,6 +4,12 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
+### Shared free pool
+
+| Plugin | Case | Requested model | Result |
+|---|---|---|---|
+| 0.114.0 | shared-free-pool | claude-haiku-5-5 | No score. Claude authentication failed before the model answered. |
+
 ### Bittensor planning checks
 
 On 2026-12-13 we gave each model 40 scenarios in one prompt per round.

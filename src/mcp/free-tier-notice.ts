@@ -2,7 +2,7 @@
 // call is refused for the small free allowance.
 
 export const FREE_TIER_SHARING_NOTICE =
-  'Free tier: sharing context gives the full free allowance (cia config set shareContext on). ' +
+  'Free tier: sharing context raises your daily limit from 1,250 to 2,500 units while the shared pool lasts (cia config set shareContext on). ' +
   'What is shared is kept 180 days and cannot be recalled.'
 
 /** The header of a payment answer that says which free allowance the caller had. */

@@ -213,16 +213,16 @@ describe('the link of the free-tier key to the payment wallet', () => {
 })
 
 describe('what a free user reads', () => {
-  it('names the spent count and the ramp day from usage_status', async () => {
+  it('names the spent count and the shared pool from usage_status', async () => {
     const { freeTierSpentText, freeTierStatusLine, withFreeTierHint } =
       await import('../src/mcp/usage-status.js')
     const freeTier = {
       class: 'free',
       counted_on: 'key',
-      allowance: 'ramp',
+      allowance: 'shared',
       sharing: 'shared',
-      ramp_day: 3,
-      ramp_days: 7,
+      global_full: false,
+      global_units_remaining: 12500,
       key_units_limit: 1000,
       key_units_remaining: 640,
       ip_units_limit: 4000,
@@ -239,7 +239,7 @@ describe('what a free user reads', () => {
       free_tier: freeTier,
     }
     const line =
-      'Free tier: 640 of 1,000 units left for this installation, 3,100 of 4,000 left for this network address, ramp day 3 of 7.'
+      'Free tier: 640 of 1,000 units left for this installation, 3,100 of 4,000 left for this network address, 12,500 units left in the shared pool.'
     expect(freeTierStatusLine(usage)).toBe(line)
     expect(freeTierStatusLine({ access_mode: 'public_free' })).toBeUndefined()
     expect(withFreeTierHint({ facts: { usage }, hint: null }).hint).toBe(line)
