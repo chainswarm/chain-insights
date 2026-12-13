@@ -7,6 +7,7 @@
 //
 //   npm run build
 //   node scripts/record-eval-fixtures.mjs
+//   node scripts/record-eval-fixtures.mjs --subnet-only   record a partial subnet answer
 //
 // It runs the built CLI (`cia mcp call --json aml_exchange_deposit_check ...`)
 // with your own Chain Insights Graph access, once per address of
@@ -42,6 +43,20 @@ function call(tool, args) {
 }
 
 function main() {
+  if (process.argv.includes('--subnet-only')) {
+    const text = call('trade_subnet_activity', [
+      'network=bittensor', 'subnet=SN90', 'hours=24', 'end_timestamp=1797159600000',
+    ])
+    const answer = JSON.parse(text)
+    if (answer.subnet?.address !== 'subnet:90@8618670' ||
+        !answer.not_read?.some(part => part.part === 'summary') || answer.summary !== undefined) {
+      throw new Error('Expected the partial SN90 answer. Keep the existing fixture for the coverage case.')
+    }
+    writeFileSync(join(root, FIXTURES_DIR, 'subnet-partial.json'), text)
+    console.log('recorded partial SN90 response')
+    return
+  }
+
   const dataset = JSON.parse(readFileSync(join(root, DATASET_FILE), 'utf8'))
   const depositDir = join(root, FIXTURES_DIR, 'deposit-check')
   mkdirSync(depositDir, { recursive: true })

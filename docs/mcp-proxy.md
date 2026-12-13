@@ -4,6 +4,11 @@ The Chain Insights stdio proxy lets AI agents consume Chain Insights tools as
 an MCP server. It connects to the configured Chain Insights Graph endpoint and
 adds local wallet behavior.
 
+For a Bittensor subnet, use the local tool `trade_subnet_activity`. It
+resolves the active registration, then batches the owner and available
+event reads. Hosts that load skills can use `chain-insights-subnet`.
+See [subnet activity](graph-tools.md#bittensor-subnet-activity).
+
 ## Basic Configuration
 
 Use this MCP server configuration:
@@ -101,6 +106,7 @@ The proxy:
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, highest model score ever seen with its day, partners |
 | `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
+| `trade_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
@@ -1158,6 +1164,7 @@ different part of what this package ships:
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | transaction risk `aml_transaction_risk`                             | yes         | yes               | yes   | yes    | yes            | yes                      |
+| Bittensor `trade_subnet_activity` | yes | yes | yes | yes | yes | yes |
 | volume origin `trade_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | top counterparties `aml_top_counterparties`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | bridge top wallets `aml_bridge_top_wallets`                         | yes         | yes               | yes   | yes    | yes            | yes                      |

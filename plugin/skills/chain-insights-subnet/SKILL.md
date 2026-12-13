@@ -1,0 +1,93 @@
+---
+name: chain-insights-subnet
+door: trade_subnet_activity
+description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation and sandwich trading.
+---
+
+# Investigate a Bittensor subnet
+
+Load `chain-insights-cypher` first and follow its session context rule.
+Call `meta_session_context` once first. Start the investigation with `trade_subnet_activity`. Use network `bittensor`,
+the user's subnet name or number as `subnet`, and `hours` (default 24,
+one week 168, maximum 168). Use `end_timestamp` in epoch milliseconds
+for an exclusive historical end. For example, for KubeTEE over six hours:
+
+```json
+{"network":"bittensor","subnet":"KubeTEE","hours":6}
+```
+
+Use only Chain Insights for on-chain facts. Never fetch a market tracker,
+website, explorer or public API to fill a gap. Name missing evidence.
+If all market sections are missing, stop. Do not switch time windows,
+use EVM tools, or repeat discovery to fill the gap. Return only verified
+registration and ownership facts and say which claims remain unverified.
+Keep full case-sensitive 48-character keys. Keep the subnet and period
+across turns unless the user changes them. Resolve each comparison target
+separately and use the same end time. If there are multiple matches or a
+misspelling, show candidates when present and ask for the netuid. Never
+silently change a name. Check registration height. A recycled number has
+separate pools. Never add an earlier registration to the active one.
+
+## Follow-ups
+
+For a follow-up, first reconstruct the latest request. Retain the prior
+subnet unless a new one is named. For “same period for SN21”, send SN21
+even if the earlier request named another subnet. Retain the prior duration unless the
+user replaces it. Use 24 hours by default even if a funding claim refers
+to a past payment. Check prior funding separately. The activity tool
+checks network capabilities itself, even when chain lookup is disabled.
+
+## Price and capital flows
+
+1. Give the period and coverage. State first, last, high and low **execution**
+   prices in TAO per alpha. Change is (close / open − 1) × 100 for a positive
+   open. A single execution gives no trend. An empty period gives no price.
+   Keep the event ratio distinct from spot, a fee-free quote and a daily USD mark.
+2. Count each price-moving leg once. Gross TAO = buys + sells. Net into the
+   pool = buys − sells. An internal move between hotkeys in the same pool
+   can leave the price unchanged. Never add the enclosing swap a second time.
+3. Rank coldkeys by net buying or selling within the returned scope. Distinguish
+   largest single sale, most active trader and biggest net seller. Report
+   truncation. For concentration divide matching gross volume by all gross
+   volume only with complete positive totals. A share of net outflow can exceed
+   100% and never measures a share of the price decline.
+4. For rotation require the destination on the same swap and cite the block
+   and extrinsic. A later purchase alone is insufficient. Report the amount
+   only from a matching event. For liquidity report additions and removals
+   separately from stake volume.
+
+## Investigate a claim
+
+- For sandwich trading read the subnet's dated sandwich records. Give actor,
+  block, ordered front and back legs, intervening trades and shape. A mirror
+  starts with a sale. Keep actor profit separate from the affected amount.
+  A buy and sale, a high trade count or a round trip alone proves no sandwich.
+  State any gap between trade and detection coverage.
+- For a team sale compare the booked coldkey with the subnet owner at that
+  block. Separate proxy signer, coldkey and validator hotkey. Check roles
+  at the time. Delegation, a common exchange, a payment or a shared validator
+  alone never proves common control. Do not assign identity or intent.
+- Separate observed selling pressure, capital rotation, automated activity
+  and evidence of manipulation. Avoid accusations. Give no price forecast.
+
+## Follow-up reads
+
+Use `meta_network_capabilities` and `meta_schema` for bittensor when needed.
+Use `graph_query_batch` for independent reads. Use the registration returned
+by the tool. A topology read for the current number is:
+
+```cypher
+USE topology MATCH (s:Subnet) WHERE s.netuid = 90 AND s.removed_height IS NULL RETURN s.address AS subnet, s.name AS name, s.registered_height AS height LIMIT 3
+```
+
+- TRADED_ALPHA connects coldkey to subnet. SWAPPED_STAKE_TO connects
+  source subnet to destination and carries the coldkey. SANDWICHED connects
+  actor to affected account across pools. These aggregates can span months.
+  Filtering by last activity does not restrict amounts to a window.
+- Check OWNS_SUBNET, OWNS_HOTKEY, MINES_ON, VALIDATES_ON, CONTROLS and
+  PROXY_SIGNED_FOR for role evidence. FLOWED_TO can corroborate funding.
+  Stop at exchanges. Use ADDED_SUBNET_LIQUIDITY and REMOVED_SUBNET_LIQUIDITY
+  to identify liquidity providers. Date each claim to the evidence available.
+- Use only advertised event reads. If a section is missing, refused, stale
+  or partial, report its scope and withhold affected totals. Never convert
+  a missing section to zero. Follow the Cypher refusal rule.

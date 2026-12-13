@@ -9,6 +9,8 @@ const NUMERIC_ARG_KEYS = new Set([
   'skip',
   'per_query_timeout_seconds',
   'incident_timestamp',
+  'end_timestamp',
+  'hours',
   'max_hops',
   'per_address_limit',
   'row_limit',

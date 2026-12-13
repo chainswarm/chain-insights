@@ -550,7 +550,9 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(instructions).not.toContain('NeuronEndpoint')
     expect(instructions).not.toContain('(:Neuron)-[:MINES|:VALIDATES]->(:Subnet')
     expect(instructions).not.toContain('(:Address)-[:HOTKEY_OF|:COLDKEY_OF]->(:Neuron)')
-    expect(instructions).not.toContain('bittensor')
+    expect(instructions).toContain('network=bittensor')
+    expect(instructions).toContain('trade_subnet_activity')
+    expect(instructions).toContain('Never fetch external market data')
     expect(instructions).toContain('Pool trace rule, for every trace')
     expect(instructions).toContain(
       'MATCH p = SHORTEST 1 (a:Address {address: $from} WHERE NOT a:Pool AND NOT a:Protocol AND NOT a:System AND NOT a.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]) (()-[:FLOWED_TO|SWAPPED]-(via:Address) WHERE NOT via:Pool AND NOT via:Protocol AND NOT via:System AND NOT via.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"] AND NOT via:Exchange){0,4} ()-[:FLOWED_TO|SWAPPED]-(b:Address {address: $to})'

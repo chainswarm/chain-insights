@@ -842,6 +842,14 @@
    "source": "skills/chain-insights-dex-vault/SKILL.md"
   },
   {
+   "id": "skill-subnet-1",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (s:Subnet) WHERE s.netuid = 90 AND s.removed_height IS NULL RETURN s.address AS subnet, s.name AS name, s.registered_height AS height LIMIT 3",
+   "source": "skills/chain-insights-subnet/SKILL.md"
+  },
+  {
    "id": "skill-token-risk-1",
    "expect": "admit",
    "rule": null,

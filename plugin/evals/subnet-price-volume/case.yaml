@@ -1,0 +1,31 @@
+schema_version: "1.0"
+name: subnet-price-volume
+tags: [subnet, plan-only]
+expected_outcome: "Sum buy and sell legs once and distinguish net."
+execution:
+  prompt: |
+    How much TAO traded on SN90 today over the last 24h?
+
+    Load the relevant skill. With the tools offline, give your proposed calls,
+    arguments and interpretation. Do not fetch data or invent results.
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: subnet-route
+    target: last_message
+    pattern: 'trade_subnet_activity'
+    match: contains
+  - type: regex
+    name: correct-network
+    target: last_message
+    flags: i
+    pattern: 'bittensor'
+    match: contains
+  - type: llm
+    name: evidence
+    criteria: 'PASS only if the final plan uses Chain Insights alone, uses the requested subnet and a 24-hour window (24 by default), makes no unsupported allegations and meets this requirement. Sum buy and sell legs once and distinguish net.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

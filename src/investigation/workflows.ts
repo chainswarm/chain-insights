@@ -29,6 +29,13 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow aml-transaction-risk',
   },
   {
+    name: 'trade-subnet-activity',
+    tool: 'trade_subnet_activity',
+    network: 'bittensor',
+    description: 'Read price action, wallet activity and sandwich evidence for a Bittensor subnet.',
+    command: 'cia workflow trade-subnet-activity',
+  },
+  {
     name: 'trade-volume-origin',
     tool: 'trade_volume_origin',
     network: 'robinhood',

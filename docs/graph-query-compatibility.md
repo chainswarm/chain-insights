@@ -15,6 +15,23 @@ The same thing has the same name on all three: `address`, `tx_id`,
 from the query. The `chain-insights-cypher` skill holds the table, and
 `meta_schema` reads the fields of each from the live graph.
 
+## Subnet event reads
+
+On `bittensor`, check the advertised subnet reads. Use the registration
+returned by `trade_subnet_activity`. This example reads one day:
+
+```cypher
+USE facts MATCH (s:Subnet {address: "subnet:90@8618670"})
+WHERE s.block_timestamp >= 1797073200000 AND s.block_timestamp < 1797159600000
+RETURN s.summary AS summary LIMIT 1
+```
+
+For details use `s.trades AS trades` or `s.sandwiches AS sandwiches`
+with a limit up to 200. For net activity use `s.wallets AS wallets`
+with a limit up to 25. Each read covers at most seven days.
+
+## Choosing a graph
+
 Two consequences drive everything below:
 
 1. **`topology` is ISO GQL.** It is one disk-backed graph that

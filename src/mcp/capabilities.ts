@@ -24,6 +24,7 @@ export interface NetworkLayerCapability {
   archive?: NetworkTopologyLayer
   /** The relationships a facts layer serves, when the server lists them. */
   relationships?: string[]
+  subnet_reads?: string[]
 }
 
 /**

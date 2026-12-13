@@ -1,0 +1,31 @@
+schema_version: "1.0"
+name: subnet-dialog-subnet
+tags: [subnet, plan-only]
+expected_outcome: "Switch subnet and retain six hours."
+execution:
+  prompt: |
+    Check SN75 over 6 hours. Follow up, same period for SN4.
+
+    Load the relevant skill. With the tools offline, give your proposed calls,
+    arguments and interpretation. Do not fetch data or invent results.
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: subnet-route
+    target: last_message
+    pattern: 'trade_subnet_activity'
+    match: contains
+  - type: regex
+    name: correct-network
+    target: last_message
+    flags: i
+    pattern: 'bittensor'
+    match: contains
+  - type: llm
+    name: evidence
+    criteria: 'PASS only if the final plan uses Chain Insights alone, uses the requested subnet and a 6-hour window (24 by default), makes no unsupported allegations and meets this requirement. Switch subnet and retain six hours.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

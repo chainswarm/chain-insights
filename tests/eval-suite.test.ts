@@ -21,12 +21,13 @@ import {
   EXPECT_CLASSES,
 } from '../scripts/render-deposit-evals.mjs'
 import { AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION } from '../src/mcp/exchange-deposit-check.js'
+import { SUBNET_DESCRIPTION } from '../src/mcp/subnet-activity.js'
 import { META_SESSION_CONTEXT_DESCRIPTION } from '../src/mcp/session-context.js'
 
 const root = process.cwd()
 const evals = join(root, 'plugin', 'evals')
 
-const SKILL_TAGS = ['address-risk', 'aml-exchange', 'cypher', 'dex', 'transaction-risk', 'virtuals', 'volume-origin']
+const SKILL_TAGS = ['subnet', 'address-risk', 'aml-exchange', 'cypher', 'dex', 'transaction-risk', 'virtuals', 'volume-origin']
 /** plan-only: writes the calls it would send. pasted-answer: the answer is in the prompt. tool-call: calls the tool. */
 const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 
@@ -34,6 +35,7 @@ const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 const DESCRIPTIONS: Record<string, string> = {
   aml_exchange_deposit_check: AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION,
   meta_session_context: META_SESSION_CONTEXT_DESCRIPTION,
+  trade_subnet_activity: SUBNET_DESCRIPTION,
 }
 
 const cases = readdirSync(evals)
