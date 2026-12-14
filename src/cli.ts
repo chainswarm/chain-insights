@@ -51,15 +51,7 @@ const installerFlags = rawArgs.filter(
 const wantsHelpOrVersion = rawArgs.some(
   (a) => a === '--help' || a === '-h' || a === '--version' || a === '-V'
 )
-if (installerFlags.length > 0 && !wantsHelpOrVersion && !rawArgs.some((a) => !a.startsWith('-'))) {
-  try {
-    execFileSync(process.execPath, [installerPath, ...installerFlags], { stdio: 'inherit' })
-  } catch (err) {
-    console.error('Installation failed:', (err as Error).message)
-    process.exit(1)
-  }
-  process.exit(0)
-}
+const installOnly = installerFlags.length > 0 && !wantsHelpOrVersion && rawArgs.every((a) => a.startsWith('-'))
 
 // Legacy mcp aliases for retired graph tools are not commands; reject them
 // before Commander can mis-parse them. Members are built by concatenation so
@@ -70,15 +62,15 @@ if (rawArgs[0] === 'mcp' && retiredMcpAliases.has(rawArgs[1] ?? '')) {
   process.exit(1)
 }
 
-function runInstaller(flag: '--claude' | '--claude-desktop' | '--codex' | '--hermes'): void {
+async function runInstaller(...flags: string[]): Promise<void> {
   try {
-    execFileSync(process.execPath, [installerPath, flag], { stdio: 'inherit' })
+    const { announceFreeKeyForSetup } = await import('./wallet/free-key.js')
+    await announceFreeKeyForSetup()
+    execFileSync(process.execPath, [installerPath, ...flags], { stdio: 'inherit' })
   } catch (err) {
     console.error('Installation failed:', (err as Error).message)
     process.exit(1)
   }
-  // Every installation has its own free-tier key; setup makes it.
-  void import('./wallet/free-key.js').then((freeKey) => freeKey.announceFreeKeyForSetup())
 }
 
 async function withGraphMcpClient<T>(
@@ -733,29 +725,29 @@ program
     createCliCommand('claude-code')
       .alias('claude')
       .description('Install Claude Code skills and register the MCP proxy')
-      .action(() => {
-        runInstaller('--claude')
+      .action(async () => {
+        await runInstaller('--claude')
       })
   )
   .addCommand(
     createCliCommand('claude-desktop')
       .description('Register the MCP proxy in Claude Desktop, which draws the money-flow views')
-      .action(() => {
-        runInstaller('--claude-desktop')
+      .action(async () => {
+        await runInstaller('--claude-desktop')
       })
   )
   .addCommand(
     createCliCommand('codex')
       .description('Install Codex skills and register the MCP proxy')
-      .action(() => {
-        runInstaller('--codex')
+      .action(async () => {
+        await runInstaller('--codex')
       })
   )
   .addCommand(
     createCliCommand('chatgpt')
       .description('Set up the ChatGPT desktop app: its Codex chats run Chain Insights')
-      .action(() => {
-        runInstaller('--codex')
+      .action(async () => {
+        await runInstaller('--codex')
         // The ChatGPT chat itself runs in the cloud and cannot reach a server on
         // this computer. Only the app's Codex chats can.
         console.log(
@@ -766,8 +758,8 @@ program
   .addCommand(
     createCliCommand('hermes')
       .description('Install Hermes skills and register the MCP proxy')
-      .action(() => {
-        runInstaller('--hermes')
+      .action(async () => {
+        await runInstaller('--hermes')
       })
   )
 
@@ -1679,7 +1671,8 @@ mcpCommand.addCommand(
 // parseAsync (not parse) so a rejected async action surfaces as a clean
 // one-line error and a non-zero exit, instead of an unhandled-rejection stack
 // trace. Commands with their own try/catch still exit(1) before this fires.
-program.parseAsync(process.argv).catch((err) => {
+const command = installOnly ? runInstaller(...installerFlags) : program.parseAsync(process.argv)
+command.catch((err) => {
   console.error((err as Error).message)
   process.exit(1)
 })

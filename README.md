@@ -275,7 +275,7 @@ time it takes.
 
 | Door | Price | Limits |
 | --- | --- | --- |
-| Free tier | Free | Up to 1,250 units a day or 2,500 with context sharing from a [shared pool](#free-tier) of 25,000 units |
+| Free tier | Free | Up to 1,250 units a day or 2,500 with context sharing from a [shared pool](#free-tier) of 250,000 units |
 | Pay as you go (USDC per call, and the ACP offering) | One cent per 100 units. Paid per call in USDC, the queries of one minute add up and round up to the next cent together. | No daily limit, no rate limit for paying agents |
 | Subscription | 4 USD a day, paid in $CIA or native TAO ([how](#subscription)) | 100,000 units (10 USD) a day, 60 requests a minute |
 
@@ -478,40 +478,50 @@ Validation rules:
 - Remote hosts must use `https://`.
 - Endpoint URLs with credentials, query strings, or fragments are rejected.
 
-Hosted access also needs an access mode, such as an approved access key or
-a prepared wallet. For paid access, run `cia wallet ready` — it checks
+For free graph access, `cia` creates a local signing key automatically.
+No approved access key or prepared wallet is needed for free queries.
+For paid access, run `cia wallet ready`. It checks
 funding and finishes one-time payment setup. Setup commands live in
 [MCP proxy](docs/mcp-proxy.md).
 
 ### Free tier
 
 All free `graph_query` and `graph_query_batch` calls draw from the same
-**25,000 units a day**. The first limit reached stops free calls for you.
+**250,000 units a day**. The first limit reached stops free calls for you.
 Daily limits reset at midnight UTC. Schema reads (`meta_schema`) stay free.
 
 | Who uses the units | Daily limit |
 | --- | ---: |
 | Installation without context sharing | 1,250 |
 | Installation with context sharing, from day one | 2,500 |
-| Callers without a key, per network address | 1,250 |
-| All callers behind one network address | 5,000 |
-| All free callers together | 25,000 |
+| Users and agents on the same public IP | 25,000 |
+| All free users and agents together | 250,000 |
 
 **Check availability** with `meta_usage_status`. It shows your allowance,
-your network address's allowance and `free_tier.global_units_remaining`.
+the balance shared by users and agents on your public IP and `free_tier.global_units_remaining`.
 Even with units left, free calls can pause when all free callers together
 reach 120 calls a minute or occupy the available free query slots.
 Try again after the reported wait or when a query finishes.
 A wallet set up for pay as you go can continue automatically.
 Paid queries use no free units.
 
-**Context sharing is optional.** Run `cia config set shareContext on`
-to raise your daily limit. Shared context is kept for 180 days and cannot
-be recalled. Sharing does not increase the shared pool or network limit.
+**Context sharing is off by default.** If you opt in, the hosted service
+keeps your question in the agent’s words, its plan and the session’s tool
+calls for 180 days. [Shared context](docs/mcp-proxy.md) cannot be recalled.
+Sharing raises your installation limit only.
 
-**Your free-tier key** signs requests. `cia setup` or the first run creates
+| Action | Command |
+| --- | --- |
+| Check your setting | `cia privacy` |
+| Start sharing | `cia config set shareContext on` |
+| Stop sharing future context | `cia config set shareContext off` |
+
+**Your free-tier key** signs requests without an account or payment wallet.
+Unsigned free graph queries are rejected. `cia setup` or the first run creates
 `~/.chain-insights/free-key`. It holds no money and needs no backup.
-If lost, `cia` creates a new key. Never send funds to it.
+If the file is missing, `cia` creates a new key. Never send funds to it.
+If setup cannot read or save the key, check file and folder permissions
+before retrying. Free calls stop locally until signing works.
 
 `cia wallet create` and `cia wallet import` link the installation to your
 wallet. Up to three installations can share one wallet allowance.
