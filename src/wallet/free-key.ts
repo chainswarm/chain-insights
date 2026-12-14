@@ -1,5 +1,6 @@
 import path from 'node:path'
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { link, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import type { Address, Hex, PrivateKeyAccount } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { generateWalletPrivateKey } from './create.js'
@@ -61,7 +62,7 @@ async function readFreeKey(): Promise<PrivateKeyAccount | null> {
 
 /**
  * The free-tier key, made only when the file is missing.
- * The file is written with mode 0600, through a temporary file and a rename.
+ * The file is written with mode 0600, then linked without replacing a concurrent first run.
  */
 export async function ensureFreeKey(): Promise<FreeKey> {
   const existing = await readFreeKey()
@@ -70,10 +71,18 @@ export async function ensureFreeKey(): Promise<FreeKey> {
   try {
     await mkdir(path.dirname(file), { recursive: true })
     const key = generateWalletPrivateKey()
-    const temporary = `${file}.${process.pid}.tmp`
-    await writeFile(temporary, `${key}\n`, { mode: 0o600 })
-    await chmod(temporary, 0o600)
-    await rename(temporary, file)
+    const temporary = `${file}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, `${key}\n`, { flag: 'wx', mode: 0o600 })
+      await link(temporary, file)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      const winner = await readFreeKey()
+      if (!winner) throw error
+      return { account: winner, created: false }
+    } finally {
+      await unlink(temporary).catch(() => undefined)
+    }
     return { account: privateKeyToAccount(key), created: true }
   } catch {
     throw new Error(`Cannot create the free-tier key. Check permissions on ${FREE_KEY_DISPLAY_PATH} and its folder.`)
