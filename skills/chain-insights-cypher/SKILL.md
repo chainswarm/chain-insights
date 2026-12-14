@@ -116,13 +116,13 @@ The one case without the tool is at the end, Shell without the tool.
    `{}`. Read `facts.usage.free_tier`. Explain the limit before wallet steps.
    - If the refusal names a shared limit or `global_full` names one, it can
      stop calls even with personal units left. For `units`, the shared
-     25,000-unit daily pool resets at midnight UTC. For `calls`, retry at
+     250,000-unit daily pool resets at midnight UTC. For `calls`, retry at
      the reported time or in a minute. For `slots`, wait for a free query
      to finish. Never describe a busy slot as a spent daily allowance.
    - Otherwise check `spent` and `remaining_units`. Name the exhausted
      installation or network allowance and give `reset_at` in UTC.
      The daily limits are 1,250 units without context sharing, 2,500 with
-     it and 5,000 across one network address. `global_units_remaining`
+     it and 25,000 across one public IP. `global_units_remaining`
      counts the shared pool separately.
    - Mention pay as you go as an option. Never enable sharing or start a
      payment for the user. Sharing cannot bypass a shared limit.

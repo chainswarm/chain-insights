@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.2] - 2026-12-14
+
+### Fixed
+
+- Stop setup and free graph calls with a clear error if the installation cannot
+  use its signing key. Keep an unreadable or damaged key intact.
+- Explain how signed free access, optional context sharing and shared limits work.
+
 ## [0.114.1] - 2026-12-13
 
 ### Changed

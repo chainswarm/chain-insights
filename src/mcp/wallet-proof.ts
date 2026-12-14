@@ -26,7 +26,7 @@ export async function buildWalletProof(opts: {
   now?: Date
 }): Promise<string> {
   if (!opts.account.signMessage) {
-    throw new Error('wallet cannot sign a burnhole proof')
+    throw new Error('This account cannot sign a Chain Insights request.')
   }
   const unix = Math.floor((opts.now ?? new Date()).getTime() / 1000)
   const signature = await opts.account.signMessage({
@@ -42,9 +42,6 @@ export function createWalletProofFetch(
   now: () => Date = () => new Date()
 ): FetchLike {
   return (async (input: FetchInput, init?: FetchInit) => {
-    if (!account.signMessage) {
-      return baseFetch(input, init)
-    }
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined)
     )

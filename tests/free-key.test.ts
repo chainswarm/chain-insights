@@ -44,6 +44,14 @@ describe('the free-tier key', () => {
     expect(await freeKeyAddress()).toBe(first.account.address)
   })
 
+  it('stops setup and free access when the installation key is unreadable', async () => {
+    const { announceFreeKeyForSetup, freeKeyPath } = await import('../src/wallet/free-key.js')
+    const { createConfiguredGraphMcpFetch } = await import('../src/mcp/client.js')
+    await mkdir(freeKeyPath(), { recursive: true })
+    await expect(announceFreeKeyForSetup()).rejects.toThrow('free-tier key')
+    await expect(createConfiguredGraphMcpFetch({ graphMcpMode: 'paid' })).rejects.toThrow('free-tier key')
+  })
+
   it('is never printed: setup, the first-run notice and every text name no key', async () => {
     const freeKey = await import('../src/wallet/free-key.js')
     const notice = await import('../src/mcp/free-tier-notice.js')

@@ -760,10 +760,10 @@ A busy account can carry two more properties. Neither is a mark, a word in
   day to read only the internal rows.
 - Use `meta_usage_status` through Chain Insights before public hosted reads
   when you need the caller's remaining free-tier allowance.
-- Free `graph_query` and `graph_query_batch` calls draw from a shared
-  25,000 units per day. Each installation can use up to 1,250 units or
-  2,500 with context sharing. One network address gets up to 5,000 units
-  across all callers. Daily limits reset at midnight UTC.
+- Free `graph_query` and `graph_query_batch` calls require a signature.
+  `cia` signs them automatically. All installations share 250,000 units per day. Each installation can use up to 1,250 units or
+  2,500 with context sharing. Users and agents on the same public IP
+  share 25,000 units a day. Daily limits reset at midnight UTC.
   Check `meta_usage_status` for the [limits](../README.md#free-tier).
   In `facts.usage.free_tier`, `global_units_remaining` shows the shared
   balance. `global_full` is false or names the limit reached

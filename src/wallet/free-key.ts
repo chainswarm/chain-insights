@@ -45,27 +45,39 @@ async function readFreeKey(): Promise<PrivateKeyAccount | null> {
   let text: string
   try {
     text = (await readFile(freeKeyPath(), 'utf8')).trim()
-  } catch {
-    return null
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw new Error(`Cannot read the free-tier key. Check permissions on ${FREE_KEY_DISPLAY_PATH}.`)
   }
-  return isKey(text) ? privateKeyToAccount(text) : null
+  if (isKey(text)) {
+    try {
+      return privateKeyToAccount(text)
+    } catch {
+      // Do not expose key material in a signing library error.
+    }
+  }
+  throw new Error(`Invalid free-tier key. Move ${FREE_KEY_DISPLAY_PATH} aside and retry setup.`)
 }
 
 /**
- * The free-tier key, made when the file is missing or does not hold a key.
+ * The free-tier key, made only when the file is missing.
  * The file is written with mode 0600, through a temporary file and a rename.
  */
 export async function ensureFreeKey(): Promise<FreeKey> {
   const existing = await readFreeKey()
   if (existing) return { account: existing, created: false }
   const file = freeKeyPath()
-  await mkdir(path.dirname(file), { recursive: true })
-  const key = generateWalletPrivateKey()
-  const temporary = `${file}.${process.pid}.tmp`
-  await writeFile(temporary, `${key}\n`, { mode: 0o600 })
-  await chmod(temporary, 0o600)
-  await rename(temporary, file)
-  return { account: privateKeyToAccount(key), created: true }
+  try {
+    await mkdir(path.dirname(file), { recursive: true })
+    const key = generateWalletPrivateKey()
+    const temporary = `${file}.${process.pid}.tmp`
+    await writeFile(temporary, `${key}\n`, { mode: 0o600 })
+    await chmod(temporary, 0o600)
+    await rename(temporary, file)
+    return { account: privateKeyToAccount(key), created: true }
+  } catch {
+    throw new Error(`Cannot create the free-tier key. Check permissions on ${FREE_KEY_DISPLAY_PATH} and its folder.`)
+  }
 }
 
 /** The address of the free-tier key, or null when no key file exists. Makes nothing. */
@@ -87,15 +99,11 @@ export async function assertNotThisFreeTierKey(address: string): Promise<void> {
 
 /**
  * The key step of `cia setup`: makes the key when it is missing and prints one
- * line. It never prints the key or its address, and it never fails the setup.
+ * line. It never prints the key or its address, and stops setup on failure.
  */
 export async function announceFreeKeyForSetup(
   print: (line: string) => void = (line) => console.log(line)
 ): Promise<void> {
-  try {
-    await ensureFreeKey()
-    print(FREE_KEY_SETUP_TEXT)
-  } catch (err) {
-    print(`Free tier: the free-tier key could not be written (${(err as Error).message}).`)
-  }
+  await ensureFreeKey()
+  print(FREE_KEY_SETUP_TEXT)
 }

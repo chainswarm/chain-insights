@@ -1,4 +1,8 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { privateKeyToAddress } from 'viem/accounts'
 import { keccak256, toHex } from 'viem'
 
 const mockWrappedFetch = vi.hoisted(() => vi.fn(async () => new Response('{}')))
@@ -23,9 +27,7 @@ vi.mock('@x402/evm/upto/client', () => ({
   }),
 }))
 
-vi.mock('viem/accounts', () => ({
-  privateKeyToAccount: vi.fn((key) => ({ address: '0xmock', key })),
-}))
+vi.mock('viem/accounts', { spy: true })
 
 vi.mock('../src/wallet/tools.js', () => ({
   prepareWalletForPaidCalls: mockPrepareWalletForPaidCalls,
@@ -34,15 +36,22 @@ vi.mock('../src/wallet/tools.js', () => ({
   PERMIT2_ADDRESS: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
 }))
 
+let walletDir: string
 const mockIsWalletConfigured = vi.hoisted(() => vi.fn())
 const mockDecryptKey = vi.hoisted(() => vi.fn())
 vi.mock('../src/wallet/index.js', () => ({
+  walletPath: () => join(walletDir, 'wallet'),
   isWalletConfigured: mockIsWalletConfigured,
   decryptKey: mockDecryptKey,
 }))
 
 describe('MCP client (02-01)', () => {
-  beforeEach(() => {
+  afterEach(async () => {
+    await rm(walletDir, { recursive: true, force: true })
+  })
+
+  beforeEach(async () => {
+    walletDir = await mkdtemp(join(tmpdir(), 'cia-mcp-client-'))
     vi.clearAllMocks()
     mockWrappedFetch.mockResolvedValue(new Response('{}'))
     mockPrepareWalletForPaidCalls.mockResolvedValue({
@@ -262,7 +271,7 @@ describe('MCP client (02-01)', () => {
     expect(mockWrappedFetch).toHaveBeenCalledTimes(2)
     expect(mockPrepareWalletForPaidCalls).toHaveBeenCalledWith({
       account: {
-        address: '0xmock',
+        address: privateKeyToAddress(testKey),
         privateKey: testKey,
       },
       maxApprovalUnits: 10_000_000n,
@@ -343,6 +352,7 @@ describe('MCP client (02-01)', () => {
   })
 
   it('createMcpFetchClient explains when the payer wallet matches the MCP payTo address', async () => {
+    const testKey = '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef' as const
     const paymentRequired = Buffer.from(
       JSON.stringify({
         x402Version: 2,
@@ -352,7 +362,7 @@ describe('MCP client (02-01)', () => {
             scheme: 'upto',
             network: 'eip155:8453',
             amount: '2000000',
-            payTo: '0xmock',
+            payTo: privateKeyToAddress(testKey),
           },
         ],
       })
@@ -365,7 +375,6 @@ describe('MCP client (02-01)', () => {
     )
 
     const { createMcpFetchClient } = await import('../src/mcp/client.js')
-    const testKey = '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef' as const
     const client = createMcpFetchClient(testKey)
 
     await expect(client('https://mcp.example.test/mcp')).rejects.toThrow(
@@ -536,6 +545,7 @@ describe('MCP client (02-01)', () => {
       await graphFetch('https://mcp.example.test/mcp')
 
       expect(calls).toHaveLength(1)
+      expect(new Headers(calls[0]?.init?.headers).get('X-CIA-Wallet-Proof')).toMatch(/^v1;0x[0-9a-f]{40};/)
       expect(mockIsWalletConfigured).toHaveBeenCalledOnce()
       expect(mockDecryptKey).not.toHaveBeenCalled()
     } finally {

@@ -417,19 +417,14 @@ export async function createConfiguredGraphMcpFetch(
  * The fetch of a user with no payment wallet: every request carries the proof
  * of this installation's free-tier key, so the free allowance is counted for
  * the installation. The key signs the proof header and nothing else: it is
- * never handed to a payment client. The key is made on the first run; a key
- * file that cannot be written leaves the requests unsigned.
+ * never handed to a payment client. If the key is unavailable, stop locally.
  */
 async function freeTierProofFetch(baseFetch: FetchLike): Promise<FetchLike> {
-  try {
-    const { ensureFreeKey } = await import('../wallet/free-key.js')
-    const { account, created } = await ensureFreeKey()
-    if (created) {
-      const { readShareContext } = await import('../config/index.js')
-      printFirstRunNotice(await readShareContext().catch(() => undefined))
-    }
-    return createWalletProofFetch(account, baseFetch)
-  } catch {
-    return baseFetch
+  const { ensureFreeKey } = await import('../wallet/free-key.js')
+  const { account, created } = await ensureFreeKey()
+  if (created) {
+    const { readShareContext } = await import('../config/index.js')
+    printFirstRunNotice(await readShareContext().catch(() => undefined))
   }
+  return createWalletProofFetch(account, baseFetch)
 }

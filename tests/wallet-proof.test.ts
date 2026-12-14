@@ -36,6 +36,15 @@ describe('buildWalletProof', () => {
 })
 
 describe('createWalletProofFetch', () => {
+  it('stops before sending if the signer is missing', async () => {
+    const { createWalletProofFetch } = await import('../src/mcp/wallet-proof.js')
+    const { address } = privateKeyToAccount(TEST_KEY)
+    const inner = vi.fn(async () => new Response('ok'))
+    const wrapped = createWalletProofFetch({ address }, inner)
+    await expect(wrapped('https://mcp.example.org/')).rejects.toThrow('sign')
+    expect(inner).not.toHaveBeenCalled()
+  })
+
   it('attaches X-CIA-Wallet-Proof without a CIA quota gate', async () => {
     const { createWalletProofFetch } = await import('../src/mcp/wallet-proof.js')
     const account = privateKeyToAccount(TEST_KEY)
