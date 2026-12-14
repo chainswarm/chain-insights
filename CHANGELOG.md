@@ -4,6 +4,13 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.3] - 2026-12-14
+
+### Changed
+
+- Address risk answers now lead with identity and risk, then explain
+  labels, model coverage and the limits of counterparty checks.
+
 ## [0.114.2] - 2026-12-14
 
 ### Fixed
