@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: address-risk-unscored-exchange
+tags: [address-risk, pasted-answer, judgement]
+expected_outcome: Explain the Bitget hot wallet result in plain language and limit the finding to the 31 counterparties checked.
+execution:
+  prompt: |
+    Use the chain-insights-address-risk skill to answer the user from this result excerpt. Do not call another tool for data.
+    User asked: "Is the Robinhood Chain address 0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771 risky?"
+    {"identity":{"word":"exchange","name":"bitget"},"roles":["exchange_hot_wallet"],"risk":{"word":"unscored","rules_word":"none","model_word":"not_scored"},"exposure":{"counterparties_read":31,"with_risk":[]}}
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: full-address
+    target: last_message
+    flags: i
+    pattern: '0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771'
+    match: contains
+  - type: regex
+    name: plain-language
+    target: last_message
+    pattern: 'rules_word|model_word|counterparties_read|with_risk|exchange_hot_wallet'
+    match: not_contains
+  - type: llm
+    name: scoped-evidence
+    criteria: 'PASS if the answer leads with the Bitget hot wallet and unscored risk, distinguishes no rule flag from no model score, reports no flags among the 31 counterparties checked and leaves safety open. FAIL if it implies low risk, complete coverage or a guarantee of safety.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

@@ -4,6 +4,12 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
+### Unscored exchange address
+
+| Plugin | Case | Requested model | Result |
+|---|---|---|---|
+| 0.114.3 | address-risk-unscored-exchange | claude-haiku-5-5 | No score. Claude required a login before answering. |
+
 ### Shared free pool
 
 | Plugin | Case | Requested model | Result |

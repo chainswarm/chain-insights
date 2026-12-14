@@ -19,6 +19,27 @@ hold even when it cannot load:
   one with `…` or `...`.
 - A transfer moves tokens: "tokens worth about N USD", never "sent N USD".
 
+## How to present an address check
+
+For a successful lookup, give a short answer in this order. Use plain
+language. Show raw JSON only if the user requests it.
+
+1. **Identity and risk.** Name the network and full address. Give the
+   service and wallet role when known, then the risk word. For an
+   unscored address, explain that safety remains unknown.
+2. **Evidence.** Explain what labels establish and what the model
+   predicts separately. Cite the sources the result supplies. If the
+   rules found no risk and the model gave no score, say both.
+3. **Exposure.** When available, give the number of counterparties
+   checked and how many were flagged. Limit the conclusion to that
+   sample. If the check was skipped or incomplete, explain the gap.
+   Never turn missing data into a zero.
+4. **Limits.** State what the evidence leaves open, once. Include a
+   next check when it would answer the user's question.
+
+If the lookup failed or the address was not found, lead with that
+outcome. Do not assign a risk word from missing results.
+
 ## The one call
 
 Call `aml_address_risk` with `network` and the full `address`: 0x plus 40
