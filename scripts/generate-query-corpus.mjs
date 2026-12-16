@@ -122,8 +122,8 @@ const documentedRecipes = JSON.parse(
   readFileSync(join(repoRoot, 'tests/fixtures/documented-recipes.json'), 'utf8')
 )
 for (const recipe of documentedRecipes.recipes) {
-  // This corpus is the production ADMISSION contract: the the upstream pipeline
-  // the internal corpus test asserts ValidateReadOnlyGraphQuery admits every entry, so a
+  // This corpus is the production ADMISSION contract: the upstream pipeline's
+  // internal corpus test asserts ValidateReadOnlyGraphQuery admits every entry, so a
   // query production deliberately refuses must not appear here. Recipes tagged
   // `admits: false` (a facts read with no address pair and no transaction hash,
   // or with one address, refused by the facts read contract) document a surface
@@ -166,7 +166,8 @@ console.log(`wrote ${outPath} (${entries.length} entries)`)
 // ---------------------------------------------------------------------------
 // The topology rule table: tests/fixtures/topology-shape-cases.json.
 //
-// Each case holds id, expect (admit or refuse), rule, code, query and source.
+// Each case holds id, expect (admit or refuse), rule, code, query and source, and
+// anchor_mode (search or required) when it holds in that anchor mode alone.
 // An admit case is a query the graph server must admit. A refuse case is a
 // query it must refuse with exactly its code and rule word. The graph server
 // runs every case through its gate in both directions.
@@ -240,6 +241,23 @@ const hintQueries = () =>
         : `USE ${FACTS_RELATIONSHIP.test(query) || isContractRead(query) ? 'facts' : 'topology'} ${query}`
     )
 
+// The anchor mode a case holds in. A graph server runs in one of two: `required`, where
+// every pattern needs an address, and `search`, where a bounded search may start without
+// one. A case with no anchor_mode holds in both.
+// - A refusal of the anchor rules holds in `required` alone.
+// - A shipped query with no address holds in `search` alone, unless it is a plain sample:
+//   no condition, no sort, no aggregate and at most 100 rows. The bare count of all
+//   addresses is one too, because the graph keeps that number.
+const ANCHOR_CODES = ['anchor_missing', 'aggregate_unanchored']
+const PLAIN_SAMPLE_ROWS = 100
+const SEARCH_WORK = /\b(?:WHERE|ORDER BY|DISTINCT)\b|\b(?:count|sum|min|max|avg|collect)\s*\(|\[[^\]]*\{/i
+const BARE_COUNT = /^USE topology MATCH \((\w+):Address\) RETURN count\(\1\) AS \w+ LIMIT 1$/
+const searchesWithoutAnchor = (query) =>
+  !BARE_COUNT.test(query) &&
+  anchorOf('topology', query) === 'probe' &&
+  (SEARCH_WORK.test(query) ||
+    Number(/\bLIMIT (\d+)$/.exec(query)?.[1] ?? Infinity) > PLAIN_SAMPLE_ROWS)
+
 const admitCase = (id, query, source) => ({
   id,
   expect: 'admit',
@@ -247,6 +265,7 @@ const admitCase = (id, query, source) => ({
   code: null,
   query,
   source,
+  ...(searchesWithoutAnchor(query) ? { anchor_mode: 'search' } : {}),
 })
 const refuseCase = (id, code, rule, query, source = 'refuse-table') => ({
   id,
@@ -255,6 +274,7 @@ const refuseCase = (id, code, rule, query, source = 'refuse-table') => ({
   code,
   query,
   source,
+  ...(ANCHOR_CODES.includes(code) ? { anchor_mode: 'required' } : {}),
 })
 
 // Admit: every USE topology entry of the corpus (the builders and the
