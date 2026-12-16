@@ -4,6 +4,15 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.5] - 2026-12-16
+
+### Fixed
+
+- The tested list of example graph queries now holds only whole queries. Three
+  served hints were listed with the words that follow them.
+- Each example that searches without an address now says so, so a graph server
+  can test it against the right admission rules.
+
 ## [0.114.4] - 2026-12-16
 
 ### Changed

@@ -29,6 +29,8 @@ type ShapeCase = {
   code: string | null
   query: string
   source: string
+  // Set when the case holds in one anchor mode of the graph server alone.
+  anchor_mode?: 'search' | 'required'
 }
 type CasesFile = { rules_version: string; cases: ShapeCase[] }
 
@@ -124,6 +126,38 @@ describe('topology shape cases', () => {
     for (const c of cases.filter((x) => x.expect === 'admit')) {
       expect([c.id, c.code, c.rule]).toEqual([c.id, null, null])
     }
+  })
+
+  it('a case names the one anchor mode it holds in, and only then', () => {
+    const { cases } = readCases()
+    const anchorRule = (c: ShapeCase) => ['aggregate_unanchored', 'anchor_missing'].includes(c.code ?? '')
+    for (const c of cases.filter((x) => x.expect === 'refuse')) {
+      expect(c.anchor_mode, c.id).toBe(anchorRule(c) ? 'required' : undefined)
+    }
+    const modeOf = (query: RegExp) =>
+      cases.filter((c) => c.expect === 'admit' && query.test(c.query)).map((c) => c.anchor_mode)
+    // A search by a label claim starts at no address. A plain sample and an anchored read
+    // hold in both modes.
+    expect(new Set(modeOf(/^USE topology MATCH \(a:Malicious\) WHERE/))).toEqual(new Set(['search']))
+    expect(new Set(modeOf(/^USE topology MATCH \(n:Address\) RETURN .* LIMIT 20$/))).toEqual(
+      new Set([undefined])
+    )
+    expect(new Set(modeOf(/^USE topology MATCH \(a:Address \{address: "[^"]+"\}\)/))).toEqual(
+      new Set([undefined])
+    )
+  })
+
+  it('no case and no served hint carries the prose around it', () => {
+    expect(
+      proseQueries(
+        'Send `USE chain MATCH (h:Head) RETURN h.height`, under a second. Search MATCH (a:Token) RETURN a.address LIMIT 5, or MATCH (b:Pool) RETURN b.address LIMIT 6; then stop.'
+      )
+    ).toEqual([
+      'USE chain MATCH (h:Head) RETURN h.height',
+      'MATCH (a:Token) RETURN a.address LIMIT 5',
+      'MATCH (b:Pool) RETURN b.address LIMIT 6',
+    ])
+    for (const c of readCases().cases) expect(c.query.includes('`'), c.id).toBe(false)
   })
 
   it('no skill, guide or served hint teaches ALL SHORTEST', () => {

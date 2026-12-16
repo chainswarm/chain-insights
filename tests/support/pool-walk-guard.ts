@@ -1218,8 +1218,10 @@ function shellPayloads(body: string): string[] {
   return out
 }
 
-// Every MATCH statement in served prose, such as the MCP server instructions:
-// from MATCH to the end of its sentence.
+// Every MATCH statement in served prose, such as the MCP server instructions, with the
+// USE prefix it is written with. A statement in a code span ends where the span ends. In
+// plain prose it ends with its sentence, or after a LIMIT that a comma or a semicolon
+// follows, because the words after that LIMIT are prose again.
 export function proseQueries(text: string): string[] {
   const out: string[] = []
   // The end of a statement is found on a copy whose string literals are filled
@@ -1227,11 +1229,18 @@ export function proseQueries(text: string): string[] {
   // it and every position still points into the original. The statement itself
   // is cut from the original, with its literals as written.
   const filled = text.replace(/"[^"\n]*"/g, (literal) => `"${'x'.repeat(literal.length - 2)}"`)
-  for (const m of filled.matchAll(/\b(?:OPTIONAL\s+)?MATCH\b/g)) {
+  for (const m of filled.matchAll(/\b(?:USE\s+\w+\s+)?(?:OPTIONAL\s+)?MATCH\b/g)) {
     const at = m.index ?? 0
     const rest = filled.slice(at)
-    const end = rest.search(/\.(?=\s|$)|\n/)
-    out.push(text.slice(at, end < 0 ? text.length : at + end))
+    const line = filled.slice(filled.lastIndexOf('\n', at) + 1, at)
+    const inCodeSpan = (line.match(/`/g)?.length ?? 0) % 2 === 1
+    const limit = /\bLIMIT\s+\d+(?=[,;])/.exec(rest)
+    const ends = [
+      rest.search(/\.(?=\s|$)|\n/),
+      inCodeSpan ? rest.indexOf('`') : -1,
+      limit ? limit.index + limit[0].length : -1,
+    ].filter((end) => end >= 0)
+    out.push(text.slice(at, at + Math.min(rest.length, ...ends)))
   }
   return out
 }

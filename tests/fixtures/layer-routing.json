@@ -1009,9 +1009,9 @@
   },
   {
    "id": "hint-1",
-   "layer": "topology",
-   "anchor": "probe",
-   "query": "USE topology MATCH (h:Head) RETURN h.behind_money, h.behind_dex, h.behind_transfers`, under a second): a `FLOWED_TO` or `ROUTED_TO` search is sent when `behind_money` is at most 100000; a `SWAPPED`, `ADDED_LIQUIDITY` or `REMOVED_LIQUIDITY` search when `behind_dex` is at most 100000; a `TRANSFERRED` search when `behind_transfers` is at most 100000 (100000 blocks is a few hours: a robinhood block is about a tenth of a second apart from the next)",
+   "layer": "chain",
+   "anchor": "head",
+   "query": "USE chain MATCH (h:Head) RETURN h.behind_money, h.behind_dex, h.behind_transfers",
    "source": "src/mcp/proxy.ts graph hints"
   },
   {
@@ -1025,14 +1025,14 @@
    "id": "hint-3",
    "layer": "topology",
    "anchor": "probe",
-   "query": "USE topology MATCH (a:Malicious) WHERE \"FAKE_TOKEN\" IN a.malicious_claims RETURN a.address AS address, a.malicious_claims AS malicious_claims LIMIT 25, or for sanctioned addresses MATCH (a:Malicious) WHERE any(j IN a.case_judgements WHERE j STARTS WITH \"malicious|sanctioned|\") RETURN a.address AS address, a.malicious_claims AS malicious_claims LIMIT 25, or anchor on the address",
+   "query": "USE topology MATCH (a:Malicious) WHERE \"FAKE_TOKEN\" IN a.malicious_claims RETURN a.address AS address, a.malicious_claims AS malicious_claims LIMIT 25",
    "source": "src/mcp/proxy.ts graph hints"
   },
   {
    "id": "hint-4",
    "layer": "topology",
    "anchor": "probe",
-   "query": "USE topology MATCH (a:Malicious) WHERE any(j IN a.case_judgements WHERE j STARTS WITH \"malicious|sanctioned|\") RETURN a.address AS address, a.malicious_claims AS malicious_claims LIMIT 25, or anchor on the address",
+   "query": "USE topology MATCH (a:Malicious) WHERE any(j IN a.case_judgements WHERE j STARTS WITH \"malicious|sanctioned|\") RETURN a.address AS address, a.malicious_claims AS malicious_claims LIMIT 25",
    "source": "src/mcp/proxy.ts graph hints"
   },
   {
