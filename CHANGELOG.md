@@ -4,6 +4,13 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.4] - 2026-12-16
+
+### Changed
+
+- Shorten the contributor guide. The rules for exchanges, host parity and
+  plugin evals now have their own pages under `docs/`.
+
 ## [0.114.3] - 2026-12-14
 
 ### Changed
