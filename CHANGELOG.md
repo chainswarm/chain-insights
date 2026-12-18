@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.114.6] - 2026-12-18
+
+### Added
+
+- Run `npm run eval:coverage -- count` to see which tools have eval coverage and which still need cases.
+
 ## [0.114.5] - 2026-12-16
 
 ### Fixed
