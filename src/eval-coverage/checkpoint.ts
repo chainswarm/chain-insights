@@ -15,7 +15,6 @@ export type ReadCheckpoint =
 export type CheckInput = {
   checkpoint: ReadCheckpoint
   treeDigest: Digest
-  freshCounts: CountNumbers
 }
 export function parseCheckpoint(text: string | null): ReadCheckpoint {
   if (text === null) return { kind: 'missing' }
@@ -30,11 +29,19 @@ export function parseCheckpoint(text: string | null): ReadCheckpoint {
     ? { kind: 'read', value: parsed.data }
     : { kind: 'not_readable', reason: firstFault(parsed.error) }
 }
-export function decideCheck({ checkpoint, treeDigest, freshCounts }: CheckInput): CheckResult {
+export function decideCheck({
+  checkpoint,
+  treeDigest,
+}: CheckInput): CheckResult | { kind: 'count'; value: Checkpoint } {
   if (checkpoint.kind === 'missing') return { kind: 'no_checkpoint' }
   if (checkpoint.kind === 'not_readable') return checkpoint
-  const { digest, counts, steps } = checkpoint.value
-  if (digest !== treeDigest) return { kind: 'older_than_tree' }
+  if (checkpoint.value.digest !== treeDigest) return { kind: 'older_than_tree' }
+  return { kind: 'count', value: checkpoint.value }
+}
+export function compareCounts(
+  { counts, steps }: Checkpoint,
+  freshCounts: CountNumbers
+): CheckResult {
   for (const count of countsSchema.keyof().options) {
     if (counts[count] !== freshCounts[count]) return { kind: 'counts_not_fresh', count }
   }

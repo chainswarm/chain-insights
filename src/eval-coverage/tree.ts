@@ -13,19 +13,28 @@ import {
   groupsSchema,
   skillSchema,
   toolSchema,
+  type ToolName,
   type TrackedFile,
   type TreeParts,
 } from './types.js'
 
-const read = (path: string) => readFileSync(path, 'utf8')
+function readInput<T>(path: string, load: () => T): T {
+  try {
+    return load()
+  } catch {
+    throw new Error('cannot read the tree: ' + path)
+  }
+}
+const read = (path: string) => readInput(path, () => readFileSync(path, 'utf8'))
+const entries = (path: string) => readInput(path, () => readdirSync(path, { withFileTypes: true }))
 function folders(path: string) {
-  return readdirSync(path, { withFileTypes: true })
+  return entries(path)
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort()
 }
 function* contents(path: string): Generator<string> {
-  for (const entry of readdirSync(path, { withFileTypes: true })) {
+  for (const entry of entries(path)) {
     const file = join(path, entry.name)
     if (entry.isDirectory()) yield* contents(file)
     else if (entry.isFile()) yield read(file)
@@ -91,7 +100,7 @@ export async function readTree(tree: string): Promise<TreeParts> {
   const skillsDir = join(tree, 'skills')
   if (!existsSync(evals) || !existsSync(join(tree, 'src/mcp/proxy.ts')))
     throw new Error('cannot read the tree: ' + tree)
-  const tools = servedTools(tree)
+  const tools = readInput(join(tree, 'src/mcp'), () => servedTools(tree))
   const skills = folders(skillsDir)
     .filter(
       (name) => name.startsWith('chain-insights-') && existsSync(join(skillsDir, name, 'SKILL.md'))
@@ -107,17 +116,28 @@ export async function readTree(tree: string): Promise<TreeParts> {
             return parsed.data
           })
         : []
-      return { name: skillSchema.parse(name), doors, text: [...contents(dir)].join('\n') }
+      return {
+        name: readInput(dir, () => skillSchema.parse(name)),
+        doors,
+        text: [...contents(dir)].join('\n'),
+      }
     })
   const cases = folders(evals)
     .filter((name) => existsSync(join(evals, name, 'case.yaml')))
     .map((name) => readCase(evals, name))
-  const recorded = new Set<string>()
+  const recorded = new Map<ToolName, Set<string>>()
   const fixtures = join(evals, 'mocks/chain-insights/fixtures')
-  if (existsSync(fixtures))
-    for (const text of contents(fixtures))
-      for (const address of addresses(text)) recorded.add(address)
-  const groups = groupsSchema.parse(JSON.parse(read(join(tree, 'src/mcp/families.json'))))
+  for (const folder of folders(fixtures)) {
+    const name = folder === 'deposit-check' ? 'aml_exchange_deposit_check' : folder
+    const tool = tools.find((candidate) => candidate === name)
+    if (!tool) continue
+    const values = recorded.get(tool) ?? new Set<string>()
+    for (const text of contents(join(fixtures, folder)))
+      for (const address of addresses(text)) values.add(address)
+    recorded.set(tool, values)
+  }
+  const file = join(tree, 'src/mcp/families.json')
+  const groups = readInput(file, () => groupsSchema.parse(JSON.parse(read(file))))
   return { tools, skills, cases, recorded, layer_groups: groups.families }
 }
 
@@ -153,7 +173,7 @@ export function readTrackedFiles(tree: string, listFile: string | null): Tracked
 export function readCheckpoint(tree: string): ReadCheckpoint {
   const file = join(tree, 'eval-coverage/checkpoint.json')
   try {
-    return parseCheckpoint(read(file))
+    return parseCheckpoint(readFileSync(file, 'utf8'))
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
       return parseCheckpoint(null)

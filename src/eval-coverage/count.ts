@@ -40,8 +40,9 @@ export function count(
   inventory: Inventory,
   cases: EvalCase[],
   skills: SkillText[],
-  recorded: ReadonlySet<string>
+  recorded: TreeParts['recorded']
 ): Coverage {
+  const empty = new Set<string>()
   const rows: CoverageRow[] = inventory.tools.map((tool) => ({
     tool,
     calls: 0,
@@ -65,7 +66,7 @@ export function count(
     if (!families.length) cases_without_family.push(item.name)
     let proved = false
     for (const row of rows) {
-      const kind = proofOf(item, row.tool, recorded)
+      const kind = proofOf(item, row.tool, recorded.get(row.tool) ?? empty)
       if (!kind) {
         if (namesWord(item.text, row.tool)) row.named_only++
         continue

@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto'
 import { LEFT_OUT, type Digest, type TrackedFile } from './types.js'
 
-export type DigestInput = TrackedFile
 export function canonicalOf(path: string, text: string): string {
   const value = JSON.parse(text)
   if (path === 'plugin/.mcp.json') {
     const pin = '--package=chain-insights@'
+    const version = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
     for (const server of Object.values<{ args?: string[] }>(value.mcpServers)) {
-      if (server.args) server.args = server.args.map((arg) => (arg.startsWith(pin) ? pin : arg))
+      if (server.args)
+        server.args = server.args.map((arg) =>
+          arg.startsWith(pin) && version.test(arg.slice(pin.length)) ? pin : arg
+        )
     }
   } else {
     value.version = ''
@@ -18,7 +21,7 @@ export function canonicalOf(path: string, text: string): string {
 export function included({ path }: TrackedFile) {
   return !LEFT_OUT.some((item) => (item.endsWith('/') ? path.startsWith(item) : path === item))
 }
-export function digestOf(files: DigestInput[]): Digest {
+export function digestOf(files: TrackedFile[]): Digest {
   const hash = createHash('sha256')
   for (const { path, mode, id } of files
     .filter(included)

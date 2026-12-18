@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { address, key, call, sample, smallTree } from './support/eval-coverage-tree.js'
@@ -95,7 +95,7 @@ it('separates skill gaps, proof gaps, account tools and two doors', async () => 
   const { readTree } = await import('../src/eval-coverage/tree.js')
   const { buildInventory, count } = await import('../src/eval-coverage/count.js')
   const parts = await readTree(root)
-  expect(parts.recorded).toEqual(new Set([address(), key()]))
+  expect(parts.recorded).toEqual(new Map([['graph_query', new Set([address(), key()])]]))
   const inventory = buildInventory(parts)
   expect(inventory.tools).toEqual([
     'graph_query',
@@ -162,6 +162,94 @@ it('stops on malformed cases and unknown doors before writing', async () => {
       'skill door is not a served tool: chain-insights-test unknown'
     )
     expect(existsSync(out)).toBe(false)
+  } finally {
+    error.mockRestore()
+  }
+})
+it('requires the tool in every top-level alternative', async () => {
+  for (const pattern of [
+    'DEPLOYED_CONTRACT|meta_dex_lookup',
+    'meta_dex_lookup|',
+    'meta_dex_lookup|(?!meta_dex_lookup)other',
+  ])
+    expect(await proof([plan(pattern)], 'test', undefined, 'meta_dex_lookup')).toBeNull()
+  for (const pattern of [
+    'graph_query first|then graph_query',
+    '(a|b)graph_query',
+    '[|]graph_query',
+    String.raw`a\|graph_query`,
+  ])
+    expect(await proof([plan(pattern)])).toBe('plans')
+})
+it('recognizes escaped word boundaries around a tool', async () => {
+  expect(await proof([plan(String.raw`\bgraph_query\b`)])).toBe('plans')
+})
+it('credits graph_query_batch alone for its grader', async () => {
+  const graders = [plan('graph_query_batch')]
+  expect(await proof(graders, 'test', undefined, 'graph_query_batch')).toBe('plans')
+  expect(await proof(graders)).toBeNull()
+})
+it('counts an unrecorded pasted answer as named only once', async () => {
+  const { root, caseFile, put } = smallTree()
+  put(caseFile, {
+    ...sample,
+    tags: ['pasted-answer', 'tool:graph_query'],
+    execution: { prompt: '"tool": "graph_query" ' + address('b') },
+  })
+  const { readTree } = await import('../src/eval-coverage/tree.js')
+  const { count, buildInventory } = await import('../src/eval-coverage/count.js')
+  const parts = await readTree(root)
+  const result = count(buildInventory(parts), parts.cases, parts.skills, parts.recorded)
+  expect(result.rows[0]).toMatchObject({ tool: 'graph_query', named_only: 1, proof: 0 })
+})
+it('checks fixtures by tool and ignores case only for EVM addresses', async () => {
+  const { root, caseFile, put } = smallTree()
+  const { readTree } = await import('../src/eval-coverage/tree.js')
+  const { count, buildInventory } = await import('../src/eval-coverage/count.js')
+  put('plugin/evals/mocks/chain-insights/fixtures/meta_help/info.txt', address('B'))
+  for (const [value, reads] of [
+    [address('b'), 1],
+    [address(), 0],
+    [key(), 0],
+  ] as const) {
+    put(caseFile, {
+      ...sample,
+      tags: ['pasted-answer', 'tool:meta_help'],
+      execution: { prompt: value },
+    })
+    const parts = await readTree(root)
+    const result = count(buildInventory(parts), parts.cases, parts.skills, parts.recorded)
+    expect(result.rows.find((row) => row.tool === 'meta_help')).toMatchObject({ reads })
+  }
+  const tags = ['pasted-answer', 'tool:graph_query']
+  expect(await proof([], address('A'), tags)).toBe('reads')
+  expect(await proof([], key().toLowerCase(), tags)).toBeNull()
+})
+it('assigns deposit-check fixtures to aml_exchange_deposit_check', async () => {
+  const { root, put } = smallTree()
+  put(
+    'src/mcp/tool-visibility.ts',
+    'export const PUBLIC_MCP_TOOL_REQUIRED_ARGS = {aml_exchange_deposit_check: []}'
+  )
+  put('plugin/evals/mocks/chain-insights/fixtures/deposit-check/info.txt', address('b'))
+  const { readTree } = await import('../src/eval-coverage/tree.js')
+  const parts = await readTree(root)
+  expect(parts.recorded).toEqual(new Map([['aml_exchange_deposit_check', new Set([address('b')])]]))
+})
+it('reports unreadable tree inputs on one line and exits 2', async () => {
+  const { run } = await import('../src/eval-coverage/cli.js')
+  const { root, out, put } = smallTree()
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const file = 'src/mcp/families.json'
+    for (const change of [() => put(file, {}), () => unlinkSync(join(root, file))]) {
+      change()
+      error.mockClear()
+      expect(await run(['count', '--tree', root], () => {})).toBe(2)
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(error).toHaveBeenCalledWith('cannot read the tree: ' + join(root, file))
+      expect(existsSync(out)).toBe(false)
+    }
   } finally {
     error.mockRestore()
   }

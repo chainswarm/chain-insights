@@ -27,7 +27,6 @@ const matchSchema = z.union([
     .regex(/^count:\d+$/)
     .transform((value) => ({ n: Number(value.slice(6)) })),
 ])
-export type RegexMatch = z.infer<typeof matchSchema>
 const graderSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('tool_used'),
@@ -81,7 +80,7 @@ export type Inventory = {
 export type TreeParts = Pick<Inventory, 'tools' | 'layer_groups'> & {
   skills: SkillText[]
   cases: EvalCase[]
-  recorded: ReadonlySet<string>
+  recorded: ReadonlyMap<ToolName, ReadonlySet<string>>
 }
 export type Proof = { case: CaseName; tool: ToolName; kind: ProofKind; families: Family[] }
 export type CoverageRow = Record<ProofKind | Family | 'proof' | 'named_only', number> & {
@@ -133,7 +132,6 @@ export const STEP_NAMES = [
   'dependents',
   'checkpoint',
 ] as const
-export type StepName = (typeof STEP_NAMES)[number]
 const reasonSchema = z.enum([
   'endpoint_unreachable',
   'judge_unavailable',
@@ -145,13 +143,11 @@ const reasonSchema = z.enum([
   'clone_unreadable',
   'hotfix',
 ])
-export type StepReason = z.infer<typeof reasonSchema>
 const stepSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('done') }),
   z.strictObject({ state: z.enum(['could_not_run', 'not_run']), reason: reasonSchema }),
 ])
 export type StepRecord = z.infer<typeof stepSchema>
-export type StepState = StepRecord['state']
 const totalsSchema = z.strictObject({
   rules: numberSchema,
   covered: numberSchema,
@@ -159,7 +155,6 @@ const totalsSchema = z.strictObject({
   doubts: numberSchema,
   unjudged: numberSchema,
 })
-export type JudgedNumbers = z.infer<typeof totalsSchema>
 export const checkpointSchema = z
   .strictObject({
     schema: z.literal('eval-coverage.checkpoint.v1'),

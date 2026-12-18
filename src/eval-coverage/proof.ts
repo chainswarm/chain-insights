@@ -4,7 +4,8 @@ export const PLUGIN_TOOL_PREFIX = 'mcp__plugin_chain-insights_chain-insights__'
 const evm = /0x[\da-fA-F]{40}(?![\da-fA-F])/
 const bittensor = /5[1-9A-HJ-NP-Za-km-z]{47}(?![1-9A-HJ-NP-Za-km-z])/
 export function addresses(text: string): string[] {
-  return text.match(new RegExp(evm.source + '|' + bittensor.source, 'g')) ?? []
+  const found = text.match(new RegExp(evm.source + '|' + bittensor.source, 'g')) ?? []
+  return found.map((address) => (address.startsWith('0x') ? address.toLowerCase() : address))
 }
 export function namesWord(text: string, word: string): boolean {
   return new RegExp('\\b' + word + '\\b').test(text)
@@ -35,6 +36,21 @@ export function stripNegativeGroups(pattern: string): string {
   }
   return result
 }
+function requiresTool(pattern: string, tool: ToolName): boolean {
+  // Escapes and character classes can contain pipes and parentheses.
+  const text = pattern.replace(/\\.|\[(?:\\.|[^\]\\])*\]/gs, ' ')
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    if (text[i] === ')') depth--
+    if (text[i] === '|' && depth === 0) {
+      if (!namesWord(text.slice(start, i), tool)) return false
+      start = i + 1
+    }
+  }
+  return namesWord(text.slice(start), tool)
+}
 export function proofOf(
   evalCase: EvalCase,
   tool: ToolName,
@@ -61,7 +77,7 @@ export function proofOf(
         g.type === 'regex' &&
         g.target === 'last_message' &&
         (g.match === 'contains' || (typeof g.match === 'object' && g.match.n > 0)) &&
-        namesWord(stripNegativeGroups(g.pattern), tool)
+        requiresTool(stripNegativeGroups(g.pattern), tool)
     )
   )
     return 'plans'

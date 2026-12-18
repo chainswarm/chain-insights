@@ -41,6 +41,6 @@ export function smallTree() {
   put('skills/chain-insights-test/more/info.md', 'graph_query_batch')
   const caseFile = 'plugin/evals/sample/case.yaml'
   put(caseFile, sample)
-  put('plugin/evals/mocks/chain-insights/fixtures/info.txt', address() + ' ' + key())
+  put('plugin/evals/mocks/chain-insights/fixtures/graph_query/info.txt', address() + ' ' + key())
   return { root, put, skill, caseFile, out: join(root, '.tmp/eval-coverage') }
 }

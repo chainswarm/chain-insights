@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { smallTree } from './support/eval-coverage-tree.js'
 
@@ -83,8 +84,8 @@ it('reports a missing checkpoint', async () => {
   const { execute } = await setup()
   expect(await execute()).toEqual({ code: 1, line: 'no checkpoint: run the release checklist' })
 })
-it('refuses tracked code, registry, mode and package content changes', async () => {
-  const { execute, save, track, put, root, tracked } = await setup()
+it('refuses tracked code and non-version changes before counting', async () => {
+  const { execute, save, track, put, root, tracked, release } = await setup()
   save()
   for (const path of ['src/cli.ts', 'registry/data.json', 'src/mcp/proxy.ts']) {
     track([path])
@@ -95,13 +96,52 @@ it('refuses tracked code, registry, mode and package content changes', async () 
   track()
   put('package.json', { version: '1', scripts: { build: 'build' } })
   expect((await execute()).code).toBe(1)
+  release('1.0.0')
+  const stale = { code: 1, line: 'checkpoint is older than the tree' }
+  const mcp = (pin: string, arg = '--yes') =>
+    put('plugin/.mcp.json', {
+      mcpServers: { plugin: { args: [arg, '--package=chain-insights@' + pin] } },
+    })
+  const lock = (version: string) =>
+    put('package-lock.json', {
+      version: '1.0.0',
+      packages: { '': { version: '1.0.0' }, 'node_modules/x': { version } },
+    })
+  const plugin = (name: string) =>
+    put('plugin/.claude-plugin/plugin.json', { version: '1.0.0', name })
+  mcp('1.0.0')
+  lock('1.0.0')
+  plugin('original')
+  save({ digest: (await execute('digest')).line.slice(7, 71) })
+  expect((await execute()).code).toBe(0)
+  lock('1.0.1')
+  expect(await execute()).toEqual(stale)
+  lock('1.0.0')
+  plugin('renamed')
+  expect(await execute()).toEqual(stale)
+  plugin('original')
+  mcp('1.0.0', '--no')
+  expect(await execute()).toEqual(stale)
+  for (const pin of ['npm:other@1.0.0', 'file:../fork', 'next']) {
+    mcp(pin)
+    expect(await execute()).toEqual(stale)
+  }
+  mcp('1.0.1-next.2')
+  expect((await execute()).code).toBe(0)
+  track(['src/mcp/proxy.ts'])
+  put('src/mcp/proxy.ts', '')
+  expect(await execute()).toEqual(stale)
   const { readTrackedFiles } = await import('../src/eval-coverage/tree.js')
   put('tracked', '100644 ' + 'a'.repeat(40) + ' 2\tsrc/cli.ts\0')
   expect(() => readTrackedFiles(root, tracked)).toThrow('cannot read the tree')
 })
-it('keeps releases, excluded paths and untracked results fresh', async () => {
-  const { execute, save, track, release, put, checkpoint } = await setup()
+it('keeps releases fresh and the digest independent of file order', async () => {
+  const { execute, save, track, release, put, checkpoint, tracked } = await setup()
   save()
+  const before = await execute('digest')
+  const entries = readFileSync(tracked, 'utf8').split('\0').filter(Boolean)
+  put('tracked', entries.reverse().join('\0') + '\0')
+  expect(await execute('digest')).toEqual(before)
   release('2.0.0')
   track([
     'package.json',

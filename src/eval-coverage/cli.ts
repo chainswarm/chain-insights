@@ -1,7 +1,7 @@
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { decideCheck, lineOf } from './checkpoint.js'
+import { compareCounts, decideCheck, lineOf } from './checkpoint.js'
 import { buildInventory, count } from './count.js'
 import { digestOf, included } from './digest.js'
 import {
@@ -58,15 +58,21 @@ export async function run(argv: string[], print: (line: string) => void): Promis
       print(lineOf(checkpoint.kind === 'missing' ? { kind: 'no_checkpoint' } : checkpoint))
       return 1
     }
+    const check =
+      checkpoint &&
+      decideCheck({
+        checkpoint,
+        treeDigest: digestOf(readTrackedFiles(tree, tracked ?? null)),
+      })
+    if (check && check.kind !== 'count') {
+      print(lineOf(check))
+      return 1
+    }
     const parts = await readTree(tree)
     const inventory = buildInventory(parts)
     const coverage = () => count(inventory, parts.cases, parts.skills, parts.recorded)
-    if (checkpoint) {
-      const result = decideCheck({
-        checkpoint,
-        treeDigest: digestOf(readTrackedFiles(tree, tracked ?? null)),
-        freshCounts: coverage().counts,
-      })
+    if (check) {
+      const result = compareCounts(check.value, coverage().counts)
       print(lineOf(result))
       return result.kind === 'fresh' ? 0 : 1
     }
