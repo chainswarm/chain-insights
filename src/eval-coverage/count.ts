@@ -1,0 +1,103 @@
+import { familiesOf, namesWord, proofOf } from './proof.js'
+import {
+  ACCOUNT_TOOLS,
+  type Coverage,
+  type CoverageRow,
+  type EvalCase,
+  type Inventory,
+  type SkillText,
+  type TreeParts,
+} from './types.js'
+
+function byName(a: { name: string }, b: { name: string }) {
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+}
+
+export function buildInventory(parts: TreeParts): Inventory {
+  const tools = [...new Set(parts.tools)].filter((name) => !ACCOUNT_TOOLS.includes(name)).sort()
+  const skills = parts.skills
+    .map(({ name, doors }) => {
+      for (const door of doors) {
+        if (!tools.includes(door))
+          throw new Error(`skill door is not a served tool: ${name} ${door}`)
+      }
+      return { name, doors: [...doors].sort() }
+    })
+    .sort(byName)
+  return {
+    schema: 'eval-coverage.inventory.v1',
+    tools,
+    account_tools_left_out: [...ACCOUNT_TOOLS],
+    skills,
+    families: ['bittensor', 'evm'],
+    layer_groups: parts.layer_groups
+      .map(({ name, layers }) => ({ name, layers: [...layers].sort() }))
+      .sort(byName),
+  }
+}
+
+export function count(
+  inventory: Inventory,
+  cases: EvalCase[],
+  skills: SkillText[],
+  recorded: ReadonlySet<string>
+): Coverage {
+  const rows: CoverageRow[] = inventory.tools.map((tool) => ({
+    tool,
+    calls: 0,
+    reads: 0,
+    plans: 0,
+    proof: 0,
+    named_only: 0,
+    evm: 0,
+    bittensor: 0,
+    skills: skills
+      .filter((s) => namesWord(s.text, tool))
+      .map((s) => s.name)
+      .sort(),
+    door_of: inventory.skills.filter((s) => s.doors.includes(tool)).map((s) => s.name),
+    cases: [],
+  }))
+  const cases_without_family: Coverage['cases_without_family'] = []
+  const cases_without_proof: Coverage['cases_without_proof'] = []
+  for (const item of [...cases].sort(byName)) {
+    const families = familiesOf(item)
+    if (!families.length) cases_without_family.push(item.name)
+    let proved = false
+    for (const row of rows) {
+      const kind = proofOf(item, row.tool, recorded)
+      if (!kind) {
+        if (namesWord(item.text, row.tool)) row.named_only++
+        continue
+      }
+      proved = true
+      row[kind]++
+      row.proof++
+      for (const family of families) row[family]++
+      row.cases.push({ case: item.name, tool: row.tool, kind, families })
+    }
+    if (!proved) cases_without_proof.push(item.name)
+  }
+  const tools_without_proof = rows.filter((row) => !row.proof).map((row) => row.tool)
+  const tools_without_skill = rows.filter((row) => !row.skills.length).map((row) => row.tool)
+  const counts = {
+    cases: cases.length,
+    skills: skills.length,
+    tools: rows.length,
+    account_tools_left_out: inventory.account_tools_left_out.length,
+    tools_without_proof: tools_without_proof.length,
+    tools_without_skill: tools_without_skill.length,
+    cases_without_proof: cases_without_proof.length,
+    cases_without_family: cases_without_family.length,
+  }
+  return {
+    schema: 'eval-coverage.coverage.v1',
+    ranked_by: 'name',
+    counts,
+    rows,
+    tools_without_proof,
+    tools_without_skill,
+    cases_without_proof,
+    cases_without_family,
+  }
+}
