@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "02ca83730bc0e721aacfc27deef67a9e6e368831c106ba845685ccb045c761b7",
+  "digest": "abbb392f34a00c21b32907707b4b5ec4a66ae06ae7ca5fac1776ed11ea0578f6",
   "steps": {
     "inventory": {
       "state": "done"
@@ -23,22 +23,22 @@
     }
   },
   "counts": {
-    "cases": 205,
+    "cases": 202,
     "skills": 12,
-    "tools": 23,
+    "tools": 20,
     "account_tools_left_out": 5,
     "tools_without_proof": 5,
-    "tools_without_skill": 5,
+    "tools_without_skill": 3,
     "cases_without_proof": 65,
     "cases_without_family": 2,
     "tools_without_output_schema": 0,
     "tools_without_family": 0
   },
   "judged": {
-    "rules": 984,
-    "covered": 502,
-    "uncovered": 316,
-    "doubts": 1154,
+    "rules": 980,
+    "covered": 510,
+    "uncovered": 294,
+    "doubts": 1201,
     "unjudged": 0
   }
 }
