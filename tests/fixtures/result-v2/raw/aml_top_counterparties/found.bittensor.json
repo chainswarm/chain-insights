@@ -11,9 +11,32 @@
     "content": [
       {
         "type": "text",
-        "text": "The counterparty read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n This is not \"no counterparties\": send the same call again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-top-counterparties.v1\",\n  \"tool\": \"aml_top_counterparties\",\n  \"network\": \"bittensor\",\n  \"address\": \"5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE\",\n  \"side\": \"receivers\",\n  \"window\": {\n    \"from_day\": \"2026-12-12\",\n    \"to_day\": \"2026-12-19\",\n    \"days\": 7\n  },\n  \"counterparties\": [\n    {\n      \"address\": \"5DFdzQ3LBsrX4m8zEs7tiyqcd75pnh8smgNoTph94nkrMn86\",\n      \"tokens_worth_usd\": 1582.06,\n      \"transfers\": 1,\n      \"basis\": \"exact\"\n    }\n  ],\n  \"candidates_read\": 1,\n  \"complete\": true,\n  \"hint\": \"Answer: write every address in full (the Bittensor account key, all 48 characters, its case as written), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. List the addresses 5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE paid from 2026-12-12 through 2026-12-19 (today so far, UTC), in this order, each address in full with \\\"tokens worth about N USD\\\" and its transfers. basis exact and day_reads are the window totals; basis at_most is an upper bound: say \\\"at most\\\". The list is complete for the window. Do not rank again with graph_query.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-top-counterparties.v1",
+      "tool": "aml_top_counterparties",
+      "network": "bittensor",
+      "address": "5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE",
+      "side": "receivers",
+      "window": {
+        "from_day": "2026-12-12",
+        "to_day": "2026-12-19",
+        "days": 7
+      },
+      "counterparties": [
+        {
+          "address": "5DFdzQ3LBsrX4m8zEs7tiyqcd75pnh8smgNoTph94nkrMn86",
+          "tokens_worth_usd": 1582.06,
+          "transfers": 1,
+          "basis": "exact"
+        }
+      ],
+      "candidates_read": 1,
+      "complete": true,
+      "hint": "Answer: write every address in full (the Bittensor account key, all 48 characters, its case as written), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. List the addresses 5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE paid from 2026-12-12 through 2026-12-19 (today so far, UTC), in this order, each address in full with \"tokens worth about N USD\" and its transfers. basis exact and day_reads are the window totals; basis at_most is an upper bound: say \"at most\". The list is complete for the window. Do not rank again with graph_query."
+    },
+    "isError": false
   }
 }

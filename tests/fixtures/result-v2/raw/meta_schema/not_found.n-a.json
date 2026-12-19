@@ -1,5 +1,8 @@
 {
   "tool": "meta_schema",
   "case": "not_found",
-  "n_a": "the schema of a served network always exists; an unserved network is the refusal"
+  "n_a": {
+    "because": "no_subject_argument",
+    "reason": "the tool declares no argument that names a subject, so no reply can miss one"
+  }
 }

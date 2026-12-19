@@ -1,5 +1,8 @@
 {
   "tool": "meta_network_capabilities",
   "case": "empty",
-  "n_a": "the endpoint always lists the networks it serves"
+  "n_a": {
+    "because": "no_arguments",
+    "reason": "the tool declares no argument: every call is the same call, so no call can miss a subject or ask for less"
+  }
 }

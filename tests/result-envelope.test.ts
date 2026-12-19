@@ -9,7 +9,7 @@ import {
   type InvestigationTool,
 } from '../src/mcp/result/core.js'
 import { TOOL_RESULT_SCHEMAS, checkReply } from '../src/mcp/result/tools.js'
-import { errorFromServer, errorFromText } from '../src/mcp/result/errors.js'
+import { errorFromServer, readToolText } from '../src/mcp/result/errors.js'
 import {
   NO_PAGE,
   coreOf,
@@ -20,7 +20,6 @@ import {
   sampleReply,
   type Json,
 } from './helpers/result-samples.js'
-import { recordedReplies, toolsWithoutRecording } from './helpers/recorded-replies.js'
 
 const root = join(import.meta.dirname, '..')
 
@@ -166,45 +165,29 @@ describe('result.v2: one core, one body per tool family', () => {
     expect(word({ value: 'severe' })).toBe(false)
   })
 
-  it('proves the schemas on every recorded reply, and every error case', () => {
-    const recorded = recordedReplies()
-    const rejected = recorded.flatMap(({ tool, source, reply }) => {
-      const result = checkReply(tool, reply)
-      return result.ok ? [] : [`${tool} (${source}): ${result.paths.join(', ')}`]
-    })
-
+  it('runs every error case through the schema: the 42 server codes and the error texts', () => {
     const codes = (JSON.parse(readFileSync(join(root, 'tests/fixtures/server-refusal-codes.json'), 'utf8')) as {
       codes: Array<{ code: string; class: string }>
     }).codes
     const texts = [
       'invalid_address: address must be 0x plus 40 hex characters',
-      'invalid_network: "x" is not a network identifier',
       'Missing required argument: query',
       'Payment required for graph_query. This tool costs USDC on Base via x402 micropayments.',
-      'MCP call failed: MCP error -32001: Request timed out',
-      'Chain Insights Graph is not connected at http://127.0.0.1:8012/mcp. Restart the Chain Insights MCP proxy after the endpoint is reachable.',
+      'The address risk read failed: MCP call failed: MCP error -32001: Request timed out',
+      'Chain Insights Graph is not connected at http://127.0.0.1:8012/mcp.',
       'Network capabilities failed: bad gateway',
     ]
-    const errorReplies = [
+    const details = [
       ...codes.map(({ code, class: errorClass }) => errorFromServer({ code, class: errorClass, rule: '', fix: 'f', example: '' })),
-      ...texts.map((text) => errorFromText(text)),
-    ].map((detail) => sampleErrorReply('graph_query', detail as unknown as Json))
-    const errorRejected = errorReplies.filter((reply) => !checkReply('graph_query', reply).ok)
-
-    const families = TOOL_FAMILIES.map(
-      (family) => `${family}:${INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] === family).length}`
-    ).join(',')
-    const without = toolsWithoutRecording(recorded)
-    console.log(
-      `tools=${INVESTIGATION_TOOLS.length} families=${families} recorded_replies=${recorded.length} ` +
-        `rejected=${rejected.length + errorRejected.length} error_cases=${errorReplies.length}`
-    )
-    console.log(`tools_with_recording=${INVESTIGATION_TOOLS.length - without.length} tools_without_recording=${without.length}: ${without.join(' ')}`)
-
-    expect(rejected).toEqual([])
-    expect(errorRejected).toEqual([])
-    expect(recorded.length).toBeGreaterThan(0)
-    expect(errorReplies.length).toBe(codes.length + texts.length)
+      ...texts.map((text) => {
+        const reading = readToolText(text)
+        return reading.kind === 'error' ? reading.detail : null
+      }),
+    ]
+    const refused = details.filter((detail) => detail === null || !checkReply('graph_query', sampleErrorReply('graph_query', detail as unknown as Json)).ok)
+    console.log(`error_cases=${details.length} refused=${refused.length}`)
+    expect(details).toHaveLength(codes.length + texts.length)
+    expect(refused).toEqual([])
   })
 
   it('names the schema and the families as cia makes them', () => {

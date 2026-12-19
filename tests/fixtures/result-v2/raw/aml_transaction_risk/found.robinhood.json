@@ -11,9 +11,620 @@
     "content": [
       {
         "type": "text",
-        "text": "The transaction risk read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"} This is not \"no risk\": send the same call again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-transaction-risk.v1\",\n  \"tool\": \"aml_transaction_risk\",\n  \"network\": \"robinhood\",\n  \"found\": true,\n  \"transaction\": {\n    \"tx_hash\": \"0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901\",\n    \"status\": null,\n    \"from_address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n    \"to_address\": \"0x0000000000001ff3684f28c67538d4d072c22734\",\n    \"created_contract\": null,\n    \"block_height\": 6600000,\n    \"block_date\": \"2026-07-11\",\n    \"block_utc\": \"2026-07-11 02:56:27 UTC\",\n    \"value\": \"12918748597653630\",\n    \"input_selector\": \"0x2213bc0b\"\n  },\n  \"me\": null,\n  \"direction\": null,\n  \"side_checked\": \"both\",\n  \"movements\": [\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"to_address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n      \"kind\": \"token\",\n      \"asset\": \"0x629bf3d545e08e6209915a94389a6b6ef1bd2274\",\n      \"asset_symbol\": \"COHEN\",\n      \"amount\": \"1833221.732321620353241203\",\n      \"usd\": 28.09805289,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"to_address\": \"0x608d76203ee2b20fcfedf9fa3bc8ad36c473b881\",\n      \"kind\": \"token\",\n      \"asset\": \"0x629bf3d545e08e6209915a94389a6b6ef1bd2274\",\n      \"asset_symbol\": \"COHEN\",\n      \"amount\": \"18517.391235571922760012\",\n      \"usd\": 0.28381872,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"to_address\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n      \"kind\": \"internal\",\n      \"asset\": null,\n      \"asset_symbol\": \"ETH\",\n      \"amount\": \"0.012918748597653630\",\n      \"usd\": 23.19729929,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"to_address\": \"0x7df859e065accce5178d21867ae9edeb7b121162\",\n      \"kind\": \"token\",\n      \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n      \"asset_symbol\": \"WETH\",\n      \"amount\": \"0.012918748597653630\",\n      \"usd\": 23.18711437,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0x0000000000001ff3684f28c67538d4d072c22734\",\n      \"to_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"kind\": \"internal\",\n      \"asset\": null,\n      \"asset_symbol\": \"ETH\",\n      \"amount\": \"0.012918748597653630\",\n      \"usd\": 23.19729929,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0x7df859e065accce5178d21867ae9edeb7b121162\",\n      \"to_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"kind\": \"token\",\n      \"asset\": \"0x629bf3d545e08e6209915a94389a6b6ef1bd2274\",\n      \"asset_symbol\": \"COHEN\",\n      \"amount\": \"1851739.123557192276001215\",\n      \"usd\": 28.38187161,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0x0000000000000000000000000000000000000000\",\n      \"to_address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"kind\": \"token\",\n      \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n      \"asset_symbol\": \"WETH\",\n      \"amount\": \"0.012918748597653630\",\n      \"usd\": 23.18711437,\n      \"price_missing\": false,\n      \"mint_or_burn\": \"mint\",\n      \"read_by\": \"hash\"\n    },\n    {\n      \"relationship\": \"TRANSFER\",\n      \"from_address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n      \"to_address\": \"0x0000000000001ff3684f28c67538d4d072c22734\",\n      \"kind\": \"native\",\n      \"asset\": null,\n      \"asset_symbol\": \"ETH\",\n      \"amount\": \"0.012918748597653630\",\n      \"usd\": 23.19729929,\n      \"price_missing\": false,\n      \"mint_or_burn\": null,\n      \"read_by\": \"hash\"\n    },\n    {\n      \"kind\": null,\n      \"asset_symbol\": null,\n      \"price_missing\": false,\n      \"read_by\": \"hash\",\n      \"relationship\": \"SWAP\",\n      \"from_address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n      \"to_address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n      \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n      \"amount\": null,\n      \"usd\": 23.18711437,\n      \"mint_or_burn\": null,\n      \"bought_asset\": \"0x629bf3d545e08e6209915a94389a6b6ef1bd2274\",\n      \"bought_usd\": 28.38187161\n    }\n  ],\n  \"movements_truncated\": false,\n  \"parties\": [\n    {\n      \"address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n      \"roles\": [\n        \"sender\",\n        \"payer\",\n        \"payee\",\n        \"swapper\",\n        \"swap_recipient\"\n      ],\n      \"side\": \"both\",\n      \"usd_in\": 28.09805289,\n      \"usd_out\": 23.19729929,\n      \"dust\": false,\n      \"check\": \"full\",\n      \"full_check_reason\": \"sender\",\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"account\",\n        \"reasons\": [],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": {\n        \"schema\": \"chain-insights.aml-address-risk.v2\",\n        \"tool\": \"aml_address_risk\",\n        \"network\": \"robinhood\",\n        \"address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n        \"found\": true,\n        \"kind\": \"account\",\n        \"identity\": null,\n        \"roles\": [],\n        \"behaviour\": null,\n        \"risk\": {\n          \"word\": \"unscored\",\n          \"score\": null,\n          \"rules_word\": \"none\",\n          \"model_word\": \"not_scored\",\n          \"set_by\": \"none\",\n          \"reasons\": [],\n          \"unknown_words\": [],\n          \"card_version\": null\n        },\n        \"model\": {\n          \"level\": \"not_scored\",\n          \"score\": null,\n          \"scored\": false\n        },\n        \"exposure\": {\n          \"floor_usd\": 1,\n          \"hub\": false,\n          \"degree_total\": 28,\n          \"counterparties_read\": 10,\n          \"left_out\": 0,\n          \"truncated\": false,\n          \"with_risk\": [],\n          \"pattern_partners\": 0\n        },\n        \"exchange_ends\": [],\n        \"not_read\": [],\n        \"delegation\": {\n          \"delegate\": \"0xe6cae83bde06e4c305530e199d7217f42808555b\",\n          \"since_block\": 18627234,\n          \"delegate_capabilities\": [],\n          \"delegate_classified\": true,\n          \"signer_facts\": [],\n          \"undo\": \"a signed delegation to the zero address removes it\"\n        },\n        \"auth_kind\": \"classical\"\n      }\n    },\n    {\n      \"address\": \"0x0000000000001ff3684f28c67538d4d072c22734\",\n      \"roles\": [\n        \"called\",\n        \"payer\",\n        \"payee\"\n      ],\n      \"side\": \"both\",\n      \"usd_in\": 23.19729929,\n      \"usd_out\": 23.19729929,\n      \"dust\": false,\n      \"check\": \"full\",\n      \"full_check_reason\": \"top_by_usd\",\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"contract\",\n        \"reasons\": [],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": {\n        \"schema\": \"chain-insights.aml-address-risk.v2\",\n        \"tool\": \"aml_address_risk\",\n        \"network\": \"robinhood\",\n        \"address\": \"0x0000000000001ff3684f28c67538d4d072c22734\",\n        \"found\": true,\n        \"kind\": \"contract\",\n        \"identity\": null,\n        \"roles\": [\n          \"router\"\n        ],\n        \"behaviour\": null,\n        \"risk\": {\n          \"word\": \"unscored\",\n          \"score\": null,\n          \"rules_word\": \"none\",\n          \"model_word\": \"not_scored\",\n          \"set_by\": \"none\",\n          \"reasons\": [],\n          \"unknown_words\": [],\n          \"card_version\": \"4\"\n        },\n        \"model\": {\n          \"level\": \"not_scored\",\n          \"score\": null,\n          \"scored\": false\n        },\n        \"exposure\": {\n          \"floor_usd\": 1,\n          \"hub\": false,\n          \"degree_total\": null,\n          \"counterparties_read\": 0,\n          \"left_out\": 0,\n          \"truncated\": false,\n          \"with_risk\": [],\n          \"pattern_partners\": 0\n        },\n        \"exchange_ends\": [],\n        \"not_read\": []\n      }\n    },\n    {\n      \"address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"roles\": [\n        \"payer\",\n        \"payee\"\n      ],\n      \"side\": \"both\",\n      \"usd_in\": 74.76628527,\n      \"usd_out\": 74.76628527,\n      \"dust\": false,\n      \"check\": \"full\",\n      \"full_check_reason\": \"top_by_usd\",\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"contract\",\n        \"reasons\": [],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": {\n        \"schema\": \"chain-insights.aml-address-risk.v2\",\n        \"tool\": \"aml_address_risk\",\n        \"network\": \"robinhood\",\n        \"address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n        \"found\": true,\n        \"kind\": \"contract\",\n        \"identity\": null,\n        \"roles\": [\n          \"router\"\n        ],\n        \"behaviour\": null,\n        \"risk\": {\n          \"word\": \"unscored\",\n          \"score\": null,\n          \"rules_word\": \"none\",\n          \"model_word\": \"not_scored\",\n          \"set_by\": \"none\",\n          \"reasons\": [],\n          \"unknown_words\": [],\n          \"card_version\": \"4\"\n        },\n        \"model\": {\n          \"level\": \"not_scored\",\n          \"score\": null,\n          \"scored\": false\n        },\n        \"exposure\": {\n          \"floor_usd\": 1,\n          \"hub\": false,\n          \"degree_total\": null,\n          \"counterparties_read\": 0,\n          \"left_out\": 0,\n          \"truncated\": false,\n          \"with_risk\": [],\n          \"pattern_partners\": 0\n        },\n        \"exchange_ends\": [],\n        \"not_read\": []\n      }\n    },\n    {\n      \"address\": \"0x629bf3d545e08e6209915a94389a6b6ef1bd2274\",\n      \"roles\": [\n        \"asset\"\n      ],\n      \"side\": \"both\",\n      \"usd_in\": null,\n      \"usd_out\": null,\n      \"dust\": true,\n      \"check\": \"screen\",\n      \"full_check_reason\": null,\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"token\",\n        \"reasons\": [],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": null\n    },\n    {\n      \"address\": \"0x608d76203ee2b20fcfedf9fa3bc8ad36c473b881\",\n      \"roles\": [\n        \"payee\"\n      ],\n      \"side\": \"output\",\n      \"usd_in\": 0.28381872,\n      \"usd_out\": null,\n      \"dust\": true,\n      \"check\": \"screen\",\n      \"full_check_reason\": null,\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"account\",\n        \"reasons\": [],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": null\n    },\n    {\n      \"address\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n      \"roles\": [\n        \"asset\"\n      ],\n      \"side\": \"both\",\n      \"usd_in\": 23.19729929,\n      \"usd_out\": null,\n      \"dust\": false,\n      \"check\": \"full\",\n      \"full_check_reason\": \"top_by_usd\",\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"token\",\n        \"reasons\": [\n          {\n            \"word\": \"token\",\n            \"question\": \"identity\",\n            \"level\": \"none\",\n            \"plain\": \"A token contract. The value is the registry name or the contract class.\"\n          }\n        ],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": {\n        \"schema\": \"chain-insights.aml-address-risk.v2\",\n        \"tool\": \"aml_address_risk\",\n        \"network\": \"robinhood\",\n        \"address\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n        \"found\": true,\n        \"kind\": \"token\",\n        \"identity\": {\n          \"word\": \"token\",\n          \"name\": \"WETH\"\n        },\n        \"roles\": [],\n        \"behaviour\": null,\n        \"risk\": {\n          \"word\": \"unscored\",\n          \"score\": null,\n          \"rules_word\": \"none\",\n          \"model_word\": \"not_scored\",\n          \"set_by\": \"none\",\n          \"reasons\": [\n            {\n              \"word\": \"token\",\n              \"question\": \"identity\",\n              \"level\": \"none\",\n              \"plain\": \"A token contract. The value is the registry name or the contract class.\"\n            }\n          ],\n          \"unknown_words\": [],\n          \"card_version\": \"4\"\n        },\n        \"model\": {\n          \"level\": \"not_scored\",\n          \"score\": null,\n          \"scored\": false\n        },\n        \"exposure\": {\n          \"floor_usd\": 1,\n          \"hub\": false,\n          \"degree_total\": null,\n          \"counterparties_read\": 0,\n          \"left_out\": 0,\n          \"truncated\": false,\n          \"with_risk\": [],\n          \"pattern_partners\": 0\n        },\n        \"exchange_ends\": [],\n        \"not_read\": []\n      }\n    },\n    {\n      \"address\": \"0x7df859e065accce5178d21867ae9edeb7b121162\",\n      \"roles\": [\n        \"payer\",\n        \"payee\"\n      ],\n      \"side\": \"both\",\n      \"usd_in\": 23.18711437,\n      \"usd_out\": 28.38187161,\n      \"dust\": false,\n      \"check\": \"full\",\n      \"full_check_reason\": \"top_by_usd\",\n      \"screen\": {\n        \"word\": \"unscored\",\n        \"set_by\": \"none\",\n        \"rules_word\": \"none\",\n        \"kind\": \"pool\",\n        \"reasons\": [\n          {\n            \"word\": \"dex\",\n            \"question\": \"identity\",\n            \"level\": \"none\",\n            \"plain\": \"A pool, pair or router contract of an exchange protocol. The value is the contract class.\"\n          }\n        ],\n        \"model_level\": \"not_scored\",\n        \"found\": true\n      },\n      \"answer\": {\n        \"schema\": \"chain-insights.aml-address-risk.v2\",\n        \"tool\": \"aml_address_risk\",\n        \"network\": \"robinhood\",\n        \"address\": \"0x7df859e065accce5178d21867ae9edeb7b121162\",\n        \"found\": true,\n        \"kind\": \"pool\",\n        \"identity\": {\n          \"word\": \"dex\",\n          \"name\": \"uniswap-v3\"\n        },\n        \"roles\": [],\n        \"behaviour\": null,\n        \"risk\": {\n          \"word\": \"unscored\",\n          \"score\": null,\n          \"rules_word\": \"none\",\n          \"model_word\": \"not_scored\",\n          \"set_by\": \"none\",\n          \"reasons\": [\n            {\n              \"word\": \"dex\",\n              \"question\": \"identity\",\n              \"level\": \"none\",\n              \"plain\": \"A pool, pair or router contract of an exchange protocol. The value is the contract class.\"\n            }\n          ],\n          \"unknown_words\": [],\n          \"card_version\": \"4\"\n        },\n        \"model\": {\n          \"level\": \"not_scored\",\n          \"score\": null,\n          \"scored\": false\n        },\n        \"exposure\": {\n          \"floor_usd\": 1,\n          \"hub\": false,\n          \"degree_total\": null,\n          \"counterparties_read\": 0,\n          \"left_out\": 0,\n          \"truncated\": false,\n          \"with_risk\": [],\n          \"pattern_partners\": 0\n        },\n        \"exchange_ends\": [],\n        \"not_read\": []\n      }\n    }\n  ],\n  \"risk\": {\n    \"word\": \"unscored\",\n    \"raised_by\": null,\n    \"raised_by_role\": null,\n    \"set_by\": \"none\"\n  },\n  \"touches\": {\n    \"malicious\": [],\n    \"sanctioned\": [],\n    \"mixer\": [],\n    \"pattern\": []\n  },\n  \"source_of_funds\": [\n    {\n      \"address\": \"0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76\",\n      \"roles\": [\n        \"sender\",\n        \"payer\",\n        \"payee\",\n        \"swapper\",\n        \"swap_recipient\"\n      ],\n      \"senders_read\": true,\n      \"exchanges\": [],\n      \"risky_senders\": []\n    },\n    {\n      \"address\": \"0x0000000000001ff3684f28c67538d4d072c22734\",\n      \"roles\": [\n        \"called\",\n        \"payer\",\n        \"payee\"\n      ],\n      \"senders_read\": true,\n      \"exchanges\": [],\n      \"risky_senders\": []\n    },\n    {\n      \"address\": \"0xe72688f7d25d7318b9a81f21edda640ca948c83b\",\n      \"roles\": [\n        \"payer\",\n        \"payee\"\n      ],\n      \"senders_read\": true,\n      \"exchanges\": [],\n      \"risky_senders\": []\n    },\n    {\n      \"address\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n      \"roles\": [\n        \"asset\"\n      ],\n      \"senders_read\": true,\n      \"exchanges\": [],\n      \"risky_senders\": []\n    },\n    {\n      \"address\": \"0x7df859e065accce5178d21867ae9edeb7b121162\",\n      \"roles\": [\n        \"payer\",\n        \"payee\"\n      ],\n      \"senders_read\": true,\n      \"exchanges\": [],\n      \"risky_senders\": []\n    }\n  ],\n  \"not_read\": [],\n  \"reads\": {\n    \"batches\": 6,\n    \"queries\": 24\n  }\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-transaction-risk.v1",
+      "tool": "aml_transaction_risk",
+      "network": "robinhood",
+      "found": true,
+      "transaction": {
+        "tx_hash": "0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901",
+        "status": null,
+        "from_address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+        "to_address": "0x0000000000001ff3684f28c67538d4d072c22734",
+        "created_contract": null,
+        "block_height": 6600000,
+        "block_date": "2026-07-11",
+        "block_utc": "2026-07-11 02:56:27 UTC",
+        "value": "12918748597653630",
+        "input_selector": "0x2213bc0b"
+      },
+      "me": null,
+      "direction": null,
+      "side_checked": "both",
+      "movements": [
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "to_address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+          "kind": "token",
+          "asset": "0x629bf3d545e08e6209915a94389a6b6ef1bd2274",
+          "asset_symbol": "COHEN",
+          "amount": "1833221.732321620353241203",
+          "usd": 28.09805289,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "to_address": "0x608d76203ee2b20fcfedf9fa3bc8ad36c473b881",
+          "kind": "token",
+          "asset": "0x629bf3d545e08e6209915a94389a6b6ef1bd2274",
+          "asset_symbol": "COHEN",
+          "amount": "18517.391235571922760012",
+          "usd": 0.28381872,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "to_address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+          "kind": "internal",
+          "asset": null,
+          "asset_symbol": "ETH",
+          "amount": "0.012918748597653630",
+          "usd": 23.19729929,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "to_address": "0x7df859e065accce5178d21867ae9edeb7b121162",
+          "kind": "token",
+          "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+          "asset_symbol": "WETH",
+          "amount": "0.012918748597653630",
+          "usd": 23.18711437,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0x0000000000001ff3684f28c67538d4d072c22734",
+          "to_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "kind": "internal",
+          "asset": null,
+          "asset_symbol": "ETH",
+          "amount": "0.012918748597653630",
+          "usd": 23.19729929,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0x7df859e065accce5178d21867ae9edeb7b121162",
+          "to_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "kind": "token",
+          "asset": "0x629bf3d545e08e6209915a94389a6b6ef1bd2274",
+          "asset_symbol": "COHEN",
+          "amount": "1851739.123557192276001215",
+          "usd": 28.38187161,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0x0000000000000000000000000000000000000000",
+          "to_address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "kind": "token",
+          "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+          "asset_symbol": "WETH",
+          "amount": "0.012918748597653630",
+          "usd": 23.18711437,
+          "price_missing": false,
+          "mint_or_burn": "mint",
+          "read_by": "hash"
+        },
+        {
+          "relationship": "TRANSFER",
+          "from_address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+          "to_address": "0x0000000000001ff3684f28c67538d4d072c22734",
+          "kind": "native",
+          "asset": null,
+          "asset_symbol": "ETH",
+          "amount": "0.012918748597653630",
+          "usd": 23.19729929,
+          "price_missing": false,
+          "mint_or_burn": null,
+          "read_by": "hash"
+        },
+        {
+          "kind": null,
+          "asset_symbol": null,
+          "price_missing": false,
+          "read_by": "hash",
+          "relationship": "SWAP",
+          "from_address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+          "to_address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+          "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+          "amount": null,
+          "usd": 23.18711437,
+          "mint_or_burn": null,
+          "bought_asset": "0x629bf3d545e08e6209915a94389a6b6ef1bd2274",
+          "bought_usd": 28.38187161
+        }
+      ],
+      "movements_truncated": false,
+      "parties": [
+        {
+          "address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+          "roles": [
+            "sender",
+            "payer",
+            "payee",
+            "swapper",
+            "swap_recipient"
+          ],
+          "side": "both",
+          "usd_in": 28.09805289,
+          "usd_out": 23.19729929,
+          "dust": false,
+          "check": "full",
+          "full_check_reason": "sender",
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "account",
+            "reasons": [],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": {
+            "schema": "chain-insights.aml-address-risk.v2",
+            "tool": "aml_address_risk",
+            "network": "robinhood",
+            "address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+            "found": true,
+            "kind": "account",
+            "identity": null,
+            "roles": [],
+            "behaviour": null,
+            "risk": {
+              "word": "unscored",
+              "score": null,
+              "rules_word": "none",
+              "model_word": "not_scored",
+              "set_by": "none",
+              "reasons": [],
+              "unknown_words": [],
+              "card_version": null
+            },
+            "model": {
+              "level": "not_scored",
+              "score": null,
+              "scored": false
+            },
+            "exposure": {
+              "floor_usd": 1,
+              "hub": false,
+              "degree_total": 28,
+              "counterparties_read": 10,
+              "left_out": 0,
+              "truncated": false,
+              "with_risk": [],
+              "pattern_partners": 0
+            },
+            "exchange_ends": [],
+            "not_read": [],
+            "delegation": {
+              "delegate": "0xe6cae83bde06e4c305530e199d7217f42808555b",
+              "since_block": 18627234,
+              "delegate_capabilities": [],
+              "delegate_classified": true,
+              "signer_facts": [],
+              "undo": "a signed delegation to the zero address removes it"
+            },
+            "auth_kind": "classical"
+          }
+        },
+        {
+          "address": "0x0000000000001ff3684f28c67538d4d072c22734",
+          "roles": [
+            "called",
+            "payer",
+            "payee"
+          ],
+          "side": "both",
+          "usd_in": 23.19729929,
+          "usd_out": 23.19729929,
+          "dust": false,
+          "check": "full",
+          "full_check_reason": "top_by_usd",
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "contract",
+            "reasons": [],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": {
+            "schema": "chain-insights.aml-address-risk.v2",
+            "tool": "aml_address_risk",
+            "network": "robinhood",
+            "address": "0x0000000000001ff3684f28c67538d4d072c22734",
+            "found": true,
+            "kind": "contract",
+            "identity": null,
+            "roles": [
+              "router"
+            ],
+            "behaviour": null,
+            "risk": {
+              "word": "unscored",
+              "score": null,
+              "rules_word": "none",
+              "model_word": "not_scored",
+              "set_by": "none",
+              "reasons": [],
+              "unknown_words": [],
+              "card_version": "4"
+            },
+            "model": {
+              "level": "not_scored",
+              "score": null,
+              "scored": false
+            },
+            "exposure": {
+              "floor_usd": 1,
+              "hub": false,
+              "degree_total": null,
+              "counterparties_read": 0,
+              "left_out": 0,
+              "truncated": false,
+              "with_risk": [],
+              "pattern_partners": 0
+            },
+            "exchange_ends": [],
+            "not_read": []
+          }
+        },
+        {
+          "address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "roles": [
+            "payer",
+            "payee"
+          ],
+          "side": "both",
+          "usd_in": 74.76628527,
+          "usd_out": 74.76628527,
+          "dust": false,
+          "check": "full",
+          "full_check_reason": "top_by_usd",
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "contract",
+            "reasons": [],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": {
+            "schema": "chain-insights.aml-address-risk.v2",
+            "tool": "aml_address_risk",
+            "network": "robinhood",
+            "address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+            "found": true,
+            "kind": "contract",
+            "identity": null,
+            "roles": [
+              "router"
+            ],
+            "behaviour": null,
+            "risk": {
+              "word": "unscored",
+              "score": null,
+              "rules_word": "none",
+              "model_word": "not_scored",
+              "set_by": "none",
+              "reasons": [],
+              "unknown_words": [],
+              "card_version": "4"
+            },
+            "model": {
+              "level": "not_scored",
+              "score": null,
+              "scored": false
+            },
+            "exposure": {
+              "floor_usd": 1,
+              "hub": false,
+              "degree_total": null,
+              "counterparties_read": 0,
+              "left_out": 0,
+              "truncated": false,
+              "with_risk": [],
+              "pattern_partners": 0
+            },
+            "exchange_ends": [],
+            "not_read": []
+          }
+        },
+        {
+          "address": "0x629bf3d545e08e6209915a94389a6b6ef1bd2274",
+          "roles": [
+            "asset"
+          ],
+          "side": "both",
+          "usd_in": null,
+          "usd_out": null,
+          "dust": true,
+          "check": "screen",
+          "full_check_reason": null,
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "token",
+            "reasons": [],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": null
+        },
+        {
+          "address": "0x608d76203ee2b20fcfedf9fa3bc8ad36c473b881",
+          "roles": [
+            "payee"
+          ],
+          "side": "output",
+          "usd_in": 0.28381872,
+          "usd_out": null,
+          "dust": true,
+          "check": "screen",
+          "full_check_reason": null,
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "account",
+            "reasons": [],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": null
+        },
+        {
+          "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+          "roles": [
+            "asset"
+          ],
+          "side": "both",
+          "usd_in": 23.19729929,
+          "usd_out": null,
+          "dust": false,
+          "check": "full",
+          "full_check_reason": "top_by_usd",
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "token",
+            "reasons": [
+              {
+                "word": "token",
+                "question": "identity",
+                "level": "none",
+                "plain": "A token contract. The value is the registry name or the contract class."
+              }
+            ],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": {
+            "schema": "chain-insights.aml-address-risk.v2",
+            "tool": "aml_address_risk",
+            "network": "robinhood",
+            "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+            "found": true,
+            "kind": "token",
+            "identity": {
+              "word": "token",
+              "name": "WETH"
+            },
+            "roles": [],
+            "behaviour": null,
+            "risk": {
+              "word": "unscored",
+              "score": null,
+              "rules_word": "none",
+              "model_word": "not_scored",
+              "set_by": "none",
+              "reasons": [
+                {
+                  "word": "token",
+                  "question": "identity",
+                  "level": "none",
+                  "plain": "A token contract. The value is the registry name or the contract class."
+                }
+              ],
+              "unknown_words": [],
+              "card_version": "4"
+            },
+            "model": {
+              "level": "not_scored",
+              "score": null,
+              "scored": false
+            },
+            "exposure": {
+              "floor_usd": 1,
+              "hub": false,
+              "degree_total": null,
+              "counterparties_read": 0,
+              "left_out": 0,
+              "truncated": false,
+              "with_risk": [],
+              "pattern_partners": 0
+            },
+            "exchange_ends": [],
+            "not_read": []
+          }
+        },
+        {
+          "address": "0x7df859e065accce5178d21867ae9edeb7b121162",
+          "roles": [
+            "payer",
+            "payee"
+          ],
+          "side": "both",
+          "usd_in": 23.18711437,
+          "usd_out": 28.38187161,
+          "dust": false,
+          "check": "full",
+          "full_check_reason": "top_by_usd",
+          "screen": {
+            "word": "unscored",
+            "set_by": "none",
+            "rules_word": "none",
+            "kind": "pool",
+            "reasons": [
+              {
+                "word": "dex",
+                "question": "identity",
+                "level": "none",
+                "plain": "A pool, pair or router contract of an exchange protocol. The value is the contract class."
+              }
+            ],
+            "model_level": "not_scored",
+            "found": true
+          },
+          "answer": {
+            "schema": "chain-insights.aml-address-risk.v2",
+            "tool": "aml_address_risk",
+            "network": "robinhood",
+            "address": "0x7df859e065accce5178d21867ae9edeb7b121162",
+            "found": true,
+            "kind": "pool",
+            "identity": {
+              "word": "dex",
+              "name": "uniswap-v3"
+            },
+            "roles": [],
+            "behaviour": null,
+            "risk": {
+              "word": "unscored",
+              "score": null,
+              "rules_word": "none",
+              "model_word": "not_scored",
+              "set_by": "none",
+              "reasons": [
+                {
+                  "word": "dex",
+                  "question": "identity",
+                  "level": "none",
+                  "plain": "A pool, pair or router contract of an exchange protocol. The value is the contract class."
+                }
+              ],
+              "unknown_words": [],
+              "card_version": "4"
+            },
+            "model": {
+              "level": "not_scored",
+              "score": null,
+              "scored": false
+            },
+            "exposure": {
+              "floor_usd": 1,
+              "hub": false,
+              "degree_total": null,
+              "counterparties_read": 0,
+              "left_out": 0,
+              "truncated": false,
+              "with_risk": [],
+              "pattern_partners": 0
+            },
+            "exchange_ends": [],
+            "not_read": []
+          }
+        }
+      ],
+      "risk": {
+        "word": "unscored",
+        "raised_by": null,
+        "raised_by_role": null,
+        "set_by": "none"
+      },
+      "touches": {
+        "malicious": [],
+        "sanctioned": [],
+        "mixer": [],
+        "pattern": []
+      },
+      "source_of_funds": [
+        {
+          "address": "0xd89a66274fd6bcf600d90bd87f77f94bce5d9a76",
+          "roles": [
+            "sender",
+            "payer",
+            "payee",
+            "swapper",
+            "swap_recipient"
+          ],
+          "senders_read": true,
+          "exchanges": [],
+          "risky_senders": []
+        },
+        {
+          "address": "0x0000000000001ff3684f28c67538d4d072c22734",
+          "roles": [
+            "called",
+            "payer",
+            "payee"
+          ],
+          "senders_read": true,
+          "exchanges": [],
+          "risky_senders": []
+        },
+        {
+          "address": "0xe72688f7d25d7318b9a81f21edda640ca948c83b",
+          "roles": [
+            "payer",
+            "payee"
+          ],
+          "senders_read": true,
+          "exchanges": [],
+          "risky_senders": []
+        },
+        {
+          "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+          "roles": [
+            "asset"
+          ],
+          "senders_read": true,
+          "exchanges": [],
+          "risky_senders": []
+        },
+        {
+          "address": "0x7df859e065accce5178d21867ae9edeb7b121162",
+          "roles": [
+            "payer",
+            "payee"
+          ],
+          "senders_read": true,
+          "exchanges": [],
+          "risky_senders": []
+        }
+      ],
+      "not_read": [],
+      "reads": {
+        "batches": 6,
+        "queries": 24
+      }
+    },
+    "isError": false
   }
 }

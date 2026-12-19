@@ -5,17 +5,24 @@
   "recorded_on": "2026-12-19",
   "arguments": {
     "network": "robinhood",
-    "token": "0x0cf82166c2ca93ef16ed87e3239945953d71b789",
-    "limit": 1,
-    "style": "sniper"
+    "token": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed"
   },
   "reply": {
     "content": [
       {
         "type": "text",
-        "text": "The smart money read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n There is no answer, which is not \"no smart money\": try again later."
+        "text": "{\n  \"schema\": \"chain-insights.smart-money.v1\",\n  \"tool\": \"trade_token_smart_money\",\n  \"network\": \"robinhood\",\n  \"token\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n  \"style\": null,\n  \"rows\": [],\n  \"rule\": \"A wallet is smart when its own past round trips (bought, then sold) pass the back-tested bar of its trading style: sniper (buys at launch), fast_trader (in and out within days), early_steady (early, then held) or timed_buyer (buys a live token at the right time). Wallets that trade like bots are left out. State what the smart wallets traded, with the numbers; never give a buy, sell or hold call or a price call, and never say a token will rise. Say \\\"about N USD\\\", with USD after the number. Write every address in full, all 42 characters.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.smart-money.v1",
+      "tool": "trade_token_smart_money",
+      "network": "robinhood",
+      "token": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+      "style": null,
+      "rows": [],
+      "rule": "A wallet is smart when its own past round trips (bought, then sold) pass the back-tested bar of its trading style: sniper (buys at launch), fast_trader (in and out within days), early_steady (early, then held) or timed_buyer (buys a live token at the right time). Wallets that trade like bots are left out. State what the smart wallets traded, with the numbers; never give a buy, sell or hold call or a price call, and never say a token will rise. Say \"about N USD\", with USD after the number. Write every address in full, all 42 characters."
+    },
+    "isError": false
   }
 }

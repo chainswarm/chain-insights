@@ -11,9 +11,39 @@
     "content": [
       {
         "type": "text",
-        "text": "The exchange deposit read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n This is not \"no deposit\": send the same check again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-exchange-deposit-check.v1\",\n  \"tool\": \"aml_exchange_deposit_check\",\n  \"network\": \"bittensor\",\n  \"address\": \"5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE\",\n  \"found\": true,\n  \"is_deposit\": false,\n  \"exchange_role\": null,\n  \"exchange\": null,\n  \"exchange_display\": null,\n  \"labels\": [\n    \"Coldkey\",\n    \"SubnetOwner\"\n  ],\n  \"swept\": [],\n  \"behaviour\": {\n    \"payers\": 3,\n    \"payers_exchange\": 0,\n    \"receivers\": 1,\n    \"receivers_exchange\": 0,\n    \"dex_pools\": 0,\n    \"approvals\": 0,\n    \"count_cap\": 5000\n  },\n  \"does_not_fit_deposit\": [\n    \"it paid 1 address that is no exchange wallet\"\n  ],\n  \"deposit_profile\": \"A deposit address is one customer's: everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), few outside addresses ever pay it, it never swaps on a DEX, and it is no token, pool, router or smart account.\",\n  \"hint\": \"Answer: write every address in full (the Bittensor account key, all 48 characters, its case as written), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE carries no deposit mark: no SWEPT link and no exchange_role. Say that the graph shows no sweep of it into a listed exchange hot wallet. That is not proof the address belongs to no exchange; its labels and its links say what else it is. Its behaviour, as the graph counts it: 3 addresses paid it (0 of them exchange wallets), it paid 1 address (0 of them exchange wallets), it swapped on 0 DEX pools, it approved 0 spenders. What a deposit address does not do, and this one did: it paid 1 address that is no exchange wallet. Give these facts as the reason and no other: set no threshold of your own for payers, volume or sweeps. Asked how a deposit address behaves, what makes an address one or what rules one out, answer with deposit_profile.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-exchange-deposit-check.v1",
+      "tool": "aml_exchange_deposit_check",
+      "network": "bittensor",
+      "address": "5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE",
+      "found": true,
+      "is_deposit": false,
+      "exchange_role": null,
+      "exchange": null,
+      "exchange_display": null,
+      "labels": [
+        "Coldkey",
+        "SubnetOwner"
+      ],
+      "swept": [],
+      "behaviour": {
+        "payers": 3,
+        "payers_exchange": 0,
+        "receivers": 1,
+        "receivers_exchange": 0,
+        "dex_pools": 0,
+        "approvals": 0,
+        "count_cap": 5000
+      },
+      "does_not_fit_deposit": [
+        "it paid 1 address that is no exchange wallet"
+      ],
+      "deposit_profile": "A deposit address is one customer's: everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), few outside addresses ever pay it, it never swaps on a DEX, and it is no token, pool, router or smart account.",
+      "hint": "Answer: write every address in full (the Bittensor account key, all 48 characters, its case as written), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE carries no deposit mark: no SWEPT link and no exchange_role. Say that the graph shows no sweep of it into a listed exchange hot wallet. That is not proof the address belongs to no exchange; its labels and its links say what else it is. Its behaviour, as the graph counts it: 3 addresses paid it (0 of them exchange wallets), it paid 1 address (0 of them exchange wallets), it swapped on 0 DEX pools, it approved 0 spenders. What a deposit address does not do, and this one did: it paid 1 address that is no exchange wallet. Give these facts as the reason and no other: set no threshold of your own for payers, volume or sweeps. Asked how a deposit address behaves, what makes an address one or what rules one out, answer with deposit_profile."
+    },
+    "isError": false
   }
 }

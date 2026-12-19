@@ -146,20 +146,44 @@ export const ExchangeRoleWordSchema = z
 export const WordSchema = z.union([RiskWordSchema, ExchangeRoleWordSchema])
 export type Word = z.infer<typeof WordSchema>
 
+/**
+ * How firm a reason stands. The card registries hold `proven` and `reported`
+ * (registry/address-card*.json); the model gives `predicted`. A word outside
+ * the list, or none, is `unknown`, and a registry word stays in `server_word`.
+ */
+export const STANDINGS = ['proven', 'reported', 'predicted', 'unknown'] as const
+export type Standing = (typeof STANDINGS)[number]
+
+export function readStanding(word: unknown): { standing: Standing; server_word?: string } {
+  const { word: standing, server_word } = readWord(STANDINGS, 'unknown', word)
+  return server_word === undefined ? { standing } : { standing, server_word }
+}
+
 export const ReasonSchema = z
   .object({
     plain: z.string(),
-    standing: z.enum(['proven', 'predicted']),
+    standing: z.enum(STANDINGS),
     code: z.string().nullable(),
+    server_word: z.string().optional(),
   })
   .strict()
+  .refine((reason) => reason.server_word === undefined || reason.standing === 'unknown', {
+    message: 'server_word only beside the standing unknown',
+    path: ['server_word'],
+  })
 
 export const SUBJECT_KINDS = ['address', 'token', 'transaction', 'deployer'] as const
 export type SubjectKind = (typeof SUBJECT_KINDS)[number]
 
+/**
+ * What the judgement is about: its kind and the id as asked, in full. A
+ * subject the tool could not place (the deployer screen of an address that is
+ * neither a token nor a deployer) has the kind null; tools.ts allows that only
+ * beside `found: false`.
+ */
 export const SubjectSchema = z
   .object({
-    kind: z.enum(SUBJECT_KINDS),
+    kind: z.enum(SUBJECT_KINDS).nullable(),
     id: z.string().min(1),
   })
   .strict()
@@ -187,6 +211,10 @@ export const TradeWindowSchema = z
   })
   .strict()
 
+/**
+ * Totals of the rows: numbers, or null for a total not known. A text beside a
+ * total (trade_volume_origin's `totals.source`) goes to `detail`.
+ */
 export const SumsSchema = z.record(z.string(), z.number().nullable())
 
 export const SectionSchema = z

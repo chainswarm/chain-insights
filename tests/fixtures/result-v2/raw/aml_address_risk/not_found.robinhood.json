@@ -11,9 +11,38 @@
     "content": [
       {
         "type": "text",
-        "text": "The address risk read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"}\n This is not \"no risk\": send the same call again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-address-risk.v2\",\n  \"tool\": \"aml_address_risk\",\n  \"network\": \"robinhood\",\n  \"address\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n  \"found\": false,\n  \"kind\": \"unknown\",\n  \"identity\": null,\n  \"roles\": [],\n  \"behaviour\": null,\n  \"risk\": {\n    \"word\": \"unscored\",\n    \"score\": null,\n    \"rules_word\": \"none\",\n    \"model_word\": \"not_scored\",\n    \"set_by\": \"none\",\n    \"reasons\": [],\n    \"unknown_words\": [],\n    \"card_version\": null\n  },\n  \"model\": {\n    \"level\": \"not_scored\",\n    \"score\": null,\n    \"scored\": false\n  },\n  \"exposure\": null,\n  \"exchange_ends\": [],\n  \"not_read\": []\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-address-risk.v2",
+      "tool": "aml_address_risk",
+      "network": "robinhood",
+      "address": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+      "found": false,
+      "kind": "unknown",
+      "identity": null,
+      "roles": [],
+      "behaviour": null,
+      "risk": {
+        "word": "unscored",
+        "score": null,
+        "rules_word": "none",
+        "model_word": "not_scored",
+        "set_by": "none",
+        "reasons": [],
+        "unknown_words": [],
+        "card_version": null
+      },
+      "model": {
+        "level": "not_scored",
+        "score": null,
+        "scored": false
+      },
+      "exposure": null,
+      "exchange_ends": [],
+      "not_read": []
+    },
+    "isError": false
   }
 }

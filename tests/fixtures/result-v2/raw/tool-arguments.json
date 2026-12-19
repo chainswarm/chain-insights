@@ -1,0 +1,263 @@
+{
+  "source": "tools/list of the proxy",
+  "tools": {
+    "aml_address_risk": {
+      "properties": [
+        "network",
+        "address",
+        "surroundings"
+      ],
+      "required": [
+        "network",
+        "address"
+      ],
+      "additional_properties": null
+    },
+    "aml_bridge_top_wallets": {
+      "properties": [
+        "network",
+        "direction",
+        "days",
+        "limit",
+        "endpoint",
+        "remote_network"
+      ],
+      "required": [
+        "network"
+      ],
+      "additional_properties": null
+    },
+    "aml_deployer_screen": {
+      "properties": [
+        "network",
+        "address"
+      ],
+      "required": [
+        "network",
+        "address"
+      ],
+      "additional_properties": null
+    },
+    "aml_exchange_deposit_check": {
+      "properties": [
+        "network",
+        "address"
+      ],
+      "required": [
+        "network",
+        "address"
+      ],
+      "additional_properties": null
+    },
+    "aml_token_risk": {
+      "properties": [
+        "network",
+        "address",
+        "surroundings"
+      ],
+      "required": [
+        "network",
+        "address"
+      ],
+      "additional_properties": null
+    },
+    "aml_top_counterparties": {
+      "properties": [
+        "network",
+        "address",
+        "side",
+        "days",
+        "limit"
+      ],
+      "required": [
+        "network",
+        "address"
+      ],
+      "additional_properties": null
+    },
+    "aml_transaction_risk": {
+      "properties": [
+        "network",
+        "tx_hash",
+        "me",
+        "surroundings"
+      ],
+      "required": [
+        "network",
+        "tx_hash"
+      ],
+      "additional_properties": null
+    },
+    "dex_decode_transaction": {
+      "properties": [
+        "network",
+        "tx_hash",
+        "expected_block_hash",
+        "next_read"
+      ],
+      "required": [],
+      "additional_properties": null
+    },
+    "graph_query": {
+      "properties": [
+        "query",
+        "network"
+      ],
+      "required": [
+        "query",
+        "network"
+      ],
+      "additional_properties": null
+    },
+    "graph_query_batch": {
+      "properties": [
+        "network",
+        "queries",
+        "per_query_timeout_seconds"
+      ],
+      "required": [
+        "network",
+        "queries"
+      ],
+      "additional_properties": null
+    },
+    "meta_dex_lookup": {
+      "properties": [
+        "network",
+        "name",
+        "address",
+        "pools"
+      ],
+      "required": [
+        "network"
+      ],
+      "additional_properties": null
+    },
+    "meta_exchange_lookup": {
+      "properties": [
+        "network",
+        "name",
+        "address"
+      ],
+      "required": [
+        "network"
+      ],
+      "additional_properties": null
+    },
+    "meta_help": {
+      "properties": [],
+      "required": [],
+      "additional_properties": false
+    },
+    "meta_network_capabilities": {
+      "properties": [],
+      "required": [],
+      "additional_properties": false
+    },
+    "meta_rules": {
+      "properties": [],
+      "required": [],
+      "additional_properties": false
+    },
+    "meta_schema": {
+      "properties": [
+        "network",
+        "refresh"
+      ],
+      "required": [
+        "network"
+      ],
+      "additional_properties": null
+    },
+    "meta_session_context": {
+      "properties": [
+        "question",
+        "context",
+        "plan",
+        "network",
+        "model",
+        "skills",
+        "turn",
+        "why"
+      ],
+      "required": [],
+      "additional_properties": null
+    },
+    "meta_token_lookup": {
+      "properties": [
+        "network",
+        "symbol",
+        "offset"
+      ],
+      "required": [
+        "network",
+        "symbol"
+      ],
+      "additional_properties": null
+    },
+    "trade_smart_flow": {
+      "properties": [
+        "network",
+        "day",
+        "style",
+        "limit"
+      ],
+      "required": [
+        "network"
+      ],
+      "additional_properties": null
+    },
+    "trade_subnet_activity": {
+      "properties": [
+        "network",
+        "subnet",
+        "hours",
+        "end_timestamp"
+      ],
+      "required": [
+        "network",
+        "subnet"
+      ],
+      "additional_properties": null
+    },
+    "trade_token_smart_money": {
+      "properties": [
+        "network",
+        "token",
+        "style",
+        "limit"
+      ],
+      "required": [
+        "network",
+        "token"
+      ],
+      "additional_properties": null
+    },
+    "trade_volume_origin": {
+      "properties": [
+        "network",
+        "token",
+        "as_of"
+      ],
+      "required": [
+        "network",
+        "token"
+      ],
+      "additional_properties": null
+    },
+    "trade_wallet_record": {
+      "properties": [
+        "network",
+        "wallet",
+        "from_day",
+        "to_day",
+        "limit"
+      ],
+      "required": [
+        "network",
+        "wallet"
+      ],
+      "additional_properties": null
+    }
+  }
+}

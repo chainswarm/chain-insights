@@ -11,9 +11,211 @@
     "content": [
       {
         "type": "text",
-        "text": "The bridge read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n This is not \"no bridge crossing\": send the same call again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-bridge-top-wallets.v1\",\n  \"tool\": \"aml_bridge_top_wallets\",\n  \"network\": \"robinhood\",\n  \"direction\": \"arrivals\",\n  \"window\": {\n    \"from_height\": 135806568,\n    \"from_about_utc\": \"2026-12-12 00:00:00 UTC\",\n    \"from_day\": \"2026-12-12\",\n    \"to_day\": \"2026-12-19\",\n    \"days\": 7\n  },\n  \"picked\": {\n    \"endpoint\": \"0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5\",\n    \"remote_network\": \"base\",\n    \"picked_by\": \"busiest\"\n  },\n  \"endpoints\": [\n    {\n      \"endpoint\": \"0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5\",\n      \"remote_network\": \"base\",\n      \"wallets\": 216,\n      \"crossings\": 227,\n      \"kinds\": [\n        \"TOKEN_DEPOSIT\"\n      ]\n    },\n    {\n      \"endpoint\": \"0x14fb1f99f34e906c802f4587ff9d7d01234a0fd6\",\n      \"remote_network\": \"ethereum\",\n      \"wallets\": 199,\n      \"crossings\": 204,\n      \"kinds\": [\n        \"TOKEN_DEPOSIT\"\n      ]\n    },\n    {\n      \"endpoint\": \"0x5621e7beb511b4bb163c79741d8272cd870eb7a4\",\n      \"remote_network\": \"ethereum\",\n      \"wallets\": 110,\n      \"crossings\": 150,\n      \"kinds\": [\n        \"RETRYABLE_CREATED\",\n        \"RETRY_ATTEMPT\"\n      ]\n    },\n    {\n      \"endpoint\": \"0x61e0e7c1938db66a1a6d2e86d36f39fbef3d6d5b\",\n      \"remote_network\": \"ethereum\",\n      \"wallets\": 44,\n      \"crossings\": 52,\n      \"kinds\": [\n        \"RETRYABLE_CREATED\",\n        \"RETRY_ATTEMPT\"\n      ]\n    },\n    {\n      \"endpoint\": \"0x147bde4f997f0d4c7544ed0c55eacf1e5e6bf9c4\",\n      \"remote_network\": \"ethereum\",\n      \"wallets\": 37,\n      \"crossings\": 2248,\n      \"kinds\": [\n        \"TOKEN_DEPOSIT\"\n      ]\n    }\n  ],\n  \"wallets\": [\n    {\n      \"address\": \"0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5\",\n      \"crossings\": 10,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 10,\n          \"amount_raw_sum\": \"80847941909875779\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x3eb12b919e4042d092d0a861b07fcf3e613d656d\",\n      \"crossings\": 2,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 2,\n          \"amount_raw_sum\": \"69969852556211299\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0xdc22c91c317538894befb36ce048ee22f15c1c8b\",\n      \"crossings\": 2,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 2,\n          \"amount_raw_sum\": \"60172357818286105\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x0a33cbb602adb0eb77ed9d3f2050994d8ecb9da9\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"41185891768216138\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x0bc3bccbfb65c08af693fca9213688bff218d61e\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"27582392776915294\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x10d8cf57a3f1e1def186d21e6ea06f72f9edf73b\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"34579079297577296\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x12ed9a6b5f9f0b69529bd32982961b083b876ef4\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"60166874301534141\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x15e1845e4140d9dcee813ff2c46900e01107d5c9\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"47182965317544542\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x1789e712b4d2b0b8b7205ee03c2a84aa24b8876b\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"47183113185540884\"\n        }\n      ]\n    },\n    {\n      \"address\": \"0x17e7c1e12da9f1d19f9d2bd8ef9be0db5a408141\",\n      \"crossings\": 1,\n      \"basis\": \"exact\",\n      \"assets\": [\n        {\n          \"asset\": \"0x0bd7d308f8e1639fab988df18a8011f41eacad73\",\n          \"kind\": \"TOKEN_DEPOSIT\",\n          \"crossings\": 1,\n          \"amount_raw_sum\": \"20985499643071734\"\n        }\n      ]\n    }\n  ],\n  \"rows_read\": 100,\n  \"complete\": true,\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. List the wallets that received tokens from the bridge endpoint 0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5 to base, from about 2026-12-12 00:00:00 UTC (block 135806568) through today so far, in this order, each address in full with its crossings. No bridge was named: say this is the busiest bridge endpoint of the window, and name the others in endpoints in one line. A bridge crossing has no price: say \\\"crossings\\\", and give an amount only as token base units of its asset, or not at all. Never say USD. The list is complete for the window. Do not rank again with graph_query.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-bridge-top-wallets.v1",
+      "tool": "aml_bridge_top_wallets",
+      "network": "robinhood",
+      "direction": "arrivals",
+      "window": {
+        "from_height": 135806568,
+        "from_about_utc": "2026-12-12 00:00:00 UTC",
+        "from_day": "2026-12-12",
+        "to_day": "2026-12-19",
+        "days": 7
+      },
+      "picked": {
+        "endpoint": "0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5",
+        "remote_network": "base",
+        "picked_by": "busiest"
+      },
+      "endpoints": [
+        {
+          "endpoint": "0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5",
+          "remote_network": "base",
+          "wallets": 216,
+          "crossings": 227,
+          "kinds": [
+            "TOKEN_DEPOSIT"
+          ]
+        },
+        {
+          "endpoint": "0x14fb1f99f34e906c802f4587ff9d7d01234a0fd6",
+          "remote_network": "ethereum",
+          "wallets": 199,
+          "crossings": 204,
+          "kinds": [
+            "TOKEN_DEPOSIT"
+          ]
+        },
+        {
+          "endpoint": "0x5621e7beb511b4bb163c79741d8272cd870eb7a4",
+          "remote_network": "ethereum",
+          "wallets": 110,
+          "crossings": 150,
+          "kinds": [
+            "RETRYABLE_CREATED",
+            "RETRY_ATTEMPT"
+          ]
+        },
+        {
+          "endpoint": "0x61e0e7c1938db66a1a6d2e86d36f39fbef3d6d5b",
+          "remote_network": "ethereum",
+          "wallets": 44,
+          "crossings": 52,
+          "kinds": [
+            "RETRYABLE_CREATED",
+            "RETRY_ATTEMPT"
+          ]
+        },
+        {
+          "endpoint": "0x147bde4f997f0d4c7544ed0c55eacf1e5e6bf9c4",
+          "remote_network": "ethereum",
+          "wallets": 37,
+          "crossings": 2248,
+          "kinds": [
+            "TOKEN_DEPOSIT"
+          ]
+        }
+      ],
+      "wallets": [
+        {
+          "address": "0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5",
+          "crossings": 10,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 10,
+              "amount_raw_sum": "80847941909875779"
+            }
+          ]
+        },
+        {
+          "address": "0x3eb12b919e4042d092d0a861b07fcf3e613d656d",
+          "crossings": 2,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 2,
+              "amount_raw_sum": "69969852556211299"
+            }
+          ]
+        },
+        {
+          "address": "0xdc22c91c317538894befb36ce048ee22f15c1c8b",
+          "crossings": 2,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 2,
+              "amount_raw_sum": "60172357818286105"
+            }
+          ]
+        },
+        {
+          "address": "0x0a33cbb602adb0eb77ed9d3f2050994d8ecb9da9",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "41185891768216138"
+            }
+          ]
+        },
+        {
+          "address": "0x0bc3bccbfb65c08af693fca9213688bff218d61e",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "27582392776915294"
+            }
+          ]
+        },
+        {
+          "address": "0x10d8cf57a3f1e1def186d21e6ea06f72f9edf73b",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "34579079297577296"
+            }
+          ]
+        },
+        {
+          "address": "0x12ed9a6b5f9f0b69529bd32982961b083b876ef4",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "60166874301534141"
+            }
+          ]
+        },
+        {
+          "address": "0x15e1845e4140d9dcee813ff2c46900e01107d5c9",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "47182965317544542"
+            }
+          ]
+        },
+        {
+          "address": "0x1789e712b4d2b0b8b7205ee03c2a84aa24b8876b",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "47183113185540884"
+            }
+          ]
+        },
+        {
+          "address": "0x17e7c1e12da9f1d19f9d2bd8ef9be0db5a408141",
+          "crossings": 1,
+          "basis": "exact",
+          "assets": [
+            {
+              "asset": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+              "kind": "TOKEN_DEPOSIT",
+              "crossings": 1,
+              "amount_raw_sum": "20985499643071734"
+            }
+          ]
+        }
+      ],
+      "rows_read": 100,
+      "complete": true,
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. List the wallets that received tokens from the bridge endpoint 0x27effb795f27a5d76bc548df0eb68a1e61ca6fb5 to base, from about 2026-12-12 00:00:00 UTC (block 135806568) through today so far, in this order, each address in full with its crossings. No bridge was named: say this is the busiest bridge endpoint of the window, and name the others in endpoints in one line. A bridge crossing has no price: say \"crossings\", and give an amount only as token base units of its asset, or not at all. Never say USD. The list is complete for the window. Do not rank again with graph_query."
+    },
+    "isError": false
   }
 }

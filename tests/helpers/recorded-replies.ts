@@ -1,250 +1,518 @@
-// The tool replies this repository already holds as recordings, fitted into
-// result.v2 so the schema test can prove the schemas against real server data.
+// The raw replies recorded in tests/fixtures/result-v2/raw, fitted into
+// result.v2 by the body table of design.md, so the schema test can run them
+// through the schemas.
 //
-// The fit here is a test stand-in for the per-tool reply builders: it follows
-// the body table of each tool family and nothing more. It reads server values
-// through the same tolerant readers the proxy uses (readMeaning,
-// readGraphFacts), so an unknown server word becomes `unknown`, never a
-// rejection.
+// This is a smoke check of the schemas against real data, not the proof of a
+// tool: the per-tool reply builders do not exist yet (wave 2), and this fit
+// stands in for them. It holds itself to what a builder may do:
+//   - every value comes from the reply or from the call's own arguments; no
+//     network, found, section or code is made up, and nothing is coerced
+//     with String();
+//   - each fit names every raw key it reads, moves to `detail`, or drops; a
+//     raw key it does not name fails the fit, so a new key is seen;
+//   - server values go through the proxy's own tolerant readers
+//     (readServerColumn, readRiskWord, readStanding, readCount, readAmount).
+// An error reply of every tool is fitted from its text with readToolText.
 
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   INVESTIGATION_TOOLS,
-  readGraphFacts,
-  readMeaning,
+  NETWORKLESS_TOOLS,
+  RESULT_SCHEMA,
+  TOOL_FAMILY,
+  readAmount,
+  readCount,
+  readServerColumn,
   type InvestigationTool,
 } from '../../src/mcp/result/core.js'
-import { coreOf, pageOf, type Json } from './result-samples.js'
+import { readRiskWord, readStanding } from '../../src/mcp/result/bodies.js'
+import { errorFromServer, readToolText } from '../../src/mcp/result/errors.js'
+import { rawOutcome, replyStructured, replyText } from '../../src/mcp/result/raw-outcome.js'
+
+export type Json = Record<string, unknown>
 
 const root = join(import.meta.dirname, '..', '..')
-const mocks = join(root, 'plugin', 'evals', 'mocks', 'chain-insights')
+export const RAW_DIR = join(root, 'tests', 'fixtures', 'result-v2', 'raw')
 
-export interface RecordedReply {
-  tool: InvestigationTool
-  source: string
-  reply: Json
+export interface RawRecording {
+  readonly tool: InvestigationTool
+  readonly file: string
+  readonly arguments: Json
+  readonly reply: Json
 }
 
-function readJson(path: string): unknown {
-  return JSON.parse(readFileSync(join(root, path), 'utf8')) as unknown
-}
+export type Fitted = { readonly ok: true; readonly reply: Json } | { readonly ok: false; readonly why: string }
+
+export class FitRefused extends Error {}
 
 function isJson(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** The structured content of a recorded call: its own, or the JSON of its one text block. */
-function structuredOf(call: unknown): Json {
-  if (!isJson(call)) throw new Error('a recorded call is an object')
-  if (isJson(call.structuredContent)) return call.structuredContent
-  const content = Array.isArray(call.content) ? call.content : []
-  const first: unknown = content[0]
-  if (isJson(first) && typeof first.text === 'string') {
-    const parsed: unknown = JSON.parse(first.text)
-    if (isJson(parsed)) return parsed
-  }
-  if (typeof call.schema === 'string') return call
-  throw new Error('a recorded call holds no structured content')
+function records(value: unknown): Json[] {
+  return Array.isArray(value) ? value.filter(isJson) : []
 }
 
-type QueryPart = { columns: Json[]; columns_source: 'server' | 'none'; rows: Json[]; usage: Json; page: Json; not_read: Json[] }
+function text(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
 
-function queryPart(query: Json): QueryPart {
-  const rows = Array.isArray(query.results) ? query.results.filter(isJson) : []
-  const served = Array.isArray(query.columns) ? query.columns.filter(isJson) : null
+/** Every raw recording of every tool, as written by scripts/record-result-fixtures.mjs. */
+export function rawRecordings(dir = RAW_DIR): RawRecording[] {
+  const out: RawRecording[] = []
+  if (!existsSync(dir)) return out
+  for (const tool of INVESTIGATION_TOOLS) {
+    const toolDir = join(dir, tool)
+    if (!existsSync(toolDir)) continue
+    for (const file of readdirSync(toolDir).sort()) {
+      const body: unknown = JSON.parse(readFileSync(join(toolDir, file), 'utf8'))
+      if (!isJson(body) || !isJson(body.reply)) continue
+      out.push({ tool, file: `${tool}/${file}`, arguments: isJson(body.arguments) ? body.arguments : {}, reply: body.reply })
+    }
+  }
+  return out
+}
+
+/** Fails the fit when the raw object holds a key the fit does not name. */
+function onlyKeys(where: string, raw: Json, named: readonly string[]): void {
+  const unknown = Object.keys(raw).filter((key) => !named.includes(key))
+  if (unknown.length > 0) throw new FitRefused(`${where}: raw keys the fit does not name: ${unknown.join(', ')}`)
+}
+
+function pick(raw: Json, keys: readonly string[]): Json {
+  return Object.fromEntries(keys.filter((key) => key in raw).map((key) => [key, raw[key]]))
+}
+
+const NO_PAGE = {
+  returned: 0,
+  total: null,
+  truncated: false,
+  cursor: null,
+  handle: 'none',
+  data_url: null,
+  resource: null,
+  stored: false,
+  raw: null,
+  raw_sha256: null,
+} as const
+
+function page(returned: number, total: number | null, truncated: boolean): Json {
+  return { ...NO_PAGE, returned, total, truncated }
+}
+
+/** The network of the reply: its own key, else the call's argument; null for the tools that take none. */
+function networkOf(tool: InvestigationTool, raw: Json | null, args: Json): string | null {
+  if ((NETWORKLESS_TOOLS as readonly string[]).includes(tool)) return null
+  return text(raw?.network) ?? text(args.network)
+}
+
+function core(tool: InvestigationTool, values: Json): Json {
+  return {
+    schema: RESULT_SCHEMA,
+    tool,
+    family: TOOL_FAMILY[tool],
+    next: [],
+    hint: null,
+    error_detail: null,
+    ...values,
+  }
+}
+
+/** A raw `not_read` entry, read strictly: a missing part, code or reason fails the fit. */
+function notReadOf(where: string, raw: unknown): Json[] {
+  return records(raw).map((entry) => {
+    onlyKeys(`${where}.not_read`, entry, ['part', 'code', 'reason', 'address', 'pool'])
+    const { part, code, reason, address, pool } = entry
+    if (typeof part !== 'string' || typeof code !== 'string' || typeof reason !== 'string') {
+      throw new FitRefused(`${where}.not_read: an entry with no part, code or reason`)
+    }
+    const at = text(address) ?? text(pool)
+    return { part, code, reason, ...(at === null ? {} : { address: at }) }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// query
+
+/** Raw graph keys with no home in the body table of design.md: dropped, by name. */
+const QUERY_DROPPED = ['billable_units', 'timeout_seconds', 'units', 'untrusted_text', '_meta', 'query', 'tier', 'chain', 'ok', 'id', 'error', 'error_detail']
+const GRAPH_TOP = ['schema', 'tool', 'hint', 'facts', 'view_url']
+const FACTS_DROPPED = ['routing', 'subject', 'chain', 'batch']
+
+function queryPart(where: string, raw: Json): Json {
+  onlyKeys(where, raw, ['results', 'count', 'truncated', 'columns', 'billed_units', 'billed_by', 'elapsed_ms', ...QUERY_DROPPED])
+  const rows = records(raw.results)
+  const served = Array.isArray(raw.columns) ? raw.columns : null
   const columns = served
-    ? served.map((column) => ({ ...column, source: 'server', ...readMeaning(column.meaning) }))
-    : [...new Set(rows.flatMap((row) => Object.keys(row)))].map((name) => ({ name, meaning: 'unknown', source: 'server' }))
-  const cut = query.truncated === true
-  const count = typeof query.count === 'number' ? query.count : null
+    ? served.map(readServerColumn).filter((column) => column !== null)
+    : [...new Set(rows.flatMap((row) => Object.keys(row)))].map((name) => readServerColumn({ name }))
+  const cut = raw.truncated === true
   return {
     columns,
     columns_source: served ? 'server' : 'none',
     rows,
     usage: {
-      billed_units: typeof query.billable_units === 'number' ? query.billable_units : null,
-      billed_by: typeof query.tier === 'string' ? query.tier : null,
-      elapsed_ms: typeof query.elapsed_ms === 'number' ? query.elapsed_ms : null,
+      billed_units: readAmount(raw.billed_units),
+      billed_by: text(raw.billed_by),
+      elapsed_ms: readAmount(raw.elapsed_ms),
     },
-    page: pageOf(rows.length, cut ? null : count, cut),
+    page: page(rows.length, cut ? null : readCount(raw.count), cut),
     not_read: cut ? [{ part: 'rows', code: 'cut_by_server', reason: 'The server cut the rows.' }] : [],
   }
 }
 
-function fitGraphQuery(structured: Json): Json {
-  const facts = readGraphFacts(structured.facts)
-  const part = queryPart(facts.query ?? {})
-  return coreOf('graph_query', {
-    network: 'robinhood',
+function fitGraphQuery(rec: RawRecording, raw: Json): Json {
+  onlyKeys(rec.file, raw, GRAPH_TOP)
+  const facts = isJson(raw.facts) ? raw.facts : {}
+  onlyKeys(`${rec.file} facts`, facts, ['query', ...FACTS_DROPPED])
+  const part = queryPart(`${rec.file} facts.query`, isJson(facts.query) ? facts.query : {})
+  return core('graph_query', {
+    network: networkOf('graph_query', null, rec.arguments),
     found: null,
     through_block: null,
-    page: part.page,
     not_read: part.not_read,
+    page: part.page,
+    hint: text(raw.hint),
     body: { columns: part.columns, columns_source: part.columns_source, rows: part.rows, usage: part.usage },
   })
 }
 
-function fitGraphQueryBatch(structured: Json): Json {
-  const facts = readGraphFacts(structured.facts)
-  const members = (facts.queries ?? []).map((member) => {
-    const part = queryPart(member)
+function fitGraphQueryBatch(rec: RawRecording, raw: Json): Json {
+  onlyKeys(rec.file, raw, GRAPH_TOP)
+  const facts = isJson(raw.facts) ? raw.facts : {}
+  onlyKeys(`${rec.file} facts`, facts, ['queries', ...FACTS_DROPPED])
+  const members = records(facts.queries).map((member) => {
+    const id = text(member.id)
+    if (id === null) throw new FitRefused(`${rec.file}: a member with no id`)
+    const part = queryPart(`${rec.file} member ${id}`, member)
+    const failed = member.ok !== true
+    const reading = failed ? readToolText(text(member.error) ?? '') : null
+    const errorDetail = failed
+      ? (errorFromServer(member.error_detail) ?? (reading?.kind === 'error' ? reading.detail : null))
+      : null
+    if (failed && errorDetail === null) throw new FitRefused(`${rec.file}: member ${id} failed with no error`)
     return {
-      id: typeof member.id === 'string' ? member.id : '',
+      id,
       columns: part.columns,
       columns_source: part.columns_source,
       rows: part.rows,
       page: part.page,
       not_read: part.not_read,
-      error_detail: null,
+      error_detail: errorDetail,
       usage: part.usage,
     }
   })
-  return coreOf('graph_query_batch', { network: 'robinhood', found: null, through_block: null, body: { members } })
-}
-
-function fitNetworkCapabilities(structured: Json): Json {
-  const facts = readGraphFacts(structured.facts)
-  const capabilities = isJson(facts.capabilities) ? facts.capabilities : {}
-  const networks = Array.isArray(capabilities.networks) ? capabilities.networks.filter(isJson) : []
-  const { networks: _networks, ...rest } = capabilities
-  return coreOf('meta_network_capabilities', {
+  return core('graph_query_batch', {
+    network: networkOf('graph_query_batch', null, rec.arguments),
     found: null,
     through_block: null,
-    page: pageOf(networks.length),
+    not_read: [],
+    page: page(members.length, members.length, false),
+    hint: text(raw.hint),
+    body: { members },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// meta
+
+function fitText(rec: RawRecording): Json {
+  const body = replyText(rec.reply)
+  return core(rec.tool, { network: null, found: null, through_block: null, not_read: [], page: page(0, null, false), body: { kind: 'text', text: body } })
+}
+
+function fitNetworkCapabilities(rec: RawRecording, raw: Json): Json {
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'hint', 'facts'])
+  const facts = isJson(raw.facts) ? raw.facts : {}
+  onlyKeys(`${rec.file} facts`, facts, ['capabilities'])
+  const capabilities = isJson(facts.capabilities) ? facts.capabilities : {}
+  const networks = records(capabilities.networks)
+  const { networks: _networks, ...rest } = capabilities
+  return core('meta_network_capabilities', {
+    network: null,
+    found: null,
+    through_block: null,
+    not_read: [],
+    page: page(networks.length, networks.length, false),
+    hint: text(raw.hint),
     body: {
       kind: 'catalogue',
       matched: networks.length > 0,
       candidates: networks,
-      source: { name: 'graph server', version: null, recorded_on: null, cached: null },
+      source: { name: 'graph server', version: text(capabilities.schema), recorded_on: null, cached: null },
       detail: rest,
     },
   })
 }
 
-const DEPOSIT_TOP = new Set(['schema', 'tool', 'network', 'address', 'found', 'exchange_role', 'does_not_fit_deposit', 'hint'])
-
-function fitDepositCheck(flat: Json): Json {
-  const inferred = flat.inferred === true
-  const role = typeof flat.exchange_role === 'string' ? flat.exchange_role
-    : inferred && typeof flat.inferred_role === 'string' ? flat.inferred_role : 'none'
-  const reasons = Array.isArray(flat.does_not_fit_deposit) ? flat.does_not_fit_deposit : []
-  return coreOf('aml_exchange_deposit_check', {
-    network: flat.network,
-    found: flat.found,
+function fitSessionContext(rec: RawRecording, raw: Json): Json {
+  onlyKeys(rec.file, raw, ['shared', 'setting', 'mining'])
+  return core('meta_session_context', {
+    network: null,
+    found: null,
     through_block: null,
-    hint: typeof flat.hint === 'string' ? flat.hint : null,
+    not_read: [],
+    page: page(0, null, false),
+    body: { kind: 'state', state: pick(raw, ['shared', 'setting', 'mining']) },
+  })
+}
+
+/** design.md row 10, as corrected: a read-on offset is a `next` read, not a cursor. */
+function fitTokenLookup(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['query', 'matched_on', 'creators_read', 'first_seen_after_verified', 'offset']
+  onlyKeys(rec.file, raw, ['schema', 'network', 'candidates', 'match_count', 'next_offset', 'truncated', 'hint', ...detailKeys])
+  const candidates = records(raw.candidates)
+  const matchCount = readCount(raw.match_count)
+  const network = networkOf('meta_token_lookup', raw, rec.arguments)
+  const nextOffset = readCount(raw.next_offset)
+  const verdict = rawOutcome('meta_token_lookup', rec.reply)
+  return core('meta_token_lookup', {
+    network,
+    found: verdict.case === 'found' ? true : verdict.case === 'not_found' ? false : null,
+    through_block: null,
+    not_read: [],
+    next:
+      nextOffset === null
+        ? []
+        : [{ tool: 'meta_token_lookup', arguments: { network, symbol: raw.query, offset: nextOffset }, why: 'The next candidates of the same symbol.' }],
+    page: page(candidates.length, matchCount, raw.truncated === true),
+    hint: text(raw.hint),
     body: {
-      subject: { kind: 'address', id: flat.address },
-      word: { scale: 'exchange_role', value: role, set_by: inferred ? 'model' : role === 'none' ? 'none' : 'mark' },
-      reasons: reasons.map((plain) => ({ plain: String(plain), standing: 'proven', code: null })),
+      kind: 'catalogue',
+      matched: candidates.length > 0,
+      candidates,
+      source: { name: 'graph', version: null, recorded_on: null, cached: null },
+      detail: pick(raw, detailKeys),
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// judgement
+
+function fitAddressRisk(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['kind', 'identity', 'roles', 'behaviour', 'category', 'type', 'role', 'model', 'exchange_ends']
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'address', 'found', 'risk', 'exposure', 'not_read', 'hint', ...detailKeys])
+  const risk = isJson(raw.risk) ? raw.risk : {}
+  onlyKeys(`${rec.file} risk`, risk, ['word', 'set_by', 'reasons', 'score', 'rules_word', 'model_word', 'unknown_words', 'card_version'])
+  const reasons = records(risk.reasons).map((reason) => {
+    const plain = text(reason.plain)
+    if (plain === null) throw new FitRefused(`${rec.file}: a reason with no plain text`)
+    return { plain, ...readStanding(reason.standing), code: text(reason.word) }
+  })
+  const setBy = text(risk.set_by)
+  if (setBy === null) throw new FitRefused(`${rec.file}: a risk with no set_by`)
+  if (typeof raw.found !== 'boolean') throw new FitRefused(`${rec.file}: no found flag`)
+  const address = text(raw.address)
+  if (address === null) throw new FitRefused(`${rec.file}: no address`)
+  const { word: _word, set_by: _setBy, reasons: _reasons, ...riskRest } = risk
+  return core('aml_address_risk', {
+    network: networkOf('aml_address_risk', raw, rec.arguments),
+    found: raw.found,
+    through_block: null,
+    not_read: notReadOf(rec.file, raw.not_read),
+    page: page(0, null, false),
+    hint: text(raw.hint),
+    body: {
+      subject: { kind: 'address', id: address },
+      word: { scale: 'risk', ...readRiskWord(risk.word), set_by: setBy },
+      reasons,
+      exposure: isJson(raw.exposure) ? raw.exposure : null,
+      detail: { ...pick(raw, detailKeys), risk: riskRest },
+    },
+  })
+}
+
+function fitDepositCheck(rec: RawRecording, raw: Json): Json {
+  const detailKeys = [
+    'is_deposit', 'exchange', 'exchange_display', 'labels', 'swept', 'behaviour', 'deposit_profile',
+    'inferred_model', 'inferred_basis', 'inferred_at',
+  ]
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'address', 'found', 'exchange_role', 'inferred', 'inferred_role', 'does_not_fit_deposit', 'hint', ...detailKeys])
+  if (typeof raw.found !== 'boolean') throw new FitRefused(`${rec.file}: no found flag`)
+  const address = text(raw.address)
+  if (address === null) throw new FitRefused(`${rec.file}: no address`)
+  const inferred = raw.inferred === true
+  const role = text(raw.exchange_role) ?? (inferred ? text(raw.inferred_role) : null)
+  const reasons = Array.isArray(raw.does_not_fit_deposit) ? raw.does_not_fit_deposit : []
+  return core('aml_exchange_deposit_check', {
+    network: networkOf('aml_exchange_deposit_check', raw, rec.arguments),
+    found: raw.found,
+    through_block: null,
+    not_read: [],
+    page: page(0, null, false),
+    hint: text(raw.hint),
+    body: {
+      subject: { kind: 'address', id: address },
+      word: { scale: 'exchange_role', value: role ?? 'none', set_by: inferred ? 'model' : role === null ? 'none' : 'mark' },
+      // The raw reply gives no standing for these: the reader says unknown.
+      reasons: reasons.map((plain) => {
+        if (typeof plain !== 'string') throw new FitRefused(`${rec.file}: a reason that is no text`)
+        return { plain, ...readStanding(undefined), code: null }
+      }),
       exposure: null,
-      detail: Object.fromEntries(Object.entries(flat).filter(([key]) => !DEPOSIT_TOP.has(key))),
+      detail: pick(raw, detailKeys),
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// trade
+
+function dayOf(value: unknown): string | null {
+  const day = text(value)?.slice(0, 10) ?? null
+  return day !== null && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null
+}
+
+/** design.md row 16, as corrected: the numbers of `totals` are sums, its text goes to detail. */
+function fitVolumeOrigin(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['token', 'resolution', 'rules', 'growth', 'concentration', 'liquidity', 'net_flow']
+  onlyKeys(rec.file, raw, ['schema', 'network', 'window', 'mix', 'totals', 'not_read', ...detailKeys])
+  const window = isJson(raw.window) ? raw.window : null
+  const totals = isJson(raw.totals) ? raw.totals : null
+  if (totals) onlyKeys(`${rec.file} totals`, totals, ['swaps', 'wallets', 'volume_usd', 'net_usd', 'liquidity_added_usd', 'liquidity_removed_usd', 'source'])
+  const { source: totalsSource, ...sums } = totals ?? {}
+  const rows = records(raw.mix)
+  const verdict = rawOutcome('trade_volume_origin', rec.reply)
+  return core('trade_volume_origin', {
+    network: networkOf('trade_volume_origin', raw, rec.arguments),
+    found: verdict.case === 'not_found' ? false : verdict.case === 'found' || verdict.case === 'empty' ? true : null,
+    through_block: null,
+    not_read: notReadOf(rec.file, raw.not_read),
+    page: page(rows.length, rows.length, false),
+    body: {
+      window: window === null ? null : { from_day: dayOf(window.from_utc), to_day: dayOf(window.to_utc), from_block: null, to_block: null },
+      rows,
+      sums,
+      sections: [],
+      detail: { ...pick(raw, detailKeys), ...(window ? { window } : {}), ...(totals ? { totals_source: totalsSource } : {}) },
+    },
+  })
+}
+
+/** design.md row 19, as corrected: `next_to_day` is a `next` read with that day, not a cursor. */
+function fitWalletRecord(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['wallet', 'rule']
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'from_day', 'to_day', 'record', 'round_trips', 'next_to_day', 'day_cut', ...detailKeys])
+  const network = networkOf('trade_wallet_record', raw, rec.arguments)
+  const rows = records(raw.record)
+  const nextDay = dayOf(raw.next_to_day)
+  return core('trade_wallet_record', {
+    network,
+    found: null,
+    through_block: null,
+    not_read: [],
+    next:
+      nextDay === null
+        ? []
+        : [{ tool: 'trade_wallet_record', arguments: { network, wallet: raw.wallet, to_day: nextDay }, why: 'The round trips before this page.' }],
+    page: page(rows.length, null, raw.day_cut !== null && raw.day_cut !== undefined),
+    body: {
+      window: { from_day: dayOf(raw.from_day), to_day: dayOf(raw.to_day), from_block: null, to_block: null },
+      rows,
+      sums: {},
+      sections: [{ name: 'round_trips', rows: records(raw.round_trips), sums: {} }],
+      detail: pick(raw, detailKeys),
     },
   })
 }
 
 const SUBNET_SECTIONS = ['summary', 'wallets', 'trades', 'sandwiches'] as const
-const SUBNET_TOP = new Set(['schema', 'network', 'hint', 'not_read', 'possibly_truncated', 'topology_through_block', ...SUBNET_SECTIONS])
 
-function fitSubnetActivity(flat: Json): Json {
-  const heights = isJson(flat.topology_through_block)
-    ? Object.values(flat.topology_through_block).filter((value): value is number => typeof value === 'number')
+/** design.md row 20: four sections, never made up: a missing one must be named in `not_read`. */
+function fitSubnetActivity(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['subnet', 'owner']
+  onlyKeys(rec.file, raw, ['schema', 'network', 'hint', 'window', 'not_read', 'possibly_truncated', 'topology_through_block', ...SUBNET_SECTIONS, ...detailKeys])
+  const notRead = notReadOf(rec.file, raw.not_read)
+  const sections = SUBNET_SECTIONS.map((name) => {
+    if (!(name in raw) && !notRead.some((entry) => entry.part === name)) {
+      throw new FitRefused(`${rec.file}: section ${name} is neither in the reply nor in not_read`)
+    }
+    const value = raw[name]
+    return { name, rows: name === 'summary' ? (isJson(value) ? [value] : []) : records(value), sums: {} }
+  })
+  const heights = isJson(raw.topology_through_block)
+    ? Object.values(raw.topology_through_block).map(readCount).filter((height) => height !== null)
     : []
-  const window = isJson(flat.window) ? flat.window : {}
-  const day = (value: unknown): string | null => (typeof value === 'string' ? value.slice(0, 10) : null)
-  const cut = Array.isArray(flat.possibly_truncated) ? flat.possibly_truncated : []
-  const notRead = (Array.isArray(flat.not_read) ? flat.not_read.filter(isJson) : []).map((part) => ({
-    part: String(part.part),
-    code: String(part.code),
-    reason: String(part.reason),
-  }))
-  return coreOf('trade_subnet_activity', {
-    network: flat.network,
+  const cut = Array.isArray(raw.possibly_truncated) ? raw.possibly_truncated : []
+  const window = isJson(raw.window) ? raw.window : {}
+  // A success names the registration it matched; an unknown subnet is an error text.
+  if (!isJson(raw.subnet)) throw new FitRefused(`${rec.file}: a success with no subnet registration`)
+  return core('trade_subnet_activity', {
+    network: networkOf('trade_subnet_activity', raw, rec.arguments),
     found: true,
     through_block: heights.length > 0 ? Math.min(...heights) : null,
-    hint: typeof flat.hint === 'string' ? flat.hint : null,
+    hint: text(raw.hint),
     not_read: [
       ...notRead,
-      ...cut.map((part) => ({ part: String(part), code: 'may_be_cut', reason: 'The list may be cut.' })),
+      ...cut.map((part) => {
+        if (typeof part !== 'string') throw new FitRefused(`${rec.file}: a possibly_truncated part that is no text`)
+        return { part, code: 'may_be_cut', reason: 'The list may be cut.' }
+      }),
     ],
+    page: page(0, null, false),
     body: {
-      window: { from_day: day(window.start_timestamp_utc), to_day: day(window.end_timestamp_utc), from_block: null, to_block: null },
+      window: { from_day: dayOf(window.start_timestamp_utc), to_day: dayOf(window.end_timestamp_utc), from_block: null, to_block: null },
       rows: [],
       sums: {},
-      sections: SUBNET_SECTIONS.map((name) => ({
-        name,
-        rows: Array.isArray(flat[name]) ? flat[name].filter(isJson) : [],
-        sums: {},
-      })),
-      detail: Object.fromEntries(Object.entries(flat).filter(([key]) => !SUBNET_TOP.has(key))),
+      sections,
+      detail: pick(raw, detailKeys),
     },
   })
 }
 
-function fitSessionContext(state: Json): Json {
-  return coreOf('meta_session_context', { found: null, through_block: null, body: { kind: 'state', state } })
+// ---------------------------------------------------------------------------
+
+type Fit = (rec: RawRecording, raw: Json) => Json
+
+const FITS: Partial<Record<InvestigationTool, Fit>> = {
+  graph_query: fitGraphQuery,
+  graph_query_batch: fitGraphQueryBatch,
+  meta_rules: (rec) => fitText(rec),
+  meta_help: (rec) => fitText(rec),
+  meta_network_capabilities: fitNetworkCapabilities,
+  meta_session_context: fitSessionContext,
+  meta_token_lookup: fitTokenLookup,
+  aml_address_risk: fitAddressRisk,
+  aml_exchange_deposit_check: fitDepositCheck,
+  trade_volume_origin: fitVolumeOrigin,
+  trade_wallet_record: fitWalletRecord,
+  trade_subnet_activity: fitSubnetActivity,
 }
 
-/** The JSON body of a fixed eval stand-in file: the text after its front matter. */
-function mockBody(file: string): Json {
-  const text = readFileSync(join(mocks, file), 'utf8').replace(/^---[\s\S]*?---\s*/, '')
-  const parsed: unknown = JSON.parse(text)
-  if (!isJson(parsed)) throw new Error(`${file} holds no JSON object`)
-  return parsed
+/** The error reply of any tool: body null, the error read from the server object or the text. */
+function fitError(rec: RawRecording): Fitted {
+  const structured = replyStructured(rec.reply)
+  const detail = errorFromServer(structured?.error_detail)
+  const reading = detail === null ? readToolText(replyText(rec.reply)) : null
+  if (reading?.kind === 'not_found') return { ok: false, why: 'a not-found text: its body needs the wave-2 builder' }
+  const errorDetail = detail ?? (reading?.kind === 'error' ? reading.detail : null)
+  return {
+    ok: true,
+    reply: core(rec.tool, {
+      network: networkOf(rec.tool, null, rec.arguments),
+      found: null,
+      through_block: null,
+      not_read: [],
+      page: page(0, null, false),
+      error_detail: errorDetail,
+      body: null,
+    }),
+  }
 }
 
-export function recordedReplies(): RecordedReply[] {
-  const out: RecordedReply[] = []
-
-  const answers = readJson('tests/fixtures/flows_scene/graph-query-answers.json')
-  if (isJson(answers)) {
-    for (const [query, call] of Object.entries(answers)) {
-      out.push({ tool: 'graph_query', source: `flows_scene: ${query.slice(0, 48)}`, reply: fitGraphQuery(structuredOf(call)) })
-    }
+/** One raw recording fitted into result.v2, or why it is not. */
+export function fitRecording(rec: RawRecording): Fitted {
+  if (rec.reply.isError === true) return fitError(rec)
+  const fit = FITS[rec.tool]
+  if (fit === undefined) return { ok: false, why: 'no fit yet: the wave-2 builder of this tool' }
+  const raw = replyStructured(rec.reply)
+  if (raw === null && rec.tool !== 'meta_rules' && rec.tool !== 'meta_help') return { ok: false, why: 'no structured content' }
+  try {
+    return { ok: true, reply: fit(rec, raw ?? {}) }
+  } catch (error) {
+    if (error instanceof FitRefused) return { ok: false, why: error.message }
+    throw error
   }
-
-  const schemaReplies = readJson('tests/fixtures/graph-schema-replies-20261006.json')
-  if (isJson(schemaReplies) && isJson(schemaReplies.replies)) {
-    for (const [key, call] of Object.entries(schemaReplies.replies)) {
-      const structured = structuredOf(call)
-      out.push(
-        key === 'network_capabilities'
-          ? { tool: 'meta_network_capabilities', source: 'graph-schema-replies: network_capabilities', reply: fitNetworkCapabilities(structured) }
-          : { tool: 'graph_query', source: `graph-schema-replies: ${key.slice(0, 48)}`, reply: fitGraphQuery(structured) }
-      )
-    }
-  }
-
-  const deployer = readJson('tests/fixtures/deployer-screen-graph.json')
-  if (isJson(deployer) && isJson(deployer.cases)) {
-    for (const [name, item] of Object.entries(deployer.cases)) {
-      if (isJson(item) && isJson(item.response)) {
-        out.push({ tool: 'graph_query', source: `deployer-screen-graph: ${name}`, reply: fitGraphQuery(item.response) })
-      }
-    }
-  }
-
-  const batch = readJson('tests/fixtures/meta-dex-lookup-aero-batch-20261024.json')
-  if (isJson(batch)) {
-    out.push({ tool: 'graph_query_batch', source: 'meta-dex-lookup-aero-batch', reply: fitGraphQueryBatch(structuredOf(batch.reply)) })
-  }
-
-  const depositDir = join(mocks, 'fixtures', 'deposit-check')
-  for (const file of readdirSync(depositDir).sort()) {
-    const flat: unknown = JSON.parse(readFileSync(join(depositDir, file), 'utf8'))
-    if (isJson(flat)) out.push({ tool: 'aml_exchange_deposit_check', source: `deposit-check: ${file}`, reply: fitDepositCheck(flat) })
-  }
-
-  const subnet: unknown = JSON.parse(readFileSync(join(mocks, 'fixtures', 'subnet-partial.json'), 'utf8'))
-  if (isJson(subnet)) out.push({ tool: 'trade_subnet_activity', source: 'subnet-partial', reply: fitSubnetActivity(subnet) })
-
-  out.push({ tool: 'meta_session_context', source: 'meta_session_context stand-in', reply: fitSessionContext(mockBody('meta_session_context.md')) })
-
-  return out
-}
-
-export function toolsWithoutRecording(replies: readonly RecordedReply[]): InvestigationTool[] {
-  const recorded = new Set(replies.map((reply) => reply.tool))
-  return INVESTIGATION_TOOLS.filter((tool) => !recorded.has(tool))
 }

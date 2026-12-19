@@ -5,17 +5,28 @@
   "recorded_on": "2026-12-19",
   "arguments": {
     "network": "robinhood",
-    "wallet": "0x04911a118f11c75667e4d0dfb8e640af5a353550",
-    "from_day": "2026-05-01",
-    "to_day": "2026-05-01"
+    "wallet": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed"
   },
   "reply": {
     "content": [
       {
         "type": "text",
-        "text": "The wallet record read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n There is no answer, which is not \"no trades\": try again later."
+        "text": "{\n  \"schema\": \"chain-insights.wallet-record.v1\",\n  \"tool\": \"trade_wallet_record\",\n  \"network\": \"robinhood\",\n  \"wallet\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n  \"from_day\": null,\n  \"to_day\": null,\n  \"record\": [],\n  \"round_trips\": [],\n  \"next_to_day\": null,\n  \"day_cut\": null,\n  \"rule\": \"A round trip is one position in a token: bought (or received), then paid back or closed by selling. judged round trips are the ones fully priced, with nothing sold beyond what was bought; won is the judged ones with realized above 0. A cell says when the wallet entered (launch, early, live) and how fast it sold (fast, steady); the row with cell \\\"all\\\" counts every cell. State the record with its numbers; never call the wallet skilled, lucky, a bot or a scammer from this alone, and never advise. Say \\\"about N USD\\\", with USD after the number. Write every address in full, all 42 characters.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.wallet-record.v1",
+      "tool": "trade_wallet_record",
+      "network": "robinhood",
+      "wallet": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+      "from_day": null,
+      "to_day": null,
+      "record": [],
+      "round_trips": [],
+      "next_to_day": null,
+      "day_cut": null,
+      "rule": "A round trip is one position in a token: bought (or received), then paid back or closed by selling. judged round trips are the ones fully priced, with nothing sold beyond what was bought; won is the judged ones with realized above 0. A cell says when the wallet entered (launch, early, live) and how fast it sold (fast, steady); the row with cell \"all\" counts every cell. State the record with its numbers; never call the wallet skilled, lucky, a bot or a scammer from this alone, and never advise. Say \"about N USD\", with USD after the number. Write every address in full, all 42 characters."
+    },
+    "isError": false
   }
 }

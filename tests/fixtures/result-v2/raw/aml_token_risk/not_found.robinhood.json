@@ -11,9 +11,53 @@
     "content": [
       {
         "type": "text",
-        "text": "The token risk read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"}\n This is not \"no risk\": send the same call again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-token-risk.v1\",\n  \"tool\": \"aml_token_risk\",\n  \"network\": \"robinhood\",\n  \"address\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n  \"asked_as\": \"address\",\n  \"found\": false,\n  \"token\": null,\n  \"risk\": {\n    \"word\": \"unscored\",\n    \"set_by\": \"none\",\n    \"score\": null,\n    \"raised_by\": null,\n    \"raised_by_address\": null,\n    \"own\": {\n      \"word\": \"unscored\",\n      \"score\": null,\n      \"rules_word\": \"none\",\n      \"model_word\": \"not_scored\",\n      \"set_by\": \"none\",\n      \"reasons\": [],\n      \"unknown_words\": [],\n      \"card_version\": null\n    }\n  },\n  \"model\": {\n    \"level\": \"not_scored\",\n    \"score\": null,\n    \"scored\": false\n  },\n  \"founder\": null,\n  \"factory\": null,\n  \"deployment\": null,\n  \"gas_wallets\": [],\n  \"pools\": [],\n  \"pools_found\": null,\n  \"pools_truncated\": false,\n  \"parties_truncated\": false,\n  \"pool_tokens\": [],\n  \"deployer\": null,\n  \"exposure\": null,\n  \"exchange_ends\": [],\n  \"not_read\": []\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-token-risk.v1",
+      "tool": "aml_token_risk",
+      "network": "robinhood",
+      "address": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+      "asked_as": "address",
+      "found": false,
+      "token": null,
+      "risk": {
+        "word": "unscored",
+        "set_by": "none",
+        "score": null,
+        "raised_by": null,
+        "raised_by_address": null,
+        "own": {
+          "word": "unscored",
+          "score": null,
+          "rules_word": "none",
+          "model_word": "not_scored",
+          "set_by": "none",
+          "reasons": [],
+          "unknown_words": [],
+          "card_version": null
+        }
+      },
+      "model": {
+        "level": "not_scored",
+        "score": null,
+        "scored": false
+      },
+      "founder": null,
+      "factory": null,
+      "deployment": null,
+      "gas_wallets": [],
+      "pools": [],
+      "pools_found": null,
+      "pools_truncated": false,
+      "parties_truncated": false,
+      "pool_tokens": [],
+      "deployer": null,
+      "exposure": null,
+      "exchange_ends": [],
+      "not_read": []
+    },
+    "isError": false
   }
 }

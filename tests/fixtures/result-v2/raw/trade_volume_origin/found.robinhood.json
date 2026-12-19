@@ -5,15 +5,953 @@
   "recorded_on": "2026-12-19",
   "arguments": {
     "network": "robinhood",
-    "token": "0x0cf82166c2ca93ef16ed87e3239945953d71b789"
+    "token": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+    "as_of": "2026-12-05"
   },
   "reply": {
     "content": [
       {
         "type": "text",
-        "text": "The volume read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"} This is not \"no volume\"."
+        "text": "{\n  \"schema\": \"chain-insights.trade-volume-origin.v1\",\n  \"network\": \"robinhood\",\n  \"token\": \"0x5fc5360d0400a0fd4f2af552add042d716f1d168\",\n  \"resolution\": {\n    \"input\": \"0x5fc5360d0400a0fd4f2af552add042d716f1d168\",\n    \"contracts_with_symbol\": 1263,\n    \"copy_of_verified\": false,\n    \"verification_source\": \"uniswap,coingecko\",\n    \"others\": [\n      {\n        \"contract\": \"0x0a3b763d66c0e8c7555c986a3701e1dc1bf3954f\",\n        \"symbol\": \"USDG\",\n        \"verified\": false,\n        \"verification_source\": null,\n        \"first_seen_utc\": \"2026-06-05 08:49:57 UTC\",\n        \"swaps_30d\": null\n      },\n      {\n        \"contract\": \"0x68c39c4144e5cbd2226830c897f2677b19685631\",\n        \"symbol\": \"USDG\",\n        \"verified\": false,\n        \"verification_source\": null,\n        \"first_seen_utc\": \"2026-06-30 18:28:40 UTC\",\n        \"swaps_30d\": null\n      },\n      {\n        \"contract\": \"0x83bd0c579eaad92f2a6cb4b9e8267edbedaebf82\",\n        \"symbol\": \"USDG\",\n        \"verified\": false,\n        \"verification_source\": null,\n        \"first_seen_utc\": \"2026-07-01 18:54:44 UTC\",\n        \"swaps_30d\": null\n      }\n    ],\n    \"stopped\": null,\n    \"candidates\": [],\n    \"resolved_by\": \"given_address\",\n    \"symbol\": \"USDG\"\n  },\n  \"rules\": \"volume-origin@v1\",\n  \"window\": {\n    \"from_utc\": \"2026-11-06T00:00:00Z\",\n    \"to_utc\": \"2026-12-05T23:59:59Z\",\n    \"as_of\": \"2026-12-05\",\n    \"swaps\": 29752732,\n    \"wallets\": 245449,\n    \"volume_usd\": 25079396547.27,\n    \"unpriced_swaps\": 0,\n    \"closed_through\": \"2026-12-05\",\n    \"open_days\": [],\n    \"days_note\": \"Every day of the window is closed and summed in full (closed days run through 2026-12-05).\"\n  },\n  \"mix\": [\n    {\n      \"kind\": \"contract_trader\",\n      \"volume_share\": 0.368,\n      \"swap_share\": 0.6407,\n      \"wallets\": 40,\n      \"biggest\": [\n        {\n          \"address\": \"0x51c72848c68a965f66fa7a88855f9f7784502a7f\",\n          \"volume_usd\": 3576677186.54,\n          \"bought_usd\": 1785411255.11,\n          \"sold_usd\": 1791265931.44,\n          \"swaps\": 4499074\n        },\n        {\n          \"address\": \"0x2417c0170e63a1d41ec8d1d819b857f09e3d48bb\",\n          \"volume_usd\": 1398722029.69,\n          \"bought_usd\": 700199262.67,\n          \"sold_usd\": 698522767.03,\n          \"swaps\": 3859771\n        },\n        {\n          \"address\": \"0x000000000000a3d2e62895f55d5a4304d2f3c998\",\n          \"volume_usd\": 965862348.39,\n          \"bought_usd\": 477001601.19,\n          \"sold_usd\": 488860747.2,\n          \"swaps\": 1196756\n        }\n      ]\n    },\n    {\n      \"kind\": \"round_trip\",\n      \"volume_share\": 0.5005,\n      \"swap_share\": 0.0089,\n      \"wallets\": 4,\n      \"biggest\": [\n        {\n          \"address\": \"0x1890966740359cf8ee700c5687b3eab8fb0febff\",\n          \"volume_usd\": 12405232413.52,\n          \"bought_usd\": 6202589491.81,\n          \"sold_usd\": 6202642921.72,\n          \"swaps\": 2994\n        },\n        {\n          \"address\": \"0xcb4d2ebf88de5235723be83ef96ccc24af2df473\",\n          \"volume_usd\": 69814095.7,\n          \"bought_usd\": 34327474.96,\n          \"sold_usd\": 35486620.74,\n          \"swaps\": 88392\n        },\n        {\n          \"address\": \"0xe4a42541e0f1623539652d33c612e9aee950c827\",\n          \"volume_usd\": 47041604.71,\n          \"bought_usd\": 23460378.54,\n          \"sold_usd\": 23581226.17,\n          \"swaps\": 164526\n        }\n      ]\n    },\n    {\n      \"kind\": \"high_frequency\",\n      \"volume_share\": 0.0464,\n      \"swap_share\": 0.0169,\n      \"wallets\": 6,\n      \"biggest\": [\n        {\n          \"address\": \"0x1b184bf6610a4af9bdd272101037d4c1a9f9ff3c\",\n          \"volume_usd\": 877649130.85,\n          \"bought_usd\": 353809396.33,\n          \"sold_usd\": 523839734.52,\n          \"swaps\": 13933\n        },\n        {\n          \"address\": \"0x969f5efc408400048e921bd8d5b0a148167a77a9\",\n          \"volume_usd\": 145871165.06,\n          \"bought_usd\": 48987697.41,\n          \"sold_usd\": 96883467.64,\n          \"swaps\": 3950\n        },\n        {\n          \"address\": \"0x9f736f87e6293ac1bd9142e257dbfac8b7acf1ae\",\n          \"volume_usd\": 61762971.53,\n          \"bought_usd\": 58282813.81,\n          \"sold_usd\": 3480157.72,\n          \"swaps\": 169155\n        }\n      ]\n    },\n    {\n      \"kind\": \"tail\",\n      \"volume_share\": 0.0851,\n      \"swap_share\": 0.3335,\n      \"wallets\": 245399,\n      \"biggest\": []\n    }\n  ],\n  \"growth\": {\n    \"last_7_days\": {\n      \"from_date\": \"2026-11-28\",\n      \"to_date\": \"2026-12-05\",\n      \"swaps\": 7626237,\n      \"volume_usd\": 3006458377.6,\n      \"net_usd\": -57873618.57,\n      \"wallets\": 87016\n    },\n    \"prior_7_days\": {\n      \"from_date\": \"2026-11-21\",\n      \"to_date\": \"2026-11-27\",\n      \"swaps\": 7311686,\n      \"volume_usd\": 11985048453.57,\n      \"net_usd\": -76877911.26,\n      \"wallets\": 77034\n    },\n    \"volume_change\": -0.7491,\n    \"wallets_change\": 0.1296,\n    \"new_wallets_share\": 0.3614,\n    \"price_change\": -0.0001\n  },\n  \"concentration\": {\n    \"top_10_volume_share\": 0.8358,\n    \"top_50_volume_share\": 0.9149\n  },\n  \"liquidity\": {\n    \"scope\": \"lifetime\",\n    \"cycled_share\": null,\n    \"biggest\": []\n  },\n  \"net_flow\": {\n    \"days\": [\n      {\n        \"date\": \"2026-11-06\",\n        \"swaps\": 1051411,\n        \"bought_usd\": 279039763.75,\n        \"sold_usd\": 293831540.28,\n        \"net_usd\": -14791776.54,\n        \"price_usd\": 1.00014129725,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-07\",\n        \"swaps\": 337916,\n        \"bought_usd\": 94456817.14,\n        \"sold_usd\": 99420219.85,\n        \"net_usd\": -4963402.71,\n        \"price_usd\": 1,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-08\",\n        \"swaps\": 561471,\n        \"bought_usd\": 143062260.68,\n        \"sold_usd\": 142819226.14,\n        \"net_usd\": 243034.55,\n        \"price_usd\": 0.9999479700000001,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-09\",\n        \"swaps\": 988903,\n        \"bought_usd\": 290552100.48,\n        \"sold_usd\": 304387427.47,\n        \"net_usd\": -13835327,\n        \"price_usd\": 0.999889329,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-10\",\n        \"swaps\": 947540,\n        \"bought_usd\": 453550382.56,\n        \"sold_usd\": 469875502.17,\n        \"net_usd\": -16325119.62,\n        \"price_usd\": 0.999976830520234,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-11\",\n        \"swaps\": 859980,\n        \"bought_usd\": 388390925.11,\n        \"sold_usd\": 405751862.68,\n        \"net_usd\": -17360937.56,\n        \"price_usd\": 0.9999519195201367,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-12\",\n        \"swaps\": 930854,\n        \"bought_usd\": 361785007.66,\n        \"sold_usd\": 392368318.08,\n        \"net_usd\": -30583310.42,\n        \"price_usd\": 0.9999045094999999,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-13\",\n        \"swaps\": 1141731,\n        \"bought_usd\": 370262394.86,\n        \"sold_usd\": 371200900.19,\n        \"net_usd\": -938505.32,\n        \"price_usd\": 0.9998992069952326,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-14\",\n        \"swaps\": 1152263,\n        \"bought_usd\": 393832178.88,\n        \"sold_usd\": 390524541.47,\n        \"net_usd\": 3307637.41,\n        \"price_usd\": 0.9999290309999999,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-15\",\n        \"swaps\": 968840,\n        \"bought_usd\": 273920719.31,\n        \"sold_usd\": 283633561.05,\n        \"net_usd\": -9712841.74,\n        \"price_usd\": 0.9999347175000002,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-16\",\n        \"swaps\": 1022774,\n        \"bought_usd\": 412750309.68,\n        \"sold_usd\": 413341474.2,\n        \"net_usd\": -591164.52,\n        \"price_usd\": 0.9998485214839411,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-17\",\n        \"swaps\": 1034491,\n        \"bought_usd\": 293628742.64,\n        \"sold_usd\": 298459735.53,\n        \"net_usd\": -4830992.89,\n        \"price_usd\": 0.9999631811174028,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-18\",\n        \"swaps\": 943160,\n        \"bought_usd\": 374809150.86,\n        \"sold_usd\": 376077986.67,\n        \"net_usd\": -1268835.81,\n        \"price_usd\": 1.0000129680382808,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-19\",\n        \"swaps\": 1223046,\n        \"bought_usd\": 439305534.54,\n        \"sold_usd\": 443666838.26,\n        \"net_usd\": -4361303.73,\n        \"price_usd\": 0.9997988,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-20\",\n        \"swaps\": 1650429,\n        \"bought_usd\": 412597738.73,\n        \"sold_usd\": 420586555.17,\n        \"net_usd\": -7988816.44,\n        \"price_usd\": 0.9998907966056741,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-21\",\n        \"swaps\": 1168532,\n        \"bought_usd\": 341241012.23,\n        \"sold_usd\": 348719593.16,\n        \"net_usd\": -7478580.93,\n        \"price_usd\": 1.0000561869023488,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-22\",\n        \"swaps\": 710737,\n        \"bought_usd\": 322058058.44,\n        \"sold_usd\": 332295402.55,\n        \"net_usd\": -10237344.11,\n        \"price_usd\": 1.0001534123111013,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-23\",\n        \"swaps\": 1371158,\n        \"bought_usd\": 537275279.91,\n        \"sold_usd\": 545247752.07,\n        \"net_usd\": -7972472.17,\n        \"price_usd\": 1.0000487657920754,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-24\",\n        \"swaps\": 1175412,\n        \"bought_usd\": 3717396951.26,\n        \"sold_usd\": 3726245308.4,\n        \"net_usd\": -8848357.14,\n        \"price_usd\": 1.0000891628953972,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-25\",\n        \"swaps\": 1308094,\n        \"bought_usd\": 426687827.62,\n        \"sold_usd\": 430604101.94,\n        \"net_usd\": -3916274.32,\n        \"price_usd\": 0.9999577609406692,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-26\",\n        \"swaps\": 599554,\n        \"bought_usd\": 241668210.38,\n        \"sold_usd\": 267525652.78,\n        \"net_usd\": -25857442.4,\n        \"price_usd\": 1.0000980688860266,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-27\",\n        \"swaps\": 978199,\n        \"bought_usd\": 367757931.31,\n        \"sold_usd\": 380325371.51,\n        \"net_usd\": -12567440.2,\n        \"price_usd\": 1.000115093297292,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-28\",\n        \"swaps\": 389148,\n        \"bought_usd\": 188697965.16,\n        \"sold_usd\": 195182318.84,\n        \"net_usd\": -6484353.68,\n        \"price_usd\": 1.0001383408445947,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-29\",\n        \"swaps\": 614269,\n        \"bought_usd\": 137982723.84,\n        \"sold_usd\": 146949099.63,\n        \"net_usd\": -8966375.79,\n        \"price_usd\": 0.9999044435000001,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-11-30\",\n        \"swaps\": 1087577,\n        \"bought_usd\": 219369239.18,\n        \"sold_usd\": 229468177.09,\n        \"net_usd\": -10098937.91,\n        \"price_usd\": 1.0002817071545744,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-12-01\",\n        \"swaps\": 930704,\n        \"bought_usd\": 206803420.74,\n        \"sold_usd\": 213000000.71,\n        \"net_usd\": -6196579.97,\n        \"price_usd\": 1.0000550220562112,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-12-02\",\n        \"swaps\": 768172,\n        \"bought_usd\": 176225531.82,\n        \"sold_usd\": 183819447.9,\n        \"net_usd\": -7593916.08,\n        \"price_usd\": 1.0000342342998134,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-12-03\",\n        \"swaps\": 1392249,\n        \"bought_usd\": 248630643.53,\n        \"sold_usd\": 257613550.43,\n        \"net_usd\": -8982906.9,\n        \"price_usd\": 0.9999840218544792,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-12-04\",\n        \"swaps\": 1295662,\n        \"bought_usd\": 203728652.13,\n        \"sold_usd\": 212465090.03,\n        \"net_usd\": -8736437.9,\n        \"price_usd\": 0.9999029070000002,\n        \"day_state\": \"closed\"\n      },\n      {\n        \"date\": \"2026-12-05\",\n        \"swaps\": 1148456,\n        \"bought_usd\": 92854203.11,\n        \"sold_usd\": 93668313.46,\n        \"net_usd\": -814110.35,\n        \"price_usd\": 1.0000422516628669,\n        \"day_state\": \"closed\"\n      }\n    ],\n    \"net_7d\": -57873618.57,\n    \"net_30d\": -258753192.17,\n    \"net_buyers\": [\n      {\n        \"address\": \"0x9f736f87e6293ac1bd9142e257dbfac8b7acf1ae\",\n        \"bought_usd\": 58282813.81,\n        \"sold_usd\": 3480157.72,\n        \"net_usd\": 54802656.08,\n        \"swaps\": 169155,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xd94b08633ac67224c8e63b1949db29b250dbe3b8\",\n        \"bought_usd\": 44871771.6,\n        \"sold_usd\": 0,\n        \"net_usd\": 44871771.6,\n        \"swaps\": 23032,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x3fbc2beeec0647ac3999c67bc4ea3a3dd6a4fb85\",\n        \"bought_usd\": 43830192.49,\n        \"sold_usd\": 22107263.15,\n        \"net_usd\": 21722929.34,\n        \"swaps\": 45085,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x71f314ed3f2f6d5f9eff100bdcb0596d57bb5781\",\n        \"bought_usd\": 67257904.86,\n        \"sold_usd\": 60691385.15,\n        \"net_usd\": 6566519.7,\n        \"swaps\": 259475,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x204faca1764b154221e35c0d20abb3c525710498\",\n        \"bought_usd\": 7320617.86,\n        \"sold_usd\": 2827063.37,\n        \"net_usd\": 4493554.49,\n        \"swaps\": 25256,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xb63cecf4aa3f0e31bd58496b2487e9ce3521b8b3\",\n        \"bought_usd\": 9169100.6,\n        \"sold_usd\": 5545410.4,\n        \"net_usd\": 3623690.21,\n        \"swaps\": 76939,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x97f6b9b75fec8bf6ea173c755a8d62c3c5cdecd5\",\n        \"bought_usd\": 4073426.59,\n        \"sold_usd\": 563159.58,\n        \"net_usd\": 3510267.01,\n        \"swaps\": 1348,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xccfc435502ca408b5ab30b26be247d6786b89b97\",\n        \"bought_usd\": 3603925.76,\n        \"sold_usd\": 680255.82,\n        \"net_usd\": 2923669.94,\n        \"swaps\": 3312,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x41c6df751b349126fde6652ff4e17e1ae21d0f90\",\n        \"bought_usd\": 4157649.08,\n        \"sold_usd\": 1494636.4,\n        \"net_usd\": 2663012.68,\n        \"swaps\": 6043,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x5b0dbd62f7639bef7a1ae1c4ff9408105946a9b9\",\n        \"bought_usd\": 2123064.99,\n        \"sold_usd\": 196665.88,\n        \"net_usd\": 1926399.11,\n        \"swaps\": 38,\n        \"kind\": \"spread\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x7c4c7ac39f3db79b10400b17a2f67dd6a4e9fec3\",\n        \"bought_usd\": 145759068.02,\n        \"sold_usd\": 144010839.86,\n        \"net_usd\": 1748228.16,\n        \"swaps\": 670534,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x2417c0170e63a1d41ec8d1d819b857f09e3d48bb\",\n        \"bought_usd\": 700199262.67,\n        \"sold_usd\": 698522767.03,\n        \"net_usd\": 1676495.64,\n        \"swaps\": 3859771,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x5feea8f691be66225cb7add010d9ec04333f2289\",\n        \"bought_usd\": 10754989.76,\n        \"sold_usd\": 9106633.93,\n        \"net_usd\": 1648355.83,\n        \"swaps\": 22087,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xf901ff6f7514a7845e44005a89676cd60bebaf17\",\n        \"bought_usd\": 1477231.53,\n        \"sold_usd\": 2991.92,\n        \"net_usd\": 1474239.62,\n        \"swaps\": 5422,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xf555dab419429aa7a66065df7e8e513114c7f4af\",\n        \"bought_usd\": 7194890.78,\n        \"sold_usd\": 5732250.75,\n        \"net_usd\": 1462640.03,\n        \"swaps\": 8770,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xa14bdd7411f8396559fd554a7c4dc2e8b7c662b3\",\n        \"bought_usd\": 1465877.43,\n        \"sold_usd\": 11264.01,\n        \"net_usd\": 1454613.42,\n        \"swaps\": 1354,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xb477751b76cf82d00a686a1232f5fcd772414af3\",\n        \"bought_usd\": 2128185.04,\n        \"sold_usd\": 850850.4,\n        \"net_usd\": 1277334.65,\n        \"swaps\": 26638,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xfe29135a34921c73026839bbed5982033ad4bc2c\",\n        \"bought_usd\": 12119532.85,\n        \"sold_usd\": 10904244.81,\n        \"net_usd\": 1215288.04,\n        \"swaps\": 27303,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xc2eedf3bc7f93366c00c6074df0e6f122fa2445c\",\n        \"bought_usd\": 4982302.76,\n        \"sold_usd\": 3836306.41,\n        \"net_usd\": 1145996.36,\n        \"swaps\": 6479,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xd0d08887e8a5b16049534a7f3fc1de92848f5bea\",\n        \"bought_usd\": 6791805.4,\n        \"sold_usd\": 5656612.2,\n        \"net_usd\": 1135193.21,\n        \"swaps\": 44122,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xb300000b72deaeb607a12d5f54773d1c19c7028d\",\n        \"bought_usd\": 1948064,\n        \"sold_usd\": 813936.85,\n        \"net_usd\": 1134127.15,\n        \"swaps\": 5951,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x663dc15d3c1ac63ff12e45ab68fea3f0a883c251\",\n        \"bought_usd\": 3438888.5,\n        \"sold_usd\": 2325351.09,\n        \"net_usd\": 1113537.41,\n        \"swaps\": 18259,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xc3c2043e9d3b2e549b1c2fa0dd594852d233820f\",\n        \"bought_usd\": 15094529.57,\n        \"sold_usd\": 13993085.66,\n        \"net_usd\": 1101443.9,\n        \"swaps\": 10145,\n        \"kind\": \"round_trip\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xd9ca4f2e423779240d016da7d3b5cb7c3679cb13\",\n        \"bought_usd\": 1177394.52,\n        \"sold_usd\": 98938.25,\n        \"net_usd\": 1078456.27,\n        \"swaps\": 3277,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x0b5748af9a52e09cd7bb2d66b2318b3b22c21295\",\n        \"bought_usd\": 3791439.28,\n        \"sold_usd\": 2718921.7,\n        \"net_usd\": 1072517.58,\n        \"swaps\": 26267,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      }\n    ],\n    \"net_sellers\": [\n      {\n        \"address\": \"0x1b184bf6610a4af9bdd272101037d4c1a9f9ff3c\",\n        \"bought_usd\": 353809396.33,\n        \"sold_usd\": 523839734.52,\n        \"net_usd\": -170030338.19,\n        \"swaps\": 13933,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x203bffa697bee74d39d255c1c028e3efa689b5f7\",\n        \"bought_usd\": 20937948.77,\n        \"sold_usd\": 118998540.26,\n        \"net_usd\": -98060591.49,\n        \"swaps\": 234890,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x969f5efc408400048e921bd8d5b0a148167a77a9\",\n        \"bought_usd\": 48987697.41,\n        \"sold_usd\": 96883467.64,\n        \"net_usd\": -47895770.23,\n        \"swaps\": 3950,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xad9b5c0ea95cf998c1a31aaa8ac7a24de94bee69\",\n        \"bought_usd\": 0,\n        \"sold_usd\": 34730866.83,\n        \"net_usd\": -34730866.83,\n        \"swaps\": 4434,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xf70da97812cb96acdf810712aa562db8dfa3dbef\",\n        \"bought_usd\": 446896.11,\n        \"sold_usd\": 34698059.42,\n        \"net_usd\": -34251163.31,\n        \"swaps\": 267397,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xc9a1dcff54632b408f2b0e048d8b7d3261697144\",\n        \"bought_usd\": 3849057.95,\n        \"sold_usd\": 27525668.86,\n        \"net_usd\": -23676610.91,\n        \"swaps\": 25344,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010\",\n        \"bought_usd\": 753212.96,\n        \"sold_usd\": 19114845.59,\n        \"net_usd\": -18361632.63,\n        \"swaps\": 17911,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x7dec8663bc55f3419a130fac7a7209b959ed8d90\",\n        \"bought_usd\": 162056224.82,\n        \"sold_usd\": 173940567.57,\n        \"net_usd\": -11884342.75,\n        \"swaps\": 997169,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x000000000000a3d2e62895f55d5a4304d2f3c998\",\n        \"bought_usd\": 477001601.19,\n        \"sold_usd\": 488860747.2,\n        \"net_usd\": -11859146.01,\n        \"swaps\": 1196756,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x649dd716cdcddc9d308890c9d727d493e868901d\",\n        \"bought_usd\": 39757459.83,\n        \"sold_usd\": 46903834.63,\n        \"net_usd\": -7146374.8,\n        \"swaps\": 294769,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x006102b16a04c20306a28b652745d3973d7d24fa\",\n        \"bought_usd\": 4695382.19,\n        \"sold_usd\": 11370885.38,\n        \"net_usd\": -6675503.19,\n        \"swaps\": 48649,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x20f92a87b4de2d18ca14e2163743a02f3dca7d20\",\n        \"bought_usd\": 6493.51,\n        \"sold_usd\": 6443372.77,\n        \"net_usd\": -6436879.26,\n        \"swaps\": 1217,\n        \"kind\": \"spread\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x82c743dfff69b5cedad161aaa9f4924c56cd8a35\",\n        \"bought_usd\": 0,\n        \"sold_usd\": 5986796.91,\n        \"net_usd\": -5986796.91,\n        \"swaps\": 29428,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x51c72848c68a965f66fa7a88855f9f7784502a7f\",\n        \"bought_usd\": 1785411255.11,\n        \"sold_usd\": 1791265931.44,\n        \"net_usd\": -5854676.33,\n        \"swaps\": 4499074,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0xe8852602f84e04e284286d8db01a41edd0ccefb0\",\n        \"bought_usd\": 7703820.57,\n        \"sold_usd\": 12231367.63,\n        \"net_usd\": -4527547.07,\n        \"swaps\": 100307,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x555ce236c0220695b68341bc48c68d52210cc35b\",\n        \"bought_usd\": 68.94,\n        \"sold_usd\": 3966019.58,\n        \"net_usd\": -3965950.64,\n        \"swaps\": 4717,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xc33acc93942105c57602e59e8e448c20ba718a85\",\n        \"bought_usd\": 236354733.11,\n        \"sold_usd\": 240192479.96,\n        \"net_usd\": -3837746.85,\n        \"swaps\": 1533803,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x5399d94d2cab7c252a6034042e1917a0e5e17a18\",\n        \"bought_usd\": 2.01,\n        \"sold_usd\": 3764326.9,\n        \"net_usd\": -3764324.89,\n        \"swaps\": 102122,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x04822ea321a0dee6f40656172f29312104855d66\",\n        \"bought_usd\": 0,\n        \"sold_usd\": 3093118.29,\n        \"net_usd\": -3093118.29,\n        \"swaps\": 252,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xa7d8384dadbe14a0cbe51e24098ce3c05220c164\",\n        \"bought_usd\": 0,\n        \"sold_usd\": 2992478.35,\n        \"net_usd\": -2992478.35,\n        \"swaps\": 6529,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0xe6eeda550918638529c6cf2ea14f9ea0572d6f88\",\n        \"bought_usd\": 706665.7,\n        \"sold_usd\": 3320870.15,\n        \"net_usd\": -2614204.45,\n        \"swaps\": 12503,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x9c6bb5a227e5acdd994c4fdc9dc400781a25e4d4\",\n        \"bought_usd\": 290359.71,\n        \"sold_usd\": 2675618.55,\n        \"net_usd\": -2385258.84,\n        \"swaps\": 17662,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x7ddbd3952d9fd58cc7d344ad0931d08db072114a\",\n        \"bought_usd\": 8887927.21,\n        \"sold_usd\": 10724527.46,\n        \"net_usd\": -1836600.25,\n        \"swaps\": 36488,\n        \"kind\": \"contract_trader\",\n        \"in_top_50\": true\n      },\n      {\n        \"address\": \"0x1f0a7e967626acd6d67ae98cdb28dfa811651161\",\n        \"bought_usd\": 15228.05,\n        \"sold_usd\": 1834660.79,\n        \"net_usd\": -1819432.74,\n        \"swaps\": 1455,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      },\n      {\n        \"address\": \"0x67fe2947651203a31f8cbe3c235adff0a4be376d\",\n        \"bought_usd\": 20657.76,\n        \"sold_usd\": 1798818.41,\n        \"net_usd\": -1778160.65,\n        \"swaps\": 5712,\n        \"kind\": \"high_frequency\",\n        \"in_top_50\": false\n      }\n    ]\n  },\n  \"totals\": {\n    \"swaps\": 29752732,\n    \"wallets\": 245449,\n    \"volume_usd\": 25079396547.27,\n    \"net_usd\": -258753192.17,\n    \"liquidity_added_usd\": null,\n    \"liquidity_removed_usd\": null,\n    \"source\": \"full sums over every swap of the window (TokenWindow, TokenDay) and one sum over every liquidity link of the token; never a sum of listed rows\"\n  },\n  \"not_read\": [\n    {\n      \"part\": \"liquidity_total\",\n      \"code\": \"not_served\",\n      \"reason\": \"free_unit_budget_exhausted\"\n    },\n    {\n      \"part\": \"liquidity_removed_total\",\n      \"code\": \"not_served\",\n      \"reason\": \"free_unit_budget_exhausted\"\n    },\n    {\n      \"part\": \"pools\",\n      \"code\": \"not_served\",\n      \"reason\": \"free_unit_budget_exhausted\"\n    }\n  ]\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.trade-volume-origin.v1",
+      "network": "robinhood",
+      "token": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+      "resolution": {
+        "input": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+        "contracts_with_symbol": 1263,
+        "copy_of_verified": false,
+        "verification_source": "uniswap,coingecko",
+        "others": [
+          {
+            "contract": "0x0a3b763d66c0e8c7555c986a3701e1dc1bf3954f",
+            "symbol": "USDG",
+            "verified": false,
+            "verification_source": null,
+            "first_seen_utc": "2026-06-05 08:49:57 UTC",
+            "swaps_30d": null
+          },
+          {
+            "contract": "0x68c39c4144e5cbd2226830c897f2677b19685631",
+            "symbol": "USDG",
+            "verified": false,
+            "verification_source": null,
+            "first_seen_utc": "2026-06-30 18:28:40 UTC",
+            "swaps_30d": null
+          },
+          {
+            "contract": "0x83bd0c579eaad92f2a6cb4b9e8267edbedaebf82",
+            "symbol": "USDG",
+            "verified": false,
+            "verification_source": null,
+            "first_seen_utc": "2026-07-01 18:54:44 UTC",
+            "swaps_30d": null
+          }
+        ],
+        "stopped": null,
+        "candidates": [],
+        "resolved_by": "given_address",
+        "symbol": "USDG"
+      },
+      "rules": "volume-origin@v1",
+      "window": {
+        "from_utc": "2026-11-06T00:00:00Z",
+        "to_utc": "2026-12-05T23:59:59Z",
+        "as_of": "2026-12-05",
+        "swaps": 29752732,
+        "wallets": 245449,
+        "volume_usd": 25079396547.27,
+        "unpriced_swaps": 0,
+        "closed_through": "2026-12-05",
+        "open_days": [],
+        "days_note": "Every day of the window is closed and summed in full (closed days run through 2026-12-05)."
+      },
+      "mix": [
+        {
+          "kind": "contract_trader",
+          "volume_share": 0.368,
+          "swap_share": 0.6407,
+          "wallets": 40,
+          "biggest": [
+            {
+              "address": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+              "volume_usd": 3576677186.54,
+              "bought_usd": 1785411255.11,
+              "sold_usd": 1791265931.44,
+              "swaps": 4499074
+            },
+            {
+              "address": "0x2417c0170e63a1d41ec8d1d819b857f09e3d48bb",
+              "volume_usd": 1398722029.69,
+              "bought_usd": 700199262.67,
+              "sold_usd": 698522767.03,
+              "swaps": 3859771
+            },
+            {
+              "address": "0x000000000000a3d2e62895f55d5a4304d2f3c998",
+              "volume_usd": 965862348.39,
+              "bought_usd": 477001601.19,
+              "sold_usd": 488860747.2,
+              "swaps": 1196756
+            }
+          ]
+        },
+        {
+          "kind": "round_trip",
+          "volume_share": 0.5005,
+          "swap_share": 0.0089,
+          "wallets": 4,
+          "biggest": [
+            {
+              "address": "0x1890966740359cf8ee700c5687b3eab8fb0febff",
+              "volume_usd": 12405232413.52,
+              "bought_usd": 6202589491.81,
+              "sold_usd": 6202642921.72,
+              "swaps": 2994
+            },
+            {
+              "address": "0xcb4d2ebf88de5235723be83ef96ccc24af2df473",
+              "volume_usd": 69814095.7,
+              "bought_usd": 34327474.96,
+              "sold_usd": 35486620.74,
+              "swaps": 88392
+            },
+            {
+              "address": "0xe4a42541e0f1623539652d33c612e9aee950c827",
+              "volume_usd": 47041604.71,
+              "bought_usd": 23460378.54,
+              "sold_usd": 23581226.17,
+              "swaps": 164526
+            }
+          ]
+        },
+        {
+          "kind": "high_frequency",
+          "volume_share": 0.0464,
+          "swap_share": 0.0169,
+          "wallets": 6,
+          "biggest": [
+            {
+              "address": "0x1b184bf6610a4af9bdd272101037d4c1a9f9ff3c",
+              "volume_usd": 877649130.85,
+              "bought_usd": 353809396.33,
+              "sold_usd": 523839734.52,
+              "swaps": 13933
+            },
+            {
+              "address": "0x969f5efc408400048e921bd8d5b0a148167a77a9",
+              "volume_usd": 145871165.06,
+              "bought_usd": 48987697.41,
+              "sold_usd": 96883467.64,
+              "swaps": 3950
+            },
+            {
+              "address": "0x9f736f87e6293ac1bd9142e257dbfac8b7acf1ae",
+              "volume_usd": 61762971.53,
+              "bought_usd": 58282813.81,
+              "sold_usd": 3480157.72,
+              "swaps": 169155
+            }
+          ]
+        },
+        {
+          "kind": "tail",
+          "volume_share": 0.0851,
+          "swap_share": 0.3335,
+          "wallets": 245399,
+          "biggest": []
+        }
+      ],
+      "growth": {
+        "last_7_days": {
+          "from_date": "2026-11-28",
+          "to_date": "2026-12-05",
+          "swaps": 7626237,
+          "volume_usd": 3006458377.6,
+          "net_usd": -57873618.57,
+          "wallets": 87016
+        },
+        "prior_7_days": {
+          "from_date": "2026-11-21",
+          "to_date": "2026-11-27",
+          "swaps": 7311686,
+          "volume_usd": 11985048453.57,
+          "net_usd": -76877911.26,
+          "wallets": 77034
+        },
+        "volume_change": -0.7491,
+        "wallets_change": 0.1296,
+        "new_wallets_share": 0.3614,
+        "price_change": -0.0001
+      },
+      "concentration": {
+        "top_10_volume_share": 0.8358,
+        "top_50_volume_share": 0.9149
+      },
+      "liquidity": {
+        "scope": "lifetime",
+        "cycled_share": null,
+        "biggest": []
+      },
+      "net_flow": {
+        "days": [
+          {
+            "date": "2026-11-06",
+            "swaps": 1051411,
+            "bought_usd": 279039763.75,
+            "sold_usd": 293831540.28,
+            "net_usd": -14791776.54,
+            "price_usd": 1.00014129725,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-07",
+            "swaps": 337916,
+            "bought_usd": 94456817.14,
+            "sold_usd": 99420219.85,
+            "net_usd": -4963402.71,
+            "price_usd": 1,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-08",
+            "swaps": 561471,
+            "bought_usd": 143062260.68,
+            "sold_usd": 142819226.14,
+            "net_usd": 243034.55,
+            "price_usd": 0.9999479700000001,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-09",
+            "swaps": 988903,
+            "bought_usd": 290552100.48,
+            "sold_usd": 304387427.47,
+            "net_usd": -13835327,
+            "price_usd": 0.999889329,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-10",
+            "swaps": 947540,
+            "bought_usd": 453550382.56,
+            "sold_usd": 469875502.17,
+            "net_usd": -16325119.62,
+            "price_usd": 0.999976830520234,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-11",
+            "swaps": 859980,
+            "bought_usd": 388390925.11,
+            "sold_usd": 405751862.68,
+            "net_usd": -17360937.56,
+            "price_usd": 0.9999519195201367,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-12",
+            "swaps": 930854,
+            "bought_usd": 361785007.66,
+            "sold_usd": 392368318.08,
+            "net_usd": -30583310.42,
+            "price_usd": 0.9999045094999999,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-13",
+            "swaps": 1141731,
+            "bought_usd": 370262394.86,
+            "sold_usd": 371200900.19,
+            "net_usd": -938505.32,
+            "price_usd": 0.9998992069952326,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-14",
+            "swaps": 1152263,
+            "bought_usd": 393832178.88,
+            "sold_usd": 390524541.47,
+            "net_usd": 3307637.41,
+            "price_usd": 0.9999290309999999,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-15",
+            "swaps": 968840,
+            "bought_usd": 273920719.31,
+            "sold_usd": 283633561.05,
+            "net_usd": -9712841.74,
+            "price_usd": 0.9999347175000002,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-16",
+            "swaps": 1022774,
+            "bought_usd": 412750309.68,
+            "sold_usd": 413341474.2,
+            "net_usd": -591164.52,
+            "price_usd": 0.9998485214839411,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-17",
+            "swaps": 1034491,
+            "bought_usd": 293628742.64,
+            "sold_usd": 298459735.53,
+            "net_usd": -4830992.89,
+            "price_usd": 0.9999631811174028,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-18",
+            "swaps": 943160,
+            "bought_usd": 374809150.86,
+            "sold_usd": 376077986.67,
+            "net_usd": -1268835.81,
+            "price_usd": 1.0000129680382808,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-19",
+            "swaps": 1223046,
+            "bought_usd": 439305534.54,
+            "sold_usd": 443666838.26,
+            "net_usd": -4361303.73,
+            "price_usd": 0.9997988,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-20",
+            "swaps": 1650429,
+            "bought_usd": 412597738.73,
+            "sold_usd": 420586555.17,
+            "net_usd": -7988816.44,
+            "price_usd": 0.9998907966056741,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-21",
+            "swaps": 1168532,
+            "bought_usd": 341241012.23,
+            "sold_usd": 348719593.16,
+            "net_usd": -7478580.93,
+            "price_usd": 1.0000561869023488,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-22",
+            "swaps": 710737,
+            "bought_usd": 322058058.44,
+            "sold_usd": 332295402.55,
+            "net_usd": -10237344.11,
+            "price_usd": 1.0001534123111013,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-23",
+            "swaps": 1371158,
+            "bought_usd": 537275279.91,
+            "sold_usd": 545247752.07,
+            "net_usd": -7972472.17,
+            "price_usd": 1.0000487657920754,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-24",
+            "swaps": 1175412,
+            "bought_usd": 3717396951.26,
+            "sold_usd": 3726245308.4,
+            "net_usd": -8848357.14,
+            "price_usd": 1.0000891628953972,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-25",
+            "swaps": 1308094,
+            "bought_usd": 426687827.62,
+            "sold_usd": 430604101.94,
+            "net_usd": -3916274.32,
+            "price_usd": 0.9999577609406692,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-26",
+            "swaps": 599554,
+            "bought_usd": 241668210.38,
+            "sold_usd": 267525652.78,
+            "net_usd": -25857442.4,
+            "price_usd": 1.0000980688860266,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-27",
+            "swaps": 978199,
+            "bought_usd": 367757931.31,
+            "sold_usd": 380325371.51,
+            "net_usd": -12567440.2,
+            "price_usd": 1.000115093297292,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-28",
+            "swaps": 389148,
+            "bought_usd": 188697965.16,
+            "sold_usd": 195182318.84,
+            "net_usd": -6484353.68,
+            "price_usd": 1.0001383408445947,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-29",
+            "swaps": 614269,
+            "bought_usd": 137982723.84,
+            "sold_usd": 146949099.63,
+            "net_usd": -8966375.79,
+            "price_usd": 0.9999044435000001,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-11-30",
+            "swaps": 1087577,
+            "bought_usd": 219369239.18,
+            "sold_usd": 229468177.09,
+            "net_usd": -10098937.91,
+            "price_usd": 1.0002817071545744,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-12-01",
+            "swaps": 930704,
+            "bought_usd": 206803420.74,
+            "sold_usd": 213000000.71,
+            "net_usd": -6196579.97,
+            "price_usd": 1.0000550220562112,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-12-02",
+            "swaps": 768172,
+            "bought_usd": 176225531.82,
+            "sold_usd": 183819447.9,
+            "net_usd": -7593916.08,
+            "price_usd": 1.0000342342998134,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-12-03",
+            "swaps": 1392249,
+            "bought_usd": 248630643.53,
+            "sold_usd": 257613550.43,
+            "net_usd": -8982906.9,
+            "price_usd": 0.9999840218544792,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-12-04",
+            "swaps": 1295662,
+            "bought_usd": 203728652.13,
+            "sold_usd": 212465090.03,
+            "net_usd": -8736437.9,
+            "price_usd": 0.9999029070000002,
+            "day_state": "closed"
+          },
+          {
+            "date": "2026-12-05",
+            "swaps": 1148456,
+            "bought_usd": 92854203.11,
+            "sold_usd": 93668313.46,
+            "net_usd": -814110.35,
+            "price_usd": 1.0000422516628669,
+            "day_state": "closed"
+          }
+        ],
+        "net_7d": -57873618.57,
+        "net_30d": -258753192.17,
+        "net_buyers": [
+          {
+            "address": "0x9f736f87e6293ac1bd9142e257dbfac8b7acf1ae",
+            "bought_usd": 58282813.81,
+            "sold_usd": 3480157.72,
+            "net_usd": 54802656.08,
+            "swaps": 169155,
+            "kind": "high_frequency",
+            "in_top_50": true
+          },
+          {
+            "address": "0xd94b08633ac67224c8e63b1949db29b250dbe3b8",
+            "bought_usd": 44871771.6,
+            "sold_usd": 0,
+            "net_usd": 44871771.6,
+            "swaps": 23032,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x3fbc2beeec0647ac3999c67bc4ea3a3dd6a4fb85",
+            "bought_usd": 43830192.49,
+            "sold_usd": 22107263.15,
+            "net_usd": 21722929.34,
+            "swaps": 45085,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x71f314ed3f2f6d5f9eff100bdcb0596d57bb5781",
+            "bought_usd": 67257904.86,
+            "sold_usd": 60691385.15,
+            "net_usd": 6566519.7,
+            "swaps": 259475,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x204faca1764b154221e35c0d20abb3c525710498",
+            "bought_usd": 7320617.86,
+            "sold_usd": 2827063.37,
+            "net_usd": 4493554.49,
+            "swaps": 25256,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0xb63cecf4aa3f0e31bd58496b2487e9ce3521b8b3",
+            "bought_usd": 9169100.6,
+            "sold_usd": 5545410.4,
+            "net_usd": 3623690.21,
+            "swaps": 76939,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0x97f6b9b75fec8bf6ea173c755a8d62c3c5cdecd5",
+            "bought_usd": 4073426.59,
+            "sold_usd": 563159.58,
+            "net_usd": 3510267.01,
+            "swaps": 1348,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0xccfc435502ca408b5ab30b26be247d6786b89b97",
+            "bought_usd": 3603925.76,
+            "sold_usd": 680255.82,
+            "net_usd": 2923669.94,
+            "swaps": 3312,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0x41c6df751b349126fde6652ff4e17e1ae21d0f90",
+            "bought_usd": 4157649.08,
+            "sold_usd": 1494636.4,
+            "net_usd": 2663012.68,
+            "swaps": 6043,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0x5b0dbd62f7639bef7a1ae1c4ff9408105946a9b9",
+            "bought_usd": 2123064.99,
+            "sold_usd": 196665.88,
+            "net_usd": 1926399.11,
+            "swaps": 38,
+            "kind": "spread",
+            "in_top_50": false
+          },
+          {
+            "address": "0x7c4c7ac39f3db79b10400b17a2f67dd6a4e9fec3",
+            "bought_usd": 145759068.02,
+            "sold_usd": 144010839.86,
+            "net_usd": 1748228.16,
+            "swaps": 670534,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x2417c0170e63a1d41ec8d1d819b857f09e3d48bb",
+            "bought_usd": 700199262.67,
+            "sold_usd": 698522767.03,
+            "net_usd": 1676495.64,
+            "swaps": 3859771,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x5feea8f691be66225cb7add010d9ec04333f2289",
+            "bought_usd": 10754989.76,
+            "sold_usd": 9106633.93,
+            "net_usd": 1648355.83,
+            "swaps": 22087,
+            "kind": "high_frequency",
+            "in_top_50": true
+          },
+          {
+            "address": "0xf901ff6f7514a7845e44005a89676cd60bebaf17",
+            "bought_usd": 1477231.53,
+            "sold_usd": 2991.92,
+            "net_usd": 1474239.62,
+            "swaps": 5422,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0xf555dab419429aa7a66065df7e8e513114c7f4af",
+            "bought_usd": 7194890.78,
+            "sold_usd": 5732250.75,
+            "net_usd": 1462640.03,
+            "swaps": 8770,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0xa14bdd7411f8396559fd554a7c4dc2e8b7c662b3",
+            "bought_usd": 1465877.43,
+            "sold_usd": 11264.01,
+            "net_usd": 1454613.42,
+            "swaps": 1354,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0xb477751b76cf82d00a686a1232f5fcd772414af3",
+            "bought_usd": 2128185.04,
+            "sold_usd": 850850.4,
+            "net_usd": 1277334.65,
+            "swaps": 26638,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0xfe29135a34921c73026839bbed5982033ad4bc2c",
+            "bought_usd": 12119532.85,
+            "sold_usd": 10904244.81,
+            "net_usd": 1215288.04,
+            "swaps": 27303,
+            "kind": "high_frequency",
+            "in_top_50": true
+          },
+          {
+            "address": "0xc2eedf3bc7f93366c00c6074df0e6f122fa2445c",
+            "bought_usd": 4982302.76,
+            "sold_usd": 3836306.41,
+            "net_usd": 1145996.36,
+            "swaps": 6479,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0xd0d08887e8a5b16049534a7f3fc1de92848f5bea",
+            "bought_usd": 6791805.4,
+            "sold_usd": 5656612.2,
+            "net_usd": 1135193.21,
+            "swaps": 44122,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0xb300000b72deaeb607a12d5f54773d1c19c7028d",
+            "bought_usd": 1948064,
+            "sold_usd": 813936.85,
+            "net_usd": 1134127.15,
+            "swaps": 5951,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0x663dc15d3c1ac63ff12e45ab68fea3f0a883c251",
+            "bought_usd": 3438888.5,
+            "sold_usd": 2325351.09,
+            "net_usd": 1113537.41,
+            "swaps": 18259,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0xc3c2043e9d3b2e549b1c2fa0dd594852d233820f",
+            "bought_usd": 15094529.57,
+            "sold_usd": 13993085.66,
+            "net_usd": 1101443.9,
+            "swaps": 10145,
+            "kind": "round_trip",
+            "in_top_50": true
+          },
+          {
+            "address": "0xd9ca4f2e423779240d016da7d3b5cb7c3679cb13",
+            "bought_usd": 1177394.52,
+            "sold_usd": 98938.25,
+            "net_usd": 1078456.27,
+            "swaps": 3277,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0x0b5748af9a52e09cd7bb2d66b2318b3b22c21295",
+            "bought_usd": 3791439.28,
+            "sold_usd": 2718921.7,
+            "net_usd": 1072517.58,
+            "swaps": 26267,
+            "kind": "high_frequency",
+            "in_top_50": false
+          }
+        ],
+        "net_sellers": [
+          {
+            "address": "0x1b184bf6610a4af9bdd272101037d4c1a9f9ff3c",
+            "bought_usd": 353809396.33,
+            "sold_usd": 523839734.52,
+            "net_usd": -170030338.19,
+            "swaps": 13933,
+            "kind": "high_frequency",
+            "in_top_50": true
+          },
+          {
+            "address": "0x203bffa697bee74d39d255c1c028e3efa689b5f7",
+            "bought_usd": 20937948.77,
+            "sold_usd": 118998540.26,
+            "net_usd": -98060591.49,
+            "swaps": 234890,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x969f5efc408400048e921bd8d5b0a148167a77a9",
+            "bought_usd": 48987697.41,
+            "sold_usd": 96883467.64,
+            "net_usd": -47895770.23,
+            "swaps": 3950,
+            "kind": "high_frequency",
+            "in_top_50": true
+          },
+          {
+            "address": "0xad9b5c0ea95cf998c1a31aaa8ac7a24de94bee69",
+            "bought_usd": 0,
+            "sold_usd": 34730866.83,
+            "net_usd": -34730866.83,
+            "swaps": 4434,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+            "bought_usd": 446896.11,
+            "sold_usd": 34698059.42,
+            "net_usd": -34251163.31,
+            "swaps": 267397,
+            "kind": "high_frequency",
+            "in_top_50": true
+          },
+          {
+            "address": "0xc9a1dcff54632b408f2b0e048d8b7d3261697144",
+            "bought_usd": 3849057.95,
+            "sold_usd": 27525668.86,
+            "net_usd": -23676610.91,
+            "swaps": 25344,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x9d53d5e3bd5e8d4cbfa6db1ca238aea02e651010",
+            "bought_usd": 753212.96,
+            "sold_usd": 19114845.59,
+            "net_usd": -18361632.63,
+            "swaps": 17911,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x7dec8663bc55f3419a130fac7a7209b959ed8d90",
+            "bought_usd": 162056224.82,
+            "sold_usd": 173940567.57,
+            "net_usd": -11884342.75,
+            "swaps": 997169,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x000000000000a3d2e62895f55d5a4304d2f3c998",
+            "bought_usd": 477001601.19,
+            "sold_usd": 488860747.2,
+            "net_usd": -11859146.01,
+            "swaps": 1196756,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x649dd716cdcddc9d308890c9d727d493e868901d",
+            "bought_usd": 39757459.83,
+            "sold_usd": 46903834.63,
+            "net_usd": -7146374.8,
+            "swaps": 294769,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x006102b16a04c20306a28b652745d3973d7d24fa",
+            "bought_usd": 4695382.19,
+            "sold_usd": 11370885.38,
+            "net_usd": -6675503.19,
+            "swaps": 48649,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0x20f92a87b4de2d18ca14e2163743a02f3dca7d20",
+            "bought_usd": 6493.51,
+            "sold_usd": 6443372.77,
+            "net_usd": -6436879.26,
+            "swaps": 1217,
+            "kind": "spread",
+            "in_top_50": false
+          },
+          {
+            "address": "0x82c743dfff69b5cedad161aaa9f4924c56cd8a35",
+            "bought_usd": 0,
+            "sold_usd": 5986796.91,
+            "net_usd": -5986796.91,
+            "swaps": 29428,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+            "bought_usd": 1785411255.11,
+            "sold_usd": 1791265931.44,
+            "net_usd": -5854676.33,
+            "swaps": 4499074,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0xe8852602f84e04e284286d8db01a41edd0ccefb0",
+            "bought_usd": 7703820.57,
+            "sold_usd": 12231367.63,
+            "net_usd": -4527547.07,
+            "swaps": 100307,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x555ce236c0220695b68341bc48c68d52210cc35b",
+            "bought_usd": 68.94,
+            "sold_usd": 3966019.58,
+            "net_usd": -3965950.64,
+            "swaps": 4717,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0xc33acc93942105c57602e59e8e448c20ba718a85",
+            "bought_usd": 236354733.11,
+            "sold_usd": 240192479.96,
+            "net_usd": -3837746.85,
+            "swaps": 1533803,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x5399d94d2cab7c252a6034042e1917a0e5e17a18",
+            "bought_usd": 2.01,
+            "sold_usd": 3764326.9,
+            "net_usd": -3764324.89,
+            "swaps": 102122,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0x04822ea321a0dee6f40656172f29312104855d66",
+            "bought_usd": 0,
+            "sold_usd": 3093118.29,
+            "net_usd": -3093118.29,
+            "swaps": 252,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0xa7d8384dadbe14a0cbe51e24098ce3c05220c164",
+            "bought_usd": 0,
+            "sold_usd": 2992478.35,
+            "net_usd": -2992478.35,
+            "swaps": 6529,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0xe6eeda550918638529c6cf2ea14f9ea0572d6f88",
+            "bought_usd": 706665.7,
+            "sold_usd": 3320870.15,
+            "net_usd": -2614204.45,
+            "swaps": 12503,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0x9c6bb5a227e5acdd994c4fdc9dc400781a25e4d4",
+            "bought_usd": 290359.71,
+            "sold_usd": 2675618.55,
+            "net_usd": -2385258.84,
+            "swaps": 17662,
+            "kind": "contract_trader",
+            "in_top_50": false
+          },
+          {
+            "address": "0x7ddbd3952d9fd58cc7d344ad0931d08db072114a",
+            "bought_usd": 8887927.21,
+            "sold_usd": 10724527.46,
+            "net_usd": -1836600.25,
+            "swaps": 36488,
+            "kind": "contract_trader",
+            "in_top_50": true
+          },
+          {
+            "address": "0x1f0a7e967626acd6d67ae98cdb28dfa811651161",
+            "bought_usd": 15228.05,
+            "sold_usd": 1834660.79,
+            "net_usd": -1819432.74,
+            "swaps": 1455,
+            "kind": "high_frequency",
+            "in_top_50": false
+          },
+          {
+            "address": "0x67fe2947651203a31f8cbe3c235adff0a4be376d",
+            "bought_usd": 20657.76,
+            "sold_usd": 1798818.41,
+            "net_usd": -1778160.65,
+            "swaps": 5712,
+            "kind": "high_frequency",
+            "in_top_50": false
+          }
+        ]
+      },
+      "totals": {
+        "swaps": 29752732,
+        "wallets": 245449,
+        "volume_usd": 25079396547.27,
+        "net_usd": -258753192.17,
+        "liquidity_added_usd": null,
+        "liquidity_removed_usd": null,
+        "source": "full sums over every swap of the window (TokenWindow, TokenDay) and one sum over every liquidity link of the token; never a sum of listed rows"
+      },
+      "not_read": [
+        {
+          "part": "liquidity_total",
+          "code": "not_served",
+          "reason": "free_unit_budget_exhausted"
+        },
+        {
+          "part": "liquidity_removed_total",
+          "code": "not_served",
+          "reason": "free_unit_budget_exhausted"
+        },
+        {
+          "part": "pools",
+          "code": "not_served",
+          "reason": "free_unit_budget_exhausted"
+        }
+      ]
+    },
+    "isError": false
   }
 }

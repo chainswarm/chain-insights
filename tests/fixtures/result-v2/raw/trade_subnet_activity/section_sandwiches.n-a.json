@@ -1,5 +1,8 @@
 {
   "tool": "trade_subnet_activity",
   "case": "section_sandwiches",
-  "n_a": "the tool takes no section argument: every call reads all four sections; a reply with one section alone comes only from a network that served one read"
+  "n_a": {
+    "because": "no_section_argument",
+    "reason": "the tool declares no argument that picks a section: every call asks all four"
+  }
 }

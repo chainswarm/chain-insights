@@ -1,5 +1,8 @@
 {
   "tool": "trade_smart_flow",
   "case": "not_found",
-  "n_a": "the tool reads one day of the chain and names no subject"
+  "n_a": {
+    "because": "no_subject_argument",
+    "reason": "the tool declares no argument that names a subject, so no reply can miss one"
+  }
 }

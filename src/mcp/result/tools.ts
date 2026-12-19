@@ -12,6 +12,7 @@
  *     word on an address, a token and a transaction.
  *   - aml_exchange_deposit_check gives an exchange role, never a risk word.
  *   - aml_deployer_screen gives no word; its subject is a token or a deployer.
+ *   - A judgement subject has no kind only when the reply did not find it.
  *   - trade_subnet_activity holds no main rows and its four sections in the
  *     order summary, wallets, trades, sandwiches.
  *   - dex_decode_transaction holds no window and no sums.
@@ -41,7 +42,8 @@ import {
 } from './bodies.js'
 
 type Issue = { message: string; path: (string | number)[] }
-type Rule<B> = (body: B) => Issue[]
+/** A tool's own rule on its body; it may read the core of the reply too. */
+type Rule<B> = (body: B, reply: Record<string, unknown>) => Issue[]
 
 const META_BODY = {
   meta_schema: MetaCatalogueBodySchema,
@@ -67,10 +69,14 @@ const JUDGEMENT_RULES: Record<JudgementTool, { subjects: readonly SubjectKind[];
 
 function judgementRule(tool: JudgementTool): Rule<JudgementBody> {
   const { subjects, scale } = JUDGEMENT_RULES[tool]
-  return (body) => {
+  return (body, reply) => {
     const issues: Issue[] = []
-    if (!subjects.includes(body.subject.kind)) {
-      issues.push({ message: `${tool} judges a ${subjects.join(' or ')}`, path: ['body', 'subject', 'kind'] })
+    const kind = body.subject.kind
+    if (kind === null ? reply.found !== false : !subjects.includes(kind)) {
+      issues.push({
+        message: `${tool} judges a ${subjects.join(' or ')}; a subject with no kind only beside found false`,
+        path: ['body', 'subject', 'kind'],
+      })
     }
     if (scale === null && body.word !== null) {
       issues.push({ message: `${tool} gives no word`, path: ['body', 'word'] })
@@ -132,7 +138,7 @@ export function resultSchema<T extends InvestigationTool, B extends z.ZodType>(
         ctx.addIssue({ code: 'custom', message: `${tool} takes no network`, path: ['network'] })
       }
       if (reply.body !== null) {
-        for (const issue of rule(reply.body as z.infer<B>)) ctx.addIssue({ code: 'custom', ...issue })
+        for (const issue of rule(reply.body as z.infer<B>, reply)) ctx.addIssue({ code: 'custom', ...issue })
       }
     })
 }

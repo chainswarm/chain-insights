@@ -1,5 +1,0 @@
-{
-  "tool": "aml_address_risk",
-  "case": "empty",
-  "n_a": "a found address always has a word; a missing one is not_found"
-}

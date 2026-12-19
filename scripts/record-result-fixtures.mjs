@@ -3,35 +3,58 @@
 // result.v2 schemas.
 //
 //   npm run build
-//   node scripts/record-result-fixtures.mjs            record every planned call
-//   node scripts/record-result-fixtures.mjs --check    count what is recorded, write nothing
+//   node scripts/record-result-fixtures.mjs                    record what is missing
+//   node scripts/record-result-fixtures.mjs --only a,b         record these tools only
+//   node scripts/record-result-fixtures.mjs --rejected <dir>   also keep refused replies in <dir>
+//   node scripts/record-result-fixtures.mjs --check            judge what is recorded, write nothing
 //
 // It starts the built proxy (bin/mcp-proxy.cjs) over stdio, pointed at the
 // staging graph endpoint that a `next` build reads, and calls each tool with
-// the fixed public arguments of RECORD_PLAN. Each reply is written as it came,
-// the whole MCP tool result, to
+// the fixed public arguments of RECORD_PLAN. Every call reads only: no
+// account tool, no write.
+//
+// A reply is kept for a case only when its CONTENT is that case
+// (src/mcp/result/raw-outcome.ts): `found` holds a found subject, `not_found`
+// a not-found, `empty` an empty result, `refusal` the tool's own refusal of
+// the arguments. A rate limit, a timeout, a dead endpoint or any cause that is
+// not the call's own is never written. The script waits PAUSE_MS between
+// calls; on a rate limit it waits what the server asks (or a back-off) and
+// tries again, at most MAX_ATTEMPTS times, then leaves the case unrecorded. A
+// refusal for money (the free allowance spent) stops the whole run.
+//
+// Each reply is written as it came, the whole MCP tool result, to
 //
 //   tests/fixtures/result-v2/raw/<tool>/<case>.<network>.json
 //
-// A shape that cannot exist for a tool is written `<case>.n-a.json` with its
-// reason, so the check can tell "not possible" from "not recorded".
+// beside tool-arguments.json, the arguments each tool declares (tools/list).
+// A case a tool cannot have is written `<case>.n-a.json` with a reason the
+// check verifies against those declared arguments (N_A_REASONS).
 //
-// The coverage rule, per tool: every network the tool serves; a reply that
-// finds its subject, one that does not, an empty one, and the tool's own
-// refusal; for trade_subnet_activity each of its four sections alone. Plus one
-// graph_query reply that carries no `columns`. `--check` prints one line per
-// tool and `tools=23 incomplete=<n>`, and exits 1 while any tool is incomplete.
-//
-// The run spends units of your own Chain Insights Graph access.
+// `--check` reads every file, judges its content, and prints one line per
+// tool and `tools=23 incomplete=<n>`; it exits 1 while any tool is incomplete.
+// The run spends units of the Chain Insights Graph access it runs with: run
+// it with a home folder that holds no wallet and no access key, so only the
+// free allowance is used.
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 export const RAW_DIR = join('tests', 'fixtures', 'result-v2', 'raw')
+export const ARGUMENTS_FILE = 'tool-arguments.json'
 export const STAGING_ENDPOINT = 'https://mcp-staging.chain-insights.ai/'
+
+export const PAUSE_MS = 8_000
+export const MAX_ATTEMPTS = 4
+export const BACKOFF_MS = 15_000
+/** The longest wait the script holds for one retry. */
+export const MAX_WAIT_MS = 120_000
+/** Causes worth one more try: the server limited, was slow, or did not answer. */
+export const RETRY_CODES = new Set(['rate_limited', 'timeout', 'graph_unreachable', 'upstream_failed'])
+/** Causes that end the run: the free allowance is spent, or the run would pay. */
+export const STOP_CODES = new Set(['payment_required', 'free_tier_spent', 'payment_failed'])
 
 export const TOOLS = [
   'graph_query', 'graph_query_batch',
@@ -42,10 +65,37 @@ export const TOOLS = [
   'trade_subnet_activity', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_decode_transaction',
 ]
 
-/** The four shapes every tool is recorded in, or written n/a with a reason. */
+/** The four shapes every tool is recorded in, or written n/a with a verified reason. */
 export const CASE_KINDS = ['found', 'not_found', 'empty', 'refusal']
 export const SUBNET_SECTION_KINDS = ['section_summary', 'section_wallets', 'section_trades', 'section_sandwiches']
 export const NO_COLUMNS_KIND = 'no_columns'
+
+/** The arguments that name a subject a reply can miss. */
+export const SUBJECT_ARGUMENTS = ['address', 'token', 'wallet', 'tx_hash', 'name', 'symbol', 'subnet', 'endpoint', 'deployer']
+/** The words an argument that picks a section of the subnet read would hold. */
+const SECTION_WORDS = /section|part|include|summary|wallets|trades|sandwich/i
+
+/**
+ * The reasons an n/a may give, each checked against the tool's declared
+ * arguments (tool-arguments.json), and the cases each reason may stand for.
+ */
+export const N_A_REASONS = {
+  no_arguments: {
+    kinds: ['not_found', 'empty'],
+    text: 'the tool declares no argument: every call is the same call, so no call can miss a subject or ask for less',
+    holds: (declared) => declared.properties.length === 0,
+  },
+  no_subject_argument: {
+    kinds: ['not_found'],
+    text: 'the tool declares no argument that names a subject, so no reply can miss one',
+    holds: (declared) => !declared.properties.some((name) => SUBJECT_ARGUMENTS.includes(name)),
+  },
+  no_section_argument: {
+    kinds: SUBNET_SECTION_KINDS,
+    text: 'the tool declares no argument that picks a section: every call asks all four',
+    holds: (declared) => !declared.properties.some((name) => SECTION_WORDS.test(name)),
+  },
+}
 
 // Public values: each stands in the repository's public docs or fixtures.
 const EVM = 'robinhood'
@@ -53,6 +103,15 @@ const TAO = 'bittensor'
 const KNOWN_ADDRESS = '0x04911a118f11c75667e4d0dfb8e640af5a353550'
 const DEPOSIT_ADDRESS = '0x4741be4f260d39f27c6b5ba53d43bdb8c3a93f7b'
 const KNOWN_TOKEN = '0x0cf82166c2ca93ef16ed87e3239945953d71b789'
+// USDG, a traded stable token (docs/).
+const TRADED_TOKEN = '0x5fc5360d0400a0fd4f2af552add042d716f1d168'
+// A day the staging graph holds trades for, and the end of that day in epoch milliseconds.
+const TRADED_DAY = '2026-12-05'
+const TRADED_DAY_END = 1_796_515_200_000
+// A token the smart wallets traded on TRADED_DAY (trade_smart_flow/found.robinhood.json).
+const SMART_TOKEN = '0x9be12387d3c532df81b7a710ff32dff8cb7a7777'
+// A wallet with a trader record (tests/wallet-record.test.ts).
+const TRADER_WALLET = '0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
 const KNOWN_TRANSFER_TX = '0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901'
 const KNOWN_COLDKEY = '5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE'
 // Made up, so that nothing on the chain holds them.
@@ -64,14 +123,16 @@ const nodeQuery = (address) => `USE topology MATCH (a:Address {address: '${addre
 const EMPTY_QUERY = `USE topology MATCH (a:Address {address: '${UNUSED_ADDRESS}'})-[f:FLOWED_TO]->(b:Address) RETURN b.address AS address LIMIT 5`
 
 const call = (kind, network, args) => ({ kind, network, args })
-const na = (kind, reason) => ({ kind, n_a: reason })
-const NO_SUBJECT = 'the tool names no subject, so no reply can miss one'
-const NO_ARGUMENTS = 'the tool takes no arguments, so no argument can be refused'
-const TEXT_ONLY = 'the tool returns fixed text: never empty'
+const na = (kind, because) => ({ kind, n_a: because })
+/** A case no call can make today, with why: the check lists it as missing. */
+const none = (kind, why) => ({ kind, none: why })
+
+const NO_FOUND_FLAG = 'the reply holds no found flag: an unknown subject gives the same empty rows as a quiet window'
+const JUDGED_ALWAYS = 'a found subject is always judged, and a missing one is not_found: no reply is empty'
 
 /**
  * The calls per tool. `networks` lists every network the tool serves: the
- * check asks for one recorded reply on each.
+ * check asks for one kept reply on each.
  */
 export const RECORD_PLAN = {
   graph_query: {
@@ -79,7 +140,7 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, query: nodeQuery(KNOWN_ADDRESS) }),
       call('found', TAO, { network: TAO, query: nodeQuery(KNOWN_COLDKEY) }),
-      call('not_found', EVM, { network: EVM, query: nodeQuery(UNUSED_ADDRESS) }),
+      na('not_found', 'no_subject_argument'),
       call('empty', EVM, { network: EVM, query: EMPTY_QUERY }),
       call('refusal', EVM, { network: EVM, query: 'MATCH (a) RETURN a' }),
       call(NO_COLUMNS_KIND, EVM, { network: EVM, query: HEAD_QUERY }),
@@ -90,7 +151,7 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, queries: [{ id: 'head', query: HEAD_QUERY }, { id: 'node', query: nodeQuery(KNOWN_ADDRESS) }] }),
       call('found', TAO, { network: TAO, queries: [{ id: 'node', query: nodeQuery(KNOWN_COLDKEY) }] }),
-      call('not_found', EVM, { network: EVM, queries: [{ id: 'node', query: nodeQuery(UNUSED_ADDRESS) }] }),
+      na('not_found', 'no_subject_argument'),
       call('empty', EVM, { network: EVM, queries: [{ id: 'flows', query: EMPTY_QUERY }] }),
       call('refusal', EVM, { network: EVM, queries: [{ id: 'bad', query: 'MATCH (a) RETURN a' }] }),
     ],
@@ -100,34 +161,29 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM }),
       call('found', TAO, { network: TAO }),
-      na('not_found', 'the schema of a served network always exists; an unserved network is the refusal'),
-      na('empty', 'a served network always has a schema'),
-      call('refusal', EVM, { network: 'no-such-network' }),
+      na('not_found', 'no_subject_argument'),
+      none('empty', 'a served network always has a schema, and a network the server does not serve is refused invalid_network'),
+      call('refusal', EVM, { network: EVM, refresh: 'yes' }),
     ],
   },
   meta_rules: {
     networks: [],
-    cases: [call('found', null, {}), na('not_found', NO_SUBJECT), na('empty', TEXT_ONLY), na('refusal', NO_ARGUMENTS)],
+    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 })],
   },
   meta_help: {
     networks: [],
-    cases: [call('found', null, {}), na('not_found', NO_SUBJECT), na('empty', TEXT_ONLY), na('refusal', NO_ARGUMENTS)],
+    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 })],
   },
   meta_network_capabilities: {
     networks: [],
-    cases: [
-      call('found', null, {}),
-      na('not_found', NO_SUBJECT),
-      na('empty', 'the endpoint always lists the networks it serves'),
-      na('refusal', NO_ARGUMENTS),
-    ],
+    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 })],
   },
   meta_session_context: {
     networks: [],
     cases: [
       call('found', null, { question: 'What does this address do?' }),
-      na('not_found', NO_SUBJECT),
-      na('empty', 'the reply is the state of the settings: never empty'),
+      na('not_found', 'no_subject_argument'),
+      none('empty', 'the reply is the state of the settings: it holds no list that could be empty'),
       call('refusal', null, { question: 'q'.repeat(2001) }),
     ],
   },
@@ -136,7 +192,7 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, name: 'aero' }),
       call('not_found', EVM, { network: EVM, name: 'no such exchange name' }),
-      call('empty', EVM, { network: EVM, address: UNUSED_ADDRESS }),
+      none('empty', 'a lookup matches or does not: an empty list is the not_found reply'),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
@@ -145,7 +201,7 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, name: 'bitunix' }),
       call('not_found', EVM, { network: EVM, name: 'no such exchange name' }),
-      call('empty', EVM, { network: EVM, address: UNUSED_ADDRESS }),
+      none('empty', 'a lookup matches or does not: an empty list is the not_found reply'),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
@@ -164,7 +220,7 @@ export const RECORD_PLAN = {
       call('found', EVM, { network: EVM, address: KNOWN_ADDRESS }),
       call('found', TAO, { network: TAO, address: KNOWN_COLDKEY }),
       call('not_found', EVM, { network: EVM, address: UNUSED_ADDRESS }),
-      na('empty', 'a found address always has a word; a missing one is not_found'),
+      none('empty', JUDGED_ALWAYS),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
@@ -173,7 +229,7 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, address: KNOWN_TOKEN }),
       call('not_found', EVM, { network: EVM, address: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, address: KNOWN_ADDRESS }),
+      none('empty', JUDGED_ALWAYS),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
@@ -182,7 +238,7 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, tx_hash: KNOWN_TRANSFER_TX }),
       call('not_found', EVM, { network: EVM, tx_hash: UNUSED_TX }),
-      na('empty', 'a found transaction always moves something; a missing one is not_found'),
+      none('empty', JUDGED_ALWAYS),
       call('refusal', EVM, { network: EVM, tx_hash: '0x12' }),
     ],
   },
@@ -192,7 +248,7 @@ export const RECORD_PLAN = {
       call('found', EVM, { network: EVM, address: DEPOSIT_ADDRESS }),
       call('found', TAO, { network: TAO, address: KNOWN_COLDKEY }),
       call('not_found', EVM, { network: EVM, address: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, address: KNOWN_ADDRESS }),
+      none('empty', JUDGED_ALWAYS),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
@@ -201,24 +257,24 @@ export const RECORD_PLAN = {
     cases: [
       call('found', EVM, { network: EVM, address: KNOWN_TOKEN }),
       call('not_found', EVM, { network: EVM, address: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, address: KNOWN_ADDRESS }),
+      none('empty', JUDGED_ALWAYS),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
   trade_volume_origin: {
     networks: [EVM],
     cases: [
-      call('found', EVM, { network: EVM, token: KNOWN_TOKEN }),
-      call('not_found', EVM, { network: EVM, token: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, token: KNOWN_TOKEN, as_of: '2026-05-01' }),
+      call('found', EVM, { network: EVM, token: TRADED_TOKEN, as_of: TRADED_DAY }),
+      call('not_found', EVM, { network: EVM, token: 'ZZQQXX' }),
+      call('empty', EVM, { network: EVM, token: UNUSED_ADDRESS }),
       call('refusal', EVM, { network: EVM, token: BAD_ADDRESS }),
     ],
   },
   trade_smart_flow: {
     networks: [EVM],
     cases: [
-      call('found', EVM, { network: EVM }),
-      na('not_found', 'the tool reads one day of the chain and names no subject'),
+      call('found', EVM, { network: EVM, day: TRADED_DAY }),
+      na('not_found', 'no_subject_argument'),
       call('empty', EVM, { network: EVM, day: '2026-05-01' }),
       call('refusal', EVM, { network: EVM, day: 'yesterday' }),
     ],
@@ -226,40 +282,38 @@ export const RECORD_PLAN = {
   trade_token_smart_money: {
     networks: [EVM],
     cases: [
-      call('found', EVM, { network: EVM, token: KNOWN_TOKEN }),
-      call('not_found', EVM, { network: EVM, token: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, token: KNOWN_TOKEN, limit: 1, style: 'sniper' }),
+      call('found', EVM, { network: EVM, token: SMART_TOKEN }),
+      none('not_found', NO_FOUND_FLAG),
+      call('empty', EVM, { network: EVM, token: UNUSED_ADDRESS }),
       call('refusal', EVM, { network: EVM, token: BAD_ADDRESS }),
     ],
   },
   trade_wallet_record: {
     networks: [EVM],
     cases: [
-      call('found', EVM, { network: EVM, wallet: KNOWN_ADDRESS }),
-      call('not_found', EVM, { network: EVM, wallet: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, wallet: KNOWN_ADDRESS, from_day: '2026-05-01', to_day: '2026-05-01' }),
+      call('found', EVM, { network: EVM, wallet: TRADER_WALLET }),
+      none('not_found', NO_FOUND_FLAG),
+      call('empty', EVM, { network: EVM, wallet: UNUSED_ADDRESS }),
       call('refusal', EVM, { network: EVM, wallet: BAD_ADDRESS }),
     ],
   },
   trade_subnet_activity: {
     networks: [TAO],
     cases: [
-      call('found', TAO, { network: TAO, subnet: 'SN90', hours: 24 }),
+      call('found', TAO, { network: TAO, subnet: 'SN90', hours: 168, end_timestamp: TRADED_DAY_END }),
       call('not_found', TAO, { network: TAO, subnet: 'no such subnet name' }),
       call('empty', TAO, { network: TAO, subnet: 'SN90', hours: 1, end_timestamp: 1_746_057_600_000 }),
       call('refusal', TAO, { network: TAO, subnet: 'SN90', hours: 1000 }),
-      ...SUBNET_SECTION_KINDS.map((kind) =>
-        na(kind, 'the tool takes no section argument: every call reads all four sections; a reply with one section alone comes only from a network that served one read')
-      ),
+      ...SUBNET_SECTION_KINDS.map((kind) => na(kind, 'no_section_argument')),
     ],
   },
   aml_top_counterparties: {
     networks: [EVM, TAO],
     cases: [
-      call('found', EVM, { network: EVM, address: KNOWN_ADDRESS }),
+      call('found', EVM, { network: EVM, address: DEPOSIT_ADDRESS, side: 'senders', days: 30 }),
       call('found', TAO, { network: TAO, address: KNOWN_COLDKEY }),
-      call('not_found', EVM, { network: EVM, address: UNUSED_ADDRESS }),
-      call('empty', EVM, { network: EVM, address: KNOWN_ADDRESS, days: 1 }),
+      none('not_found', NO_FOUND_FLAG),
+      call('empty', EVM, { network: EVM, address: UNUSED_ADDRESS }),
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
@@ -267,24 +321,28 @@ export const RECORD_PLAN = {
     networks: [EVM],
     cases: [
       call('found', EVM, { network: EVM, direction: 'arrivals' }),
-      na('not_found', 'the tool ranks the wallets of a bridge direction and names no subject'),
-      call('empty', EVM, { network: EVM, direction: 'arrivals', days: 1, remote_network: 'no-such-chain' }),
+      none('not_found', NO_FOUND_FLAG),
+      call('empty', EVM, { network: EVM, direction: 'arrivals', endpoint: UNUSED_ADDRESS }),
       call('refusal', EVM, { network: EVM, direction: 'sideways' }),
     ],
   },
   dex_decode_transaction: {
     networks: [EVM],
     cases: [
-      call('found', EVM, { network: EVM, tx_hash: KNOWN_TRANSFER_TX }),
+      none(
+        'found',
+        'a decoded swap makes the tool send dex_candidate_report, a write, and the recording sends none; the public transfer of the fixtures has no source on staging'
+      ),
       call('not_found', EVM, { network: EVM, tx_hash: UNUSED_TX }),
-      na('empty', 'a found transaction is decoded or reports its outcome; a missing one is not_found'),
+      none('empty', 'a found transaction is decoded or reports its outcome; a missing one is not_found'),
       call('refusal', EVM, { network: EVM, tx_hash: '0x12' }),
     ],
   },
 }
 
-/** The file name of one planned case. */
+/** The file name of one planned case; null for a case no call makes. */
 export function fileNameOf(entry) {
+  if ('none' in entry) return null
   return 'n_a' in entry ? `${entry.kind}.n-a.json` : `${entry.kind}.${entry.network ?? 'none'}.json`
 }
 
@@ -298,22 +356,50 @@ export function entryOfFile(name) {
 }
 
 /**
- * The coverage of one set of recordings against the plan. `recorded` maps a
- * tool to the entries of its files. Pure: it reads nothing.
+ * Whether a file of `kind` holds a reply of that kind. `outcome` is the
+ * verdict of rawOutcome; `noColumns` says the graph reply carries no
+ * `columns`.
  */
-export function coverageOf(recorded, plan = RECORD_PLAN, tools = TOOLS) {
+export function keeps(kind, outcome, noColumns = false) {
+  if (kind === NO_COLUMNS_KIND) return (outcome === 'found' || outcome === 'empty') && noColumns
+  return outcome === kind
+}
+
+/** Whether an n/a file stands: a known reason, for a kind it covers, that holds on the declared arguments. */
+export function naHolds(tool, kind, because, declaredArguments) {
+  const reason = N_A_REASONS[because]
+  const declared = declaredArguments?.[tool]
+  return Boolean(reason && declared && reason.kinds.includes(kind) && reason.holds(declared))
+}
+
+/**
+ * The coverage of one set of judged recordings against the plan. `recorded`
+ * maps a tool to its entries: `{kind, network, outcome, noColumns}` for a
+ * reply, `{kind, n_a: <because>}` for an n/a. Pure: it reads nothing.
+ */
+export function coverageOf(recorded, declaredArguments, plan = RECORD_PLAN, tools = TOOLS) {
   const lines = []
   const incomplete = []
   for (const tool of tools) {
     const entries = recorded[tool] ?? []
+    const replies = entries.filter((entry) => !('n_a' in entry))
+    const kept = replies.filter((entry) => keeps(entry.kind, entry.outcome, entry.noColumns))
+    const wrong = replies.filter((entry) => !keeps(entry.kind, entry.outcome, entry.noColumns))
+    const notApplicable = entries.filter((entry) => 'n_a' in entry)
+    const naGood = notApplicable.filter((entry) => naHolds(tool, entry.kind, entry.n_a, declaredArguments))
+    const naBad = notApplicable.filter((entry) => !naHolds(tool, entry.kind, entry.n_a, declaredArguments))
     const served = plan[tool]?.networks ?? []
-    const networks = new Set(entries.filter((e) => !e.n_a && e.network).map((e) => e.network))
-    const count = (kind) => entries.filter((e) => e.kind === kind).length
-    const kinds = tool === 'trade_subnet_activity' ? [...CASE_KINDS, ...SUBNET_SECTION_KINDS] : CASE_KINDS
+    const networks = new Set(kept.map((entry) => entry.network).filter((network) => network))
+    const count = (kind) => kept.filter((entry) => entry.kind === kind).length
+    const covered = (kind) => count(kind) > 0 || naGood.some((entry) => entry.kind === kind)
+    const kinds = [
+      ...CASE_KINDS,
+      ...(tool === 'trade_subnet_activity' ? SUBNET_SECTION_KINDS : []),
+      ...(tool === 'graph_query' ? [NO_COLUMNS_KIND] : []),
+    ]
     const missing = [
       ...served.filter((network) => !networks.has(network)).map((network) => `network:${network}`),
-      ...kinds.filter((kind) => count(kind) === 0),
-      ...(tool === 'graph_query' && count(NO_COLUMNS_KIND) === 0 ? [NO_COLUMNS_KIND] : []),
+      ...kinds.filter((kind) => !covered(kind)),
     ]
     const parts = [
       `networks=${networks.size}`,
@@ -322,65 +408,164 @@ export function coverageOf(recorded, plan = RECORD_PLAN, tools = TOOLS) {
         ? [`sections=${SUBNET_SECTION_KINDS.filter((kind) => count(kind) > 0).length}`]
         : []),
       ...(tool === 'graph_query' ? [`${NO_COLUMNS_KIND}=${count(NO_COLUMNS_KIND)}`] : []),
+      `n_a=${naGood.length}`,
     ]
-    const notApplicable = entries.filter((e) => e.n_a).length
-    if (notApplicable > 0) parts.push(`n_a=${notApplicable}`)
-    if (missing.length > 0) {
-      parts.push(`missing=${missing.join(',')}`)
-      incomplete.push(tool)
-    }
+    if (wrong.length > 0) parts.push(`wrong=${wrong.map((entry) => `${entry.kind}:${entry.outcome}`).join(',')}`)
+    if (naBad.length > 0) parts.push(`n_a_unverified=${naBad.map((entry) => entry.kind).join(',')}`)
+    if (missing.length > 0) parts.push(`missing=${missing.join(',')}`)
+    if (missing.length > 0 || wrong.length > 0 || naBad.length > 0) incomplete.push(tool)
     lines.push(`${tool} ${parts.join(' ')}`)
   }
   lines.push(`tools=${tools.length} incomplete=${incomplete.length}`)
   return { lines, incomplete }
 }
 
-/** Reads the recorded files of every tool under `dir`. */
-export function readRecorded(dir) {
+/** Loads the content reader of the TypeScript source, under tsx. */
+export async function loadJudge() {
+  const { register } = await import('tsx/esm/api')
+  register()
+  const { rawOutcome, lacksColumns } = await import(pathToFileURL(join(root, 'src', 'mcp', 'result', 'raw-outcome.ts')).href)
+  return { rawOutcome, lacksColumns }
+}
+
+/** Judges one recorded file: its entry with the outcome of its content. */
+export function judgeFile(tool, name, body, judge) {
+  const entry = entryOfFile(name)
+  if (!entry) return null
+  if (entry.n_a) return { kind: entry.kind, n_a: typeof body?.n_a?.because === 'string' ? body.n_a.because : '' }
+  const verdict = judge.rawOutcome(tool, body?.reply)
+  return {
+    ...entry,
+    outcome: verdict.case === 'failed' ? `failed_${verdict.code}` : verdict.case,
+    noColumns: tool === 'graph_query' && judge.lacksColumns(body?.reply),
+  }
+}
+
+/** Reads and judges the recorded files of every tool under `dir`. */
+export function readRecorded(dir, judge) {
   const recorded = {}
   if (!existsSync(dir)) return recorded
   for (const tool of readdirSync(dir)) {
     const toolDir = join(dir, tool)
+    if (tool === ARGUMENTS_FILE || !existsSync(toolDir) || !TOOLS.includes(tool)) continue
     recorded[tool] = readdirSync(toolDir)
-      .map((name) => {
-        const entry = entryOfFile(name)
-        if (entry?.n_a) {
-          const reason = JSON.parse(readFileSync(join(toolDir, name), 'utf8')).n_a
-          return typeof reason === 'string' && reason.length > 0 ? entry : null
-        }
-        return entry
-      })
+      .sort()
+      .map((name) => judgeFile(tool, name, JSON.parse(readFileSync(join(toolDir, name), 'utf8')), judge))
       .filter((entry) => entry !== null)
   }
   return recorded
 }
 
+export function readDeclaredArguments(dir) {
+  const file = join(dir, ARGUMENTS_FILE)
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).tools : {}
+}
+
+/** The wait before the next try of a call that failed for `code`, or null for no next try. */
+export function retryWaitMs(code, text, attempt) {
+  if (!RETRY_CODES.has(code) || attempt >= MAX_ATTEMPTS) return null
+  const seconds = /retry after (\d+) seconds?/i.exec(text)?.[1] ?? /Wait (\d+) seconds?/.exec(text)?.[1]
+  const asked = seconds === undefined ? 0 : (Number(seconds) + 2) * 1000
+  return Math.min(Math.max(asked, BACKOFF_MS * 2 ** (attempt - 1)), MAX_WAIT_MS)
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+
+function argumentValue(index) {
+  return process.argv[index + 1] ?? ''
+}
+
 async function record() {
+  const judge = await loadJudge()
+  const onlyAt = process.argv.indexOf('--only')
+  const only = onlyAt > 0 ? new Set(argumentValue(onlyAt).split(',')) : null
+  const rejectedAt = process.argv.indexOf('--rejected')
+  const rejectedDir = rejectedAt > 0 ? argumentValue(rejectedAt) : null
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js')
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [join(root, 'bin', 'mcp-proxy.cjs')],
     env: { ...process.env, CHAIN_INSIGHTS_GRAPH_MCP_ENDPOINT: STAGING_ENDPOINT },
-    stderr: 'inherit',
+    stderr: 'ignore',
   })
   const client = new Client({ name: 'record-result-fixtures', version: '1' })
   await client.connect(transport)
   const recordedOn = new Date().toISOString().slice(0, 10)
+  const rawDir = join(root, RAW_DIR)
+  mkdirSync(rawDir, { recursive: true })
   try {
+    const { tools } = await client.listTools()
+    const declared = Object.fromEntries(
+      tools
+        .filter((tool) => TOOLS.includes(tool.name))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((tool) => [
+          tool.name,
+          {
+            properties: Object.keys(tool.inputSchema?.properties ?? {}),
+            required: tool.inputSchema?.required ?? [],
+            additional_properties: tool.inputSchema?.additionalProperties ?? null,
+          },
+        ])
+    )
+    writeFileSync(join(rawDir, ARGUMENTS_FILE), `${JSON.stringify({ source: 'tools/list of the proxy', tools: declared }, null, 2)}\n`)
+
     for (const tool of TOOLS) {
-      const toolDir = join(root, RAW_DIR, tool)
+      if (only && !only.has(tool)) continue
+      const toolDir = join(rawDir, tool)
       mkdirSync(toolDir, { recursive: true })
+      const planned = new Set(RECORD_PLAN[tool].cases.map(fileNameOf).filter((name) => name !== null))
+      // A file the plan no longer names, or one whose content is not its case, goes.
+      for (const name of readdirSync(toolDir)) {
+        const body = JSON.parse(readFileSync(join(toolDir, name), 'utf8'))
+        const entry = judgeFile(tool, name, body, judge)
+        const good = entry && (entry.n_a !== undefined ? naHolds(tool, entry.kind, entry.n_a, declared) : keeps(entry.kind, entry.outcome, entry.noColumns))
+        if (!planned.has(name) || !good) {
+          rmSync(join(toolDir, name))
+          console.log(`deleted ${tool}/${name}: ${!planned.has(name) ? 'not in the plan' : `content is ${entry?.outcome ?? 'an unverified n/a'}`}`)
+        }
+      }
       for (const entry of RECORD_PLAN[tool].cases) {
-        const file = join(toolDir, fileNameOf(entry))
+        const name = fileNameOf(entry)
+        if (name === null) continue
+        const file = join(toolDir, name)
         if ('n_a' in entry) {
-          writeFileSync(file, `${JSON.stringify({ tool, case: entry.kind, n_a: entry.n_a }, null, 2)}\n`)
+          const reason = N_A_REASONS[entry.n_a]
+          writeFileSync(file, `${JSON.stringify({ tool, case: entry.kind, n_a: { because: entry.n_a, reason: reason.text } }, null, 2)}\n`)
           continue
         }
-        const reply = await client.callTool({ name: tool, arguments: entry.args }, undefined, { timeout: 300_000 })
-        const body = { tool, case: entry.kind, network: entry.network, recorded_on: recordedOn, arguments: entry.args, reply }
-        writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`)
-        console.log(`recorded ${tool} ${entry.kind} ${entry.network ?? ''}`.trim())
+        if (existsSync(file)) continue
+        let verdict = null
+        let reply = null
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+          await sleep(PAUSE_MS)
+          reply = await client.callTool({ name: tool, arguments: entry.args }, undefined, { timeout: 300_000 })
+          verdict = judge.rawOutcome(tool, reply)
+          if (verdict.case !== 'failed') break
+          if (STOP_CODES.has(verdict.code)) {
+            console.log(`STOP ${tool} ${entry.kind}: ${verdict.code}: ${verdict.why}`)
+            process.exitCode = 3
+            return
+          }
+          const text = (reply.content ?? []).map((block) => block.text ?? '').join('\n')
+          const wait = retryWaitMs(verdict.code, text, attempt)
+          if (wait === null) break
+          console.log(`retry ${tool} ${entry.kind} after ${Math.round(wait / 1000)} s: ${verdict.code}`)
+          await sleep(wait)
+        }
+        const noColumns = tool === 'graph_query' && judge.lacksColumns(reply)
+        if (keeps(entry.kind, verdict.case, noColumns)) {
+          const body = { tool, case: entry.kind, network: entry.network, recorded_on: recordedOn, arguments: entry.args, reply }
+          writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`)
+          console.log(`recorded ${tool} ${entry.kind} ${entry.network ?? ''}: ${verdict.why}`.trim())
+        } else {
+          console.log(`NOT RECORDED ${tool} ${entry.kind}: the content is ${verdict.case}${verdict.code ? ` ${verdict.code}` : ''}: ${verdict.why}`)
+          if (rejectedDir) {
+            mkdirSync(rejectedDir, { recursive: true })
+            writeFileSync(join(rejectedDir, `${tool}.${name}`), `${JSON.stringify({ tool, case: entry.kind, arguments: entry.args, verdict, reply }, null, 2)}\n`)
+          }
+        }
       }
     }
   } finally {
@@ -388,14 +573,21 @@ async function record() {
   }
 }
 
+async function check() {
+  const judge = await loadJudge()
+  const dir = join(root, RAW_DIR)
+  const { lines, incomplete } = coverageOf(readRecorded(dir, judge), readDeclaredArguments(dir))
+  for (const line of lines) console.log(line)
+  const none = TOOLS.flatMap((tool) =>
+    RECORD_PLAN[tool].cases.filter((entry) => 'none' in entry).map((entry) => `${tool} ${entry.kind}: ${entry.none}`)
+  )
+  for (const line of none) console.log(`no call: ${line}`)
+  process.exitCode = incomplete.length === 0 ? 0 : 1
+}
+
 async function main() {
-  if (process.argv.includes('--check')) {
-    const { lines, incomplete } = coverageOf(readRecorded(join(root, RAW_DIR)))
-    for (const line of lines) console.log(line)
-    process.exitCode = incomplete.length === 0 ? 0 : 1
-    return
-  }
-  await record()
+  if (process.argv.includes('--check')) await check()
+  else await record()
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main()

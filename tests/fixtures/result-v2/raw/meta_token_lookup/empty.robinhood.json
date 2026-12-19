@@ -12,9 +12,23 @@
     "content": [
       {
         "type": "text",
-        "text": "The token read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"}\n This is not \"no contract\": send the same lookup again once, or ask the user for the contract. Do not search the web and do not guess a contract: a web page is not a contract on this network."
+        "text": "{\n  \"schema\": \"chain-insights.meta-token-lookup.v2\",\n  \"network\": \"robinhood\",\n  \"query\": \"USDC\",\n  \"matched_on\": null,\n  \"candidates\": [],\n  \"truncated\": false,\n  \"match_count\": null,\n  \"offset\": 100000,\n  \"next_offset\": null,\n  \"creators_read\": 0,\n  \"first_seen_after_verified\": null,\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. No contract on robinhood that carries \\\"USDC\\\" stands at offset 100000: the list ends before it. Call again with offset 0 for the first candidates.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.meta-token-lookup.v2",
+      "network": "robinhood",
+      "query": "USDC",
+      "matched_on": null,
+      "candidates": [],
+      "truncated": false,
+      "match_count": null,
+      "offset": 100000,
+      "next_offset": null,
+      "creators_read": 0,
+      "first_seen_after_verified": null,
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. No contract on robinhood that carries \"USDC\" stands at offset 100000: the list ends before it. Call again with offset 0 for the first candidates."
+    },
+    "isError": false
   }
 }

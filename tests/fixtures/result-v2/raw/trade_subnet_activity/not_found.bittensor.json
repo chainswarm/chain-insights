@@ -11,7 +11,7 @@
     "content": [
       {
         "type": "text",
-        "text": "Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n"
+        "text": "No active registration matched. Check the subnet number or spelling."
       }
     ],
     "isError": true

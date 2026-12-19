@@ -133,6 +133,21 @@ export function readMeaning(word: unknown): { meaning: Meaning; server_word?: st
   return server_word === undefined ? { meaning } : { meaning, server_word }
 }
 
+/**
+ * A count or a height the server sends: a whole number from 0, also when it
+ * comes as a text of digits. Anything else is null: never a refusal.
+ */
+export function readCount(value: unknown): number | null {
+  const number = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : value
+  return typeof number === 'number' && Number.isSafeInteger(number) && number >= 0 ? number : null
+}
+
+/** An amount the server sends (units, milliseconds): a number from 0, also as a text. Else null. */
+export function readAmount(value: unknown): number | null {
+  const number = typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value.trim()) : value
+  return typeof number === 'number' && Number.isFinite(number) && number >= 0 ? number : null
+}
+
 export function readErrorClass(word: unknown): { class: ErrorClass; server_word?: string } {
   const { word: errorClass, server_word } = readWord(ERROR_CLASSES, 'unknown', word)
   return server_word === undefined ? { class: errorClass } : { class: errorClass, server_word }

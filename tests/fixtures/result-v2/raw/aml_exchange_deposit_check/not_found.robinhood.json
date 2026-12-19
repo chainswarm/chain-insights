@@ -11,9 +11,26 @@
     "content": [
       {
         "type": "text",
-        "text": "The exchange deposit read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n This is not \"no deposit\": send the same check again once."
+        "text": "{\n  \"schema\": \"chain-insights.aml-exchange-deposit-check.v1\",\n  \"tool\": \"aml_exchange_deposit_check\",\n  \"network\": \"robinhood\",\n  \"address\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n  \"found\": false,\n  \"is_deposit\": false,\n  \"exchange_role\": null,\n  \"exchange\": null,\n  \"exchange_display\": null,\n  \"labels\": [],\n  \"swept\": [],\n  \"behaviour\": null,\n  \"does_not_fit_deposit\": [],\n  \"deposit_profile\": \"A deposit address is one customer's: everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), few outside addresses ever pay it, it never swaps on a DEX, and it is no token, pool, router or smart account.\",\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed is not in the Chain Insights Graph of robinhood: no flow touches it. Say so in one line, and check the network and the address with the user: name no other network yourself, and say nothing about what the check covers. A claim that it is an exchange deposit address is unproven on this network: never repeat it as a fact. Asked how a deposit address behaves, what makes an address one or what rules one out, answer with deposit_profile.\"\n}"
       }
     ],
-    "isError": true
+    "structuredContent": {
+      "schema": "chain-insights.aml-exchange-deposit-check.v1",
+      "tool": "aml_exchange_deposit_check",
+      "network": "robinhood",
+      "address": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+      "found": false,
+      "is_deposit": false,
+      "exchange_role": null,
+      "exchange": null,
+      "exchange_display": null,
+      "labels": [],
+      "swept": [],
+      "behaviour": null,
+      "does_not_fit_deposit": [],
+      "deposit_profile": "A deposit address is one customer's: everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), few outside addresses ever pay it, it never swaps on a DEX, and it is no token, pool, router or smart account.",
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed is not in the Chain Insights Graph of robinhood: no flow touches it. Say so in one line, and check the network and the address with the user: name no other network yourself, and say nothing about what the check covers. A claim that it is an exchange deposit address is unproven on this network: never repeat it as a fact. Asked how a deposit address behaves, what makes an address one or what rules one out, answer with deposit_profile."
+    },
+    "isError": false
   }
 }
