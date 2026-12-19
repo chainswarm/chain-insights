@@ -263,7 +263,7 @@ describe('the built proxy', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  it('gives a graph_query answer a browser link that opens the view, and its kept rows behind page.data_url', async () => {
+  it('gives a graph_query answer its kept rows behind page.data_url, and no browser link while the view is off', async () => {
     child = spawn(process.execPath, [join(__dirname, '..', 'bin', 'mcp-proxy.cjs')], {
       env: {
         ...process.env,
@@ -325,26 +325,14 @@ describe('the built proxy', () => {
     })
     const answer = (await reply(1))?.result
     expect(answer, stderr).toBeDefined()
-    // The reply is result.v2, checked by the SDK on the wire; the link is its last text line.
+    // The reply is result.v2, checked by the SDK on the wire. The drawn view is off until it draws
+    // result.v2 (src/mcp/view-switch.ts): no browser link, one text block.
     expect(answer.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', tool: 'graph_query', error_detail: null })
-    const viewUrl = String(answer.content.at(-1).text).replace('Open the graph in a browser window: ', '')
-    expect(viewUrl).toMatch(VIEW_URL)
+    expect(answer.content).toHaveLength(1)
+    expect(JSON.stringify(answer.content)).not.toContain('Open the graph in a browser window')
+    // The kept rows stay behind page.data_url, served by the local door.
     expect(stderr).toMatch(/view\.server\.started port=\d+/)
     const rows = await fetch(answer.structuredContent.page.data_url as string)
     expect(await rows.json()).toMatchObject({ schema: 'chain-insights.result-rows.v1', count: answer.structuredContent.body.rows.length })
-
-    const page = await fetch(viewUrl)
-    expect(page.status).toBe(200)
-    expect(await page.text()).toContain('<html')
-    const url = new URL(viewUrl)
-    const stored = await fetch(`${url.origin}/api/view/${url.searchParams.get('view')}`)
-    expect(stored.status).toBe(200)
-    const json = (await stored.json()) as { arguments: unknown; result: unknown }
-    expect(json.result).toEqual(answer)
-    expect(json.arguments).toEqual({
-      network: 'robinhood',
-      query:
-        'USE topology MATCH (a:Address)-[f:FLOWED_TO]->(t:Address) RETURN a.address AS from_address, t.address AS to_address LIMIT 5',
-    })
   }, 30_000)
 })

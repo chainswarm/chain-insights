@@ -512,6 +512,10 @@ function answerText(content: unknown[] | undefined): string {
     .join(' ')
 }
 
+/** The reason when the graph holds no row for the transaction. */
+const NOT_IN_GRAPH =
+  'The graph holds no transaction with this hash: it may be newer than the last block the graph has read, or not on this network. Read the head (USE chain MATCH (h:Head)) to see how far the graph reads.'
+
 async function readDexSource(request: ReturnType<typeof pin>, call: ToolCall): Promise<SourceRead> {
   let reply: unknown
   try {
@@ -545,8 +549,11 @@ async function readDexSource(request: ReturnType<typeof pin>, call: ToolCall): P
     .safeParse(response)
   if (!rows.success) return { kind: 'unread', cause: 'the graph answer held no rows' }
   const results = rows.data.facts.query.results
-  if (results.length === 0 || results[0]!.source === null || results[0]!.source === undefined) {
-    return { kind: 'missing', reason: 'The graph holds no exchange source for this transaction.' }
+  // No row: the graph holds no such transaction. It may be newer than the graph's last block, or not on
+  // this network; this read cannot tell which, so the reason names both and how to see the head.
+  if (results.length === 0) return { kind: 'missing', reason: NOT_IN_GRAPH }
+  if (results[0]!.source === null || results[0]!.source === undefined) {
+    return { kind: 'missing', reason: 'The graph holds this transaction but no exchange source for it.' }
   }
   if (results.length > 1) return { kind: 'missing', reason: `The graph holds ${results.length} exchange sources for this transaction, not one.` }
   return { kind: 'read', source: results[0]!.source }

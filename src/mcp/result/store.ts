@@ -101,11 +101,20 @@ export function rawSha256(blocks: readonly string[]): string {
   return createHash('sha256').update(rawText(blocks), 'utf8').digest('hex')
 }
 
+/**
+ * What the heap holds for one byte of JSON when it holds the value as objects:
+ * every row is an object with its own header, and every number a boxed value.
+ * Measured: 50 answers of 10,000 rows counted at their JSON size held 1.2 to
+ * 1.5 times that on the heap. A text is held at its own size.
+ */
+export const OBJECT_HEAP_FACTOR = 2
+
+/** The heap one entry holds, so the byte cap bounds the real heap: objects at twice their JSON, text at its size. */
 function bytesOf(parts: EntryParts): number {
   let bytes = 0
-  if (parts.rows) bytes += Buffer.byteLength(JSON.stringify(parts.rows.rows)) + Buffer.byteLength(JSON.stringify(parts.rows.columns))
+  if (parts.rows) bytes += OBJECT_HEAP_FACTOR * (Buffer.byteLength(JSON.stringify(parts.rows.rows)) + Buffer.byteLength(JSON.stringify(parts.rows.columns)))
   if (parts.raw) bytes += Buffer.byteLength(rawText(parts.raw))
-  if (parts.view) bytes += Buffer.byteLength(JSON.stringify(parts.view))
+  if (parts.view) bytes += OBJECT_HEAP_FACTOR * Buffer.byteLength(JSON.stringify(parts.view))
   return bytes
 }
 

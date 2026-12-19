@@ -155,7 +155,7 @@ with one line that names the setting.
 | `CIA_LOCAL_RESULTS` | `on` | `on`: keep results and open the local door on 127.0.0.1; `resource`: keep them, no port; `off`: keep nothing, no cursor |
 | `CIA_RESULT_PAGE_ROWS` | `200` | rows in one reply, 10 to 1,000 |
 | `CIA_RESULT_STORE_MAX` | `50` | results kept, 1 to 500, the oldest dropped first |
-| `CIA_RESULT_STORE_MAX_BYTES` | `134217728` | bytes kept, 1 MiB to 1 GiB |
+| `CIA_RESULT_STORE_MAX_BYTES` | `134217728` | memory the kept results may hold, 1 MiB to 1 GiB; rows count at twice their JSON size, as the heap holds them |
 | `CIA_ANSWER_EVIDENCE_MAX` | `10` | Evidence items of an answer, 1 to 50 |
 | `CIA_ANSWER_HINT` | `on` | `off`: no reply's hint names the answer's parts (a host with its own answer form) |
 

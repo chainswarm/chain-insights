@@ -21,6 +21,8 @@ import {
   NETWORKLESS_TOOLS,
   RESULT_SCHEMA,
   TOOL_FAMILY,
+  UNTRUSTED_TEXT_RULE,
+  isChainSourcedTool,
   type ErrorDetail,
   type InvestigationTool,
 } from './core.js'
@@ -232,6 +234,13 @@ export interface CoreValues {
   readonly body: Json
 }
 
+/** The tool's hint, closed by the rule that chain values are data when the tool returns them. */
+function hintOf(tool: InvestigationTool, hint: string | null): string | null {
+  if (!isChainSourcedTool(tool)) return hint
+  if (hint !== null && hint.includes(UNTRUSTED_TEXT_RULE)) return hint
+  return hint === null || hint === '' ? UNTRUSTED_TEXT_RULE : `${hint} ${UNTRUSTED_TEXT_RULE}`
+}
+
 export function replyOf(tool: InvestigationTool, values: CoreValues): Json {
   return {
     schema: RESULT_SCHEMA,
@@ -243,7 +252,7 @@ export function replyOf(tool: InvestigationTool, values: CoreValues): Json {
     not_read: values.not_read,
     next: values.next ?? [],
     page: values.page,
-    hint: values.hint ?? null,
+    hint: hintOf(tool, values.hint ?? null),
     error_detail: null,
     body: values.body,
   }
@@ -313,6 +322,8 @@ export function errorReply(tool: InvestigationTool, args: Json, detail: ErrorDet
       page: pageOf(0, null, false),
       body: {},
     }),
+    // An error holds no chain values: no rule, no hint.
+    hint: null,
     error_detail: detail,
     body: null,
   }

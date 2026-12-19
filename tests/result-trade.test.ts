@@ -247,6 +247,17 @@ describe('dex_decode_transaction: a failed read is an error with its cause; a mi
     expect(JSON.stringify(reply)).not.toMatch(/invalid_type|"expected"/)
   })
 
+  it('no row for the transaction says the graph may not have read it yet; a row with no source says the source is missing', async () => {
+    const reasonOf = async (results: Json[]) =>
+      (readV2(await handleDexDecodeTransaction(args, async () => ({ structuredContent: { facts: { query: { results } } } }))).reply.not_read as Json[])[0]?.reason
+    const noRow = String(await reasonOf([]))
+    // Newer than the graph's last block, or on no chain the graph reads: the reply cannot tell which, so it names both.
+    expect(noRow).toMatch(/holds no transaction with this hash/)
+    expect(noRow).toMatch(/newer than the last block the graph has read/)
+    expect(noRow).not.toMatch(/no exchange source/)
+    expect(String(await reasonOf([{ source: null }]))).toBe('The graph holds this transaction but no exchange source for it.')
+  })
+
   it('an answer that says only source_unavailable is found false, never an error', () => {
     const decision = decideTradeReply({
       tool: 'dex_decode_transaction',

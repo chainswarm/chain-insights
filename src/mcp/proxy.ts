@@ -4,6 +4,7 @@ import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result
 import { EVIDENCE_MAX_DEFAULT, withAnswerFormat, type AnswerFormatSettings } from './result/answer.js'
 import { registerResultResources } from './result/doors.js'
 import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
+import { graphViewOn } from './view-switch.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -2494,8 +2495,10 @@ export async function createProxy(): Promise<void> {
           })
           const decided = toolReplyOf(outcome.decision)
           const reply = serverMeta === undefined ? decided : { ...decided, _meta: serverMeta }
-          // A drawn answer gets its browser link, on the id its rows are kept under.
-          if (browser && outcome.kept && !reply.isError) {
+          // A drawn answer gets its browser link, on the id its rows are kept under, while the
+          // view draws result.v2 (src/mcp/view-switch.ts). A cursor read never takes over the view.
+          const cursorRead = normalizedArgs.cursor !== undefined
+          if (graphViewOn() && browser && outcome.kept && !reply.isError && !cursorRead) {
             // The stored answer is the one the host receives: the answer format's hint is put in first.
             const shaped = withAnswerFormat(reply, graphTool, resultSettings)
             const linked = { ...shaped, content: [...shaped.content, { type: 'text' as const, text: `${BROWSER_VIEW_LINE} ${browser.viewUrl(outcome.kept.id)}` }] }
@@ -2517,7 +2520,7 @@ export async function createProxy(): Promise<void> {
           inputSchema,
           outputSchema: graphTool === 'graph_query' ? TOOL_RESULT_SCHEMAS.graph_query : TOOL_RESULT_SCHEMAS.graph_query_batch,
           ...(knownPublicToolAnnotations(graphTool) ? { annotations: knownPublicToolAnnotations(graphTool) } : {}),
-          ...(graphTool === 'graph_query' ? { _meta: VIEW_TOOL_META } : {}),
+          ...(graphTool === 'graph_query' && graphViewOn() ? { _meta: VIEW_TOOL_META } : {}),
         },
         graphHandler
       )
@@ -2580,7 +2583,7 @@ export async function createProxy(): Promise<void> {
     // is never forwarded: the proxy is the only source of views. graph_query
     // gets the view the proxy serves.
     const annotations = knownPublicToolAnnotations(tool.name)
-    const drawsView = tool.name === 'graph_query'
+    const drawsView = tool.name === 'graph_query' && graphViewOn()
     const toolConfig = {
       title: tool.title ?? KNOWN_PUBLIC_TOOL_TITLES[tool.name],
       description: claudeFacingToolDescription(tool),

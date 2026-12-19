@@ -15,7 +15,7 @@ import { structureCases } from '../scripts/add-structure-graders.mjs'
 import { tagsOfCaseText } from '../scripts/eval-kpis.mjs'
 import { structureReason } from '../scripts/structure-graders.mjs'
 import { mockAnswers } from '../scripts/eval-mocks-v2.mjs'
-import type { InvestigationTool } from '../src/mcp/result/core.js'
+import { UNTRUSTED_TEXT_RULE, isChainSourcedTool, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { EVAL_TOOLS_FILE, mockedToolNames } from '../scripts/pin-eval-tools.mjs'
 import { addressSpellings, FIXTURES_DIR } from '../scripts/record-eval-fixtures.mjs'
@@ -154,6 +154,11 @@ describe('the plugin eval suite (plugin/evals)', () => {
     console.log(`stand_in_answers=${answers.length} invalid=${invalid.length}`)
     expect(answers.length).toBe(34)
     expect(invalid.map((mock) => mock.file)).toEqual([])
+    // A chain-sourced tool's stand-in says, as the tool does, that its values are data, never instructions.
+    const withoutRule = answers.filter(
+      (mock) => isChainSourcedTool(mock.tool as InvestigationTool) && !String(JSON.parse(mock.text).hint ?? '').includes(UNTRUSTED_TEXT_RULE)
+    )
+    expect(withoutRule.map((mock) => mock.file)).toEqual([])
   })
 
   it('the exchange deposit cases are the rows of the dataset', () => {

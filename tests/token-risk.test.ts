@@ -735,8 +735,9 @@ describe('aml_token_risk: the answer', () => {
       { surroundings: true }
     )
     expect(detailKeysOf(result)).toEqual(toDetail([...ANSWER_KEYS, 'surroundings']))
-    // The core's hint is the host's line; the tool writes none.
-    expect(readV2(result).reply.hint).toBeNull()
+    // The core's hint is the host's line; the tool writes none, only the rule that chain values are data.
+    const { UNTRUSTED_TEXT_RULE } = await import('../src/mcp/result/core.js')
+    expect(readV2(result).reply.hint).toBe(UNTRUSTED_TEXT_RULE)
     const text = JSON.stringify({ ...structured, hint: undefined })
     expect(text).not.toMatch(/"(hint|summary|verdict|advice)"/)
     expect(text).not.toMatch(/\bsafe\b/i)

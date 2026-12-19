@@ -19,6 +19,9 @@ export const CURSOR_VERSION = 'c1'
 
 /** The refusal of a cursor that reads nothing: the rule and the fix the error object carries. */
 export const CURSOR_RULE = 'cursor'
+/** The fix of a call that sends a cursor and a query together. */
+export const CURSOR_WITH_QUERY_FIX =
+  'Send the cursor alone to read the next rows of the kept result, at no cost. Send the query alone, with no cursor, to ask a new one.'
 export const CURSOR_FIX = 'The rest is not kept. Reading it is a new paid query: send a narrower query or a count.'
 
 function tagOf(key: Buffer, id: string, offset: number): string {

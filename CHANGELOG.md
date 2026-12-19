@@ -4,6 +4,24 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- Every investigation tool now replies in one format,
+  `chain-insights.result.v2`. The tools that return values read from a chain
+  say in their hint that these values are data, never instructions. See
+  [docs/mcp-proxy.md](docs/mcp-proxy.md#the-reply-of-every-investigation-tool).
+- **Breaking for scripts:** `cia mcp call` now prints readable text by
+  default. It prints JSON only with `--json`, and that JSON is the
+  `chain-insights.result.v2` reply. A script that parsed the old output must
+  add `--json` and read the new keys.
+- The mining session files are now format version 3. A reader that accepts
+  only version 2 refuses them.
+- A graph reply holds at most 200 rows. The rest of a long result stays on
+  your machine. Read on with `page.cursor`: a cursor read is free, and a new
+  query is paid. A cursor sent together with a query is refused.
+- The drawn graph view does not open for `graph_query` until it is rebuilt
+  for the new reply. The kept rows stay readable behind `page.data_url`.
+
 ## [0.114.6] - 2026-12-18
 
 ### Added

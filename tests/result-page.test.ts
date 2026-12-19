@@ -141,3 +141,40 @@ describe('the cursor', () => {
     expect(readCursor(KEY, `${cursor}0`)).toBeNull()
   })
 })
+
+describe('a cursor and a query together', () => {
+  it('are refused with a plain fix, send the cursor alone, and nothing is sent', async () => {
+    const { read, calls } = harness()
+    const first = await read({ query: 'q' })
+    const cursor = page(first.decision.reply).cursor as string
+    const both = await read({ cursor, query: 'USE topology MATCH (a:Address) RETURN a LIMIT 5' })
+    expect(calls()).toBe(1)
+    expect(both.kept).toBeNull()
+    expect(both.decision.reply).toMatchObject({
+      body: null,
+      error_detail: { code: 'invalid_argument', rule: 'cursor', class: 'refused' },
+    })
+    expect(String((both.decision.reply.error_detail as Json).fix)).toMatch(/^Send the cursor alone/)
+    expect(checkReply('graph_query', both.decision.reply)).toEqual({ ok: true })
+  })
+})
+
+describe('the raw copy', () => {
+  it('a reply with no text block claims no raw copy: page.raw and raw_sha256 are null', async () => {
+    const store = new ResultStore({ maxEntries: 50, maxBytes: 134_217_728 })
+    const paging: GraphPaging = { pageRows: 200, localResults: 'resource', cursorKey: KEY, dataUrl: null }
+    const structured = { schema: 'chain-insights.result.v1', tool: 'graph_query', facts: { query: { results: ROWS.slice(0, 300), count: 300 } } }
+    const out = await runGraphRead({ tool: 'graph_query', arguments: { network: 'robinhood', query: 'q' }, store, paging, call: async () => ({ content: [], structuredContent: structured }) })
+    expect(page(out.decision.reply)).toMatchObject({ raw: null, raw_sha256: null, truncated: true })
+    // The rows are still kept: the cursor reads on.
+    expect(page(out.decision.reply).cursor).toMatch(/^c1\./)
+    expect(checkReply('graph_query', out.decision.reply)).toEqual({ ok: true })
+  })
+
+  it('a reply with a text block keeps it, with its SHA-256', async () => {
+    const { read } = harness()
+    const first = await read({ query: 'q' })
+    expect(page(first.decision.reply).raw).toMatch(/^cia:\/\/result\/[A-Za-z0-9_-]{16}\/raw$/)
+    expect(page(first.decision.reply).raw_sha256).not.toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
+  })
+})

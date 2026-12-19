@@ -22,8 +22,8 @@ import { addBalanceText } from '../balance-text.js'
 import { addTimestampText } from '../timestamp-text.js'
 import { errorReply, replyOf, settleReply, type Json, type ReplyDecision } from './build.js'
 import { readAmount, readCount, readServerColumn, readGraphFacts, type Column, type ErrorDetail, type RawGraphQuery } from './core.js'
-import { errorFromServer, readToolText } from './errors.js'
-import { CURSOR_FIX, CURSOR_RULE, makeCursor, readCursor, sliceRows } from './page.js'
+import { errorFromServer, outputInvalid, readToolText } from './errors.js'
+import { CURSOR_FIX, CURSOR_RULE, CURSOR_WITH_QUERY_FIX, makeCursor, readCursor, sliceRows } from './page.js'
 import { replyStructured } from './raw-outcome.js'
 import type { LocalResults } from './settings.js'
 import type { KeptEntry, ResultStore } from './store.js'
@@ -142,11 +142,49 @@ function memberError(member: Json): ErrorDetail | null {
   return reading.kind === 'error' ? reading.detail : { code: 'upstream_failed', rule: '', class: 'failed', fix: text(member.error) ?? '', example: '' }
 }
 
+/**
+ * The error a reply carries whatever its `isError` says: an error object, an
+ * `error` key, a refusal code at the top, or `ok: false`. Null for a reply
+ * that carries none. A refusal is never read as no rows.
+ */
+function carriedError(structured: Json, reply: unknown): ErrorDetail | null {
+  const fromDetail = errorFromServer(structured.error_detail)
+  if (fromDetail !== null) return fromDetail
+  if (structured.error_detail !== undefined && structured.error_detail !== null) return errorOf(reply)
+  if (structured.error !== undefined && structured.error !== null) {
+    const fromObject = errorFromServer(structured.error)
+    if (fromObject !== null) return fromObject
+    const reading = readToolText(text(structured.error) ?? '')
+    return reading.kind === 'error' ? reading.detail : { code: 'upstream_failed', rule: '', class: 'failed', fix: text(structured.error) ?? '', example: '' }
+  }
+  if (typeof structured.code === 'string') return errorFromServer(structured)
+  if (structured.ok === false) return { code: 'upstream_failed', rule: '', class: 'failed', fix: 'The graph server answered ok: false with no error. Send the same call again.', example: '' }
+  return null
+}
+
+/** The key path a reply misses to be a graph result, or null when it is one. Names a key, never a value. */
+function missingShape(tool: GraphTool, structured: Json): string | null {
+  const facts = structured.facts
+  if (!isJson(facts)) return 'facts'
+  if (tool === 'graph_query_batch') return Array.isArray(facts.queries) ? null : 'facts.queries'
+  if (!isJson(facts.query)) return 'facts.query'
+  return Array.isArray(facts.query.results) ? null : 'facts.query.results'
+}
+
 /** Reads one raw graph reply: every row, every column, the server's text. Pure. */
 export function readGraphReply(tool: GraphTool, args: Json, reply: unknown): GraphDraft {
-  if (isJson(reply) && reply.isError === true) return { kind: 'error', tool, arguments: args, detail: errorOf(reply) }
+  const failed = (detail: ErrorDetail): GraphDraft => ({ kind: 'error', tool, arguments: args, detail })
+  if (isJson(reply) && reply.isError === true) return failed(errorOf(reply))
   const structured = replyStructured(reply)
-  if (structured === null) return { kind: 'error', tool, arguments: args, detail: errorOf(reply) }
+  if (structured === null) {
+    // No result at all: a refusal text is that refusal, anything else a reply cia cannot read.
+    const reading = readToolText(textBlocks(reply).join('\n'))
+    return failed(reading.kind === 'error' && reading.pattern !== 'unknown_text' ? reading.detail : outputInvalid(tool, ['structuredContent']))
+  }
+  const carried = carriedError(structured, reply)
+  if (carried !== null) return failed(carried)
+  const missing = missingShape(tool, structured)
+  if (missing !== null) return failed(outputInvalid(tool, [missing]))
   const facts = readGraphFacts(structured.facts)
   const network = text(args.network)
   const hinted = withAnswerHint(structured)
@@ -194,10 +232,12 @@ export function keepGraphDraft(store: ResultStore | null, draft: GraphDraft, pag
   if (store === null || draft.kind === 'error') return NOTHING_KEPT
   if (draft.tool === 'graph_query') {
     const result = draft.results[0]
-    const outcome = store.keep({ raw: draft.raw, ...(result ? { rows: keptRows(draft, result) } : {}) })
+    // A reply with no text block has no raw copy to claim: the rows alone are kept.
+    const raw = draft.raw.length > 0 ? { raw: draft.raw } : {}
+    const outcome = store.keep({ ...raw, ...(result ? { rows: keptRows(draft, result) } : {}) })
     return { whole: outcome.kept ? outcome.entry : null, members: [] }
   }
-  const outcome = store.keep({ raw: draft.raw })
+  const outcome = draft.raw.length > 0 ? store.keep({ raw: draft.raw }) : ({ kept: false } as const)
   const members = draft.results.map((result) => {
     if (result.rows.length <= pageRows) return null
     const kept = store.keep({ rows: keptRows(draft, result) })
@@ -382,6 +422,13 @@ export interface GraphReadOutcome {
  * kept, is refused with no call. Anything else calls the server once.
  */
 export async function runGraphRead(read: GraphRead): Promise<GraphReadOutcome> {
+  if (read.tool === 'graph_query' && read.arguments.cursor !== undefined && read.arguments.query !== undefined) {
+    // A cursor reads a kept result; a query asks a new one. Both together would answer one and drop the other.
+    return {
+      decision: settleReply('graph_query', read.arguments, errorReply('graph_query', read.arguments, { code: 'invalid_argument', rule: CURSOR_RULE, class: 'refused', fix: CURSOR_WITH_QUERY_FIX, example: '' }), []),
+      kept: null,
+    }
+  }
   if (read.tool === 'graph_query' && read.arguments.cursor !== undefined) {
     const named = readCursor(read.paging.cursorKey, read.arguments.cursor)
     const entry = named === null || read.store === null ? undefined : read.store.get(named.id)
