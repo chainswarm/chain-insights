@@ -54,7 +54,6 @@ import {
   stoppedResult,
   unreadResult,
   type DayState,
-  type TradeVolumeOriginResult,
   type AssetRow,
   type DayRow,
   type FirstPayer,
@@ -66,6 +65,7 @@ import {
   type WalletRow,
   type WindowRow,
 } from './volume-origin-rules.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export { TRADE_VOLUME_ORIGIN_SCHEMA, VOLUME_ORIGIN_RULES } from './volume-origin-rules.js'
 
@@ -112,12 +112,6 @@ export interface VolumeOriginDependencies {
   describeFailure: (err: unknown) => string
   /** The clock; the current time when absent. */
   now?: () => Date
-}
-
-export type TradeVolumeOriginToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // ---------------------------------------------------------------- the reads
@@ -404,18 +398,6 @@ function partiesOf(pool: string, rows: Array<Record<string, unknown>>): PoolPart
 
 type Batch = Array<{ id: string; query: string }>
 
-function errorResult(text: string): TradeVolumeOriginToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: TradeVolumeOriginResult): TradeVolumeOriginToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** Sends one batch; a call that throws or holds no reads answers every read as not read, with why. */
 async function sendBatch(
   deps: VolumeOriginDependencies,
@@ -513,16 +495,16 @@ async function resolveToken(
   network: string,
   input: TokenInput,
   asOf: string | null
-): Promise<Chosen | TradeVolumeOriginToolResult> {
+): Promise<Chosen | ToolOutcome> {
   if (input.form === 'address') {
     // The copy check needs the symbol, which the window read brings: see handleTradeVolumeOrigin.
     const resolved = resolve({ input, assets: [], contracts_with_symbol: null })
-    if (resolved.step !== 'read') return errorResult('The token lookup did not settle on a contract.')
+    if (resolved.step !== 'read') return failedWith('The token lookup did not settle on a contract.')
     return { token: resolved.token, resolution: resolved.resolution, notes: [] }
   }
   const assets = await readAssets(deps, network, input.symbol)
   if (assets && 'failed' in assets) {
-    return errorResult(
+    return failedWith(
       `The token lookup failed: ${assets.failed} This is not "no volume": ask the user for the token contract.`
     )
   }
@@ -554,41 +536,41 @@ async function resolveToken(
     }
     resolved = resolve({ input, assets: rows, contracts_with_symbol: contracts, swaps })
   }
-  if (resolved.step === 'stop') return textResult(stoppedResult(network, resolved.resolution, notes))
-  if (resolved.step !== 'read') return errorResult('The token lookup did not settle on a contract.')
+  if (resolved.step === 'stop') return answered(stoppedResult(network, resolved.resolution, notes))
+  if (resolved.step !== 'read') return failedWith('The token lookup did not settle on a contract.')
   return { token: resolved.token, resolution: resolved.resolution, notes }
 }
 
 /** trade_volume_origin, {network, token}. Every argument is checked before a read is sent. */
-export async function handleTradeVolumeOrigin(
+async function readTradeVolumeOrigin(
   args: unknown,
   deps: VolumeOriginDependencies
-): Promise<TradeVolumeOriginToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   const input = parseTokenInput(record.token)
-  if ('error' in input) return errorResult(input.error)
+  if ('error' in input) return failedWith(input.error)
   const now = deps.now?.() ?? new Date()
   const parsedAsOf = parseAsOf(record.as_of, now.toISOString().slice(0, 10))
-  if ('error' in parsedAsOf) return errorResult(parsedAsOf.error)
+  if ('error' in parsedAsOf) return failedWith(parsedAsOf.error)
   const asOf = parsedAsOf.as_of
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No volume read was sent: ${unavailable} There is no answer, which is not "no volume".`
     )
   }
 
   const chosen = await resolveToken(deps, network, input, asOf)
-  if ('content' in chosen) return chosen
+  if ('kind' in chosen) return chosen
   const { token } = chosen
   let resolution = chosen.resolution
   const notRead: NotRead[] = [...chosen.notes]
@@ -619,9 +601,9 @@ export async function handleTradeVolumeOrigin(
       const refused = (['window', 'days', 'wallets', 'net_buyers', 'net_sellers'] as const).flatMap(
         (id) => notReadOf(id, id, members1) ?? []
       )
-      return textResult(unreadResult(network, token, resolution, [...notRead, ...refused]))
+      return answered(unreadResult(network, token, resolution, [...notRead, ...refused]))
     }
-    return errorResult(`The volume read failed: ${refusal.reason} This is not "no volume".`)
+    return failedWith(`The volume read failed: ${refusal.reason} This is not "no volume".`)
   }
   const window = windowRowOf(memberRows(windowMember)[0])
   // A given address: the Asset rows of its symbol say whether a verified token holds the symbol.
@@ -672,7 +654,7 @@ export async function handleTradeVolumeOrigin(
   }
   if (window.swaps === 0) {
     applyCopyCheck(await copyCheck())
-    return textResult(decide({ ...base, resolution }))
+    return answered(decide({ ...base, resolution }))
   }
 
   // Batch 2: the nodes of the listed wallets, the liquidity sums and the biggest pools.
@@ -773,7 +755,12 @@ export async function handleTradeVolumeOrigin(
     }
   })
 
-  return textResult(
+  return answered(
     decide({ ...base, resolution, nodes, first_payers: firstPayers, liquidity, adders, removers })
   )
+}
+
+/** trade_volume_origin: the reply in result.v2, built from what the read found. */
+export async function handleTradeVolumeOrigin(args: unknown, deps: VolumeOriginDependencies): Promise<ToolReply> {
+  return respond('trade_volume_origin', args, await readTradeVolumeOrigin(args, deps))
 }

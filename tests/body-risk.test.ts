@@ -15,6 +15,7 @@ import { partyOf } from '../src/mcp/pool-risk.js'
 import { NEXT_CARD_VERSION, type CardDictionaries } from '../src/mcp/risk-word.js'
 import type { Member } from '../src/mcp/token-lookup.js'
 import { repoRoot } from './dex-registry.js'
+import { judgementView } from './helpers/v2-reply.js'
 
 // The body of an address is the risk of the one holder behind the address and
 // its twin, the address of the same holder on the other side of the network.
@@ -90,7 +91,7 @@ async function answerOf(row: Record<string, unknown>): Promise<AmlAddressRiskRes
     }
   )
   expect(result.isError).toBe(false)
-  return result.structuredContent as unknown as AmlAddressRiskResult
+  return judgementView<AmlAddressRiskResult>(result, 'address')
 }
 
 describe('the body raises the word, never lowers it', () => {

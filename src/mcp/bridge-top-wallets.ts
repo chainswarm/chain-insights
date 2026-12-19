@@ -24,6 +24,7 @@ import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import { addressOrNull, isRecord, numberOrNull, textOrNull } from './row-values.js'
 import { utcText } from './timestamp-text.js'
 import { refusalOf, type GraphAnswer } from './token-lookup.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_BRIDGE_TOP_WALLETS_TOOL = 'aml_bridge_top_wallets' as const
 export const AML_BRIDGE_TOP_WALLETS_SCHEMA = 'chain-insights.aml-bridge-top-wallets.v1' as const
@@ -150,12 +151,6 @@ export interface BridgeTopWalletsDependencies {
   describeFailure: (err: unknown) => string
   /** The clock; the current time when absent. */
   now?: () => Date
-}
-
-export type AmlBridgeTopWalletsToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // ---------------------------------------------------------------- the input
@@ -464,18 +459,6 @@ function hintFor(result: Omit<AmlBridgeTopWalletsResult, 'hint'>): string {
 
 // ---------------------------------------------------------------- the shell
 
-function errorResult(text: string): AmlBridgeTopWalletsToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlBridgeTopWalletsResult): AmlBridgeTopWalletsToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 const NOT_AN_ANSWER = 'This is not "no bridge crossing": send the same call again once.'
 
 /** The rows of a graph_query answer, or the reason it gave none. */
@@ -501,25 +484,25 @@ async function read(
 }
 
 /** aml_bridge_top_wallets. Every argument is checked before a read is sent. */
-export async function handleAmlBridgeTopWallets(
+async function readAmlBridgeTopWallets(
   args: unknown,
   deps: BridgeTopWalletsDependencies
-): Promise<AmlBridgeTopWalletsToolResult> {
+): Promise<ToolOutcome> {
   const parsed = parseBridgeTopWalletsArgs(args)
-  if ('error' in parsed) return errorResult(parsed.error)
+  if ('error' in parsed) return failedWith(parsed.error)
   const { network, direction, days, limit } = parsed.input
   const nowMs = (deps.now?.() ?? new Date()).getTime()
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(`No bridge read was sent: ${unavailable} There is no answer yet, which is not "no bridge crossing": try again later.`)
+    return failedWith(`No bridge read was sent: ${unavailable} There is no answer yet, which is not "no bridge crossing": try again later.`)
   }
 
   // 1. The window start as a block height: the head, then one block a guess back.
   const headRead = await read(deps, network, HEAD_QUERY)
-  if ('failure' in headRead) return errorResult(`The bridge read failed: ${headRead.failure} ${NOT_AN_ANSWER}`)
+  if ('failure' in headRead) return failedWith(`The bridge read failed: ${headRead.failure} ${NOT_AN_ANSWER}`)
   const head = pointOf(headRead.rows[0])
-  if (!head) return errorResult(`The bridge read failed: the chain head gave no height and time. ${NOT_AN_ANSWER}`)
+  if (!head) return failedWith(`The bridge read failed: the chain head gave no height and time. ${NOT_AN_ANSWER}`)
   const guessAt = guessHeight(head.height, days)
   const guessRead = await read(deps, network, blockQuery(guessAt))
   const guess = 'rows' in guessRead ? pointOf(guessRead.rows[0]) : null
@@ -533,7 +516,7 @@ export async function handleAmlBridgeTopWallets(
     picked = { endpoint: parsed.input.endpoint, remote_network: parsed.input.remote_network, picked_by: 'caller' }
   } else {
     const endpointRead = await read(deps, network, endpointsQuery(direction, fromHeight))
-    if ('failure' in endpointRead) return errorResult(`The bridge read failed: ${endpointRead.failure} ${NOT_AN_ANSWER}`)
+    if ('failure' in endpointRead) return failedWith(`The bridge read failed: ${endpointRead.failure} ${NOT_AN_ANSWER}`)
     endpoints = groupEndpoints(endpointRead.rows).slice(0, ENDPOINTS_SHOWN)
     const busiest = endpoints[0]
     picked = busiest ? { endpoint: busiest.endpoint, remote_network: busiest.remote_network, picked_by: 'busiest' } : null
@@ -545,7 +528,7 @@ export async function handleAmlBridgeTopWallets(
   if (picked) {
     const remote = picked.remote_network !== null && REMOTE_NETWORK.test(picked.remote_network) ? picked.remote_network : null
     const walletRead = await read(deps, network, walletsQuery(direction, picked.endpoint, remote, fromHeight))
-    if ('failure' in walletRead) return errorResult(`The bridge read failed: ${walletRead.failure} ${NOT_AN_ANSWER}`)
+    if ('failure' in walletRead) return failedWith(`The bridge read failed: ${walletRead.failure} ${NOT_AN_ANSWER}`)
     rowsRead = walletRead.rows.length
     const rows = walletRead.rows.map(walletRowOf).filter((row): row is WalletRow => row !== null)
     wallets = rankWallets(rows, fromHeight, limit)
@@ -563,5 +546,10 @@ export async function handleAmlBridgeTopWallets(
     rows_read: rowsRead,
     complete: isComplete(rowsRead),
   }
-  return textResult({ ...result, hint: hintFor(result) })
+  return answered({ ...result, hint: hintFor(result) })
+}
+
+/** aml_bridge_top_wallets: the reply in result.v2, built from what the read found. */
+export async function handleAmlBridgeTopWallets(args: unknown, deps: BridgeTopWalletsDependencies): Promise<ToolReply> {
+  return respond('aml_bridge_top_wallets', args, await readAmlBridgeTopWallets(args, deps))
 }

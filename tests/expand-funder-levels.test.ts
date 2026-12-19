@@ -32,6 +32,7 @@ import {
 } from '../src/mcp/flows.js'
 import type { SwapLinkShape } from '../src/mcp/layer-routing.js'
 import type { GraphAnswer } from '../src/mcp/token-lookup.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 type Row = Record<string, unknown>
 const FIXTURES = join(import.meta.dirname, 'fixtures')
@@ -155,7 +156,7 @@ describe('on the graph of before, both reads are the ones of 0.82.0, byte for by
       }
     )
     expect(calls).toEqual([pinned.deployer.find((c) => c.address === A)!.queries])
-    const screen = result.structuredContent as unknown as AmlDeployerScreenResult
+    const screen = readV2<AmlDeployerScreenResult>(result).detail
     expect(screen.first_funder?.address).toBe(PAYER)
     expect(Object.keys(screen.first_funder!)).not.toContain('funded_via')
   })
@@ -426,13 +427,13 @@ describe('aml_deployer_screen on a lane with the levels', () => {
       }
     )
     expect(calls[0]!.every((q) => q.query.includes('[e:FLOWED_TO|ROUTED_TO]'))).toBe(true)
-    const screen = result.structuredContent as unknown as AmlDeployerScreenResult
+    const { reply, detail: screen } = readV2<AmlDeployerScreenResult>(result)
     expect(screen.first_funder).toMatchObject({
       address: PAYER,
       kind: 'wallet',
       funding_usd: 69,
       funded_via: 'swap',
     })
-    expect(screen.hint).toContain('paid the launcher through a swap')
+    expect(reply.hint).toContain('paid the launcher through a swap')
   })
 })

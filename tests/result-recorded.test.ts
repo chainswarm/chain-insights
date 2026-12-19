@@ -3,8 +3,9 @@
 // sides: a test that fails when the rule is loosened, and a test that fails
 // when real data is refused.
 //
-// The fit (tests/helpers/recorded-replies.ts) is a smoke check: it stands in
-// for the wave-2 reply builders and is held to what a builder may do.
+// The fit (tests/helpers/recorded-replies.ts) runs the 21 dedicated tools
+// through the proxy's own reply builders, and the two graph reads through a
+// fit held to what a builder may do.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -70,8 +71,8 @@ describe('the recorded raw replies, through the schemas (a smoke check of the fi
     expect(perTool.size).toBe(INVESTIGATION_TOOLS.length)
     expect(fitRefused).toEqual([])
     expect(refused).toEqual([])
-    // Only a reply whose body the wave-2 builder alone can make stays unfitted.
-    expect(waiting.filter((line) => !line.includes('a not-found text'))).toEqual([])
+    // Every recording fits: the builders place every key of every tool's answer.
+    expect(waiting).toEqual([])
   })
 
   it('reads no recording whose content is a rate limit', () => {
@@ -187,7 +188,7 @@ describe('the subnet sections', () => {
     expect(checkReply('trade_subnet_activity', fitted(rec.file))).toEqual({ ok: true })
     const { wallets: _wallets, ...withoutWallets } = rec.reply.structuredContent as Json
     const result = fitRecording({ ...rec, reply: { ...rec.reply, structuredContent: withoutWallets } })
-    expect(result).toEqual({ ok: false, why: expect.stringContaining('section wallets') })
+    expect(result).toEqual({ ok: false, why: expect.stringContaining('wallets') })
   })
 })
 

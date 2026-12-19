@@ -303,7 +303,12 @@ export function readToolText(text: string): TextReading {
     }
     if (isServerCode(code)) return error(serverDetail(code, rest), 'server_code')
     if (code.startsWith('invalid_')) return error(detailOf('invalid_argument', code.slice('invalid_'.length), rest), 'argument_prefix')
-    if (code === 'graph_query_failed') return error(detailOf('upstream_failed', 'graph_query', rest), 'graph_query_failed')
+    if (code === 'graph_query_failed') {
+      // A wrapper of the graph read: a cause inside it that a rule knows (a rate limit, a timeout) is the cause.
+      const inner = readToolText(rest)
+      if (inner.kind === 'error' && inner.pattern !== 'unknown_text' && inner.pattern !== 'read_failed') return inner
+      return error(detailOf('upstream_failed', 'graph_query', rest), 'graph_query_failed')
+    }
     if (code === 'not_served' || code === 'not_answered') return error(detailOf('upstream_failed', code, rest), 'member_unanswered')
   }
 

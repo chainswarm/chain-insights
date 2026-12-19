@@ -175,7 +175,10 @@ describe('CLI scaffold (FOUND-02)', () => {
       { encoding: 'utf8' }
     )
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('invalid_address: address is required: 0x plus 40 hex characters.')
+    // The tool's reply is result.v2: the error object names the code, the argument and the cause.
+    expect(result.stderr).toContain('"code": "invalid_argument"')
+    expect(result.stderr).toContain('"rule": "address"')
+    expect(result.stderr).toContain('address is required: 0x plus 40 hex characters.')
   })
 
   it('the transaction workflow takes a hash and an optional me, and refuses a malformed hash before any graph session', () => {
@@ -203,7 +206,8 @@ describe('CLI scaffold (FOUND-02)', () => {
       { encoding: 'utf8' }
     )
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters')
+    expect(result.stderr).toContain('"rule": "tx_hash"')
+    expect(result.stderr).toContain('tx_hash is required: 0x plus 64 hex characters')
   })
 
   it('--help lists wallet subcommand', () => {
@@ -272,7 +276,8 @@ describe('CLI scaffold (FOUND-02)', () => {
     )
     expect(result.status).toBe(1)
     const output = `${result.stdout}\n${result.stderr}`
-    expect(output).toContain('invalid_address: address is required: 0x plus 40 hex characters.')
+    expect(output).toContain('"rule": "address"')
+    expect(output).toContain('address is required: 0x plus 40 hex characters.')
     expect(output).not.toContain('is not exposed by Chain Insights')
   })
 
@@ -294,7 +299,8 @@ describe('CLI scaffold (FOUND-02)', () => {
     )
     expect(result.status).toBe(1)
     const output = `${result.stdout}\n${result.stderr}`
-    expect(output).toContain('invalid_me: me is your own address')
+    expect(output).toContain('"rule": "me"')
+    expect(output).toContain('me is your own address')
     expect(output).not.toContain('is not exposed by Chain Insights')
   })
 

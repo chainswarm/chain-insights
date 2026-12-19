@@ -22,6 +22,7 @@ import {
   shareOf,
 } from '../src/mcp/token-buy-check.js'
 import { repoRoot } from './dex-registry.js'
+import { judgementView } from './helpers/v2-reply.js'
 
 // The buy check of aml_token_risk: what the code lets the owner do, whether
 // the first liquidity adder took it back out after trading began, and the top
@@ -124,7 +125,7 @@ async function call(given: Record<string, Answer>) {
   expect(result.isError).toBe(false)
   expect(sent.length).toBeLessThanOrEqual(BATCH_LIMIT)
   for (const batch of sent) expect(batch.queries.length).toBeLessThanOrEqual(BATCH_MEMBER_LIMIT)
-  return { structured: result.structuredContent as unknown as AmlTokenRiskResult, sent }
+  return { structured: judgementView<AmlTokenRiskResult>(result, 'address'), sent }
 }
 
 describe('aml_token_risk: the buy check', () => {
@@ -212,7 +213,8 @@ describe('aml_token_risk: the buy check', () => {
   it('a pull read that fails is named with its pool; its share stays null', async () => {
     const { structured } = await call(answers({ pull0_removal: { ok: false, error: 'query_timeout' } }))
     expect(structured.liquidity_pull?.[0]).toMatchObject({ pool: POOL, removed_share: null, removed_after_first_trade_utc: null })
-    expect(structured.not_read).toEqual([{ part: 'liquidity_pull', code: 'query_timeout', reason: 'query_timeout', pool: POOL }])
+    // In result.v2 the pool a part concerns is the part's address.
+    expect(structured.not_read).toEqual([{ part: 'liquidity_pull', code: 'query_timeout', reason: 'query_timeout', address: POOL }])
   })
 
   it('the rules of the parts, row by row', () => {

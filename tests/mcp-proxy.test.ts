@@ -1786,7 +1786,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       name: 'network_capabilities',
       arguments: {},
     })
-    const networks = result.structuredContent.facts.capabilities.networks as Array<
+    const networks = result.structuredContent.body.candidates as Array<
       Record<string, unknown>
     >
     expect(networks).toEqual([
@@ -1820,10 +1820,10 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     ])
     expect(networks[0]).not.toHaveProperty('chain_admission')
     expect(networks).toHaveLength(2)
-    expect(result.structuredContent.facts.capabilities.networks[0]?.tools).not.toHaveProperty(
+    expect(result.structuredContent.body.candidates[0]?.tools).not.toHaveProperty(
       'aml_address_risk'
     )
-    expect(result.structuredContent.facts.capabilities.networks[0]?.tools).not.toHaveProperty(
+    expect(result.structuredContent.body.candidates[0]?.tools).not.toHaveProperty(
       'network_capabilities'
     )
     expect(result.content[0].text).toContain('bittensor')
@@ -1859,7 +1859,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       arguments: {},
     })
     expect(result.isError).not.toBe(true)
-    const networks = result.structuredContent.facts.capabilities.networks as Array<
+    const networks = result.structuredContent.body.candidates as Array<
       Record<string, unknown>
     >
     expect(networks).toEqual([])
@@ -2513,7 +2513,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       arguments: { network: 'robinhood', address: '0x0491' },
     })
     const refusal = JSON.stringify(refused)
-    expect(refusal).toContain('invalid_address')
+    expect(refusal).toContain('"code":"invalid_argument","rule":"address"')
     expect(refusal).not.toMatch(/not found|unknown tool/i)
     expect(callTool).not.toHaveBeenCalled()
   })
@@ -3501,13 +3501,14 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
         arguments: { network: 'robinhood' },
       })) as {
         content: Array<{ text: string }>
-        structuredContent: { schema: string; network: string; cached: boolean }
+        structuredContent: { schema: string; tool: string; network: string; body: { source: { cached: boolean } } }
       }
       expect(called.content[0]!.text.split('\n')[0]).toBe('Graph schema, network robinhood')
       expect(called.structuredContent).toMatchObject({
-        schema: 'chain-insights.graph-schema.v1',
+        schema: 'chain-insights.result.v2',
+        tool: 'meta_schema',
         network: 'robinhood',
-        cached: false,
+        body: { source: { cached: false } },
       })
       // The wire refuses a call with no network: it is required.
       const refused = JSON.stringify(
@@ -3524,7 +3525,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const first = await handler({ network: 'robinhood' })
       expect(first.isError).toBe(false)
-      expect(first.structuredContent).toMatchObject({ cached: false, network: 'robinhood' })
+      expect(first.structuredContent).toMatchObject({ network: 'robinhood', body: { source: { cached: false } } })
       expect(callTool).toHaveBeenCalledTimes(READS_OF_A_BUILD)
       const sent = callTool.mock.calls.map(([request]) =>
         request.name === 'graph_query' ? String(request.arguments?.['query']) : request.name
@@ -3539,12 +3540,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       expect(sent.join('\n')).not.toContain('visualization')
 
       const second = await handler({ network: 'robinhood' })
-      expect(second.structuredContent).toMatchObject({ cached: true })
+      expect(second.structuredContent).toMatchObject({ body: { source: { cached: true } } })
       expect(second.content[0].text).toContain('from the cache')
       expect(callTool).toHaveBeenCalledTimes(READS_OF_A_BUILD)
 
       const third = await handler({ network: 'robinhood', refresh: true })
-      expect(third.structuredContent).toMatchObject({ cached: false })
+      expect(third.structuredContent).toMatchObject({ body: { source: { cached: false } } })
       expect(callTool).toHaveBeenCalledTimes(2 * READS_OF_A_BUILD)
 
       // One session for every read of every build: one client, connected once.
@@ -3560,12 +3561,13 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const missing = await handler({})
       expect(missing.isError).toBe(true)
-      expect(missing.content[0].text).toMatch(/^invalid_network: network is required/)
+      expect(missing.structuredContent.error_detail).toMatchObject({ code: 'invalid_network', rule: 'network' })
+      expect(missing.structuredContent.error_detail.fix).toMatch(/^network is required/)
       expect(callTool).not.toHaveBeenCalled()
 
       const unknown = await handler({ network: 'ethereum' })
       expect(unknown.isError).toBe(true)
-      expect(unknown.content[0].text).toContain('Served networks: robinhood.')
+      expect(unknown.structuredContent.error_detail.fix).toContain('Served networks: robinhood.')
       expect(callTool).toHaveBeenCalledTimes(1)
     })
 
@@ -3583,9 +3585,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const result = await findToolHandler(server, 'meta_schema')({ network: 'robinhood' })
       expect(result.isError).toBe(false)
-      expect(result.structuredContent.layers.topology.indexes).toEqual([])
-      expect(result.structuredContent.layers.topology.labels).toContain('Address')
-      expect(result.structuredContent.notes[0]).toBe(
+      // Each layer is a candidate of the catalogue; the notes are the tool's own, in detail.
+      const topology = result.structuredContent.body.candidates.find((layer: { layer: string }) => layer.layer === 'topology')
+      expect(topology.indexes).toEqual([])
+      expect(topology.labels).toContain('Address')
+      expect(result.structuredContent.not_read).toContainEqual(expect.objectContaining({ part: 'indexes' }))
+      expect(result.structuredContent.body.detail.notes[0]).toBe(
         'indexes could not be read: Streamable HTTP error: socket hang up'
       )
     })
@@ -3629,11 +3634,24 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const cached = await handler({ network: 'robinhood' })
       expect(cached.isError).toBe(false)
-      expect(cached.structuredContent).toMatchObject({ cached: true })
+      expect(cached.structuredContent).toMatchObject({ body: { source: { cached: true } } })
 
       const none = await handler({ network: 'robinhood', refresh: true })
       expect(none.isError).toBe(true)
-      expect(none.content[0].text).toContain('Restart the Chain Insights MCP proxy')
+      expect(none.structuredContent.error_detail.fix).toContain('Restart the Chain Insights MCP proxy')
+    })
+
+    it('declares the result.v2 output schema of each of the 21 dedicated tools, and of no graph read yet', async () => {
+      const { TOOL_RESULT_SCHEMAS } = await import('../src/mcp/result/tools.js')
+      const { INVESTIGATION_TOOLS } = await import('../src/mcp/result/core.js')
+      const { server } = await startProxy(recordedCallTool())
+      const dedicated = INVESTIGATION_TOOLS.filter((tool) => tool !== 'graph_query' && tool !== 'graph_query_batch')
+      const missing = dedicated.filter((tool) => findToolConfig(server, tool)['outputSchema'] !== TOOL_RESULT_SCHEMAS[tool])
+      console.log(`dedicated_tools=${dedicated.length} without_output_schema=${missing.length}`)
+      expect(dedicated).toHaveLength(21)
+      expect(missing).toEqual([])
+      expect(findToolConfig(server, 'graph_query')['outputSchema']).toBeUndefined()
+      expect(findToolConfig(server, 'graph_query_batch')['outputSchema']).toBeUndefined()
     })
 
     it('registers meta_schema in stateless mode too', async () => {

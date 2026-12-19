@@ -29,6 +29,7 @@ import {
   type ServedFamily,
 } from '../src/mcp/layer-routing.js'
 import { repoRoot } from './dex-registry.js'
+import { catalogueView } from './helpers/v2-reply.js'
 
 // Money is read on three levels, and a lane serves one of two graph shapes:
 //
@@ -89,7 +90,7 @@ async function lookup(
   linkShape?: DexToolDependencies['linkShape']
 ): Promise<MetaDexLookupResult> {
   const result = await handleMetaDexLookup({ network: 'robinhood', name }, deps(linkShape))
-  return result.structuredContent as unknown as MetaDexLookupResult
+  return catalogueView<MetaDexLookupResult>(result)
 }
 
 const rowOf = (trail: DexEntry['trail_type']) =>
@@ -356,7 +357,7 @@ describe('the pools of an exchange, on each shape', () => {
         },
       }
     )
-    const structured = result.structuredContent as unknown as MetaDexLookupResult
+    const structured = catalogueView<MetaDexLookupResult>(result)
     expect(sent[0]!.find((m) => m.id.startsWith('pools:'))!.query).toBe(
       poolsByFactoryQuery(AERO_FACTORY, 10, 'levels')
     )
@@ -391,7 +392,7 @@ describe('the pools of an exchange, on each shape', () => {
         }),
       }
     )
-    const structured = result.structuredContent as unknown as MetaDexLookupResult
+    const structured = catalogueView<MetaDexLookupResult>(result)
     expect(structured.matched!.pools).toEqual([
       { address: POOL, labels: ['cl-gauge-v1'], total_volume_usd: 9, tx_total_count: 3 },
     ])

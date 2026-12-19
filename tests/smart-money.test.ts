@@ -14,6 +14,7 @@ import {
   type SmartFlowRow,
   type SmartMoneyDependencies,
 } from '../src/mcp/smart-money.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 const NOW = new Date('2026-07-15T08:00:00Z')
 const PONS = '0x39dbed3a2bd333467115de45665cc57f813c4571'
@@ -87,8 +88,11 @@ describe('smart money: the call', () => {
     const out = await handleTradeSmartFlow({ network: 'robinhood', day: '2026-07-14' }, depsWith([row('sniper', 3)], sent))
     expect(out.isError).toBe(false)
     expect(sent).toHaveLength(1)
-    expect(out.structuredContent).toMatchObject({ tool: TRADE_SMART_FLOW_TOOL, day: '2026-07-14', rule: SMART_MONEY_RULE })
-    expect((out.structuredContent as { rows: SmartFlowRow[] }).rows[0]).toMatchObject({ token: PONS, style: 'sniper', buyers: 3, bought_usd: 1000.5 })
+    const { reply, body, detail } = readV2<{ rule: string }, { rows: SmartFlowRow[] }>(out)
+    expect(reply).toMatchObject({ tool: TRADE_SMART_FLOW_TOOL, family: 'trade' })
+    expect(body).toMatchObject({ window: { from_day: '2026-07-14', to_day: '2026-07-14' } })
+    expect(detail).toMatchObject({ rule: SMART_MONEY_RULE })
+    expect(body.rows[0]).toMatchObject({ token: PONS, style: 'sniper', buyers: 3, bought_usd: 1000.5 })
   })
 
   it('trade_token_smart_money sends no read for a bad token, and a failed read is never zero', async () => {
@@ -101,8 +105,8 @@ describe('smart money: the call', () => {
       { ...depsWith([]), graphQuery: async () => ({ isError: true, content: [{ type: 'text', text: 'refused' }] }) as never }
     )
     expect(failed.isError).toBe(true)
-    expect(failed.content[0].text).toContain('not "no smart money"')
+    expect(readV2(failed).error?.fix).toContain('not "no smart money"')
     const ok = await handleTradeTokenSmartMoney({ network: 'robinhood', token: PONS }, depsWith([row('early_steady', 2)]))
-    expect(ok.structuredContent).toMatchObject({ tool: TRADE_TOKEN_SMART_MONEY_TOOL, token: PONS })
+    expect(readV2(ok).reply).toMatchObject({ tool: TRADE_TOKEN_SMART_MONEY_TOOL, body: { detail: { token: PONS } } })
   })
 })

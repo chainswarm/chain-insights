@@ -1,10 +1,10 @@
 // Every error text the tools can answer with today, read from the source.
 //
 // A text is collected where the source writes it as a literal: the first
-// argument of a tool's `errorResult(...)`, an `error:` or `failure:` value, a
+// argument of a tool's `failedWith(...)` (before the result format, `errorResult(...)`), an `error:` or `failure:` value, a
 // thrown DexRegistryError or GraphSchemaError, a throw of the subnet read, a
 // `*_TEXT` constant, and the failure texts of proxy.ts and rate-limit.ts.
-// Each `${...}` becomes the word `value`. An `errorResult` argument that is
+// Each `${...}` becomes the word `value`. A `failedWith` argument that is
 // no literal is listed as an expression, so a test can require each to be
 // known: a new error text can then never pass unseen.
 
@@ -169,7 +169,7 @@ export function sourceErrorTexts(): { texts: SourceText[]; expressions: SourceEx
   for (const name of toolFiles()) {
     const file = `src/mcp/${name}`
     const source = readFileSync(join(MCP, name), 'utf8')
-    for (const match of source.matchAll(/\berrorResult\(/g)) {
+    for (const match of source.matchAll(/\b(?:errorResult|failedWith)\(/g)) {
       const index = match.index ?? 0
       if (/function\s+$/.test(source.slice(Math.max(0, index - 12), index))) continue
       const start = index + match[0].length

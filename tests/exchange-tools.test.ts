@@ -24,6 +24,7 @@ import {
 import { exchangeRoleRead } from '../src/mcp/graph-schema.js'
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
 import { repoRoot } from './dex-registry.js'
+import { catalogueView, errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
 
 // The two doors of the skill chain-insights-aml-exchange. meta_exchange_lookup
 // answers from the served lookup file alone; aml_exchange_deposit_check sends one
@@ -42,7 +43,7 @@ const loadExchangeRegistry = async (network: string) =>
 
 const lookupResult = async (args: Record<string, unknown>) => {
   const result = await handleMetaExchangeLookup(args, { loadExchangeRegistry })
-  return { result, structured: result.structuredContent as unknown as MetaExchangeLookupResult }
+  return { result, structured: catalogueView<MetaExchangeLookupResult>(result) }
 }
 
 const BITGET_HOT = '0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771'
@@ -154,10 +155,8 @@ describe('meta_exchange_lookup', () => {
       { network: 'robinhood', name: 'OKX', address: BITGET_HOT },
       { loadExchangeRegistry: counted }
     )
-    expect(both).toMatchObject({
-      isError: true,
-      content: [{ text: 'Give a name or an address, not both.' }],
-    })
+    expect(both.isError).toBe(true)
+    expect(readV2(both).error).toMatchObject({ code: 'invalid_argument', rule: 'name_or_address', fix: 'Give a name or an address, not both.' })
     const short = await handleMetaExchangeLookup(
       { network: 'robinhood', address: '0xed9a' },
       { loadExchangeRegistry: counted }
@@ -209,7 +208,7 @@ const check = async (members: unknown[], sent: Batch[] = []) => {
   )
   return {
     result,
-    structured: result.structuredContent as unknown as AmlExchangeDepositCheckResult,
+    structured: judgementView<AmlExchangeDepositCheckResult>(result, 'address'),
   }
 }
 
@@ -456,8 +455,8 @@ describe('aml_exchange_deposit_check', () => {
       { id: 'swept', ok: false, error: 'query_timeout' },
     ])
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('query_timeout')
-    expect(result.content[0]!.text).toContain('This is not "no deposit"')
+    expect(readV2(result).error).toMatchObject({ code: 'query_timeout', class: 'killed' })
+    expect(errorWords(result)).toContain('This is not "no deposit"')
   })
 
   it('refuses a name in place of an address, before any read', async () => {

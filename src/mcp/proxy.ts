@@ -1,5 +1,7 @@
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
-import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransaction, dexTransactionArgs } from './dex-transaction.js'
+import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
+import { answered, failedWith, respond, textAnswer } from './result/decide.js'
+import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -654,6 +656,13 @@ function createMcpLogger(config: Pick<InvestigatorConfig, 'dataDir'>) {
   }
 }
 
+/** The key paths of a reply sent as `output_invalid`, or null for any other reply. */
+function outputInvalidPaths(result: unknown): string | null {
+  const structured = isRecord(result) ? result.structuredContent : undefined
+  const detail = isRecord(structured) ? structured.error_detail : undefined
+  return isRecord(detail) && detail.code === 'output_invalid' && typeof detail.rule === 'string' ? detail.rule : null
+}
+
 function installToolLogging(
   server: McpServer,
   logger: ReturnType<typeof createMcpLogger>,
@@ -694,6 +703,9 @@ function installToolLogging(
           duration_ms: Date.now() - startedAt,
           is_error: isError,
         })
+        // A reply that failed its own schema: the tool and the key paths, never a value.
+        const invalidPaths = outputInvalidPaths(result)
+        if (invalidPaths !== null) await logger.error('tool.output_invalid', { tool: name, paths: invalidPaths })
         await recordCall(isError ? 'error' : 'ok', answerSummary(result))
         return result
       } catch (err) {
@@ -1138,6 +1150,9 @@ export async function createProxy(): Promise<void> {
   const { createConfiguredGraphMcpFetch, resolveGraphMcpEndpoint } = await import('./client.js')
   const { loadSchema, saveSchema } = await import('./schema-cache.js')
 
+  // The result settings are read once, before anything is served: a bad value stops the start with exit code 2.
+  const { exitOnBadResultSettings } = await import('./result/settings.js')
+  const resultSettings = exitOnBadResultSettings(process.env)
   const proxyMode = resolveMcpProxyMode()
   const workspaceArtifactsEnabled = proxyMode === 'workspace'
   const loadedConfig = await loadConfig()
@@ -1155,6 +1170,9 @@ export async function createProxy(): Promise<void> {
     graph_mcp_endpoint: resolveGraphMcpEndpoint(config),
     release_channel: RELEASE_CHANNEL ?? 'latest',
     log_path: logger.filePath,
+    local_results: resultSettings.local_results,
+    result_page_rows: resultSettings.page_rows,
+    answer_hint: resultSettings.answer_hint,
   })
   const graphMcpEndpoint = resolveGraphMcpEndpoint(config)
   const { graphMcpEndpointLines } = await import('../config/mcp-endpoint.js')
@@ -1387,12 +1405,13 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Task context',
       description: META_SESSION_CONTEXT_DESCRIPTION,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_session_context,
       inputSchema: sessionContextInput.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => {
       const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch, recorder)
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
+      return respond(META_SESSION_CONTEXT_TOOL, args, answered(result))
     }
   )
 
@@ -1417,6 +1436,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Network Capabilities',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_network_capabilities,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_network_capabilities,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -1433,20 +1453,12 @@ export async function createProxy(): Promise<void> {
             name: 'network_capabilities',
             arguments: {},
           })
-          return jsonTextResult(cleanNetworkCapabilities(result))
+          return respond('meta_network_capabilities', {}, answered(cleanNetworkCapabilities(result)))
         } catch (err) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Network capabilities failed: ${(err as Error).message}`,
-              },
-            ],
-            isError: true,
-          }
+          return respond('meta_network_capabilities', {}, failedWith(`Network capabilities failed: ${(err as Error).message}`))
         }
       }
-      return jsonTextResult(cleanNetworkCapabilities(undefined))
+      return respond('meta_network_capabilities', {}, answered(cleanNetworkCapabilities(undefined)))
     }
   )
 
@@ -1493,6 +1505,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_SCHEMA_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_schema,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_schema,
       inputSchema: {
         network: NETWORK_SCHEMA,
         refresh: z
@@ -1526,14 +1539,14 @@ export async function createProxy(): Promise<void> {
   server.registerTool(DEX_TRANSACTION_TOOL, {
     title: 'Decode an exchange transaction',
     description: DEX_TRANSACTION_DESCRIPTION,
+    outputSchema: TOOL_RESULT_SCHEMAS.dex_decode_transaction,
     inputSchema: dexTransactionArgs,
-  }, async args => {
-    const result = await dexTransaction(args, async (name, arguments_, signal) => {
+  }, async args =>
+    handleDexDecodeTransaction(args, async (name, arguments_, signal) => {
       await ensureRemote()
       return remoteClient.callTool({ name, arguments: arguments_ }, undefined, {signal})
     })
-    return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
-  })
+  )
 
   const dexDependencies: DexToolDependencies = {
     loadRegistry: (network) =>
@@ -1566,6 +1579,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_DEX_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_DEX_LOOKUP_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_dex_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         name: z
@@ -1607,6 +1621,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_TOKEN_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_TOKEN_LOOKUP_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_token_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         symbol: z
@@ -1636,6 +1651,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_DEPLOYER_SCREEN_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_DEPLOYER_SCREEN_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_deployer_screen,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1662,6 +1678,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_EXCHANGE_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_EXCHANGE_LOOKUP_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_exchange_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         name: z
@@ -1692,6 +1709,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_EXCHANGE_DEPOSIT_CHECK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_EXCHANGE_DEPOSIT_CHECK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_exchange_deposit_check,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1722,6 +1740,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_ADDRESS_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_ADDRESS_RISK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_address_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1750,6 +1769,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TOKEN_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOKEN_RISK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_token_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1786,6 +1806,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TRANSACTION_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TRANSACTION_RISK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_transaction_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         tx_hash: z
@@ -1811,6 +1832,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Bittensor subnet activity',
       description: SUBNET_DESCRIPTION,
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_subnet_activity,
       inputSchema: subnetInput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -1836,6 +1858,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_VOLUME_ORIGIN_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_VOLUME_ORIGIN_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_volume_origin,
       inputSchema: {
         network: NETWORK_SCHEMA,
         token: z
@@ -1867,6 +1890,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TOP_COUNTERPARTIES_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOP_COUNTERPARTIES_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_top_counterparties,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1906,6 +1930,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_BRIDGE_TOP_WALLETS_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_BRIDGE_TOP_WALLETS_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_bridge_top_wallets,
       inputSchema: {
         network: NETWORK_SCHEMA,
         direction: z
@@ -1955,6 +1980,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_SMART_FLOW_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_SMART_FLOW_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_smart_flow,
       inputSchema: {
         network: NETWORK_SCHEMA,
         day: z.string().optional().describe('The UTC day, YYYY-MM-DD. Leave it out for yesterday.'),
@@ -1970,6 +1996,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_TOKEN_SMART_MONEY_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_TOKEN_SMART_MONEY_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_token_smart_money,
       inputSchema: {
         network: NETWORK_SCHEMA,
         token: z.string().describe('The token contract, 0x and 40 hex characters. For a ticker, call meta_token_lookup first.'),
@@ -1993,6 +2020,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_WALLET_RECORD_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_WALLET_RECORD_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_wallet_record,
       inputSchema: {
         network: NETWORK_SCHEMA,
         wallet: z.string().describe('The wallet, 0x and 40 hex characters.'),
@@ -2292,6 +2320,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Chain Insights Rules',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_rules,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_rules,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -2302,10 +2331,7 @@ export async function createProxy(): Promise<void> {
     },
     async () => {
       const { readPackagedSkillRules } = await import('../skill-refresh.js')
-      return {
-        content: [{ type: 'text' as const, text: readPackagedSkillRules() }],
-        isError: false,
-      }
+      return respond('meta_rules', {}, textAnswer(readPackagedSkillRules()))
     }
   )
 
@@ -2314,6 +2340,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Chain Insights Help',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_help,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_help,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -2322,11 +2349,12 @@ export async function createProxy(): Promise<void> {
         openWorldHint: false,
       },
     },
-    async () => ({
-      content: [
-        {
-          type: 'text' as const,
-          text: workspaceArtifactsEnabled
+    async () =>
+      respond(
+        'meta_help',
+        {},
+        textAnswer(
+          workspaceArtifactsEnabled
             ? [
                 'Chain Insights helps AI agents run AML investigation workflows.',
                 '',
@@ -2383,11 +2411,9 @@ export async function createProxy(): Promise<void> {
                 '- wallet_topup and subscription_topup: fund the local wallet, USDC on Base for pay-per-call or $CIA on Robinhood Chain for the subscription. Only the user buys days, with `cia subscription buy --days N` in a terminal.',
                 '',
                 PICTURE_HELP_LINE,
-              ].join('\n'),
-        },
-      ],
-      isError: false,
-    })
+              ].join('\n')
+        )
+      )
   )
 
   // Register each remote tool locally — passthrough proxy pattern

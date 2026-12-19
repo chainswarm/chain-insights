@@ -34,6 +34,7 @@ describe('readToolText: each text to its code, whatever wraps it', () => {
     ['The smart money read failed: MCP call failed: MCP error -32001: Request timed out', 'timeout', 'request_timeout', 'killed'],
     ['The volume read failed: family_behind: the money family is 120000 blocks behind This is not "no volume".', 'family_behind', '', 'refused'],
     ['family_behind: the money family is 120000 blocks behind', 'family_behind', '', 'refused'],
+    ['graph_query_failed: Too many requests from this address; retry after 4 seconds', 'rate_limited', 'requests_per_address', 'capacity'],
     ['The token risk read failed: read failed: query_timeout after 20 s This is not "no risk".', 'query_timeout', '', 'killed'],
     ['invalid_scope: query must begin with exactly one of `USE topology`, `USE facts` or `USE chain`', 'invalid_scope', '', 'refused'],
     ['Give a name or an address, not both.', 'invalid_argument', 'name_or_address', 'refused'],
@@ -193,6 +194,9 @@ describe('every error text the tools make today has its own rule', () => {
       'src/mcp/flows.ts: address.error',
       'src/mcp/flows.ts: inOffset.error',
       'src/mcp/flows.ts: outOffset.error',
+      // The throws of the decoder's argument check and of the subnet read: their texts are read at their throw sites.
+      'src/mcp/dex-transaction.ts: err instanceof Error ? err.message : String(err)',
+      'src/mcp/subnet-activity.ts: error instanceof Error ? error.message : reader.describeFailure(error)',
       'src/mcp/graph-schema.ts: err instanceof GraphSchemaError ? err.message : deps.describeFailure(err)',
       'src/mcp/smart-money.ts: checked.error',
       'src/mcp/token-lookup.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',

@@ -16,6 +16,7 @@ import {
   type TokenToolDependencies,
 } from '../src/mcp/token-lookup.js'
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
+import { errorLine, errorWords, readV2, tokenLookupView } from './helpers/v2-reply.js'
 
 // meta_token_lookup against a fake graph transport at the proxy boundary: the
 // graph_query calls the tool sends are recorded, and the
@@ -135,7 +136,7 @@ function harness(fake: FakeGraph = {}) {
   }
   const lookup = async (args: Record<string, unknown>) => {
     const result = await handleMetaTokenLookup(args, deps)
-    return { result, structured: result.structuredContent as unknown as MetaTokenLookupResult }
+    return { result, structured: tokenLookupView<MetaTokenLookupResult>(result) }
   }
   return { factsCalls, creatorCalls, batchCalls, lookup }
 }
@@ -188,7 +189,7 @@ describe('meta_token_lookup for TCITY', () => {
       symbol: 'TCITY',
     })
     expect(result.isError).toBe(false)
-    expect(structured.schema).toBe('chain-insights.meta-token-lookup.v2')
+    expect(readV2(result).reply).toMatchObject({ tool: 'meta_token_lookup', family: 'meta' })
     expect(structured.network).toBe('robinhood')
     expect(structured.query).toBe('TCITY')
     expect(structured.matched_on).toBe('symbol')
@@ -448,8 +449,8 @@ describe('meta_token_lookup when a read fails', () => {
       )
       expect(result.isError).toBe(true)
       expect(creatorCalls).toHaveLength(0)
-      expect(result.content[0]!.text).toMatch(/^The token read failed: /)
-      expect(result.content[0]!.text).toContain('This is not "no contract"')
+      expect(readV2(result).error?.code).not.toBe('output_invalid')
+      expect(errorWords(result)).toContain('This is not "no contract"')
     }
   })
 
@@ -460,41 +461,39 @@ describe('meta_token_lookup when a read fails', () => {
     )
     expect(factsCalls).toHaveLength(0)
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(
-      /^No token read was sent: Chain Insights Graph is not connected/
-    )
+    expect(errorLine(result)).toMatch(/^graph_unreachable\(endpoint\): Chain Insights Graph is not connected/)
   })
 })
 
 describe('meta_token_lookup arguments', () => {
   it.each([
-    [{ network: 'robinhood' }, /^invalid_symbol: symbol is required/],
-    [{ network: 'robinhood', symbol: '   ' }, /^invalid_symbol: symbol is required/],
+    [{ network: 'robinhood' }, /^invalid_argument\(symbol\): symbol is required/],
+    [{ network: 'robinhood', symbol: '   ' }, /^invalid_argument\(symbol\): symbol is required/],
     [
       { network: 'robinhood', symbol: 'X'.repeat(65) },
-      /^invalid_symbol: symbol holds at most 64 characters/,
+      /^invalid_argument\(symbol\): symbol holds at most 64 characters/,
     ],
     [
       { network: 'robinhood', symbol: 'TC"}) RETURN 1 //' },
-      /^invalid_symbol: a symbol holds no double quote/,
+      /^invalid_argument\(symbol\): a symbol holds no double quote/,
     ],
     [
       { network: 'robinhood', symbol: 'TC\\ITY' },
-      /^invalid_symbol: a symbol holds no double quote/,
+      /^invalid_argument\(symbol\): a symbol holds no double quote/,
     ],
     [
       { network: 'robinhood', symbol: 'TC\nITY' },
-      /^invalid_symbol: a symbol holds no double quote/,
+      /^invalid_argument\(symbol\): a symbol holds no double quote/,
     ],
-    [{ symbol: 'TCITY' }, /^invalid_network: network is required/],
-    [{ network: 'robinhood', symbol: 'TCITY', offset: -1 }, /^invalid_offset: offset is a whole number/],
-    [{ network: 'robinhood', symbol: 'TCITY', offset: 1.5 }, /^invalid_offset: offset is a whole number/],
-    [{ network: 'robinhood', symbol: 'TCITY', offset: 'ten' }, /^invalid_offset: offset is a whole number/],
+    [{ symbol: 'TCITY' }, /^invalid_network\(network\): network is required/],
+    [{ network: 'robinhood', symbol: 'TCITY', offset: -1 }, /^invalid_argument\(offset\): offset is a whole number/],
+    [{ network: 'robinhood', symbol: 'TCITY', offset: 1.5 }, /^invalid_argument\(offset\): offset is a whole number/],
+    [{ network: 'robinhood', symbol: 'TCITY', offset: 'ten' }, /^invalid_argument\(offset\): offset is a whole number/],
   ])('refuses %j before any read', async (args, message) => {
     const { factsCalls, lookup } = harness()
     const { result } = await lookup(args)
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(message)
+    expect(errorLine(result)).toMatch(message)
     expect(factsCalls).toHaveLength(0)
   })
 

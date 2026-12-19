@@ -13,6 +13,7 @@ import {
   type MetaDexLookupResult,
 } from '../src/mcp/dex-tool.js'
 import { repoRoot } from './dex-registry.js'
+import { catalogueView, errorLine, readV2 } from './helpers/v2-reply.js'
 
 // meta_dex_lookup against a recorded graph_query_batch reply
 // (tests/fixtures/meta-dex-lookup-aero-batch-20261024.json): the request the
@@ -61,7 +62,7 @@ function harness(reply: BatchAnswer = recorded.reply, unavailable?: string) {
   }
   const lookup = async (args: Record<string, unknown>) => {
     const result = await handleMetaDexLookup(args, deps)
-    return { result, structured: result.structuredContent as unknown as MetaDexLookupResult }
+    return { result, structured: catalogueView<MetaDexLookupResult>(result) }
   }
   return { calls, lookup }
 }
@@ -85,7 +86,7 @@ describe('meta_dex_lookup for Aero, against the recorded batch', () => {
     const { lookup } = harness()
     const { result, structured } = await lookup({ network: 'robinhood', name: 'Aerodrome' })
     expect(result.isError).toBe(false)
-    expect(structured.schema).toBe('chain-insights.meta-dex-lookup.v1')
+    expect(readV2(result).reply).toMatchObject({ tool: 'meta_dex_lookup', family: 'meta' })
     expect(structured.registry_version).toBe(9)
     expect(structured.registry_source).toBe('packaged')
     const matched = structured.matched!
@@ -233,13 +234,13 @@ describe('meta_dex_lookup without a graph read', () => {
 
   it('refuses a bad argument before the registry is read', async () => {
     const { lookup } = harness()
-    expect((await lookup({})).result.content[0]!.text).toMatch(/^invalid_network/)
-    expect((await lookup({ network: 'robinhood', name: 7 })).result.content[0]!.text).toMatch(
-      /^invalid_name/
+    expect(errorLine((await lookup({})).result)).toMatch(/^invalid_network\(network\)/)
+    expect(errorLine((await lookup({ network: 'robinhood', name: 7 })).result)).toMatch(
+      /^invalid_argument\(name\)/
     )
     expect(
-      (await lookup({ network: 'robinhood', name: 'Aero', pools: 'yes' })).result.content[0]!.text
-    ).toMatch(/^invalid_pools/)
+      errorLine((await lookup({ network: 'robinhood', name: 'Aero', pools: 'yes' })).result)
+    ).toMatch(/^invalid_argument\(pools\)/)
   })
 })
 
@@ -327,7 +328,7 @@ describe('meta_dex_lookup by address', () => {
       address: AERO_ROUTERS[0],
     })
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toBe('Give a name or an address, not both.')
+    expect(errorLine(result)).toBe('invalid_argument(name_or_address): Give a name or an address, not both.')
     expect(calls).toHaveLength(0)
   })
 
@@ -335,7 +336,7 @@ describe('meta_dex_lookup by address', () => {
     const { lookup } = harness()
     const { result } = await lookup({ network: 'robinhood', address: '0x1234' })
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(/^invalid_address/)
+    expect(errorLine(result)).toMatch(/^invalid_argument\(address\)/)
   })
 
   it('names the address form in the description', () => {

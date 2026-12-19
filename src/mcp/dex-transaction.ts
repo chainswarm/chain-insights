@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { toEventSelector } from 'viem'
 import * as z from 'zod'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const DEX_TRANSACTION_TOOL = 'dex_decode_transaction'
+export const DEX_TRANSACTION_TOOL = 'dex_decode_transaction' as const
 export const DEX_TRANSACTION_DESCRIPTION =
   'Decode one pinned exchange transaction locally. Pass network and tx_hash, or a FlowGap next_read. Follow only a route_proven swap with matching source references. An unavailable source or unresolved payer ends that continuation.'
 
@@ -492,37 +493,71 @@ export function unavailableDexTransaction(raw: unknown) {
   return unavailable(pin(raw))
 }
 
-export async function dexTransaction(raw: unknown, call: ToolCall) {
-  const request = pin(raw)
+/** The source of one transaction, or why it was not read: the inner read's own words. */
+type SourceRead = { readonly kind: 'read'; readonly source: unknown } | { readonly kind: 'unread'; readonly cause: string }
+
+function answerText(content: unknown[] | undefined): string {
+  return (content ?? [])
+    .map((block) => {
+      const parsed = z.object({ text: z.string() }).safeParse(block)
+      return parsed.success ? parsed.data.text : ''
+    })
+    .filter((text) => text !== '')
+    .join(' ')
+}
+
+async function readDexSource(request: ReturnType<typeof pin>, call: ToolCall): Promise<SourceRead> {
+  let reply: unknown
+  try {
+    reply = await call('graph_query', {
+      network: request.network,
+      query: `USE chain MATCH (t:Transaction {tx_id: "${request.tx_hash}"}) RETURN t.dex_source AS source`,
+    })
+  } catch (err) {
+    return { kind: 'unread', cause: err instanceof Error ? err.message : String(err) }
+  }
+  const answer = z
+    .object({
+      isError: z.boolean().optional(),
+      structuredContent: z.unknown().optional(),
+      content: z.array(z.unknown()).optional(),
+    })
+    .safeParse(reply)
+  if (!answer.success) return { kind: 'unread', cause: 'the graph answer was not a tool reply' }
+  const text = answerText(answer.data.content)
+  if (answer.data.isError) return { kind: 'unread', cause: text || 'the graph refused the source read' }
+  let response: unknown = answer.data.structuredContent
+  if (response === undefined) {
+    try {
+      response = JSON.parse(text)
+    } catch {
+      return { kind: 'unread', cause: 'the graph answer held no rows' }
+    }
+  }
+  const rows = z
+    .object({ facts: z.object({ query: z.object({ results: z.array(z.object({ source: z.unknown() })) }) }) })
+    .safeParse(response)
+  if (!rows.success) return { kind: 'unread', cause: 'the graph answer held no rows' }
+  const results = rows.data.facts.query.results
+  if (results.length !== 1) {
+    return { kind: 'unread', cause: `the graph gave ${results.length} source rows for the transaction, not one` }
+  }
+  return { kind: 'read', source: results[0]!.source }
+}
+
+/** One transaction decoded, or why its source was not read. */
+type Decoded =
+  | { readonly kind: 'decoded'; readonly result: ReturnType<typeof decodeDexSource>['result'] }
+  | { readonly kind: 'unread'; readonly cause: string }
+
+async function decodeTransaction(request: ReturnType<typeof pin>, call: ToolCall): Promise<Decoded> {
+  const read = await readDexSource(request, call)
+  if (read.kind === 'unread') return read
   let decoded: ReturnType<typeof decodeDexSource>
   try {
-    const answer = z
-      .object({
-        isError: z.boolean().optional(),
-        structuredContent: z.unknown().optional(),
-        content: z.array(z.unknown()).optional(),
-      })
-      .parse(
-        await call('graph_query', {
-          network: request.network,
-          query: `USE chain MATCH (t:Transaction {tx_id: "${request.tx_hash}"}) RETURN t.dex_source AS source`,
-        })
-      )
-    if (answer.isError) throw new Error('Unavailable transaction source')
-    const first = z.object({ text: z.string() }).safeParse(answer.content?.[0])
-    const response = answer.structuredContent ?? (first.success && JSON.parse(first.data.text))
-    const rows = z
-      .object({
-        facts: z.object({
-          query: z.object({
-            results: z.array(z.object({ source: z.unknown() })).length(1),
-          }),
-        }),
-      })
-      .parse(response).facts.query.results
-    decoded = decodeDexSource(request, rows[0]!.source)
-  } catch {
-    return unavailable(request)
+    decoded = decodeDexSource(request, read.source)
+  } catch (err) {
+    return { kind: 'unread', cause: `the source did not hold this transaction: ${err instanceof Error ? err.message : String(err)}` }
   }
   const { result, candidates } = decoded
   const reportBudget = AbortSignal.timeout(1500)
@@ -552,5 +587,43 @@ export async function dexTransaction(raw: unknown, call: ToolCall) {
       /* Reporting is best effort. The source proof is already complete. */
     }
   }
-  return result
+  return { kind: 'decoded', result }
+}
+
+/** The decoded transaction as one object; a source not read is `source_unavailable`. */
+export async function dexTransaction(raw: unknown, call: ToolCall) {
+  const request = pin(raw)
+  const decoded = await decodeTransaction(request, call)
+  return decoded.kind === 'decoded' ? decoded.result : unavailable(request)
+}
+
+/**
+ * The words of a source not read: the read's name, then its cause, so the
+ * reply's error names the cause (a rate limit, a timeout, no source row).
+ */
+const SOURCE_UNREAD = 'The dex source read failed'
+
+/** An admitted sale with no trace in its source: the source cannot prove the route. */
+const NO_TRACE = 'the source holds a sale this decoder admits but no trace of it, so the route cannot be proven'
+
+async function readDexTransaction(raw: unknown, call: ToolCall): Promise<ToolOutcome> {
+  let request: ReturnType<typeof pin>
+  try {
+    request = pin(raw)
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      const issue = err.issues[0]
+      return failedWith(`invalid_${String(issue?.path[0] ?? 'arguments')}: ${issue?.message ?? 'the arguments do not fit the tool'}`)
+    }
+    return failedWith(err instanceof Error ? err.message : String(err))
+  }
+  const decoded = await decodeTransaction(request, call)
+  if (decoded.kind === 'unread') return failedWith(`${SOURCE_UNREAD}: ${decoded.cause}`)
+  if (decoded.result.outcome === 'source_unavailable') return failedWith(`${SOURCE_UNREAD}: ${NO_TRACE}`)
+  return answered(decoded.result)
+}
+
+/** dex_decode_transaction: the reply in result.v2. A source not read is an error with its cause, never a not-found. */
+export async function handleDexDecodeTransaction(raw: unknown, call: ToolCall): Promise<ToolReply> {
+  return respond(DEX_TRANSACTION_TOOL, raw, await readDexTransaction(raw, call))
 }

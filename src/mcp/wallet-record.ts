@@ -24,6 +24,7 @@
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import { addressOrNull, isRecord, numberOrNull, textOrNull } from './row-values.js'
 import { refusalOf, type GraphAnswer } from './token-lookup.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const TRADE_WALLET_RECORD_TOOL = 'trade_wallet_record' as const
 export const WALLET_RECORD_SCHEMA = 'chain-insights.wallet-record.v1' as const
@@ -117,12 +118,6 @@ export interface WalletRecordDependencies {
   graphQuery: (args: { network: string; query: string }) => Promise<GraphAnswer>
   unavailable?: () => Promise<string | undefined> | string | undefined
   describeFailure: (err: unknown) => string
-}
-
-export type WalletRecordToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // ---------------------------------------------------------------- the input
@@ -318,10 +313,6 @@ export function nextPage(rows: RoundTripRow[], limit: number): { nextToDay: stri
 
 // ---------------------------------------------------------------- the shell
 
-function errorResult(text: string): WalletRecordToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
 /** The rows of a graph_query answer, or the reason it gave none. */
 function rowsOfQuery(answer: GraphAnswer): { rows: Array<Record<string, unknown>> } | { failure: string } {
   const facts = isRecord(answer.structuredContent) ? answer.structuredContent.facts : undefined
@@ -346,18 +337,18 @@ async function readRows(
 const NOT_AN_ANSWER = 'There is no answer, which is not "no trades": try again later.'
 
 /** trade_wallet_record. Every argument is checked before a read is sent. */
-export async function handleTradeWalletRecord(args: unknown, deps: WalletRecordDependencies): Promise<WalletRecordToolResult> {
+async function readTradeWalletRecord(args: unknown, deps: WalletRecordDependencies): Promise<ToolOutcome> {
   const checked = checkWalletRecordArgs(args)
-  if ('error' in checked) return errorResult(checked.error)
+  if ('error' in checked) return failedWith(checked.error)
   const { network, wallet, fromDay, toDay, limit } = checked.input
   const unavailable = await deps.unavailable?.()
-  if (unavailable) return errorResult(`No wallet record read was sent: ${unavailable}`)
+  if (unavailable) return failedWith(`No wallet record read was sent: ${unavailable}`)
   const [record, trips] = await Promise.all([
     readRows(deps, network, recordQuery(wallet)),
     readRows(deps, network, roundTripsQuery(wallet, fromDay, toDay, limit)),
   ])
-  if ('failure' in record) return errorResult(`The wallet record read failed: ${record.failure} ${NOT_AN_ANSWER}`)
-  if ('failure' in trips) return errorResult(`The round trips read failed: ${trips.failure} ${NOT_AN_ANSWER}`)
+  if ('failure' in record) return failedWith(`The wallet record read failed: ${record.failure} ${NOT_AN_ANSWER}`)
+  if ('failure' in trips) return failedWith(`The round trips read failed: ${trips.failure} ${NOT_AN_ANSWER}`)
   const roundTrips = trips.rows.map(roundTripRowOf).filter((row): row is RoundTripRow => row !== null)
   const page = nextPage(roundTrips, limit)
   const result: WalletRecordResult = {
@@ -373,9 +364,10 @@ export async function handleTradeWalletRecord(args: unknown, deps: WalletRecordD
     day_cut: page.dayCut,
     rule: WALLET_RECORD_RULE,
   }
-  return {
-    content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-    structuredContent: result as unknown as Record<string, unknown>,
-    isError: false,
-  }
+  return answered(result)
+}
+
+/** trade_wallet_record: the reply in result.v2, built from what the read found. */
+export async function handleTradeWalletRecord(args: unknown, deps: WalletRecordDependencies): Promise<ToolReply> {
+  return respond('trade_wallet_record', args, await readTradeWalletRecord(args, deps))
 }

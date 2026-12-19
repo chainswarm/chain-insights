@@ -23,6 +23,7 @@
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import { addressOrNull, isRecord, numberOrNull, textOrNull } from './row-values.js'
 import { refusalOf, type GraphAnswer } from './token-lookup.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const TRADE_SMART_FLOW_TOOL = 'trade_smart_flow' as const
 export const TRADE_TOKEN_SMART_MONEY_TOOL = 'trade_token_smart_money' as const
@@ -110,12 +111,6 @@ export interface SmartMoneyDependencies {
   describeFailure: (err: unknown) => string
   /** The clock; the current time when absent. */
   now?: () => Date
-}
-
-export type SmartMoneyToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // ---------------------------------------------------------------- the input
@@ -243,18 +238,6 @@ export function keptRows(rows: SmartFlowRow[], style: SmartStyle | null, limit: 
 
 // ---------------------------------------------------------------- the shell
 
-function errorResult(text: string): SmartMoneyToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(result: SmartMoneyResult): SmartMoneyToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-    structuredContent: result as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** The rows of a graph_query answer, or the reason it gave none. */
 function rowsOfQuery(answer: GraphAnswer): { rows: Array<Record<string, unknown>> } | { failure: string } {
   const facts = isRecord(answer.structuredContent) ? answer.structuredContent.facts : undefined
@@ -283,13 +266,13 @@ async function readRows(
 const NOT_AN_ANSWER = 'There is no answer, which is not "no smart money": try again later.'
 
 /** trade_smart_flow. Every argument is checked before a read is sent. */
-export async function handleTradeSmartFlow(args: unknown, deps: SmartMoneyDependencies): Promise<SmartMoneyToolResult> {
+async function readTradeSmartFlow(args: unknown, deps: SmartMoneyDependencies): Promise<ToolOutcome> {
   const checked = checkSmartFlowArgs(args, deps.now?.() ?? new Date())
-  if ('error' in checked) return errorResult(checked.error)
+  if ('error' in checked) return failedWith(checked.error)
   const { network, day, style, limit } = checked.input
   const read = await readRows(deps, network, smartFlowQuery(day))
-  if ('failure' in read) return errorResult(`The smart money read failed: ${read.failure} ${NOT_AN_ANSWER}`)
-  return textResult({
+  if ('failure' in read) return failedWith(`The smart money read failed: ${read.failure} ${NOT_AN_ANSWER}`)
+  return answered({
     schema: SMART_MONEY_SCHEMA,
     tool: TRADE_SMART_FLOW_TOOL,
     network,
@@ -301,13 +284,13 @@ export async function handleTradeSmartFlow(args: unknown, deps: SmartMoneyDepend
 }
 
 /** trade_token_smart_money. Every argument is checked before a read is sent. */
-export async function handleTradeTokenSmartMoney(args: unknown, deps: SmartMoneyDependencies): Promise<SmartMoneyToolResult> {
+async function readTradeTokenSmartMoney(args: unknown, deps: SmartMoneyDependencies): Promise<ToolOutcome> {
   const checked = checkTokenSmartMoneyArgs(args)
-  if ('error' in checked) return errorResult(checked.error)
+  if ('error' in checked) return failedWith(checked.error)
   const { network, token, style, limit } = checked.input
   const read = await readRows(deps, network, tokenSmartQuery(token))
-  if ('failure' in read) return errorResult(`The smart money read failed: ${read.failure} ${NOT_AN_ANSWER}`)
-  return textResult({
+  if ('failure' in read) return failedWith(`The smart money read failed: ${read.failure} ${NOT_AN_ANSWER}`)
+  return answered({
     schema: SMART_MONEY_SCHEMA,
     tool: TRADE_TOKEN_SMART_MONEY_TOOL,
     network,
@@ -316,4 +299,14 @@ export async function handleTradeTokenSmartMoney(args: unknown, deps: SmartMoney
     rows: keptRows(read.rows, style, limit),
     rule: SMART_MONEY_RULE,
   })
+}
+
+/** trade_smart_flow: the reply in result.v2, built from what the read found. */
+export async function handleTradeSmartFlow(args: unknown, deps: SmartMoneyDependencies): Promise<ToolReply> {
+  return respond('trade_smart_flow', args, await readTradeSmartFlow(args, deps))
+}
+
+/** trade_token_smart_money: the reply in result.v2, built from what the read found. */
+export async function handleTradeTokenSmartMoney(args: unknown, deps: SmartMoneyDependencies): Promise<ToolReply> {
+  return respond('trade_token_smart_money', args, await readTradeTokenSmartMoney(args, deps))
 }

@@ -38,6 +38,7 @@ import {
   type Role,
   type TrailType,
 } from './dex-registry.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const META_DEX_LOOKUP_TOOL = 'meta_dex_lookup'
 export const META_DEX_LOOKUP_SCHEMA = 'chain-insights.meta-dex-lookup.v1' as const
@@ -169,18 +170,8 @@ export interface DexToolDependencies {
   linkShape?: (network: string) => Promise<SwapLinkShape> | SwapLinkShape
 }
 
-export type MetaDexLookupToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function errorResult(text: string): MetaDexLookupToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
 }
 
 type Member = { id?: unknown; ok?: unknown; results?: unknown; error?: unknown }
@@ -384,46 +375,38 @@ function hintFor(
   return `${ANSWER_HINT} ${name} is not covered. Send no query for the name: say so in one line and list the covered exchanges by name.`
 }
 
-function textResult(structured: MetaDexLookupResult): MetaDexLookupToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** meta_dex_lookup, {network, name?, address?, pools?}. Every argument is checked before the registry is read. */
-export async function handleMetaDexLookup(
+async function readMetaDexLookup(
   args: unknown,
   deps: DexToolDependencies
-): Promise<MetaDexLookupToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult((err as Error).message)
+    return failedWith((err as Error).message)
   }
   const rawName = record.name
   if (rawName !== undefined && rawName !== null && typeof rawName !== 'string') {
-    return errorResult('invalid_name: name must be the exchange name as text')
+    return failedWith('invalid_name: name must be the exchange name as text')
   }
   const name = typeof rawName === 'string' && rawName.trim() !== '' ? rawName.trim() : null
   const rawAddress = record.address
   if (rawAddress !== undefined && rawAddress !== null && typeof rawAddress !== 'string') {
-    return errorResult('invalid_address: address must be 0x plus 40 hex characters')
+    return failedWith('invalid_address: address must be 0x plus 40 hex characters')
   }
   const addressText =
     typeof rawAddress === 'string' && rawAddress.trim() !== '' ? rawAddress.trim() : null
   if (name !== null && addressText !== null)
-    return errorResult('Give a name or an address, not both.')
+    return failedWith('Give a name or an address, not both.')
   if (addressText !== null && !ADDRESS_FORM.test(addressText)) {
-    return errorResult('invalid_address: address must be 0x plus 40 hex characters')
+    return failedWith('invalid_address: address must be 0x plus 40 hex characters')
   }
   const address = addressText === null ? null : addressText.toLowerCase()
   const rawPools = record.pools
   if (rawPools !== undefined && rawPools !== null && typeof rawPools !== 'boolean') {
-    return errorResult('invalid_pools: pools must be true or false')
+    return failedWith('invalid_pools: pools must be true or false')
   }
   const pools = rawPools !== false
 
@@ -431,7 +414,7 @@ export async function handleMetaDexLookup(
   try {
     loaded = await deps.loadRegistry(network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError
         ? err.message
         : `exchange registry unavailable: ${(err as Error).message}`
@@ -460,7 +443,7 @@ export async function handleMetaDexLookup(
       })),
       families: null,
     }
-    return textResult({ ...result, hint: hintFor(result, null) })
+    return answered({ ...result, hint: hintFor(result, null) })
   }
 
   let match: DexMatchResult
@@ -483,7 +466,7 @@ export async function handleMetaDexLookup(
       covered: match.covered,
       families: null,
     }
-    return textResult({ ...result, hint: hintFor(result, name, address) })
+    return answered({ ...result, hint: hintFor(result, name, address) })
   }
 
   const entry = match.matched
@@ -544,5 +527,10 @@ export async function handleMetaDexLookup(
     ...(shape === 'levels' ? { swap_links: 'levels' as const } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   }
-  return textResult({ ...result, hint: hintFor(result, name, address) })
+  return answered({ ...result, hint: hintFor(result, name, address) })
+}
+
+/** meta_dex_lookup: the reply in result.v2, built from what the read found. */
+export async function handleMetaDexLookup(args: unknown, deps: DexToolDependencies): Promise<ToolReply> {
+  return respond('meta_dex_lookup', args, await readMetaDexLookup(args, deps))
 }

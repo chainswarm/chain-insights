@@ -81,6 +81,7 @@ import {
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
 import { ADDRESS_LIST_LIMIT, BATCH_MEMBER_LIMIT } from './volume-origin.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_TRANSACTION_RISK_TOOL = 'aml_transaction_risk' as const
 export const AML_TRANSACTION_RISK_SCHEMA = 'chain-insights.aml-transaction-risk.v1' as const
@@ -326,12 +327,6 @@ export interface TransactionRiskDependencies {
   warehouseThrough?: (network: string) => Promise<number | null>
   unavailable?: () => Promise<string | undefined> | string | undefined
   describeFailure: (err: unknown) => string
-}
-
-export type AmlTransactionRiskToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 type Batch = Array<{ id: string; query: string }>
@@ -1234,53 +1229,41 @@ export function sourceOfFundsOf(parties: readonly Party[]): SourceOfFunds[] {
 
 // ---------------------------------------------------------------- the shell
 
-function errorResult(text: string): AmlTransactionRiskToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlTransactionRiskResult): AmlTransactionRiskToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** aml_transaction_risk, {network, tx_hash, me?, surroundings?}. Every argument is checked before a read is sent. */
-export async function handleAmlTransactionRisk(
+async function readAmlTransactionRisk(
   args: unknown,
   deps: TransactionRiskDependencies
-): Promise<AmlTransactionRiskToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   const rawHash = typeof record.tx_hash === 'string' ? record.tx_hash.trim() : ''
   if (!TX_HASH_INPUT.test(rawHash)) {
-    return errorResult('invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters, a mined transaction.')
+    return failedWith('invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters, a mined transaction.')
   }
   let me: string | null = null
   if (record.me !== undefined && record.me !== null && record.me !== '') {
     const rawMe = typeof record.me === 'string' ? record.me.trim() : ''
     if (!ADDRESS_INPUT.test(rawMe)) {
-      return errorResult('invalid_me: me is your own address, 0x plus 40 hex characters, or left out.')
+      return failedWith('invalid_me: me is your own address, 0x plus 40 hex characters, or left out.')
     }
     me = rawMe.toLowerCase()
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {
-    return errorResult('invalid_surroundings: surroundings is true or false.')
+    return failedWith('invalid_surroundings: surroundings is true or false.')
   }
   const txHash = rawHash.toLowerCase()
   const surroundings = record.surroundings === true
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No transaction risk read was sent: ${unavailable} There is no answer yet, which is not "no risk": try again later.`
     )
   }
@@ -1291,7 +1274,7 @@ export async function handleAmlTransactionRisk(
       severity: deps.loadAddressCardV5,
     })
   } catch (err) {
-    return errorResult(
+    return failedWith(
       `No transaction risk read was sent: the address card dictionary did not load (${(err as Error).message}). ` +
         'There is no answer yet, which is not "no risk".'
     )
@@ -1347,7 +1330,7 @@ export async function handleAmlTransactionRisk(
   await send(transactionReadQueries(txHash, me))
   const read = readTransaction(txHash, me, members)
   if ('failure' in read) {
-    return errorResult(
+    return failedWith(
       `The transaction risk read failed: ${read.failure} This is not "no risk": send the same call again once.`
     )
   }
@@ -1382,9 +1365,14 @@ export async function handleAmlTransactionRisk(
     reads,
   })
   if ('failure' in built) {
-    return errorResult(
+    return failedWith(
       `The transaction risk read failed: ${built.failure} This is not "no risk": send the same call again once.`
     )
   }
-  return textResult(built.result)
+  return answered(built.result)
+}
+
+/** aml_transaction_risk: the reply in result.v2, built from what the read found. */
+export async function handleAmlTransactionRisk(args: unknown, deps: TransactionRiskDependencies): Promise<ToolReply> {
+  return respond('aml_transaction_risk', args, await readAmlTransactionRisk(args, deps))
 }

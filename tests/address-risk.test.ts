@@ -8,7 +8,7 @@ import {
   RISK_PEAK_RULE,
   AML_ADDRESS_RISK_ARGS,
   AML_ADDRESS_RISK_DESCRIPTION,
-  AML_ADDRESS_RISK_SCHEMA,
+  AML_ADDRESS_RISK_TOOL,
   HUB_DEGREE,
   addressRiskFromMembers,
   addressRiskQueries,
@@ -27,6 +27,8 @@ import {
   PUBLIC_MCP_TOOL_ALLOWED_ARGS,
 } from '../src/mcp/tool-visibility.js'
 import { repoRoot } from './dex-registry.js'
+import { CORE_KEYS, errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
+import { ADDRESS_RISK_PLACES } from '../src/mcp/result/judgement.js'
 
 // aml_address_risk sends one batch of three reads anchored on the address and
 // builds the answer from the packaged card dictionary and exchange lookup. No
@@ -74,7 +76,7 @@ const call = async (members: unknown[], extra: Record<string, unknown> = {}, sen
     { network: 'robinhood', address: SUBJECT.toUpperCase().replace('0X', '0x'), ...extra },
     deps(members, sent)
   )
-  return { result, structured: result.structuredContent as unknown as AmlAddressRiskResult }
+  return { result, structured: judgementView<AmlAddressRiskResult>(result, 'address') }
 }
 
 const nodeMember = (row: Record<string, unknown> | null) => ({
@@ -140,7 +142,10 @@ const fullMembers = () => [
   { id: 'authorizations', ok: true, results: [] },
 ]
 
-const ANSWER_KEYS = [
+// The keys of the tool's answer, in its order. In result.v2 the ones its placement table sends to
+// detail (and the rest of the risk block) are body.detail, in the same order; address, found,
+// exposure, not_read and the word have their own places.
+const ANSWER_KEYS = toDetail([
   'schema',
   'tool',
   'network',
@@ -156,7 +161,17 @@ const ANSWER_KEYS = [
   'exchange_ends',
   'not_read',
   'auth_kind',
-]
+])
+
+function toDetail(keys: string[]): string[] {
+  return keys.filter((key) => key === 'risk' || (ADDRESS_RISK_PLACES as Record<string, string>)[key] === 'detail')
+}
+
+/** The keys of body.detail of a reply, and the core keys of the reply itself. */
+function keysOf(result: unknown): { core: string[]; detail: string[] } {
+  const { reply, detail } = readV2(result)
+  return { core: Object.keys(reply), detail: Object.keys(detail) }
+}
 
 describe('aml_address_risk', () => {
   it('reads the node alone first, then the two partner reads, each anchored on the lowercase address and bounded', async () => {
@@ -236,7 +251,7 @@ describe('aml_address_risk', () => {
         { network: 'robinhood', address },
         deps([nodeMember({ ...SUBJECT_ROW, degree_total: degree }), ...fullMembers().slice(1)], sent)
       )
-      const structured = result.structuredContent as unknown as AmlAddressRiskResult
+      const structured = judgementView<AmlAddressRiskResult>(result, 'address')
       expect(result.isError, address).toBe(false)
       expect(sent.map((batch) => batch.queries.map((query) => query.id)), address).toEqual([['node']])
       expect(structured.exposure, address).toMatchObject({
@@ -272,7 +287,7 @@ describe('aml_address_risk', () => {
         },
       }
     )
-    const structured = result.structuredContent as unknown as AmlAddressRiskResult
+    const structured = judgementView<AmlAddressRiskResult>(result, 'address')
     expect(result.isError).toBe(false)
     expect(structured.not_read.map((entry) => [entry.part, entry.code])).toEqual([
       ['senders', 'query_timeout'],
@@ -285,9 +300,9 @@ describe('aml_address_risk', () => {
   it('an address the graph does not hold is not found and unscored', async () => {
     const { result, structured } = await call([nodeMember(null)])
     expect(result.isError).toBe(false)
-    expect(Object.keys(structured)).toEqual(ANSWER_KEYS.filter((key) => key !== 'auth_kind'))
+    expect(keysOf(result)).toEqual({ core: CORE_KEYS, detail: ANSWER_KEYS.filter((key) => key !== 'auth_kind') })
     expect(structured).toMatchObject({
-      schema: AML_ADDRESS_RISK_SCHEMA,
+      tool: AML_ADDRESS_RISK_TOOL,
       found: false,
       kind: 'unknown',
       identity: null,
@@ -297,13 +312,13 @@ describe('aml_address_risk', () => {
       risk: { word: 'unscored', set_by: 'none', score: null, reasons: [] },
       model: { level: 'not_scored', score: null, scored: false },
     })
-    expect(JSON.parse(result.content[0]!.text)).toEqual(structured)
+    expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
   })
 
   it('a full answer: the card, the word, the model, the risky partners and the exchange end', async () => {
     const { result, structured } = await call(fullMembers())
     expect(result.isError).toBe(false)
-    expect(Object.keys(structured)).toEqual(ANSWER_KEYS)
+    expect(keysOf(result)).toEqual({ core: CORE_KEYS, detail: ANSWER_KEYS })
     expect(structured).toMatchObject({
       address: SUBJECT,
       found: true,
@@ -442,16 +457,16 @@ describe('aml_address_risk', () => {
       const labelled = await exposedCall(JSON.stringify([block()]), { evidence: ['scam'] })
       expect(labelled.structured.risk.word).toBe('critical')
       expect(labelled.structured.risk.reasons.map((r) => r.word)).not.toContain('exposed')
-      expect(Object.keys(labelled.structured).indexOf('risk')).toBeLessThan(
-        Object.keys(labelled.structured).indexOf('exposed')
-      )
+      // The label's word stands in the body, ahead of every detail block the reply text holds.
+      const text = labelled.result.content[0]!.text
+      expect(text.indexOf('"word"')).toBeLessThan(text.indexOf('"exposed"'))
     })
 
     it('says nothing when the property is absent or empty', async () => {
       for (const value of [undefined, null, '', '[]']) {
-        const { structured } = await exposedCall(value)
+        const { result, structured } = await exposedCall(value)
         expect('exposed' in structured).toBe(false)
-        expect(Object.keys(structured)).toEqual(ANSWER_KEYS)
+        expect(keysOf(result).detail).toEqual(ANSWER_KEYS)
       }
     })
 
@@ -534,11 +549,11 @@ describe('aml_address_risk', () => {
   it('a node read that fails is an error, never "no risk"', async () => {
     const { result } = await call([{ id: 'node', ok: false, error: 'memory_limit' }])
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('memory_limit')
-    expect(result.content[0]!.text).toContain('This is not "no risk"')
+    expect(errorWords(result)).toContain('memory_limit')
+    expect(errorWords(result)).toContain('This is not "no risk"')
     const empty = await call([])
     expect(empty.result.isError).toBe(true)
-    expect(empty.result.content[0]!.text).toContain('the batch answer held no reads')
+    expect(errorWords(empty.result)).toContain('the batch answer held no reads')
   })
 
   it('keeps 25 partners a direction and says when more exist', async () => {
@@ -552,9 +567,11 @@ describe('aml_address_risk', () => {
   })
 
   it('writes no hint, no summary and no verdict: the only prose is each reason sentence', async () => {
-    const { structured } = await call(fullMembers(), { surroundings: true })
-    expect(Object.keys(structured)).toEqual([...ANSWER_KEYS, 'surroundings'])
-    const text = JSON.stringify(structured)
+    const { result, structured } = await call(fullMembers(), { surroundings: true })
+    expect(keysOf(result).detail).toEqual([...ANSWER_KEYS, 'surroundings'])
+    const text = JSON.stringify({ ...structured, hint: undefined })
+    // The core's hint is the host's line; the tool writes none.
+    expect(readV2(result).reply.hint).toBeNull()
     expect(text).not.toMatch(/"(hint|summary|verdict|advice)"/)
     expect(text).not.toMatch(/\bsafe\b/i)
     expect(text).not.toContain('suspect')
@@ -625,7 +642,7 @@ describe('aml_address_risk', () => {
       expect(sent).toEqual([])
     }
     const named = await handleAmlAddressRisk({ network: 'robinhood', address: 'CIA' }, deps([]))
-    expect(named.content[0]!.text).toContain('invalid_address')
+    expect(readV2(named).error).toMatchObject({ code: 'invalid_argument', rule: 'address' })
   })
 
   it('sends no read when the graph is down or the dictionary is missing; names no exchange when the lookup fails', async () => {
@@ -635,13 +652,13 @@ describe('aml_address_risk', () => {
       { ...deps([], sent), unavailable: () => 'the graph is not connected.' }
     )
     expect(down.isError).toBe(true)
-    expect(down.content[0]!.text).toContain('the graph is not connected.')
+    expect(errorWords(down)).toContain('the graph is not connected.')
     const noCard = await handleAmlAddressRisk(
       { network: 'robinhood', address: SUBJECT },
       { ...deps([], sent), loadAddressCard: async () => null }
     )
     expect(noCard.isError).toBe(true)
-    expect(noCard.content[0]!.text).toContain('address card dictionary did not load')
+    expect(errorWords(noCard)).toContain('address card dictionary did not load')
     expect(sent).toEqual([])
     const thrown = await handleAmlAddressRisk(
       { network: 'robinhood', address: SUBJECT },
@@ -652,7 +669,7 @@ describe('aml_address_risk', () => {
         },
       }
     )
-    expect(thrown.content[0]!.text).toContain('payment required')
+    expect(errorWords(thrown)).toContain('payment required')
     const noLookup = await handleAmlAddressRisk(
       { network: 'robinhood', address: SUBJECT },
       {

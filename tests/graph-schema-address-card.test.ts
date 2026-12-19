@@ -11,6 +11,7 @@ import {
 } from '../src/mcp/address-card.js'
 import { META_SCHEMA_DESCRIPTION, handleMetaSchema, type GraphSchemaClient } from '../src/mcp/graph-schema.js'
 import { flat, read } from './support/schema-text.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 // meta_schema lists the address card dictionary of registry/address-card.json:
 // every card property with its type, question, meaning and closed values, every
@@ -110,7 +111,7 @@ describe('the address card in meta_schema', () => {
     const result = await handleMetaSchema({ network: 'robinhood' }, deps(offline))
     expect(result.isError).toBe(false)
 
-    const served = result.structuredContent?.['address_card'] as Record<string, unknown>
+    const served = readV2<{ address_card: Record<string, unknown> }>(result).detail.address_card
     expect(served).toMatchObject({
       file: 'registry/address-card.json',
       version: card.version,
@@ -159,7 +160,7 @@ describe('the address card in meta_schema', () => {
     const { fetchImpl } = answering(JSON.stringify(broken))
     const result = await handleMetaSchema({ network: 'robinhood' }, deps(fetchImpl))
 
-    const served = result.structuredContent?.['address_card'] as { source: string; properties: unknown }
+    const served = readV2<{ address_card: { source: string; properties: unknown } }>(result).detail.address_card
     expect(served.source).toBe('packaged')
     expect(served.properties).toEqual(card.properties)
     expect(lines).toHaveLength(1)
@@ -177,7 +178,7 @@ describe('the address card in meta_schema', () => {
       }
     )
     expect(result.isError).toBe(false)
-    expect(result.structuredContent?.['address_card']).toBeUndefined()
+    expect(readV2(result).detail['address_card']).toBeUndefined()
     expect(result.content[0]!.text).toContain(
       '- The address card dictionary could not be read: the packaged registry/address-card.json is malformed: rule is missing'
     )

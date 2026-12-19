@@ -114,6 +114,7 @@ import {
   type HolderShare,
   type LiquidityPull,
 } from './token-buy-check.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_TOKEN_RISK_TOOL = 'aml_token_risk' as const
 export const AML_TOKEN_RISK_SCHEMA = 'chain-insights.aml-token-risk.v1' as const
@@ -337,12 +338,6 @@ export interface TokenRiskDependencies {
   describeFailure: (err: unknown) => string
 }
 
-export type AmlTokenRiskToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
-}
-
 /** What the node labels make of the subject: a launchpad pair carries Token and Pool, and Pool wins. */
 export function askedAsOf(nodeLabels: readonly string[]): AskedAs {
   if (nodeLabels.includes('Pool')) return 'pool'
@@ -428,18 +423,6 @@ function failedMembers(queries: Batch, error: string): Map<string, Member> {
 
 const poolId = (index: number, part: 'node' | 'deployment') => `pool${index}_${part}`
 
-function errorResult(text: string): AmlTokenRiskToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlTokenRiskResult): AmlTokenRiskToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** The answer's not-read entry of one member, or null when it answered. */
 function notReadOf(
   part: string,
@@ -467,35 +450,35 @@ function founderOf(address: string, answer: AmlAddressRiskResult): FounderParty 
 }
 
 /** aml_token_risk, {network, address, surroundings?}. Every argument is checked before a read is sent. */
-export async function handleAmlTokenRisk(
+async function readAmlTokenRisk(
   args: unknown,
   deps: TokenRiskDependencies
-): Promise<AmlTokenRiskToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   const raw = typeof record.address === 'string' ? record.address.trim() : ''
   if (!ADDRESS_INPUT.test(raw)) {
-    return errorResult(
+    return failedWith(
       'invalid_address: address is required: the token contract or the pool, 0x plus 40 hex characters. ' +
         'A ticker or a name is not an address: call meta_token_lookup first.'
     )
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {
-    return errorResult('invalid_surroundings: surroundings is true or false.')
+    return failedWith('invalid_surroundings: surroundings is true or false.')
   }
   const address = raw.toLowerCase()
   const drawing = record.surroundings === true
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No token risk read was sent: ${unavailable} There is no answer yet, which is not "no risk": try again later.`
     )
   }
@@ -507,7 +490,7 @@ export async function handleAmlTokenRisk(
       severity: deps.loadAddressCardV5,
     })
   } catch (err) {
-    return errorResult(
+    return failedWith(
       `No token risk read was sent: the address card dictionary did not load (${(err as Error).message}). ` +
         'There is no answer yet, which is not "no risk".'
     )
@@ -533,18 +516,18 @@ export async function handleAmlTokenRisk(
       queries: [{ id: 'node', query: addressNodeQuery(address, SUBJECT_COLUMNS) }],
     })
   } catch (err) {
-    return errorResult(
+    return failedWith(
       `The token risk read failed: ${deps.describeFailure(err)} This is not "no risk": send the same call again once.`
     )
   }
   const members1 = membersOf(answer)
   if (members1.size === 0) {
     const text = answer.isError === true ? refusalOf(answer).text : 'the batch answer held no reads'
-    return errorResult(`The token risk read failed: ${text} This is not "no risk".`)
+    return failedWith(`The token risk read failed: ${text} This is not "no risk".`)
   }
   const nodeMember = members1.get('node')
   if (!memberAnswered(nodeMember)) {
-    return errorResult(
+    return failedWith(
       `The token risk read failed: ${memberRefusal('node', nodeMember).reason} This is not "no risk": send the same call again once.`
     )
   }
@@ -593,7 +576,7 @@ export async function handleAmlTokenRisk(
     }
   )
   if ('failure' in subjectBuilt) {
-    return errorResult(
+    return failedWith(
       `The token risk read failed: ${subjectBuilt.failure} This is not "no risk": send the same call again once.`
     )
   }
@@ -631,7 +614,7 @@ export async function handleAmlTokenRisk(
   }
   if (askedAs === 'address') {
     // A wallet belongs to aml_address_risk: its own word, and nothing else read here.
-    return textResult(base)
+    return answered(base)
   }
 
   const deployment = deploymentOf(memberRows(members1.get('deployment'))[0])
@@ -680,7 +663,7 @@ export async function handleAmlTokenRisk(
   }
   result.not_read = notRead
   if (drawing) result.surroundings = graph.build()
-  return textResult(result)
+  return answered(result)
 }
 
 interface Step {
@@ -1244,4 +1227,9 @@ class SurroundingsBuilder {
     })
     return { nodes: kept, links, truncated: this.truncatedBefore || kept.length < all.length }
   }
+}
+
+/** aml_token_risk: the reply in result.v2, built from what the read found. */
+export async function handleAmlTokenRisk(args: unknown, deps: TokenRiskDependencies): Promise<ToolReply> {
+  return respond('aml_token_risk', args, await readAmlTokenRisk(args, deps))
 }

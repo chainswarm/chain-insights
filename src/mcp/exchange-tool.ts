@@ -26,6 +26,7 @@ import {
   type ExchangeWallet,
   type LoadedExchangeRegistry,
 } from './exchange-registry.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 /**
  * The rule the exchange skill opens with, carried by both of its doors: where a
@@ -90,26 +91,8 @@ export interface ExchangeToolDependencies {
   loadExchangeRegistry: (network: string) => Promise<LoadedExchangeRegistry>
 }
 
-export type MetaExchangeLookupToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function errorResult(text: string): MetaExchangeLookupToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: MetaExchangeLookupResult): MetaExchangeLookupToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
 }
 
 const ADDRESS_FORM = /^0x[0-9a-fA-F]{40}$/
@@ -193,32 +176,32 @@ function hintFor(
 }
 
 /** meta_exchange_lookup, {network, name?, address?}. Every argument is checked before the lookup is read. */
-export async function handleMetaExchangeLookup(
+async function readMetaExchangeLookup(
   args: unknown,
   deps: ExchangeToolDependencies
-): Promise<MetaExchangeLookupToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult((err as Error).message)
+    return failedWith((err as Error).message)
   }
   const rawName = record.name
   if (rawName !== undefined && rawName !== null && typeof rawName !== 'string') {
-    return errorResult('invalid_name: name must be the exchange name as text')
+    return failedWith('invalid_name: name must be the exchange name as text')
   }
   const name = typeof rawName === 'string' && rawName.trim() !== '' ? rawName.trim() : null
   const rawAddress = record.address
   if (rawAddress !== undefined && rawAddress !== null && typeof rawAddress !== 'string') {
-    return errorResult('invalid_address: address must be 0x plus 40 hex characters')
+    return failedWith('invalid_address: address must be 0x plus 40 hex characters')
   }
   const addressText =
     typeof rawAddress === 'string' && rawAddress.trim() !== '' ? rawAddress.trim() : null
   if (name !== null && addressText !== null)
-    return errorResult('Give a name or an address, not both.')
+    return failedWith('Give a name or an address, not both.')
   if (addressText !== null && !ADDRESS_FORM.test(addressText)) {
-    return errorResult('invalid_address: address must be 0x plus 40 hex characters')
+    return failedWith('invalid_address: address must be 0x plus 40 hex characters')
   }
   const address = addressText === null ? null : addressText.toLowerCase()
 
@@ -226,7 +209,7 @@ export async function handleMetaExchangeLookup(
   try {
     loaded = await deps.loadExchangeRegistry(network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError
         ? err.message
         : `exchange lookup unavailable: ${(err as Error).message}`
@@ -254,7 +237,7 @@ export async function handleMetaExchangeLookup(
         hot_wallets: row.wallets.filter((wallet) => wallet.role === 'hot_wallet').length,
       })),
     }
-    return textResult({ ...result, hint: hintFor(result, null, null) })
+    return answered({ ...result, hint: hintFor(result, null, null) })
   }
 
   if (address !== null) {
@@ -266,7 +249,7 @@ export async function handleMetaExchangeLookup(
       candidates: [],
       listed,
     }
-    return textResult({ ...result, hint: hintFor(result, null, address) })
+    return answered({ ...result, hint: hintFor(result, null, address) })
   }
 
   const match = matchExchange(name as string, document.rows)
@@ -277,5 +260,10 @@ export async function handleMetaExchangeLookup(
     candidates: match.candidates,
     listed,
   }
-  return textResult({ ...result, hint: hintFor(result, name, null) })
+  return answered({ ...result, hint: hintFor(result, name, null) })
+}
+
+/** meta_exchange_lookup: the reply in result.v2, built from what the read found. */
+export async function handleMetaExchangeLookup(args: unknown, deps: ExchangeToolDependencies): Promise<ToolReply> {
+  return respond('meta_exchange_lookup', args, await readMetaExchangeLookup(args, deps))
 }

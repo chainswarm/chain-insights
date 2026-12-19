@@ -33,6 +33,7 @@ import {
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer } from './token-lookup.js'
 import { addressInFullDescription, isReadAddress, parseNetworkAddress, type NetworkAddress } from './network-address.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_TOP_COUNTERPARTIES_TOOL = 'aml_top_counterparties' as const
 export const AML_TOP_COUNTERPARTIES_SCHEMA = 'chain-insights.aml-top-counterparties.v1' as const
@@ -141,12 +142,6 @@ export interface TopCounterpartiesDependencies {
   describeFailure: (err: unknown) => string
   /** The clock; the current time when absent. */
   now?: () => Date
-}
-
-export type AmlTopCounterpartiesToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // ---------------------------------------------------------------- the input
@@ -441,18 +436,6 @@ function hintFor(result: Omit<AmlTopCounterpartiesResult, 'hint'>): string {
 
 // ---------------------------------------------------------------- the shell
 
-function errorResult(text: string): AmlTopCounterpartiesToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlTopCounterpartiesResult): AmlTopCounterpartiesToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 const NOT_AN_ANSWER = 'This is not "no counterparties": send the same call again once.'
 
 /** The rows of a graph_query answer, or the reason it gave none. */
@@ -489,28 +472,28 @@ async function readDays(
 }
 
 /** aml_top_counterparties, {network, address, side, days, limit}. Every argument is checked before a read is sent. */
-export async function handleAmlTopCounterparties(
+async function readAmlTopCounterparties(
   args: unknown,
   deps: TopCounterpartiesDependencies
-): Promise<AmlTopCounterpartiesToolResult> {
+): Promise<ToolOutcome> {
   const parsed = parseTopCounterpartiesArgs(args)
-  if ('error' in parsed) return errorResult(parsed.error)
+  if ('error' in parsed) return failedWith(parsed.error)
   const { network, address, side, days, limit } = parsed.input
   const window = windowOf((deps.now?.() ?? new Date()).getTime(), days)
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(`No counterparty read was sent: ${unavailable} There is no answer yet, which is not "no counterparties": try again later.`)
+    return failedWith(`No counterparty read was sent: ${unavailable} There is no answer yet, which is not "no counterparties": try again later.`)
   }
 
   let answer: GraphAnswer
   try {
     answer = await deps.graphQuery({ network, query: candidatesQuery(address, side, window) })
   } catch (err) {
-    return errorResult(`The counterparty read failed: ${deps.describeFailure(err)} ${NOT_AN_ANSWER}`)
+    return failedWith(`The counterparty read failed: ${deps.describeFailure(err)} ${NOT_AN_ANSWER}`)
   }
   const read = rowsOfQuery(answer)
-  if ('failure' in read) return errorResult(`The counterparty read failed: ${read.failure} ${NOT_AN_ANSWER}`)
+  if ('failure' in read) return failedWith(`The counterparty read failed: ${read.failure} ${NOT_AN_ANSWER}`)
   const candidates = read.rows.map(candidateOf).filter((link): link is CandidateLink => link !== null)
 
   const refined = new Map<string, Refinement>()
@@ -536,5 +519,10 @@ export async function handleAmlTopCounterparties(
     candidates_read: read.rows.length,
     complete: ranked.complete,
   }
-  return textResult({ ...result, hint: hintFor(result) })
+  return answered({ ...result, hint: hintFor(result) })
+}
+
+/** aml_top_counterparties: the reply in result.v2, built from what the read found. */
+export async function handleAmlTopCounterparties(args: unknown, deps: TopCounterpartiesDependencies): Promise<ToolReply> {
+  return respond('aml_top_counterparties', args, await readAmlTopCounterparties(args, deps))
 }

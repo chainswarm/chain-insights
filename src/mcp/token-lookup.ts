@@ -23,6 +23,7 @@
 import { ANSWER_HINT } from './answer-hint.js'
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import { isEpochMs, utcText } from './timestamp-text.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const META_TOKEN_LOOKUP_TOOL = 'meta_token_lookup'
 export const META_TOKEN_LOOKUP_SCHEMA = 'chain-insights.meta-token-lookup.v2' as const
@@ -110,12 +111,6 @@ export interface TokenToolDependencies {
   describeFailure: (err: unknown) => string
 }
 
-export type MetaTokenLookupToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
-}
-
 const ADDRESS_FORM = /^0x[0-9a-fA-F]{40}$/
 const CONTRACT_FORM = /^0x[0-9a-f]{40}$/
 // A string literal of the read holds no double quote, no backslash and no
@@ -135,18 +130,6 @@ const TRANSIENT_CODE =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function errorResult(text: string): MetaTokenLookupToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: MetaTokenLookupResult): MetaTokenLookupToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
 }
 
 /**
@@ -444,31 +427,31 @@ function offsetOf(value: unknown): number | null {
 }
 
 /** meta_token_lookup, {network, symbol, offset}. Every argument is checked before a read is sent. */
-export async function handleMetaTokenLookup(
+async function readMetaTokenLookup(
   args: unknown,
   deps: TokenToolDependencies
-): Promise<MetaTokenLookupToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   if (typeof record.symbol !== 'string' || record.symbol.trim() === '') {
-    return errorResult(
+    return failedWith(
       'invalid_symbol: symbol is required: the ticker or the name as the user wrote it, for example TCITY'
     )
   }
   const symbol = record.symbol.trim()
   if (symbol.length > SYMBOL_MAX) {
-    return errorResult(`invalid_symbol: symbol holds at most ${SYMBOL_MAX} characters`)
+    return failedWith(`invalid_symbol: symbol holds at most ${SYMBOL_MAX} characters`)
   }
   const offset = offsetOf(record.offset)
   if (offset === null) {
-    return errorResult(
+    return failedWith(
       `invalid_offset: offset is a whole number from 0 to ${OFFSET_MAX}: the next_offset of the answer before. Leave it out for the first candidates.`
     )
   }
@@ -491,20 +474,20 @@ export async function handleMetaTokenLookup(
 
   if (ADDRESS_FORM.test(symbol)) {
     const address = symbol.toLowerCase()
-    return textResult({
+    return answered({
       ...empty,
       hint: `${ANSWER_HINT} ${address} is a contract address, not a ticker: ${ADDRESS_INPUT_HINT}. Send no token lookup for it.`,
     })
   }
   if (unsafeLiteral(symbol)) {
-    return errorResult(
+    return failedWith(
       'invalid_symbol: a symbol holds no double quote, backslash or control character. Send the ticker or the name as plain text.'
     )
   }
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No token read was sent: ${unavailable} The lookup has no answer yet, which is not "no contract": try again later, or ask the user for the contract. ${NO_WEB}`
     )
   }
@@ -527,12 +510,12 @@ export async function handleMetaTokenLookup(
       : await readAssets(deps, network, 'name', symbol, 'plain')
   }
   if (read.kind === 'failed') {
-    return errorResult(
+    return failedWith(
       `The token read failed: ${read.text} This is not "no contract": send the same lookup again once, or ask the user for the contract. ${NO_WEB}`
     )
   }
   if (read.kind === 'not_served') {
-    return textResult({
+    return answered({
       ...empty,
       hint:
         `${ANSWER_HINT} This lookup gave no answer (${read.refusal.code}). ` +
@@ -596,5 +579,10 @@ export async function handleMetaTokenLookup(
     creators_read: withCreators.length,
     first_seen_after_verified: firstSeenAfterVerified,
   }
-  return textResult({ ...result, hint: hintFor(result, creatorsNotRead) })
+  return answered({ ...result, hint: hintFor(result, creatorsNotRead) })
+}
+
+/** meta_token_lookup: the reply in result.v2, built from what the read found. */
+export async function handleMetaTokenLookup(args: unknown, deps: TokenToolDependencies): Promise<ToolReply> {
+  return respond('meta_token_lookup', args, await readMetaTokenLookup(args, deps))
 }

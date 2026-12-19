@@ -22,6 +22,7 @@ import {
   type WalletRow,
 } from '../src/mcp/bridge-top-wallets.js'
 import { AML_TOP_COUNTERPARTIES_DESCRIPTION } from '../src/mcp/top-counterparties.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 // The window, the pick and the ranking are pure; the shell runs against an
 // in-memory graph port whose answers are written here. No server, no driver.
@@ -191,16 +192,28 @@ function harness(answers: {
 async function call(deps: BridgeTopWalletsDependencies, extra: Record<string, unknown> = {}) {
   const result = await handleAmlBridgeTopWallets({ network: 'robinhood', ...extra }, deps)
   expect(result.isError).toBe(false)
-  return result.structuredContent as unknown as {
-    tool: string
-    direction: string
-    window: { from_height: number; from_about_utc: string; from_day: string; to_day: string; days: number }
-    picked: { endpoint: string; remote_network: string | null; picked_by: string } | null
-    endpoints?: Array<{ endpoint: string }>
-    wallets: Array<{ address: string; crossings: number; basis: string; assets: Array<{ amount_raw_sum: string | null }> }>
-    rows_read: number
-    complete: boolean
-    hint: string
+  type Wallet = { address: string; crossings: number; basis: string; assets: Array<{ amount_raw_sum: string | null }> }
+  const { reply, body, detail } = readV2<
+    {
+      direction: string
+      picked: { endpoint: string; remote_network: string | null; picked_by: string } | null
+      endpoints?: Array<{ endpoint: string }>
+      window: { days: number; from_about_utc: string }
+    },
+    { window: { from_day: string; to_day: string; from_block: number }; rows: Wallet[]; sums: { rows_read: number } }
+  >(result)
+  // Each value read from its place in result.v2: the window's start height is from_block, its day count and
+  // start time are in detail.window, the wallets are the rows, an incomplete read is a truncated page.
+  return {
+    tool: String(reply.tool),
+    direction: detail.direction,
+    window: { from_height: body.window.from_block, from_day: body.window.from_day, to_day: body.window.to_day, ...detail.window },
+    picked: detail.picked,
+    endpoints: detail.endpoints,
+    wallets: body.rows,
+    rows_read: body.sums.rows_read,
+    complete: !(reply.page as { truncated: boolean }).truncated,
+    hint: String(reply.hint),
   }
 }
 
@@ -274,8 +287,9 @@ describe('aml_bridge_top_wallets: the call', () => {
     const { deps } = harness({ endpoints: refused })
     const result = await handleAmlBridgeTopWallets({ network: 'robinhood' }, deps)
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(/^The bridge read failed: query_timeout/)
-    expect(result.content[0]!.text).toContain('not "no bridge crossing"')
+    const { error } = readV2(result)
+    expect(error).toMatchObject({ code: 'query_timeout', class: 'killed' })
+    expect(error?.fix).toContain('not "no bridge crossing"')
   })
 
   it('answers a thrown wallet read as could not read', async () => {
@@ -287,7 +301,7 @@ describe('aml_bridge_top_wallets: the call', () => {
     }
     const result = await handleAmlBridgeTopWallets({ network: 'robinhood', endpoint: ENDPOINT }, deps)
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('connection reset')
+    expect(readV2(result).error?.fix).toContain('connection reset')
   })
 })
 
