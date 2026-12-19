@@ -120,11 +120,11 @@ describe('reason standing: the words the card registries hold', () => {
 })
 
 describe('the judgement subject', () => {
-  const deployer = sampleReply('aml_deployer_screen')
+  const deployer = sampleReply('aml_evm_deployer_screen')
 
   it('allows a subject with no kind only beside found false', () => {
     const notPlaced = (found: boolean | null): boolean =>
-      accepts('aml_deployer_screen', withBody({ ...deployer, found }, (body) => ({ ...body, subject: { kind: null, id: madeUpAddress(9) } })))
+      accepts('aml_evm_deployer_screen', withBody({ ...deployer, found }, (body) => ({ ...body, subject: { kind: null, id: madeUpAddress(9) } })))
     expect(notPlaced(false)).toBe(true)
     expect(notPlaced(true)).toBe(false)
     expect(notPlaced(null)).toBe(false)
@@ -132,7 +132,7 @@ describe('the judgement subject', () => {
 
   it('takes a kind the tool judges, never another', () => {
     const kind = (value: string): boolean =>
-      accepts('aml_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: value, id: madeUpAddress(9) } })))
+      accepts('aml_evm_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: value, id: madeUpAddress(9) } })))
     expect(kind('token')).toBe(true)
     expect(kind('deployer')).toBe(true)
     expect(kind('address')).toBe(false)
@@ -149,17 +149,17 @@ describe('the judgement subject', () => {
 
 describe('paging values that are not cursors', () => {
   it('refuses a tool offset or a day in page.cursor', () => {
-    const reply = sampleReply('meta_token_lookup')
-    const withCursor = (cursor: string): boolean => accepts('meta_token_lookup', { ...reply, page: { ...(reply.page as Json), handle: 'local', cursor } })
+    const reply = sampleReply('meta_evm_token_lookup')
+    const withCursor = (cursor: string): boolean => accepts('meta_evm_token_lookup', { ...reply, page: { ...(reply.page as Json), handle: 'local', cursor } })
     expect(withCursor('15')).toBe(false)
     expect(withCursor('2026-07-29')).toBe(false)
   })
 
   it('carries next_offset and next_to_day of the real replies as a next read, and the schema accepts them', () => {
-    const lookup = fitted('meta_token_lookup/found.robinhood.json')
-    expect(lookup.next).toEqual([expect.objectContaining({ tool: 'meta_token_lookup', arguments: expect.objectContaining({ offset: 15 }) })])
+    const lookup = fitted('meta_evm_token_lookup/found.robinhood.json')
+    expect(lookup.next).toEqual([expect.objectContaining({ tool: 'meta_evm_token_lookup', arguments: expect.objectContaining({ offset: 15 }) })])
     expect((lookup.page as Json).cursor).toBeNull()
-    expect(checkReply('meta_token_lookup', lookup)).toEqual({ ok: true })
+    expect(checkReply('meta_evm_token_lookup', lookup)).toEqual({ ok: true })
     const record = fitted('trade_wallet_record/found.robinhood.json')
     expect(record.next).toEqual([expect.objectContaining({ tool: 'trade_wallet_record', arguments: expect.objectContaining({ to_day: '2026-07-29' }) })])
     expect(checkReply('trade_wallet_record', record)).toEqual({ ok: true })
@@ -173,19 +173,19 @@ describe('sums', () => {
   })
 
   it('accepts the totals of the real volume reply: numbers and null, the source text in detail', () => {
-    const reply = fitted('trade_volume_origin/found.robinhood.json')
+    const reply = fitted('trade_evm_volume_origin/found.robinhood.json')
     const body = reply.body as Json
     expect(body.sums).toMatchObject({ swaps: expect.any(Number), liquidity_added_usd: null })
     expect((body.detail as Json).totals_source).toEqual(expect.any(String))
-    expect(checkReply('trade_volume_origin', reply)).toEqual({ ok: true })
-    expect(checkReply('trade_volume_origin', fitted('trade_volume_origin/not_found.robinhood.json'))).toEqual({ ok: true })
+    expect(checkReply('trade_evm_volume_origin', reply)).toEqual({ ok: true })
+    expect(checkReply('trade_evm_volume_origin', fitted('trade_evm_volume_origin/not_found.robinhood.json'))).toEqual({ ok: true })
   })
 })
 
 describe('the subnet sections', () => {
   it('fits the real reply with its four sections, and refuses to make up a section the reply lacks', () => {
-    const rec = recording('trade_subnet_activity/found.bittensor.json')
-    expect(checkReply('trade_subnet_activity', fitted(rec.file))).toEqual({ ok: true })
+    const rec = recording('trade_bittensor_subnet_activity/found.bittensor.json')
+    expect(checkReply('trade_bittensor_subnet_activity', fitted(rec.file))).toEqual({ ok: true })
     const { wallets: _wallets, ...withoutWallets } = rec.reply.structuredContent as Json
     const result = fitRecording({ ...rec, reply: { ...rec.reply, structuredContent: withoutWallets } })
     expect(result).toEqual({ ok: false, why: expect.stringContaining('wallets') })
@@ -202,12 +202,12 @@ describe('real shapes the schemas did not name: the window days and the matched 
   })
 
   it('says matched true and keeps the matched entry in detail; an object in matched is refused', () => {
-    const reply = fitted('meta_dex_lookup/found.robinhood.json')
+    const reply = fitted('meta_evm_dex_lookup/found.robinhood.json')
     const body = reply.body as Json
     expect(body.matched).toBe(true)
     expect((body.detail as Json).match).toMatchObject({ dex: 'aero' })
-    expect(checkReply('meta_dex_lookup', reply)).toEqual({ ok: true })
-    expect(accepts('meta_dex_lookup', withBody(reply, (b) => ({ ...b, matched: (b.detail as Json).match })))).toBe(false)
-    expect(fitted('meta_dex_lookup/not_found.robinhood.json')).toMatchObject({ found: false, body: { matched: false } })
+    expect(checkReply('meta_evm_dex_lookup', reply)).toEqual({ ok: true })
+    expect(accepts('meta_evm_dex_lookup', withBody(reply, (b) => ({ ...b, matched: (b.detail as Json).match })))).toBe(false)
+    expect(fitted('meta_evm_dex_lookup/not_found.robinhood.json')).toMatchObject({ found: false, body: { matched: false } })
   })
 })

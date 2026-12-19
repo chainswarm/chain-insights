@@ -24,27 +24,27 @@ The proxy exposes the following public MCP tools.
 - `graph_query_batch`
 - `meta_network_capabilities`
 - `meta_schema`
-- `dex_decode_transaction`
-- `meta_dex_lookup`
+- `dex_evm_decode_transaction`
+- `meta_evm_dex_lookup`
 - `meta_session_context`
-- `meta_token_lookup`
-- `aml_deployer_screen`
+- `meta_evm_token_lookup`
+- `aml_evm_deployer_screen`
 - `meta_exchange_lookup`
 - `aml_exchange_deposit_check`
 - `aml_address_risk`
-- `aml_token_risk`
+- `aml_evm_token_risk`
 - `aml_transaction_risk`
-- `trade_subnet_activity`
-- `trade_volume_origin`
+- `trade_bittensor_subnet_activity`
+- `trade_evm_volume_origin`
 - `aml_top_counterparties`
 - `aml_bridge_top_wallets`
 - `meta_rules`
 - `meta_help`
-- `meta_usage_status`
-- `meta_subscription_status`
-- `wallet_balance`
-- `wallet_topup`
-- `subscription_topup`
+- `account_usage_status`
+- `account_subscription_status`
+- `account_wallet_balance`
+- `account_wallet_topup`
+- `account_subscription_topup`
 
 `graph_expand` is the twentieth tool the proxy registers. The view calls it
 when you click in a picture; hosts keep it out of the model's tool list. It

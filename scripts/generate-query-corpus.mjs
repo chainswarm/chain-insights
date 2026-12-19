@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generates tests/fixtures/graph-query-corpus.json: every graph query the
-// risk tools (aml_address_risk, aml_token_risk, aml_transaction_risk,
-// trade_volume_origin) can emit, and every
+// risk tools (aml_address_risk, aml_evm_token_risk, aml_transaction_risk,
+// trade_evm_volume_origin) can emit, and every
 // documented recipe, in PRODUCTION SHAPE — each with the exact `USE <scope>`
 // prefix it is sent with. The
 // the upstream pipeline's internal corpus test runs
@@ -44,7 +44,7 @@ const {
   tokenProvidersQuery,
 } = await import(join(repoRoot, 'src/mcp/pool-risk.ts'))
 
-// The reads of the risk tools aml_address_risk and aml_token_risk, on one
+// The reads of the risk tools aml_address_risk and aml_evm_token_risk, on one
 // fixed address. Each builder refuses anything but a lowercase 0x address, so
 // the grid holds one address and no escaping case.
 const ADDR = '0x00000000000000000000000000000000c0a95e01'
@@ -72,7 +72,7 @@ for (const side of ['added', 'removed']) {
   add('tokenProvidersQuery', { address: ADDR, side }, tokenProvidersQuery(ADDR, side))
 }
 
-// The reads of trade_volume_origin, on the same fixed address.
+// The reads of trade_evm_volume_origin, on the same fixed address.
 const {
   biggestPoolsQuery,
   firstPayerQuery,
@@ -321,7 +321,7 @@ hintQueries()
     admitCases.push(admitCase(`hint-${i + 1}`, query, 'src/mcp/proxy.ts graph hints'))
   })
 
-// Then every topology read meta_dex_lookup builds for a trail, on both graph
+// Then every topology read meta_evm_dex_lookup builds for a trail, on both graph
 // shapes a lane can serve (src/mcp/dex-recipes.ts): `route`, the graph of
 // before, where SWAPPED holds the route, and `levels`, where money is read on
 // three levels: ROUTED_TO is the route (level 2) and SWAPPED runs from a trader

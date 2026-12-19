@@ -219,8 +219,8 @@ export const LOCAL_TOOL_NAMES = new Set([
   META_SESSION_CONTEXT_TOOL,
   'meta_network_capabilities',
   'meta_schema',
-  'meta_usage_status',
-  'meta_subscription_status',
+  'account_usage_status',
+  'account_subscription_status',
   'meta_help',
   'meta_rules',
   DEX_TRANSACTION_TOOL,
@@ -239,8 +239,8 @@ export const LOCAL_TOOL_NAMES = new Set([
   TRADE_SMART_FLOW_TOOL,
   TRADE_TOKEN_SMART_MONEY_TOOL,
   TRADE_WALLET_RECORD_TOOL,
-  'wallet_balance',
-  'wallet_topup',
+  'account_wallet_balance',
+  'account_wallet_topup',
   SUBSCRIPTION_TOPUP_TOOL,
   GRAPH_EXPAND_TOOL,
 ])
@@ -257,7 +257,7 @@ const GRAPH_ARRAY_KEYS = ['nodes', 'edges', 'flows', 'edge_anchors'] as const
 // else. The graph endpoint serves no view; a view, a ui:// resource or a
 // _meta.ui it advertises is never forwarded. The tool result says which view
 // the file draws: a graph, a chart or a table from the columns of a graph_query
-// answer, the balance (meta_usage_status, meta_subscription_status), or the
+// answer, the balance (account_usage_status, account_subscription_status), or the
 // answer of a click (graph_expand). The metadata below is the wire contract of
 // the Claude views, character for character.
 export const CLAUDE_VIEW_URI = 'ui://chain-insights/view'
@@ -324,7 +324,7 @@ const TOOL_RULES_FIRST =
 
 // The one sentence that sends a named exchange to the door, never to a scan.
 export const GRAPH_QUERY_DEX_DOOR_SENTENCE =
-  'A question that names an exchange and no address starts with meta_dex_lookup, never with a scan of :Protocol, :Pool or labels.'
+  'A question that names an exchange and no address starts with meta_evm_dex_lookup, never with a scan of :Protocol, :Pool or labels.'
 
 // The one sentence that sends a named centralized exchange to its door.
 export const GRAPH_QUERY_CEX_DOOR_SENTENCE =
@@ -332,7 +332,7 @@ export const GRAPH_QUERY_CEX_DOOR_SENTENCE =
 
 // The one sentence that sends a named token to its door, never to a guess.
 export const GRAPH_QUERY_TOKEN_DOOR_SENTENCE =
-  'A question that names a token by its ticker or name and gives no contract starts with meta_token_lookup: tickers collide, so never guess the contract.'
+  'A question that names a token by its ticker or name and gives no contract starts with meta_evm_token_lookup: tickers collide, so never guess the contract.'
 
 // The role marks a host that loads no skill still needs: what a sanctions
 // listing and :IssuerFrozen say about a wallet.
@@ -361,12 +361,12 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [TRADE_SMART_FLOW_TOOL]: TRADE_SMART_FLOW_DESCRIPTION,
   [TRADE_WALLET_RECORD_TOOL]: TRADE_WALLET_RECORD_DESCRIPTION,
   [TRADE_TOKEN_SMART_MONEY_TOOL]: TRADE_TOKEN_SMART_MONEY_DESCRIPTION,
-  meta_usage_status: "Check personal, network and shared free units after HTTP 402. In free_tier, global_full names a shared limit (units, calls or slots), even if personal units remain.",
-  meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
+  account_usage_status: "Check personal, network and shared free units after HTTP 402. In free_tier, global_full names a shared limit (units, calls or slots), even if personal units remain.",
+  account_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
   meta_help: 'Show a short guide to Chain Insights tools and workflow.',
   meta_rules:
     'Return the Chain Insights rules: how to write graph_query and graph_query_batch reads that are served, how to name columns so the answer is drawn as a graph, a time series or a table, and how to write the answer. Call it once per chat, before the first graph query, when the chain-insights-cypher skill is not loaded. Takes no arguments: send {}.',
-  wallet_balance:
+  account_wallet_balance:
     'Show the local Chain Insights payment wallet address, payment network, token, and amount.',
   graph_query: `${TOOL_RULES_FIRST} ${SUBNET_ROUTE} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${FLOW_GAP_TOOL_GUIDANCE} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 EVM or 48 case-sensitive Bittensor characters, in your answer: never shorten one with ... or ….`,
   graph_query_batch: `${TOOL_RULES_FIRST} ${SUBNET_ROUTE} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. ${FLOW_GAP_TOOL_GUIDANCE} For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 EVM or 48 case-sensitive Bittensor characters.`,
@@ -377,7 +377,7 @@ const KNOWN_PUBLIC_TOOL_TITLES: Record<string, string> = {
   graph_query_batch: 'Graph Query Batch',
 }
 const FALLBACK_GRAPH_PRIMITIVE_TOOL_NAMES = ['graph_query', 'graph_query_batch'] as const
-// How long the proxy keeps a lane's graph shape (meta_dex_lookup's first reads,
+// How long the proxy keeps a lane's graph shape (meta_evm_dex_lookup's first reads,
 // the deployer screen's funder read and a graph_expand node click).
 const LINK_SHAPE_TTL_MS = 10 * 60 * 1000
 
@@ -499,7 +499,7 @@ const STATELESS_SERVER_INSTRUCTIONS = [
   SUBNET_ROUTE,
   ROUTING_HEAD,
   PICTURE_RULES,
-  'Use wallet_balance to inspect the local payment wallet when payment setup is needed.',
+  'Use account_wallet_balance to inspect the local payment wallet when payment setup is needed.',
   GRAPH_SCHEMA_HINTS,
   'Presentation rules: preserve tool summaries as returned; never truncate blockchain addresses or identity_resolution audit mappings.',
 ].join('\n\n')
@@ -952,7 +952,7 @@ function registerLocalPrompts(server: McpServer): void {
     },
     async () =>
       promptResult(
-        'Use Chain Insights meta_usage_status. Report the quota fields exactly as returned.',
+        'Use Chain Insights account_usage_status. Report the quota fields exactly as returned.',
         'Usage status'
       )
   )
@@ -966,7 +966,7 @@ function registerLocalPrompts(server: McpServer): void {
     },
     async () =>
       promptResult(
-        'Use Chain Insights meta_subscription_status. Report the subscription facts exactly as returned.',
+        'Use Chain Insights account_subscription_status. Report the subscription facts exactly as returned.',
         'Subscription status'
       )
   )
@@ -1043,7 +1043,7 @@ function registerLocalPrompts(server: McpServer): void {
     },
     async () =>
       promptResult(
-        'Use Chain Insights wallet_balance. Show the wallet address, payment network, token, and amount exactly as returned.',
+        'Use Chain Insights account_wallet_balance. Show the wallet address, payment network, token, and amount exactly as returned.',
         'Wallet balance'
       )
   )
@@ -1100,8 +1100,8 @@ export const PROXY_OWNED_STRUCTURED_KEYS: readonly string[] = ['view_url']
  * these are the tools whose answer leaves through fromUpstream.
  */
 export const UPSTREAM_ANSWERED_TOOLS = {
-  meta_usage_status: 'usage_status',
-  meta_subscription_status: 'subscription_status',
+  account_usage_status: 'usage_status',
+  account_subscription_status: 'subscription_status',
 } as const
 
 function sanitizeRemoteMeta(metaValue: RemoteToolResult['_meta']): RemoteToolResult['_meta'] {
@@ -1586,7 +1586,7 @@ export async function createProxy(): Promise<void> {
     async (args) => handleMetaSchema(args, schemaDependencies)
   )
 
-  // meta_dex_lookup: an exchange's name becomes its addresses, from the exchange
+  // meta_evm_dex_lookup: an exchange's name becomes its addresses, from the exchange
   // registry (cached 1 hour, packaged copy offline), confirmed by one anchored
   // graph_query_batch billed as any read. A name that is not covered sends no read.
   // The lane's graph shape, kept LINK_SHAPE_TTL_MS per network once a read
@@ -1602,7 +1602,7 @@ export async function createProxy(): Promise<void> {
   server.registerTool(DEX_TRANSACTION_TOOL, {
     title: 'Decode an exchange transaction',
     description: DEX_TRANSACTION_DESCRIPTION,
-    outputSchema: TOOL_RESULT_SCHEMAS.dex_decode_transaction,
+    outputSchema: TOOL_RESULT_SCHEMAS.dex_evm_decode_transaction,
     inputSchema: dexTransactionArgs,
   }, async args =>
     handleDexDecodeTransaction(args, async (name, arguments_, signal) => {
@@ -1642,7 +1642,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_DEX_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_DEX_LOOKUP_TOOL],
-      outputSchema: TOOL_RESULT_SCHEMAS.meta_dex_lookup,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_evm_dex_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         name: z
@@ -1663,7 +1663,7 @@ export async function createProxy(): Promise<void> {
     async (args) => handleMetaDexLookup(args, dexDependencies)
   )
 
-  // meta_token_lookup: a ticker or a token name becomes every contract that
+  // meta_evm_token_lookup: a ticker or a token name becomes every contract that
   // carries it, from one facts read (by symbol, then by name), with the creator
   // of each candidate from one topology batch. Both are billed as any read.
   const tokenDependencies: TokenToolDependencies = {
@@ -1684,7 +1684,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_TOKEN_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_TOKEN_LOOKUP_TOOL],
-      outputSchema: TOOL_RESULT_SCHEMAS.meta_token_lookup,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_evm_token_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         symbol: z
@@ -1705,7 +1705,7 @@ export async function createProxy(): Promise<void> {
     async (args) => handleMetaTokenLookup(args, tokenDependencies)
   )
 
-  // aml_deployer_screen: a token or a wallet becomes the facts of who is behind
+  // aml_evm_deployer_screen: a token or a wallet becomes the facts of who is behind
   // it: the launcher, its first funder and what kind of wallet that is, their
   // labels and the first inbound bridge deposit. One topology batch, billed as
   // any read. Facts only: no score and no verdict.
@@ -1714,13 +1714,13 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_DEPLOYER_SCREEN_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_DEPLOYER_SCREEN_TOOL],
-      outputSchema: TOOL_RESULT_SCHEMAS.aml_deployer_screen,
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_evm_deployer_screen,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
           .string()
           .min(1)
-          .describe(`The token contract or the wallet to screen: ${addressInputDescription()}. A ticker is not an address: call meta_token_lookup first.`),
+          .describe(`The token contract or the wallet to screen: ${addressInputDescription()}. A ticker is not an address: call meta_evm_token_lookup first.`),
       },
       annotations: AML_DEPLOYER_SCREEN_ANNOTATIONS,
     },
@@ -1809,7 +1809,7 @@ export async function createProxy(): Promise<void> {
         address: z
           .string()
           .min(1)
-          .describe(`The address to screen: ${addressInputDescription()}. A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.`),
+          .describe(`The address to screen: ${addressInputDescription()}. A name or a ticker is not an address: call meta_evm_token_lookup or meta_exchange_lookup first.`),
         surroundings: z
           .boolean()
           .optional()
@@ -1820,7 +1820,7 @@ export async function createProxy(): Promise<void> {
     async (args) => handleAmlAddressRisk(args, addressRiskDependencies)
   )
 
-  // aml_token_risk: one token or pool becomes its founder, factory, gas
+  // aml_evm_token_risk: one token or pool becomes its founder, factory, gas
   // wallets and pools, each party with its own word, built on the address
   // answer. At most three topology batches, billed as any read. No verdict.
   const tokenRiskDependencies: TokenRiskDependencies = {
@@ -1832,13 +1832,13 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TOKEN_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOKEN_RISK_TOOL],
-      outputSchema: TOOL_RESULT_SCHEMAS.aml_token_risk,
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_evm_token_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
           .string()
           .min(1)
-          .describe('The token contract or the pool: 0x plus 40 hex characters, any case. A ticker is not an address: call meta_token_lookup first. A wallet goes to aml_address_risk.'),
+          .describe('The token contract or the pool: 0x plus 40 hex characters, any case. A ticker is not an address: call meta_evm_token_lookup first. A wallet goes to aml_address_risk.'),
         surroundings: z
           .boolean()
           .optional()
@@ -1895,7 +1895,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Bittensor subnet activity',
       description: SUBNET_DESCRIPTION,
-      outputSchema: TOOL_RESULT_SCHEMAS.trade_subnet_activity,
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_bittensor_subnet_activity,
       inputSchema: subnetInput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -1907,7 +1907,7 @@ export async function createProxy(): Promise<void> {
     })
   )
 
-  // trade_volume_origin: one token, as the user wrote it, becomes who made its
+  // trade_evm_volume_origin: one token, as the user wrote it, becomes who made its
   // last 30 days of DEX volume and who is net buying it: shares by wallet kind,
   // growth, net flow per day and wallet, liquidity cycling. Facts lookups and
   // topology reads in at most four batches, billed as any read. No verdict.
@@ -1921,7 +1921,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_VOLUME_ORIGIN_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_VOLUME_ORIGIN_TOOL],
-      outputSchema: TOOL_RESULT_SCHEMAS.trade_volume_origin,
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_evm_volume_origin,
       inputSchema: {
         network: NETWORK_SCHEMA,
         token: z
@@ -2062,7 +2062,7 @@ export async function createProxy(): Promise<void> {
       outputSchema: TOOL_RESULT_SCHEMAS.trade_token_smart_money,
       inputSchema: {
         network: NETWORK_SCHEMA,
-        token: z.string().describe('The token contract, 0x and 40 hex characters. For a ticker, call meta_token_lookup first.'),
+        token: z.string().describe('The token contract, 0x and 40 hex characters. For a ticker, call meta_evm_token_lookup first.'),
         style: smartStyleSchema,
         limit: smartLimitSchema,
       },
@@ -2118,15 +2118,15 @@ export async function createProxy(): Promise<void> {
             isError: true,
           }
         }
-        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.meta_usage_status)) {
+        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.account_usage_status)) {
           return jsonTextResult(primitiveBackendUsageStatus(graphMcpEndpoint))
         }
         const result = fromUpstream((await remoteClient.callTool({
-          name: UPSTREAM_ANSWERED_TOOLS.meta_usage_status,
+          name: UPSTREAM_ANSWERED_TOOLS.account_usage_status,
           arguments: {},
         })) as RemoteToolResult)
         const structuredContent = isRecord(result.structuredContent)
-          ? withFreeTierHint({ ...result.structuredContent, tool: 'meta_usage_status' })
+          ? withFreeTierHint({ ...result.structuredContent, tool: 'account_usage_status' })
           : undefined
         return {
           content: structuredContent
@@ -2146,10 +2146,10 @@ export async function createProxy(): Promise<void> {
       }
   }
   server.registerTool(
-    'meta_usage_status',
+    'account_usage_status',
     {
       title: 'Usage Status',
-      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_usage_status,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.account_usage_status,
       inputSchema: EMPTY_INPUT_SCHEMA,
       _meta: VIEW_TOOL_META,
       annotations: {
@@ -2163,10 +2163,10 @@ export async function createProxy(): Promise<void> {
   )
 
   server.registerTool(
-    'meta_subscription_status',
+    'account_subscription_status',
     {
       title: 'Subscription Status',
-      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_subscription_status,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.account_subscription_status,
       inputSchema: EMPTY_INPUT_SCHEMA,
       _meta: VIEW_TOOL_META,
       annotations: {
@@ -2191,7 +2191,7 @@ export async function createProxy(): Promise<void> {
             )
           )
         }
-        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.meta_subscription_status)) {
+        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.account_subscription_status)) {
           return jsonTextResult(
             unavailableSubscriptionStatus(
               graphMcpEndpoint,
@@ -2207,7 +2207,7 @@ export async function createProxy(): Promise<void> {
           subscriptionStatusNeedsWallet(remoteStatusTool) ? await localSubscriptionWalletAddress() : null
         )
         const result = fromUpstream((await remoteClient.callTool({
-          name: UPSTREAM_ANSWERED_TOOLS.meta_subscription_status,
+          name: UPSTREAM_ANSWERED_TOOLS.account_subscription_status,
           arguments: statusArguments,
         })) as RemoteToolResult)
         if (result.isError === true) {
@@ -2226,7 +2226,7 @@ export async function createProxy(): Promise<void> {
           return jsonTextResult(unavailableSubscriptionStatus(graphMcpEndpoint, reason))
         }
         const structuredContent = isRecord(result.structuredContent)
-          ? { ...result.structuredContent, tool: 'meta_subscription_status' }
+          ? { ...result.structuredContent, tool: 'account_subscription_status' }
           : undefined
         return {
           content: structuredContent
@@ -2248,10 +2248,10 @@ export async function createProxy(): Promise<void> {
   )
 
   server.registerTool(
-    'wallet_balance',
+    'account_wallet_balance',
     {
       title: 'Wallet Balance',
-      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.wallet_balance,
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.account_wallet_balance,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -2318,7 +2318,7 @@ export async function createProxy(): Promise<void> {
       runTool: async (name, args) => {
         if (name === GRAPH_EXPAND_TOOL) return runGraphExpand(args)
         // The page's free-credits meter; it costs nothing and takes no arguments.
-        if (name === 'meta_usage_status') return readUsageStatus()
+        if (name === 'account_usage_status') return readUsageStatus()
         throw new Error(`The browser page cannot call ${name}`)
       },
       log: (event, fields) => {
@@ -2432,27 +2432,27 @@ export async function createProxy(): Promise<void> {
                 'Investigation tools:',
                 '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
-                '- trade_subnet_activity: ' + SUBNET_ROUTE,
+                '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
-                '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
-                '- meta_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
-                '- aml_deployer_screen: who is behind a token or a wallet, as facts: the launcher, its first funder and what kind of wallet that is, their labels and the first inbound bridge deposit. No score, no verdict.',
+                '- meta_evm_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
+                '- meta_evm_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
+                '- aml_evm_deployer_screen: who is behind a token or a wallet, as facts: the launcher, its first funder and what kind of wallet that is, their labels and the first inbound bridge deposit. No score, no verdict.',
                 '- meta_exchange_lookup: turn a centralized exchange name (Binance, OKX, Bitget) into its hot wallets, each proven on the chain. Call it first when a question names one.',
                 '- aml_exchange_deposit_check: is this address an exchange deposit, of which exchange, and into which hot wallet was it swept. A trail ends at a deposit.',
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
-                '- aml_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
+                '- aml_evm_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
                 '- aml_transaction_risk: know your transaction, as facts: every party of one mined transaction with its role and its risk word, the side me picks (received: who paid; sent: who was paid), the word and who raised it, and the malicious, sanctioned, mixer and pattern touches. Before you send, use aml_address_risk on the recipient. No verdict.',
-                '- meta_usage_status: check personal, network and shared free units.',
-                '- meta_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
+                '- account_usage_status: check personal, network and shared free units.',
+                '- account_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
                 '- graph_query: run read-only GQL/Cypher through the universal graph endpoint. Use USE topology or USE facts.',
                 '- graph_query_batch: run related read-only graph-language queries through one paid graph call.',
                 '',
                 PICTURE_HELP_LINE,
                 '',
                 'Wallet tools:',
-                '- wallet_balance: show the local payment wallet address, payment network, token, and amount.',
-                '- wallet_topup: the wallet address and QR code to fund with USDC on Base, for pay-per-call queries.',
-                '- subscription_topup: the wallet address and QR code to fund with $CIA and ETH on Robinhood Chain, for the subscription. The user buys days with `cia subscription buy --days N` in a terminal; an agent cannot buy.',
+                '- account_wallet_balance: show the local payment wallet address, payment network, token, and amount.',
+                '- account_wallet_topup: the wallet address and QR code to fund with USDC on Base, for pay-per-call queries.',
+                '- account_subscription_topup: the wallet address and QR code to fund with $CIA and ETH on Robinhood Chain, for the subscription. The user buys days with `cia subscription buy --days N` in a terminal; an agent cannot buy.',
                 '- meta_rules: the full query, picture and answer rules. Call once per chat when the chain-insights-cypher skill is not loaded.',
                 '- meta_help: show this overview.',
               ].join('\n')
@@ -2462,22 +2462,22 @@ export async function createProxy(): Promise<void> {
                 'Available tools:',
                 '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
-                '- trade_subnet_activity: ' + SUBNET_ROUTE,
+                '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
-                '- meta_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
-                '- meta_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
-                '- aml_deployer_screen: who is behind a token or a wallet, as facts: the launcher, its first funder and what kind of wallet that is, their labels and the first inbound bridge deposit. No score, no verdict.',
+                '- meta_evm_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
+                '- meta_evm_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
+                '- aml_evm_deployer_screen: who is behind a token or a wallet, as facts: the launcher, its first funder and what kind of wallet that is, their labels and the first inbound bridge deposit. No score, no verdict.',
                 '- meta_exchange_lookup: turn a centralized exchange name (Binance, OKX, Bitget) into its hot wallets, each proven on the chain. Call it first when a question names one.',
                 '- aml_exchange_deposit_check: is this address an exchange deposit, of which exchange, and into which hot wallet was it swept. A trail ends at a deposit.',
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
-                '- aml_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
+                '- aml_evm_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
                 '- aml_transaction_risk: know your transaction, as facts: every party of one mined transaction with its role and its risk word, the side me picks (received: who paid; sent: who was paid), the word and who raised it, and the malicious, sanctioned, mixer and pattern touches. Before you send, use aml_address_risk on the recipient. No verdict.',
-                '- meta_usage_status: check personal, network and shared free units.',
-                '- meta_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
+                '- account_usage_status: check personal, network and shared free units.',
+                '- account_subscription_status: check the subscription of the local wallet: window, days left, daily allowance and use, and payments not credited yet.',
                 '- graph_query: run read-only GQL/Cypher through the universal graph endpoint. Use USE topology or USE facts.',
                 '- graph_query_batch: run related read-only graph-language queries through one paid graph call.',
                 '- meta_rules: the full query, picture and answer rules. Call once per chat when the chain-insights-cypher skill is not loaded.',
-                '- wallet_topup and subscription_topup: fund the local wallet, USDC on Base for pay-per-call or $CIA on Robinhood Chain for the subscription. Only the user buys days, with `cia subscription buy --days N` in a terminal.',
+                '- account_wallet_topup and account_subscription_topup: fund the local wallet, USDC on Base for pay-per-call or $CIA on Robinhood Chain for the subscription. Only the user buys days, with `cia subscription buy --days N` in a terminal.',
                 '',
                 PICTURE_HELP_LINE,
               ].join('\n')

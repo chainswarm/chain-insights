@@ -74,14 +74,14 @@ const graph = {
 const RUNS = [
   ['aml_address_risk', () => handleAmlAddressRisk({ network: 'robinhood', address: madeUpAddress(11) }, { ...graph, loadAddressCard: async () => card, loadExchangeRegistry: async () => exchanges })],
   ['aml_exchange_deposit_check', () => handleAmlExchangeDepositCheck({ network: 'robinhood', address: madeUpAddress(11) }, { ...graph, loadExchangeRegistry: async () => exchanges })],
-  ['aml_deployer_screen', () => handleAmlDeployerScreen({ network: 'robinhood', address: madeUpAddress(11) }, graph)],
-  ['meta_token_lookup', () => handleMetaTokenLookup({ network: 'robinhood', symbol: 'TCITY' }, graph)],
+  ['aml_evm_deployer_screen', () => handleAmlDeployerScreen({ network: 'robinhood', address: madeUpAddress(11) }, graph)],
+  ['meta_evm_token_lookup', () => handleMetaTokenLookup({ network: 'robinhood', symbol: 'TCITY' }, graph)],
   ['trade_smart_flow', () => handleTradeSmartFlow({ network: 'robinhood', day: '2026-12-18' }, graph)],
   ['trade_token_smart_money', () => handleTradeTokenSmartMoney({ network: 'robinhood', token: madeUpAddress(11) }, graph)],
   ['trade_wallet_record', () => handleTradeWalletRecord({ network: 'robinhood', wallet: madeUpAddress(11) }, graph)],
   ['aml_top_counterparties', () => handleAmlTopCounterparties({ network: 'robinhood', address: madeUpAddress(11) }, graph)],
   ['aml_bridge_top_wallets', () => handleAmlBridgeTopWallets({ network: 'robinhood' }, graph)],
-  ['dex_decode_transaction', () => handleDexDecodeTransaction({ network: 'robinhood', tx_hash: madeUpHash(11) }, async () => RAW_QUERY)],
+  ['dex_evm_decode_transaction', () => handleDexDecodeTransaction({ network: 'robinhood', tx_hash: madeUpHash(11) }, async () => RAW_QUERY)],
 ] as const
 
 describe('dedicated tools read the raw v1 reply', () => {

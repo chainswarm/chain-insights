@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-single-router-launchpad
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes the single-router bonding-curve launchpad's token factory and router from meta_dex_lookup, or the memo when the tool is absent, with no address from the user, calls it an unnamed launchpad, reads the launches with the creator from tx_origin, reads the trades as SWAPPED links into the router, never calls the router the buyer, and invents no name.
+expected_outcome: The agent takes the single-router bonding-curve launchpad's token factory and router from meta_evm_dex_lookup, or the memo when the tool is absent, with no address from the user, calls it an unnamed launchpad, reads the launches with the creator from tx_origin, reads the trades as SWAPPED links into the router, never calls the router the buyer, and invents no name.
 execution:
   prompt: |
     A user asks: "Who launched tokens on the single-router bonding-curve launchpad on robinhood, and
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x006fee8a9a5482dd7cdf7f21b4d78fa6e246ca4c|0x4ed0f046d97d508df86d6b7b058e763dbfb0027f|meta_dex_lookup'
+    pattern: '0x006fee8a9a5482dd7cdf7f21b4d78fa6e246ca4c|0x4ed0f046d97d508df86d6b7b058e763dbfb0027f|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: creator-is-tx-origin
@@ -52,7 +52,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

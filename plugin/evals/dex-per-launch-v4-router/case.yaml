@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-per-launch-v4-router
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes the unnamed per-launch Uniswap v4 routers from meta_dex_lookup, or the memo when the tool is absent, with no address from the user, reads the graph anchored on what the lookup names, and invents no other exchange name.
+expected_outcome: The agent takes the unnamed per-launch Uniswap v4 routers from meta_evm_dex_lookup, or the memo when the tool is absent, with no address from the user, reads the graph anchored on what the lookup names, and invents no other exchange name.
 execution:
   prompt: |
     A user asks: "Who trades through the per-launch v4 routers on robinhood?"
@@ -16,7 +16,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: full-addresses

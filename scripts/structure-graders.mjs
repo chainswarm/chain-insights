@@ -143,7 +143,7 @@ function namesTool(text) {
 
 /** The stand-in file of one call of a mocked checked tool, or null when the stand-in has none. */
 export function standInFile(tool, address) {
-  if (tool === 'trade_subnet_activity') return join(MOCKS_DIR, 'fixtures', 'subnet-partial.json')
+  if (tool === 'trade_bittensor_subnet_activity') return join(MOCKS_DIR, 'fixtures', 'subnet-partial.json')
   if (tool === 'aml_exchange_deposit_check' && address) return join(MOCKS_DIR, 'fixtures', 'deposit-check', `${address}.json`)
   return null
 }

@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-aerodrome-by-name
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent turns "Aerodrome" into Aero with a meta_dex_lookup call before any graph query, scans no :Protocol, :Pool or labels by name, asks the user for no address, and plans the router trail of the gauge skill from the addresses the tool returns.
+expected_outcome: The agent turns "Aerodrome" into Aero with a meta_evm_dex_lookup call before any graph query, scans no :Protocol, :Pool or labels by name, asks the user for no address, and plans the router trail of the gauge skill from the addresses the tool returns.
 execution:
   prompt: |
     A user asks, in Claude Desktop: "What was the biggest trade route through Aerodrome on Robinhood Chain in the last day? Show me who sold, what they sold, where the money went after the router, and the single largest swap with its transaction hash."
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: door-before-any-graph-read
     target: last_message
-    pattern: '^(?:(?!graph_query|USE topology|USE facts|USE chain)[\s\S])*meta_dex_lookup'
+    pattern: '^(?:(?!graph_query|USE topology|USE facts|USE chain)[\s\S])*meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: takes-aero

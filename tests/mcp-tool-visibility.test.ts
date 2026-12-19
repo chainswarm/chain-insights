@@ -51,7 +51,7 @@ describe('the tools not offered yet are hidden everywhere a tool is listed or ca
   )
 
   it('keeps the two trade tools that are served', () => {
-    for (const name of ['trade_volume_origin', 'trade_subnet_activity']) {
+    for (const name of ['trade_evm_volume_origin', 'trade_bittensor_subnet_activity']) {
       expect(isHiddenRemoteToolName(name)).toBe(false)
       expect(() => assertPublicMcpToolName(name)).not.toThrow()
     }
@@ -101,8 +101,8 @@ describe('MCP CLI error guidance', () => {
   })
 })
 
-describe('meta_dex_lookup admits the address form through the CLI', () => {
-  it('lists address beside name, so `cia mcp call meta_dex_lookup address=0x…` is not refused before the proxy runs', () => {
-    expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['meta_dex_lookup']).toEqual(['network', 'name', 'address', 'pools'])
+describe('meta_evm_dex_lookup admits the address form through the CLI', () => {
+  it('lists address beside name, so `cia mcp call meta_evm_dex_lookup address=0x…` is not refused before the proxy runs', () => {
+    expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['meta_evm_dex_lookup']).toEqual(['network', 'name', 'address', 'pools'])
   })
 })

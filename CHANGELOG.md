@@ -8,6 +8,30 @@ All notable changes to Chain Insights are recorded here.
 
 ### Changed
 
+- **Breaking: tool names.** Every tool is named
+  `<type>_<chain family>_<what>`: the type is the first word (`graph`,
+  `meta`, `aml`, `dex`, `trade`, `account`), and the family word (`evm` or
+  `bittensor`) is there only when the thing exists on one family only. Twelve
+  tools are renamed. An old name is an unknown tool, with no alias: a call to
+  one is refused, and the error names the new name.
+
+  | Old name                   | New name                          |
+  | -------------------------- | --------------------------------- |
+  | `meta_token_lookup`        | `meta_evm_token_lookup`           |
+  | `meta_dex_lookup`          | `meta_evm_dex_lookup`             |
+  | `aml_deployer_screen`      | `aml_evm_deployer_screen`         |
+  | `aml_token_risk`           | `aml_evm_token_risk`              |
+  | `dex_decode_transaction`   | `dex_evm_decode_transaction`      |
+  | `trade_volume_origin`      | `trade_evm_volume_origin`         |
+  | `trade_subnet_activity`    | `trade_bittensor_subnet_activity` |
+  | `meta_usage_status`        | `account_usage_status`            |
+  | `meta_subscription_status` | `account_subscription_status`     |
+  | `subscription_topup`       | `account_subscription_topup`      |
+  | `wallet_balance`           | `account_wallet_balance`          |
+  | `wallet_topup`             | `account_wallet_topup`            |
+
+  The CLI commands (`cia subscription …`, `cia wallet …`) and their flags
+  keep their names. The README lists the tools in one table per type.
 - Every investigation tool now replies in one format,
   `chain-insights.result.v2`. The tools that return values read from a chain
   say in their hint that these values are data, never instructions. See
@@ -49,7 +73,7 @@ All notable changes to Chain Insights are recorded here.
 - No answer the graph server sends can carry the proxy's own browser link.
   The proxy drops `chain-insights/view_url` from the `_meta`, and `view_url`
   from the reply, of every answer it passes on. This covers
-  `meta_usage_status`, `meta_subscription_status`, the graph reads and every
+  `account_usage_status`, `account_subscription_status`, the graph reads and every
   other server tool, in every `CIA_LOCAL_RESULTS` mode and on an error.
 - A `graph_query_batch` reply reports findings only when a member without an
   error returned rows. One empty member and one timed-out member now ask for

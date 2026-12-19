@@ -44,7 +44,7 @@ function recordedGood(file: string, tool: DedicatedTool): ToolReply {
 const FAMILIES = [
   ['judgement', 'aml_address_risk', 'aml_address_risk/found.robinhood.json', 'invalid_address: address is required: 0x plus 40 hex characters.'],
   ['trade', 'trade_smart_flow', 'trade_smart_flow/found.robinhood.json', 'invalid_day: day is a UTC day, YYYY-MM-DD.'],
-  ['meta', 'meta_dex_lookup', 'meta_dex_lookup/found.robinhood.json', 'invalid_name: name must be the exchange name as text'],
+  ['meta', 'meta_evm_dex_lookup', 'meta_evm_dex_lookup/found.robinhood.json', 'invalid_name: name must be the exchange name as text'],
 ] as const
 
 describe('the SDK checks the declared schema on a real call', () => {
@@ -103,10 +103,10 @@ describe('the SDK checks the declared schema on a real call', () => {
   })
 
   it('an error reply that breaks the schema is refused by the client, where the server does not look', async () => {
-    const client = await connect('meta_dex_lookup', () => {
-      const error = respond('meta_dex_lookup', { network: 'robinhood' }, failedWith('invalid_name: name must be the exchange name as text'))
+    const client = await connect('meta_evm_dex_lookup', () => {
+      const error = respond('meta_evm_dex_lookup', { network: 'robinhood' }, failedWith('invalid_name: name must be the exchange name as text'))
       return { ...error, structuredContent: { ...error.structuredContent, body: { kind: 'catalogue' } } }
     })
-    await expect(client.callTool({ name: 'meta_dex_lookup', arguments: {} })).rejects.toThrow(/does not match the tool's output schema|Structured content/i)
+    await expect(client.callTool({ name: 'meta_evm_dex_lookup', arguments: {} })).rejects.toThrow(/does not match the tool's output schema|Structured content/i)
   })
 })

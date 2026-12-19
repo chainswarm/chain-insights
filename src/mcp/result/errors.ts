@@ -254,8 +254,8 @@ const PAYMENT_TEXTS: ReadonlyArray<readonly [RegExp, 'free_tier_spent' | 'paymen
 const ARGUMENT_CONFLICTS: ReadonlyArray<readonly [RegExp, string]> = [[/Give a name or an address, not both\./, 'name_or_address']]
 
 /**
- * Argument texts in words: trade_subnet_activity (subnet-activity.ts), meta_session_context
- * (session-context.ts), dex_decode_transaction (dex-transaction.ts `pin`).
+ * Argument texts in words: trade_bittensor_subnet_activity (subnet-activity.ts), meta_session_context
+ * (session-context.ts), dex_evm_decode_transaction (dex-transaction.ts `pin`).
  */
 const ARGUMENT_TEXTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Use an end_timestamp in epoch milliseconds/, 'end_timestamp'],

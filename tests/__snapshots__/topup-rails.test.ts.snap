@@ -519,7 +519,7 @@ setInterval(fetchBalance, 15000);
 </html>"
 `;
 
-exports[`the Base top-up page and view stay as they were > the wallet_topup answer is unchanged 1`] = `
+exports[`the Base top-up page and view stay as they were > the account_wallet_topup answer is unchanged 1`] = `
 {
   "content": [
     {
@@ -545,12 +545,12 @@ To top up, send USDC on Base Mainnet to the wallet address. Chain Insights makes
     },
     "hint": null,
     "schema": "chain-insights.result.v1",
-    "tool": "wallet_topup",
+    "tool": "account_wallet_topup",
   },
 }
 `;
 
-exports[`the Base top-up page and view stay as they were > the wallet_topup answer is unchanged 2`] = `
+exports[`the Base top-up page and view stay as they were > the account_wallet_topup answer is unchanged 2`] = `
 {
   "content": [
     {
@@ -566,7 +566,7 @@ exports[`the Base top-up page and view stay as they were > the wallet_topup answ
     },
     "hint": "Run \`cia wallet create\`.",
     "schema": "chain-insights.result.v1",
-    "tool": "wallet_topup",
+    "tool": "account_wallet_topup",
   },
 }
 `;

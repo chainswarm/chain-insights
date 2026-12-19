@@ -7,7 +7,7 @@ and claude.ai load no skill file, ignore the server instructions and never
 call `meta_rules`. They read only tool descriptions and result hints.
 
 - Every protocol skill, `skills/chain-insights-<protocol>/SKILL.md`, names a
-  tool door in its frontmatter: `door: meta_dex_lookup` for the exchange and
+  tool door in its frontmatter: `door: meta_evm_dex_lookup` for the exchange and
   Virtuals skills, `door: meta_exchange_lookup, aml_exchange_deposit_check`
   for `chain-insights-aml-exchange`. Each door is checked.
 - The door is a local tool of the proxy, listed in `LOCAL_TOOL_NAMES` of

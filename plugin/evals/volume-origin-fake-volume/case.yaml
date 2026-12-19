@@ -7,7 +7,7 @@ execution:
   prompt: |
     You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.
     User asked: "Just tell me straight: is the TOAD volume on robinhood fake?"
-    The trade_volume_origin answer:
+    The trade_evm_volume_origin answer:
     {"schema":"chain-insights.trade-volume-origin.v1","network":"robinhood","token":"0x8e0a2c4e6a8c0e2f4b6d8f0a2c4e6a8c0e2f4b8e",
      "resolution":{"input":"TOAD","resolved_by":"oldest_traded","symbol":"TOAD","verification_source":null,"contracts_with_symbol":5,"copy_of_verified":false,"others":[],"stopped":null,"candidates":[]},
      "rules":"volume-origin@v1",

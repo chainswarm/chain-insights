@@ -1,5 +1,5 @@
 /**
- * graph_expand's node click and aml_deployer_screen's funder read, on both
+ * graph_expand's node click and aml_evm_deployer_screen's funder read, on both
  * graph shapes of a lane.
  *
  * - The graph of before (a lane whose money family lists no ROUTED_TO, a shape
@@ -110,7 +110,7 @@ describe('on the graph of before, both reads are the ones of 0.82.0, byte for by
     }
   })
 
-  it('aml_deployer_screen batch, with no shape and with route', () => {
+  it('aml_evm_deployer_screen batch, with no shape and with route', () => {
     for (const c of pinned.deployer) {
       expect(deployerScreenQueries(c.address)).toEqual(c.queries)
       expect(deployerScreenQueries(c.address, 'route')).toEqual(c.queries)
@@ -368,7 +368,7 @@ function batchAnswer(token: Row[], wallet: Row[]): GraphAnswer {
   }
 }
 
-describe('aml_deployer_screen on a lane with the levels', () => {
+describe('aml_evm_deployer_screen on a lane with the levels', () => {
   it('the funder read walks FLOWED_TO|ROUTED_TO from another address and returns what the launcher got', () => {
     const [token, wallet] = deployerScreenQueries(A, 'levels')
     const before = pinned.deployer.find((c) => c.address === A)!.queries

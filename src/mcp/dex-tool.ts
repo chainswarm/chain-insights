@@ -1,5 +1,5 @@
 /**
- * meta_dex_lookup: an exchange's name becomes its addresses.
+ * meta_evm_dex_lookup: an exchange's name becomes its addresses.
  *
  * A local tool of the proxy. It matches the name against the exchange registry
  * (src/mcp/dex-registry.ts) at no cost, then sends one graph_query_batch of
@@ -40,7 +40,7 @@ import {
 } from './dex-registry.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const META_DEX_LOOKUP_TOOL = 'meta_dex_lookup'
+export const META_DEX_LOOKUP_TOOL = 'meta_evm_dex_lookup'
 export const META_DEX_LOOKUP_SCHEMA = 'chain-insights.meta-dex-lookup.v1' as const
 export const META_DEX_LOOKUP_TITLE = 'Exchange by name or address'
 export const META_DEX_LOOKUP_DESCRIPTION =
@@ -353,7 +353,7 @@ function hintFor(
     )
   }
   if (name === null) {
-    return `${ANSWER_HINT} These are the exchanges the registry covers. Call meta_dex_lookup with a name for its addresses and first reads.`
+    return `${ANSWER_HINT} These are the exchanges the registry covers. Call meta_evm_dex_lookup with a name for its addresses and first reads.`
   }
   if (result.matched) {
     const { matched } = result
@@ -370,12 +370,12 @@ function hintFor(
     const names = result.candidates
       .map((candidate) => `${candidate.display} (${candidate.dex})`)
       .join(', ')
-    return `${ANSWER_HINT} ${result.candidates.length} rows fit "${name}": ${names}. Name both or pick one: call meta_dex_lookup with each key. Never guess one, never ask the user for an address.`
+    return `${ANSWER_HINT} ${result.candidates.length} rows fit "${name}": ${names}. Name both or pick one: call meta_evm_dex_lookup with each key. Never guess one, never ask the user for an address.`
   }
   return `${ANSWER_HINT} ${name} is not covered. Send no query for the name: say so in one line and list the covered exchanges by name.`
 }
 
-/** meta_dex_lookup, {network, name?, address?, pools?}. Every argument is checked before the registry is read. */
+/** meta_evm_dex_lookup, {network, name?, address?, pools?}. Every argument is checked before the registry is read. */
 async function readMetaDexLookup(
   args: unknown,
   deps: DexToolDependencies
@@ -530,7 +530,7 @@ async function readMetaDexLookup(
   return answered({ ...result, hint: hintFor(result, name, address) })
 }
 
-/** meta_dex_lookup: the reply in result.v2, built from what the read found. */
+/** meta_evm_dex_lookup: the reply in result.v2, built from what the read found. */
 export async function handleMetaDexLookup(args: unknown, deps: DexToolDependencies): Promise<ToolReply> {
-  return respond('meta_dex_lookup', args, await readMetaDexLookup(args, deps))
+  return respond('meta_evm_dex_lookup', args, await readMetaDexLookup(args, deps))
 }

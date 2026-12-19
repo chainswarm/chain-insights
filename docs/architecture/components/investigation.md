@@ -12,9 +12,9 @@ Holds the workflow catalogue (`workflows.ts`) and the truth proposal payload
 (`truth-proposal.ts`). The catalogue names each CIA workflow, the tool it
 runs and its command. The screening itself is done by the proxy's local
 tools: `aml_address_risk` (`src/mcp/address-risk.ts`) for one address and
-`aml_token_risk` (`src/mcp/token-risk.ts`) for a token or a pool,
+`aml_evm_token_risk` (`src/mcp/token-risk.ts`) for a token or a pool,
 `aml_transaction_risk` (`src/mcp/transaction-risk.ts`) for every party of one
-mined transaction, and `trade_volume_origin` (`src/mcp/volume-origin.ts`, rule set in
+mined transaction, and `trade_evm_volume_origin` (`src/mcp/volume-origin.ts`, rule set in
 `src/mcp/volume-origin-rules.ts`) for who made a token's volume. The CLI runs
 the same tools for `cia workflow aml-address-risk`,
 `cia workflow aml-token-risk`, `cia workflow aml-transaction-risk` and

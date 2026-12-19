@@ -53,7 +53,7 @@ export const TRADE_SMART_FLOW_DESCRIPTION =
 
 export const TRADE_TOKEN_SMART_MONEY_DESCRIPTION =
   'Answers what smart money did in one token, day by day: how many smart wallets bought or sold it, and for how many USD, newest day first. ' +
-  'token is the 0x contract address; for a ticker, use meta_token_lookup first. style keeps one trading style; leave it out for all four. limit is 1 to 100 (default 25). ' +
+  'token is the 0x contract address; for a ticker, use meta_evm_token_lookup first. style keeps one trading style; leave it out for all four. limit is 1 to 100 (default 25). ' +
   'Each row: the day, the style, smart_wallets, buyers, sellers, early_buyers, bought_usd, sold_usd, net_usd, realized_usd and trades. ' +
   'No rows means no smart wallet traded the token on a served day. ' +
   SMART_MONEY_RULE
@@ -180,7 +180,7 @@ export function checkTokenSmartMoneyArgs(args: unknown): { input: TokenSmartMone
   const token = typeof record.token === 'string' ? record.token.trim() : ''
   if (!TOKEN.test(token)) {
     return {
-      error: `invalid_token: token is the 0x contract address, 42 characters, not ${JSON.stringify(record.token)}. For a ticker, call meta_token_lookup first.`,
+      error: `invalid_token: token is the 0x contract address, 42 characters, not ${JSON.stringify(record.token)}. For a ticker, call meta_evm_token_lookup first.`,
     }
   }
   const style = styleOf(record.style)

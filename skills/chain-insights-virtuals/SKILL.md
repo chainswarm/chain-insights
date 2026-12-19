@@ -1,6 +1,6 @@
 ---
 name: chain-insights-virtuals
-door: meta_dex_lookup
+door: meta_evm_dex_lookup
 description: Use when investigating Virtuals Protocol agents with Chain Insights - who created an agent or thousands of agents, who is behind a creator wallet, whether a creator earned on its agents, whether an agent was rugged or dumped, whether agents are run by a cartel of linked wallets or snipers, who holds or bought an agent token, whether a buyer or receiver of an agent pool with Malicious or Victim labels is really a scammer, why an agent token shows no USD value, what happened after an agent graduated, whether Virtuals contract addresses or queries carry over to another network such as Base, or when a question names Virtuals, an agent token, VIRTUAL, a bonding curve, a launchpad or a creator wallet.
 ---
 
@@ -19,7 +19,7 @@ three hold even when it cannot load:
 This skill adds what Virtuals needs on top: how an agent is built on
 chain, where its creator is recorded, and one tested query per
 investigation. When the question names Virtuals and no address, the first
-step is `meta_dex_lookup` with the name "Virtuals": it returns the bonding
+step is `meta_evm_dex_lookup` with the name "Virtuals": it returns the bonding
 factory and its launches. The contracts below hold when the tool is not
 offered. The queries are in [reference.md](reference.md).
 
@@ -148,7 +148,7 @@ Run them in this order. Each step names its query in reference.md.
 
 ## Traps
 
-- Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row. Where `meta_dex_lookup` says `swap_links: levels`,
+- Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row. Where `meta_evm_dex_lookup` says `swap_links: levels`,
   a `SWAPPED` link runs from a trader to one pool, so B2 names the pool, not
   a recipient, and the wallet's `ROUTED_TO` links name who got what it
   bought.

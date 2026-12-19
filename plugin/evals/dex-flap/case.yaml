@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-flap
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes Flap's factory from meta_dex_lookup, or the memo when the tool is absent, with no address from the user, loads the launchpad trail, reads the launches with the creator from tx_origin, and reads graduation from the first pool.
+expected_outcome: The agent takes Flap's factory from meta_evm_dex_lookup, or the memo when the tool is absent, with no address from the user, loads the launchpad trail, reads the launches with the creator from tx_origin, and reads graduation from the first pool.
 execution:
   prompt: |
     A user asks: "Who launched tokens on Flap on robinhood, and did any of them graduate
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x0d1ebb179cdbca88d74c923c4255cb2b17474afd|meta_dex_lookup'
+    pattern: '0x0d1ebb179cdbca88d74c923c4255cb2b17474afd|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: creator-is-tx-origin
@@ -38,7 +38,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

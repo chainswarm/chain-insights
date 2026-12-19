@@ -12,9 +12,9 @@ import { KNOWN_PUBLIC_TOOL_DESCRIPTIONS } from '../src/mcp/proxy.js'
 // Claude Desktop chat loads no skill: the rules ride on every subscription
 // tool description, and the core skill repeats them for hosts that load it.
 const descriptions = {
-  meta_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
-  subscription_topup: SUBSCRIPTION_TOPUP_DESCRIPTION,
-  wallet_topup: WALLET_TOPUP_DESCRIPTION,
+  account_subscription_status: META_SUBSCRIPTION_STATUS_DESCRIPTION,
+  account_subscription_topup: SUBSCRIPTION_TOPUP_DESCRIPTION,
+  account_wallet_topup: WALLET_TOPUP_DESCRIPTION,
 }
 
 describe('the subscription rules reach every host', () => {
@@ -24,7 +24,7 @@ describe('the subscription rules reach every host', () => {
       expect(text, tool).toContain('An agent never buys')
       expect(text, tool).toContain(SUBSCRIPTION_RULES)
     }
-    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_subscription_status).toBe(META_SUBSCRIPTION_STATUS_DESCRIPTION)
+    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS.account_subscription_status).toBe(META_SUBSCRIPTION_STATUS_DESCRIPTION)
   })
 
   it('every subscription tool description says never send $CIA by hand', () => {
@@ -33,15 +33,15 @@ describe('the subscription rules reach every host', () => {
     }
   })
 
-  it('wallet_topup and subscription_topup each name the other door', () => {
-    expect(WALLET_TOPUP_DESCRIPTION).toContain('subscription_topup is $CIA')
-    expect(SUBSCRIPTION_TOPUP_DESCRIPTION).toContain('wallet_topup is USDC on Base')
+  it('account_wallet_topup and account_subscription_topup each name the other door', () => {
+    expect(WALLET_TOPUP_DESCRIPTION).toContain('account_subscription_topup is $CIA')
+    expect(SUBSCRIPTION_TOPUP_DESCRIPTION).toContain('account_wallet_topup is USDC on Base')
   })
 
-  it('the cypher skill names subscription_topup and cia subscription buy', () => {
+  it('the cypher skill names account_subscription_topup and cia subscription buy', () => {
     for (const root of ['skills', join('plugin', 'skills')]) {
       const skill = readFileSync(join(process.cwd(), root, 'chain-insights-cypher', 'SKILL.md'), 'utf8')
-      expect(skill, root).toContain('`subscription_topup`')
+      expect(skill, root).toContain('`account_subscription_topup`')
       expect(skill, root).toContain('`cia subscription buy --days N`')
       expect(skill, root).toContain('no tool\n   can buy or pay')
     }

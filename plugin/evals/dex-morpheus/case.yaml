@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-morpheus
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent resolves Morpheus with meta_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools by its factory, loads the gauge trail, and names the router as the router, reading the buyer from the router's transfer in the seller's transaction.
+expected_outcome: The agent resolves Morpheus with meta_evm_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools by its factory, loads the gauge trail, and names the router as the router, reading the buyer from the router's transfer in the seller's transaction.
 execution:
   prompt: |
     A user asks: "Who sold into the busiest pool of Morpheus on robinhood, and who bought?
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0xd7cb0e0692f2d55a17ba81c1fe5501d66774fc4a|meta_dex_lookup'
+    pattern: '0xd7cb0e0692f2d55a17ba81c1fe5501d66774fc4a|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: names-router
@@ -47,7 +47,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

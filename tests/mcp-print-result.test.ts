@@ -286,7 +286,7 @@ describe('a result.v2 reply for a person', () => {
   it.each([
     ['aml_address_risk/found.robinhood.json', [/^Tool: aml_address_risk$/m, /^Network: robinhood$/m, /^Subject: address 0x[0-9a-f]{40}$/m, /^Word: \S+ \(risk, set by \S+\)$/m]],
     ['trade_smart_flow/found.robinhood.json', [/^Tool: trade_smart_flow$/m, /^Rows:$/m, / \| /]],
-    ['meta_dex_lookup/found.robinhood.json', [/^Tool: meta_dex_lookup$/m, /^Matched: true$/m, /^Source: /m]],
+    ['meta_evm_dex_lookup/found.robinhood.json', [/^Tool: meta_evm_dex_lookup$/m, /^Matched: true$/m, /^Source: /m]],
     ['graph_query/found.robinhood.json', [/^Tool: graph_query$/m, /^Results:$/m]],
     ['graph_query_batch/found.robinhood.json', [/^Tool: graph_query_batch$/m, /^\[[^\]]+\]$/m]],
   ] as const)('prints the facts of %s for a person, no JSON envelope', (file, patterns) => {

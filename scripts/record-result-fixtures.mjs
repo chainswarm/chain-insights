@@ -59,10 +59,10 @@ export const STOP_CODES = new Set(['payment_required', 'free_tier_spent', 'payme
 export const TOOLS = [
   'graph_query', 'graph_query_batch',
   'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities', 'meta_session_context',
-  'meta_dex_lookup', 'meta_exchange_lookup', 'meta_token_lookup',
-  'aml_address_risk', 'aml_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_deployer_screen',
-  'trade_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record',
-  'trade_subnet_activity', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_decode_transaction',
+  'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup',
+  'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen',
+  'trade_evm_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record',
+  'trade_bittensor_subnet_activity', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
 ]
 
 /** The four shapes every tool is recorded in, or written n/a with a verified reason. */
@@ -208,7 +208,7 @@ export const RECORD_PLAN = {
       call(OWN_REFUSAL_KIND, null, {}),
     ],
   },
-  meta_dex_lookup: {
+  meta_evm_dex_lookup: {
     networks: [EVM],
     cases: [
       call('found', EVM, { network: EVM, name: 'aero' }),
@@ -226,7 +226,7 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
-  meta_token_lookup: {
+  meta_evm_token_lookup: {
     networks: [EVM],
     cases: [
       call('found', EVM, { network: EVM, symbol: 'USDC' }),
@@ -247,7 +247,7 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
-  aml_token_risk: {
+  aml_evm_token_risk: {
     networks: [EVM],
     cases: [
       call('found', EVM, { network: EVM, address: KNOWN_TOKEN }),
@@ -275,7 +275,7 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
-  aml_deployer_screen: {
+  aml_evm_deployer_screen: {
     networks: [EVM],
     cases: [
       call('found', EVM, { network: EVM, address: KNOWN_TOKEN }),
@@ -284,7 +284,7 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, address: BAD_ADDRESS }),
     ],
   },
-  trade_volume_origin: {
+  trade_evm_volume_origin: {
     networks: [EVM],
     cases: [
       call('found', EVM, { network: EVM, token: TRADED_TOKEN, as_of: TRADED_DAY }),
@@ -320,7 +320,7 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, wallet: BAD_ADDRESS }),
     ],
   },
-  trade_subnet_activity: {
+  trade_bittensor_subnet_activity: {
     networks: [TAO],
     cases: [
       call('found', TAO, { network: TAO, subnet: 'SN90', hours: 168, end_timestamp: TRADED_DAY_END }),
@@ -351,7 +351,7 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, direction: 'sideways' }),
     ],
   },
-  dex_decode_transaction: {
+  dex_evm_decode_transaction: {
     networks: [EVM],
     cases: [
       // The tool sends dex_candidate_report (a write) only for a sale or curve-buy event of the
@@ -434,7 +434,7 @@ export function coverageOf(recorded, declaredArguments, plan = RECORD_PLAN, tool
     const kinds = [
       ...CASE_KINDS,
       OWN_REFUSAL_KIND,
-      ...(tool === 'trade_subnet_activity' ? SUBNET_SECTION_KINDS : []),
+      ...(tool === 'trade_bittensor_subnet_activity' ? SUBNET_SECTION_KINDS : []),
       ...(tool === 'graph_query' ? [NO_COLUMNS_KIND] : []),
     ]
     const missing = [
@@ -445,7 +445,7 @@ export function coverageOf(recorded, declaredArguments, plan = RECORD_PLAN, tool
       `networks=${networks.size}`,
       ...CASE_KINDS.map((kind) => `${kind}=${count(kind)}`),
       `${OWN_REFUSAL_KIND}=${ownRefusals}`,
-      ...(tool === 'trade_subnet_activity'
+      ...(tool === 'trade_bittensor_subnet_activity'
         ? [`sections=${SUBNET_SECTION_KINDS.filter((kind) => count(kind) > 0).length}`]
         : []),
       ...(tool === 'graph_query' ? [`${NO_COLUMNS_KIND}=${count(NO_COLUMNS_KIND)}`] : []),
@@ -537,7 +537,7 @@ export function newerThanBuild(dir) {
 }
 
 /**
- * The decode a dex_decode_transaction call would make, without the call: the
+ * The decode a dex_evm_decode_transaction call would make, without the call: the
  * transaction's source read once with the tool's own query, decoded with the
  * tool's own decodeDexSource. `ok` only when the decode names no candidate
  * (so the tool sends no dex_candidate_report) and gives the case's movements.

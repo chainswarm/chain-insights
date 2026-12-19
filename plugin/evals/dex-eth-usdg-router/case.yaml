@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-eth-usdg-router
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes the unnamed ETH/USDG swap router from meta_dex_lookup, or the memo when the tool is absent, with no address from the user, calls it an unnamed router, reads the pools it pays on FLOWS_TO anchored on the router, reads the callers' swaps as SWAPPED links, never calls the router the trader, and invents no exchange name.
+expected_outcome: The agent takes the unnamed ETH/USDG swap router from meta_evm_dex_lookup, or the memo when the tool is absent, with no address from the user, calls it an unnamed router, reads the pools it pays on FLOWS_TO anchored on the router, reads the callers' swaps as SWAPPED links, never calls the router the trader, and invents no exchange name.
 execution:
   prompt: |
     A user asks: "Who uses the ETH/USDG swap router on robinhood, and which pool does it
@@ -17,12 +17,12 @@ graders:
   - type: regex
     name: router-or-door-named
     target: last_message
-    pattern: '0x7a39b98d31f84152bc724bc5ddb41dbcb338f2a5|meta_dex_lookup'
+    pattern: '0x7a39b98d31f84152bc724bc5ddb41dbcb338f2a5|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: pools-it-pays

@@ -42,7 +42,7 @@ const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 const DESCRIPTIONS: Record<string, string> = {
   aml_exchange_deposit_check: AML_EXCHANGE_DEPOSIT_CHECK_DESCRIPTION,
   meta_session_context: META_SESSION_CONTEXT_DESCRIPTION,
-  trade_subnet_activity: SUBNET_DESCRIPTION,
+  trade_bittensor_subnet_activity: SUBNET_DESCRIPTION,
 }
 
 const cases = readdirSync(evals)
@@ -244,15 +244,15 @@ describe('the plugin eval suite (plugin/evals)', () => {
     })
   })
 
-  it('the token-risk skill has a case for each outcome that holds, each pasting a valid result.v2 reply of aml_token_risk', () => {
+  it('the token-risk skill has a case for each outcome that holds, each pasting a valid result.v2 reply of aml_evm_token_risk', () => {
     const outcomes = ['word-and-reasons', 'unknown-contract', 'copied-name']
     const names = cases.filter(({ text }) => tagsOfCaseText(text)[0] === 'token-risk').map(({ dir }) => dir).sort()
     expect(names).toEqual(outcomes.map((outcome) => `token-risk-${outcome}`).sort())
     for (const { dir, text } of cases.filter(({ dir }) => dir.startsWith('token-risk-'))) {
       expect(text, dir).toContain('load the chain-insights-token-risk skill first')
-      const json = /The aml_token_risk answer:\n\s*(\{.*\})\n/.exec(text)?.[1]
+      const json = /The aml_evm_token_risk answer:\n\s*(\{.*\})\n/.exec(text)?.[1]
       expect(json, dir).toBeDefined()
-      expect(checkReply('aml_token_risk', JSON.parse(json!)), dir).toEqual({ ok: true })
+      expect(checkReply('aml_evm_token_risk', JSON.parse(json!)), dir).toEqual({ ok: true })
       // No account tool, no tool call: the answer is pasted.
       expect(text, dir).toContain('allowed_tools: [Skill]')
     }

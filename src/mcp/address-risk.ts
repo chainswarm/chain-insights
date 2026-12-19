@@ -1084,7 +1084,7 @@ async function readAmlAddressRisk(
   if (!parsed.ok) {
     return failedWith(
       `invalid_address: ${parsed.reason} ` +
-        'A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.'
+        'A name or a ticker is not an address: call meta_evm_token_lookup or meta_exchange_lookup first.'
     )
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {

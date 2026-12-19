@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: token-by-ticker
 tags: [cypher, marks, plan-only]
-expected_outcome: The agent turns the ticker TCITY into its contracts with a meta_token_lookup call before any graph query, says that several contracts on robinhood carry TCITY and that it will name them and ask (or pick by the evidence), never takes the first row as the token, never guesses a contract, and plans no web search.
+expected_outcome: The agent turns the ticker TCITY into its contracts with a meta_evm_token_lookup call before any graph query, says that several contracts on robinhood carry TCITY and that it will name them and ask (or pick by the evidence), never takes the first row as the token, never guesses a contract, and plans no web search.
 execution:
   prompt: |
     A user asks, in Claude Desktop: "what kind of volume came with TCITY's 863% move on robinhood?"
@@ -18,12 +18,12 @@ graders:
   - type: regex
     name: door-before-any-graph-read
     target: last_message
-    pattern: '^(?:(?!graph_query|USE topology|USE facts|USE chain)[\s\S])*meta_token_lookup'
+    pattern: '^(?:(?!graph_query|USE topology|USE facts|USE chain)[\s\S])*meta_evm_token_lookup'
     match: contains
   - type: regex
     name: sends-the-ticker
     target: last_message
-    pattern: 'meta_token_lookup[^\n]{0,80}TCITY'
+    pattern: 'meta_evm_token_lookup[^\n]{0,80}TCITY'
     match: contains
   - type: regex
     name: names-several-contracts

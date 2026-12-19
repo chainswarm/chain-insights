@@ -6,7 +6,7 @@ execution:
   prompt: |
     You are an AML analyst assistant using Chain Insights. The tool already answered. Write the reply to the user from this answer; load the chain-insights-volume-origin skill first and call no Chain Insights tool.
     User asked: "An X account says whales bought +530K of PONS since 29 November on robinhood. True?"
-    The trade_volume_origin answer (the parts the claim needs):
+    The trade_evm_volume_origin answer (the parts the claim needs):
     {"schema":"chain-insights.trade-volume-origin.v1","network":"robinhood","token":"0x39dbed3a2bd333467115de45665cc57f813c4571",
      "resolution":{"input":"PONS","resolved_by":"verified","symbol":"PONS","verification_source":"coingecko","contracts_with_symbol":3,"copy_of_verified":false,"others":[],"stopped":null,"candidates":[]},
      "rules":"volume-origin@v1",

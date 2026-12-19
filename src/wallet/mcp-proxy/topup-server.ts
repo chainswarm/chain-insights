@@ -817,13 +817,13 @@ export function generateSubscriptionPage(walletAddressInput: string): string {
 
 // ---------------------------------------------------------------------------
 // The local top-up view: an MCP App drawn by Claude Desktop next to the
-// wallet_topup answer of the local proxy. It shows the wallet address, its QR
+// account_wallet_topup answer of the local proxy. It shows the wallet address, its QR
 // code, Base Mainnet and USDC. It fetches nothing, signs nothing and sends
 // nothing: the page holds no wallet code, only an address to read.
 // The hosted connector never serves it (ruling 2026-10-05).
 // ---------------------------------------------------------------------------
 
-export const TOPUP_TOOL_NAME = 'wallet_topup'
+export const TOPUP_TOOL_NAME = 'account_wallet_topup'
 export const TOPUP_VIEW_URI = 'ui://chain-insights/topup'
 export const TOPUP_NETWORK_DISPLAY = 'Base Mainnet'
 const TOPUP_CHAIN_ID = 8453
@@ -853,7 +853,7 @@ export interface TopupToolResult {
 }
 
 /**
- * The wallet_topup answer. The text is complete on its own, for hosts that
+ * The account_wallet_topup answer. The text is complete on its own, for hosts that
  * draw no view. `walletAddress` null means no local wallet exists.
  */
 export function topupToolResult(walletAddress: string | null): TopupToolResult {
@@ -924,12 +924,12 @@ export interface SubscriptionTopupToolResult {
   isError: false
 }
 
-/** The rule the subscription_topup answer ends with. */
+/** The rule the account_subscription_topup answer ends with. */
 export const SUBSCRIPTION_TOPUP_RULE =
   'Fund this wallet. The user buys days in a terminal with `cia subscription buy --days N`. An agent cannot buy. Never send $CIA by hand to any other address: it is not credited.'
 
 /**
- * The subscription_topup answer: the local wallet on Robinhood Chain, $CIA,
+ * The account_subscription_topup answer: the local wallet on Robinhood Chain, $CIA,
  * the balances ('unknown' when no RPC answers). It names the user's own
  * wallet only. `walletAddress` null means no local wallet exists.
  */
@@ -1250,7 +1250,7 @@ async function readRobinhoodBalances(address: string): Promise<{ cia: string; et
 }
 
 /**
- * Register the wallet_topup tool and its view on the local proxy. The tool
+ * Register the account_wallet_topup tool and its view on the local proxy. The tool
  * reads the local wallet address and nothing else.
  */
 export async function registerTopupView(

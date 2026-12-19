@@ -1,5 +1,5 @@
 /**
- * aml_deployer_screen: who is behind a token or a wallet, as facts.
+ * aml_evm_deployer_screen: who is behind a token or a wallet, as facts.
  *
  * A local tool of the proxy. It sends one graph_query_batch with two reads on
  * USE topology, both anchored on the address:
@@ -46,7 +46,7 @@ import {
 } from './token-lookup.js'
 import { answered as toolAnswered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const AML_DEPLOYER_SCREEN_TOOL = 'aml_deployer_screen' as const
+export const AML_DEPLOYER_SCREEN_TOOL = 'aml_evm_deployer_screen' as const
 export const AML_DEPLOYER_SCREEN_SCHEMA = 'chain-insights.aml-deployer-screen.v1' as const
 export const AML_DEPLOYER_SCREEN_TITLE = 'Deployer screen'
 export const AML_DEPLOYER_SCREEN_DESCRIPTION =
@@ -610,7 +610,7 @@ function hintFor(result: Omit<AmlDeployerScreenResult, 'hint'>): string {
   return parts.join(' ')
 }
 
-/** aml_deployer_screen, {network, address}. Every argument is checked before a read is sent. */
+/** aml_evm_deployer_screen, {network, address}. Every argument is checked before a read is sent. */
 async function readAmlDeployerScreen(
   args: unknown,
   deps: DeployerScreenDependencies
@@ -628,7 +628,7 @@ async function readAmlDeployerScreen(
   if (!parsed.ok) {
     return failedWith(
       `invalid_address: ${parsed.reason.replace('address is required: ', 'address is required: a token contract or a wallet, ')} ` +
-        'A ticker or a name is not an address: call meta_token_lookup first.'
+        'A ticker or a name is not an address: call meta_evm_token_lookup first.'
     )
   }
   const address: NetworkAddress = parsed.address
@@ -672,7 +672,7 @@ async function readAmlDeployerScreen(
   return toolAnswered(screen.result)
 }
 
-/** aml_deployer_screen: the reply in result.v2, built from what the read found. */
+/** aml_evm_deployer_screen: the reply in result.v2, built from what the read found. */
 export async function handleAmlDeployerScreen(args: unknown, deps: DeployerScreenDependencies): Promise<ToolReply> {
-  return respond('aml_deployer_screen', args, await readAmlDeployerScreen(args, deps))
+  return respond('aml_evm_deployer_screen', args, await readAmlDeployerScreen(args, deps))
 }

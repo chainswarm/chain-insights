@@ -4,7 +4,7 @@ The Chain Insights stdio proxy lets AI agents consume Chain Insights tools as
 an MCP server. It connects to the configured Chain Insights Graph endpoint and
 adds local wallet behavior.
 
-For a Bittensor subnet, use the local tool `trade_subnet_activity`. It
+For a Bittensor subnet, use the local tool `trade_bittensor_subnet_activity`. It
 resolves the active registration, then batches the owner and available
 event reads. Hosts that load skills can use `chain-insights-subnet`.
 See [subnet activity](graph-tools.md#bittensor-subnet-activity).
@@ -86,7 +86,7 @@ The proxy:
   to local config.
 - Caches remote tool schemas per endpoint for 24 hours.
 - Exposes graph tools returned by the endpoint.
-- Adds local `meta_*` and `wallet_*` tools.
+- Adds local `meta_*` and `account_*` tools.
 - Publishes instructions with required argument rules, workflow guidance, and
   schema hints.
 
@@ -125,8 +125,8 @@ Every reply holds these keys, and its body:
 |---|---|---|
 | `query` | `graph_query`, `graph_query_batch` | `columns` (each with its `meaning` from the server, or `unknown`), `columns_source`, `rows`, `usage`; a batch holds `members`, each with its own columns, rows, page and error |
 | `meta` | the 8 `meta_*` tools | a catalogue (`matched`, `candidates`, `source`, `detail`), a text, or the session `state` |
-| `judgement` | `aml_address_risk`, `aml_token_risk`, `aml_transaction_risk`, `aml_exchange_deposit_check`, `aml_deployer_screen` | `subject`, `word` (a risk word, an exchange role, or none) and who set it, `reasons`, `exposure`, `detail` |
-| `trade` | `trade_*`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `dex_decode_transaction` | `window`, `rows`, `sums`, named `sections`, `detail` |
+| `judgement` | `aml_address_risk`, `aml_evm_token_risk`, `aml_transaction_risk`, `aml_exchange_deposit_check`, `aml_evm_deployer_screen` | `subject`, `word` (a risk word, an exchange role, or none) and who set it, `reasons`, `exposure`, `detail` |
+| `trade` | `trade_*`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `dex_evm_decode_transaction` | `window`, `rows`, `sums`, named `sections`, `detail` |
 
 ### Pages, the cursor and the kept result
 
@@ -173,7 +173,7 @@ this order: **Summary** (1 or 2 lines: the subject and what was found),
 standing and a pointer: the resource and the row number, or the call and the
 row number), **Limits** (each part not read, each cut page) and
 **Next actions** (0 to 3, each naming a tool). When `aml_address_risk`,
-`aml_token_risk` or `aml_transaction_risk` gave a word, a **Verdict** stands
+`aml_evm_token_risk` or `aml_transaction_risk` gave a word, a **Verdict** stands
 second: that word and who set it. After an error, a refusal or nothing found,
 the answer is one or two plain sentences, with no headings.
 
@@ -196,26 +196,26 @@ install they are `node_modules/chain-insights/schemas/`.
 | `meta_network_capabilities`  | Show the current Chain Insights network/tool support matrix                          |
 | `meta_session_context`       | Report the task summary before the first investigation tool call; shared or recorded only when switched on |
 | `meta_schema`                | Show the live graph schema of a network: labels, link types, fields, indexes         |
-| `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
-| `meta_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
-| `meta_token_lookup`          | Turn a ticker or a token name into the contracts that carry it, with their creators  |
-| `aml_deployer_screen`        | Screen who is behind a token or a wallet: launcher, first funder, labels, facts only |
+| `dex_evm_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
+| `meta_evm_dex_lookup`            | Turn an exchange name into its factories, routers or manager, pools and first reads  |
+| `meta_evm_token_lookup`          | Turn a ticker or a token name into the contracts that carry it, with their creators  |
+| `aml_evm_deployer_screen`        | Screen who is behind a token or a wallet: launcher, first funder, labels, facts only |
 | `meta_exchange_lookup`       | Turn a centralized exchange name, or one of its wallets, into its listed wallets     |
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, highest model score ever seen with its day, partners |
-| `aml_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
+| `aml_evm_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
-| `trade_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
-| `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
+| `trade_bittensor_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
+| `trade_evm_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
-| `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
-| `meta_subscription_status`   | Check the proven wallet's subscription, today's allowance and pending payments       |
-| `wallet_balance`             | Show the local payment wallet address, payment network, token, and amount            |
-| `wallet_topup`               | Show the local payment wallet address and its QR code, with a Claude view            |
-| `subscription_topup`         | Show the same wallet and its QR code for $CIA and ETH on Robinhood Chain, read-only  |
+| `account_usage_status`          | Check the caller's daily free-tier graph query allowance                             |
+| `account_subscription_status`   | Check the proven wallet's subscription, today's allowance and pending payments       |
+| `account_wallet_balance`             | Show the local payment wallet address, payment network, token, and amount            |
+| `account_wallet_topup`               | Show the local payment wallet address and its QR code, with a Claude view            |
+| `account_subscription_topup`         | Show the same wallet and its QR code for $CIA and ETH on Robinhood Chain, read-only  |
 | `graph_expand`               | Expand a node or list a link's transfers in an open picture; called by the view only |
 
 ### Sharing task context
@@ -481,7 +481,7 @@ cia mining bind "mining-bind/..." --wallet free --json
 ### The address each network takes
 
 `aml_address_risk`, `aml_exchange_deposit_check`, `aml_top_counterparties`
-and `aml_deployer_screen` check the address against its network before any
+and `aml_evm_deployer_screen` check the address against its network before any
 read is sent:
 
 | Network            | Address                                                                 |
@@ -545,7 +545,7 @@ next words, below 4 the frozen ones. A card with no version reads the next
 words when it carries `categories` or `case_judgements`. When a dictionary
 does not load, the card is read by the newest older one that did.
 
-`meta_dex_lookup` turns the name of a decentralized exchange, a launchpad or a
+`meta_evm_dex_lookup` turns the name of a decentralized exchange, a launchpad or a
 vault into its addresses. It takes `network` (required), `name` (optional:
 with no name it lists every covered exchange) and `pools` (default `true`).
 
@@ -574,7 +574,7 @@ cache. `registry_source` in the answer says which copy answered: `fetched`,
 `cached` or `packaged`. `CHAIN_INSIGHTS_DEX_REGISTRY_URL` points the fetch
 somewhere else, for tests and the lab; `{network}` in it is filled in.
 
-`meta_token_lookup` turns a ticker or a token name into the contracts that
+`meta_evm_token_lookup` turns a ticker or a token name into the contracts that
 carry it. It takes `network` and `symbol` (both required, `symbol` 1 to 64
 characters). Tickers collide: a clone reuses a symbol on purpose, so the tool
 never picks one.
@@ -608,10 +608,10 @@ Zero candidates is an answer: no contract on the network carries the symbol
 or the name. A contract address sent as `symbol` sends no read: an address is
 already an anchor, read it on `USE topology`. When the `Asset` read is refused, the
 tool answers with no candidates and a `hint` to ask the user for the contract. Both reads are billed as any read.
-`cia mcp call meta_token_lookup network=robinhood symbol=TCITY` runs the same
+`cia mcp call meta_evm_token_lookup network=robinhood symbol=TCITY` runs the same
 lookup in a terminal; add `offset=15` to read on.
 
-`aml_deployer_screen` screens who is behind a token or a wallet. It takes
+`aml_evm_deployer_screen` screens who is behind a token or a wallet. It takes
 `network` and `address` (both required; `address` is a token contract or a
 wallet, 0x plus 40 hex characters, any case, or a Bittensor account key on
 `bittensor`). It returns facts only: never a
@@ -671,7 +671,7 @@ A fresh launcher funded by a wallet that paid few addresses is the pattern to
 look at. A funder that paid thousands is shared infrastructure, such as a
 bridge or an exchange. Every timestamp has its `_utc` text twin. A failed read
 is an error that says it is not "not found". The batch is billed as any read.
-`cia mcp call aml_deployer_screen network=robinhood address=0x...` runs the
+`cia mcp call aml_evm_deployer_screen network=robinhood address=0x...` runs the
 same screen in a terminal.
 
 `meta_exchange_lookup` turns the name of a centralized exchange (Binance, OKX,
@@ -826,7 +826,7 @@ flowchart LR
   no `peak_day`, no `current`, no `reading`, and no day is ever made up. The
   model's reason then reads "The risk model scores this address high."; with
   a peak it reads "The highest risk the risk model ever gave this address is
-  high; a risk once seen does not fade." `aml_token_risk` carries the same
+  high; a risk once seen does not fade." `aml_evm_token_risk` carries the same
   three fields on each risk block, and `aml_transaction_risk` carries the
   line on a party's screen as `model_reading`.
 - `risk.reasons` holds one reason per card word, each with its question, its
@@ -972,7 +972,7 @@ flowchart LR
 `cia workflow aml-address-risk --network robinhood --address 0x...` run the same
 screen in a terminal.
 
-`aml_token_risk` screens one token contract or one pool, built on the address
+`aml_evm_token_risk` screens one token contract or one pool, built on the address
 answer. It takes the same three arguments. The node's labels decide what was
 asked: a node with `Pool` is a pool (a launchpad pair carries `Token` and
 `Pool`, and `Pool` wins), and so is a pool manager the exchange registry
@@ -1094,7 +1094,7 @@ flowchart LR
 - The answer holds facts and measures only: no summary, no advice, no
   verdict.
 
-`cia mcp call aml_token_risk network=robinhood address=0x...` and
+`cia mcp call aml_evm_token_risk network=robinhood address=0x...` and
 `cia workflow aml-token-risk --network robinhood --address 0x...` run the same
 screen in a terminal.
 
@@ -1138,7 +1138,7 @@ flowchart LR
 `cia workflow aml-transaction-risk --network robinhood --tx-hash 0x... --me 0x...`
 run the same check in a terminal.
 
-`trade_volume_origin` says who made one token's DEX volume over the last 30 UTC
+`trade_evm_volume_origin` says who made one token's DEX volume over the last 30 UTC
 days and today, and who is net buying or selling it. It takes `network` and
 `token`: the ticker as the user wrote it (`$PONS`, `PONS`) or the contract.
 The optional `as_of` (a UTC day, `YYYY-MM-DD`, at most 365 days back) pins
@@ -1146,7 +1146,7 @@ the 30 days that end on that day; it rides on the anchor of every facts
 lookup, and `window` gives the days the server read.
 
 - A ticker is resolved in code, by the same Asset read as
-  `meta_token_lookup`. "Verified" means listed (`verification_source` names
+  `meta_evm_token_lookup`. "Verified" means listed (`verification_source` names
   `coingecko`, `uniswap` or `rhj_assets`) when any contract is, else verified
   by DEX pools alone. Then: the one verified contract; with two or more verified,
   the busiest when it made 90 % or more of their swaps in the window
@@ -1189,7 +1189,7 @@ lookup, and `window` gives the days the server read.
   call. The skill `chain-insights-volume-origin` and the tool description
   carry the word rules.
 
-`cia mcp call trade_volume_origin network=robinhood token=PONS` and
+`cia mcp call trade_evm_volume_origin network=robinhood token=PONS` and
 `cia workflow trade-volume-origin --network robinhood --token PONS [--as-of 2026-11-29]` run the same
 read in a terminal.
 
@@ -1258,13 +1258,13 @@ different part of what this package ships:
 | result `hint`                                                       | yes         | yes               | yes   | yes    | yes            | yes                      |
 | protocol tool doors                                                 | yes         | yes               | yes   | yes    | yes            | yes                      |
 | task context `meta_session_context`                                 | yes         | yes               | yes   | yes    | yes            | yes                      |
-| token door `meta_token_lookup`                                      | yes         | yes               | yes   | yes    | yes            | yes                      |
+| token door `meta_evm_token_lookup`                                      | yes         | yes               | yes   | yes    | yes            | yes                      |
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
-| token risk `aml_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
+| token risk `aml_evm_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | transaction risk `aml_transaction_risk`                             | yes         | yes               | yes   | yes    | yes            | yes                      |
-| Bittensor `trade_subnet_activity` | yes | yes | yes | yes | yes | yes |
-| volume origin `trade_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
+| Bittensor `trade_bittensor_subnet_activity` | yes | yes | yes | yes | yes | yes |
+| volume origin `trade_evm_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | top counterparties `aml_top_counterparties`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | bridge top wallets `aml_bridge_top_wallets`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 
@@ -1275,7 +1275,7 @@ exchange skill: the same gap as Desktop chat. From 0.69.0 the door answers it.
 
 ```mermaid
 flowchart LR
-    Q["a question that names an exchange"] --> D["meta_dex_lookup<br/>the tool door, read by every host"]
+    Q["a question that names an exchange"] --> D["meta_evm_dex_lookup<br/>the tool door, read by every host"]
     Q --> S["skills/chain-insights-dex*<br/>read by hosts that load skills"]
     S -->|"step 1"| D
     D --> R["addresses, pools, first reads, hint"]
@@ -1290,7 +1290,7 @@ The rule:
    The risk skills `chain-insights-address-risk`,
    `chain-insights-token-risk`, `chain-insights-transaction-risk` and
    `chain-insights-volume-origin` open on `aml_address_risk`,
-   `aml_token_risk`, `aml_transaction_risk` and `trade_volume_origin`. Their
+   `aml_evm_token_risk`, `aml_transaction_risk` and `trade_evm_volume_origin`. Their
    question is one address, token, pool or transaction, so they name no
    exchange.
 2. Each door's description carries the rule the skill opens with, and names
@@ -1298,12 +1298,12 @@ The rule:
 3. The skill names the door as its first step.
 
 The subscription rules travel the same way. The descriptions of
-`meta_subscription_status`, `subscription_topup` and `wallet_topup` carry them:
+`account_subscription_status`, `account_subscription_topup` and `account_wallet_topup` carry them:
 buying is `cia subscription buy` in a terminal, an agent never buys, and $CIA
 sent by hand to any other address is not credited. The core skill repeats them
 as its rule 12. `tests/subscription-rules.test.ts` holds both.
 
-A token named by its ticker takes the same path. The `meta_token_lookup`
+A token named by its ticker takes the same path. The `meta_evm_token_lookup`
 description carries the rule (tickers collide, zero candidates is an answer,
 never search the web), the `graph_query` description sends a named token to
 it, and the core skill `chain-insights-cypher` repeats it as a row of its
@@ -1338,7 +1338,7 @@ Graph endpoint serves data only:
   `src/mcp/graph-row-columns.ts`, and `tests/graph-row-columns.test.ts` holds
   the view, the hint and the recipes to it), rows with a `day`, `date` or `*_timestamp` column
   and number columns draw a chart, and any other rows draw a table. It also
-  draws the balance for `meta_usage_status` and `meta_subscription_status`.
+  draws the balance for `account_usage_status` and `account_subscription_status`.
   Nothing is fetched at run time. The proxy has no tool that composes a picture
   for the model: the model writes its own `graph_query`.
 - In the money flow graph, one click on an address shows its details in the
@@ -1388,14 +1388,14 @@ Graph endpoint serves data only:
 - The answers of `graph_query` and `graph_query_batch` are
   `chain-insights.result.v2` replies (see "The reply of every investigation
   tool"); the endpoint's own text is kept unchanged behind `page.raw`.
-- `wallet_topup` draws `ui://chain-insights/topup`: the wallet address, its QR
+- `account_wallet_topup` draws `ui://chain-insights/topup`: the wallet address, its QR
   code, Base Mainnet and USDC, in Claude's light or dark theme. The view signs
   nothing and sends nothing. Only the local proxy offers it.
-- `subscription_topup` draws the same view with Robinhood Chain and $CIA, and
+- `account_subscription_topup` draws the same view with Robinhood Chain and $CIA, and
   its answer carries the $CIA and ETH balances. It takes no arguments and
   names only the user's own wallet. No tool buys: the user runs
   `cia subscription buy --days N` in a terminal.
-- `meta_subscription_status` takes no arguments. The server reads the wallet
+- `account_subscription_status` takes no arguments. The server reads the wallet
   from the `X-CIA-Wallet-Proof` header the proxy signs, in paid and in debug
   mode. With no wallet, or a wallet whose key is public, there is no proof and
   the server answers `wallet proof required`.
@@ -1466,7 +1466,7 @@ Evidence                      height      behind head
 Use `cia mcp call graph_query` or `cia mcp call graph_query_batch` for
 agent-authored graph reads.
 
-`meta_usage_status` is a Chain Insights proxy tool. On hosted Chain Insights Graph
+`account_usage_status` is a Chain Insights proxy tool. On hosted Chain Insights Graph
 backends it can reflect remote quota telemetry. On backends without a quota
 tool, it returns a local unmetered primitive-backend status.
 
@@ -1493,7 +1493,7 @@ cia access-key status
 Daily free-tier graph usage:
 
 ```bash
-cia mcp call meta_usage_status
+cia mcp call account_usage_status
 cia mcp call graph_query \
   network=robinhood \
   "query=USE topology MATCH (n) RETURN count(n) AS count LIMIT 1"
@@ -1510,7 +1510,7 @@ node, edge or list element; time is 100 units a second on the database. Each
 answer states `billed_units` and `billed_by` (`answer`, `time` or `floor`)
 ([README](../README.md#billing-units)).
 Schema reads (`meta_schema`) cost nothing on every door.
-`meta_usage_status` shows the installation, network and shared balances.
+`account_usage_status` shows the installation, network and shared balances.
 On HTTP 402, `X-CIA-Free-Spent: global` means a shared limit stopped the call.
 `X-CIA-Free-Full` names the limit (`units`, `calls` or `slots`).
 `X-CIA-Free-Until` gives the retry time when known.
@@ -1667,7 +1667,7 @@ Use Chain Insights graph_query_batch on network robinhood with these read-only C
 ```
 
 ```text
-Use Chain Insights `wallet_balance`. Show the wallet address, payment network,
+Use Chain Insights `account_wallet_balance`. Show the wallet address, payment network,
 token, and amount exactly as returned.
 ```
 

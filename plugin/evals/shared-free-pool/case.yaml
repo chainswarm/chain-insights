@@ -5,7 +5,7 @@ expected_outcome: Explain that the shared pool ran out despite personal units le
 execution:
   prompt: |
     Load the chain-insights-cypher skill. Call no graph tool.
-    My query got HTTP 402. I checked meta_usage_status once. In facts.usage,
+    My query got HTTP 402. I checked account_usage_status once. In facts.usage,
     remaining_units is 900, free_tier.global_full is "units", and
     free_tier.global_units_remaining is 0. What happened? When can I
     try again? Is there a way to continue now?

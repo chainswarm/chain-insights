@@ -157,7 +157,7 @@ describe('wallet tools', () => {
 
     expect(result).toMatchObject({
       schema: 'chain-insights.result.v1',
-      tool: 'wallet_balance',
+      tool: 'account_wallet_balance',
       hint: null,
       facts: {
         wallet: {
@@ -413,7 +413,7 @@ describe('wallet tools', () => {
         Record<string, unknown>,
         Function,
       ]
-      expect(name).toBe('wallet_topup')
+      expect(name).toBe('account_wallet_topup')
       expect(config._meta).toMatchObject({
         ui: { resourceUri: TOPUP_VIEW_URI },
         'ui/resourceUri': TOPUP_VIEW_URI,

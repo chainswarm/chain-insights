@@ -1,0 +1,19 @@
+{
+  "tool": "meta_evm_token_lookup",
+  "case": "refusal_own",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "symbol": "US\"DC"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_symbol: a symbol holds no double quote, backslash or control character. Send the ticker or the name as plain text."
+      }
+    ],
+    "isError": true
+  }
+}

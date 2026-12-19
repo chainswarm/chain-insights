@@ -1,6 +1,6 @@
 ---
 name: chain-insights-dex
-door: meta_dex_lookup
+door: meta_evm_dex_lookup
 description: Use when a question names a decentralized exchange by name with no address — Aero, Aerodrome, Velodrome, up., Raphael, Topaz, Uniswap, Balancer, PancakeSwap, Trader Joe, Curve, Metric, Penguin — or asks who trades on, sold into, bought from or provides liquidity on an exchange or a DEX, which pools an exchange has, or how to trace money through a swap.
 ---
 
@@ -19,7 +19,7 @@ four hold even when it cannot load:
 
 This skill turns an exchange's name into the addresses a query needs, finds
 the exchange's pools, and follows the plain trail. The first step is always
-the `meta_dex_lookup` tool. Three trail-type skills
+the `meta_evm_dex_lookup` tool. Three trail-type skills
 add the step past the contract a swap names:
 
 | Trail | The contract past the swap | Load |
@@ -34,10 +34,10 @@ The queries are in [reference.md](reference.md).
 ## Name the exchange: the tool, then the memo, never the user
 
 The user names an exchange and no address. Every address the question needs
-comes from `meta_dex_lookup` or from the memo below. **Never ask the user
+comes from `meta_evm_dex_lookup` or from the memo below. **Never ask the user
 for a pool, factory or router address.**
 
-1. **`meta_dex_lookup`.** Call it first, with the network and the name as
+1. **`meta_evm_dex_lookup`.** Call it first, with the network and the name as
    the user wrote it: `{"network": "robinhood", "name": "Aerodrome"}`. It
    reads the served exchange registry, takes a typo within two letters, and
    returns the exchange's key, its trail type, its factories, routers or
@@ -49,7 +49,7 @@ for a pool, factory or router address.**
      "Balancer" is the Balancer v2 vault (Swaap v2) and the Balancer v3
      vault. Call the tool once for each key in the same turn, read both,
      and say so.
-2. **The memo**, only when the host offers no `meta_dex_lookup` tool.
+2. **The memo**, only when the host offers no `meta_evm_dex_lookup` tool.
    Compare the name with the key and the "Also written" column after
    dropping case, spaces, dots, hyphens and underscores: "alan dale" is
    Alandale, "up." is up, "uni v4" is Uniswap v4. Take a typo that is one or
@@ -80,7 +80,7 @@ Rules for the match:
 ## The memo
 
 The memo below is rendered from the exchange registry, the same file
-`meta_dex_lookup` reads. Every address in it is in full. Never edit it by
+`meta_evm_dex_lookup` reads. Every address in it is in full. Never edit it by
 hand. When the tool and the memo differ, follow the tool: it reads the
 newest file.
 
@@ -136,7 +136,7 @@ Memo of the exchange registry, version 9, robinhood, recorded 2026-11-19.
 
 ## Find the pools of an exchange
 
-`meta_dex_lookup` returns them: the pools its factories deployed, ranked by
+`meta_evm_dex_lookup` returns them: the pools its factories deployed, ranked by
 lifetime volume. With no tool, send one `graph_query_batch`:
 
 1. **By factory** (reference R3): one batch member per factory of the row,
@@ -153,7 +153,7 @@ ranking. Name each pool in full with its lifetime volume: "tokens worth about
 228,559,848 USD over its life". A pool's `labels` carry the adapter mark; say
 "an Aero pool", never the mark.
 
-Where `meta_dex_lookup` says `swap_links: levels`, a pool has no address
+Where `meta_evm_dex_lookup` says `swap_links: levels`, a pool has no address
 totals: its transactions are not on `FLOWED_TO`. Rank the pools by their
 `SWAPPED` links instead (reference R3L). Each pool row then carries
 `swapped_usd`, the USD sold into the pool, and `swap_count`, its swaps, in
@@ -163,7 +163,7 @@ volume. A pool nobody swapped in is left out.
 
 To say which exchange a pool belongs to, read its creator with one anchored
 hop (`DEPLOYED_CONTRACT` into the pool) and find that factory in the list
-`meta_dex_lookup` returns with no name, or in the memo.
+`meta_evm_dex_lookup` returns with no name, or in the memo.
 
 ## The plain trail
 
@@ -172,7 +172,7 @@ pool pays the buyer.
 
 Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row.
 
-Which reads apply follows the lane. `meta_dex_lookup` says `swap_links:
+Which reads apply follows the lane. `meta_evm_dex_lookup` says `swap_links:
 levels` where the lane serves `ROUTED_TO`; with no `swap_links` the lane has
 the graph of before.
 
@@ -193,7 +193,7 @@ the graph of before.
    for itself. Before: the trader's `SWAPPED` links (R5), kept where `pools`
    hold the pool; the recipient is the buyer. An account as buyer needs no
    second read.
-3. **When the buyer is a contract**, look it up in the `meta_dex_lookup`
+3. **When the buyer is a contract**, look it up in the `meta_evm_dex_lookup`
    result or the memo. A router of a gauge row loads
    `chain-insights-dex-gauge`, a pool manager of a vault row
    `chain-insights-dex-vault`. Never call that contract the buyer.

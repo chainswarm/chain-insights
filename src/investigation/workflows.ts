@@ -16,7 +16,7 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
   },
   {
     name: 'aml-token-risk',
-    tool: 'aml_token_risk',
+    tool: 'aml_evm_token_risk',
     network: 'robinhood',
     description: 'Screen one token or pool: its founder, factory, gas wallets and pools, each with its own risk word.',
     command: 'cia workflow aml-token-risk',
@@ -30,14 +30,14 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
   },
   {
     name: 'trade-subnet-activity',
-    tool: 'trade_subnet_activity',
+    tool: 'trade_bittensor_subnet_activity',
     network: 'bittensor',
     description: 'Read price action, wallet activity and sandwich evidence for a Bittensor subnet.',
     command: 'cia workflow trade-subnet-activity',
   },
   {
     name: 'trade-volume-origin',
-    tool: 'trade_volume_origin',
+    tool: 'trade_evm_volume_origin',
     network: 'robinhood',
     description: "Who made a token's DEX volume over the last 30 days and who is net buying it, by wallet kind.",
     command: 'cia workflow trade-volume-origin',

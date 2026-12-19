@@ -34,7 +34,7 @@ cloud cannot start it.
   whether its buyers form a cartel.
 - **`chain-insights-dex`**: exchanges by name, loaded when a question names
   Aero, Uniswap, Balancer, PancakeSwap, Trader Joe, Curve, Metric, Penguin
-  or another exchange with no address: `meta_dex_lookup` first, the memo of
+  or another exchange with no address: `meta_evm_dex_lookup` first, the memo of
   each exchange's factories and router when the tool is absent, the pools of
   an exchange, the plain trail. It loads one of three
   trail skills: **`chain-insights-dex-gauge`** (Aero, up., Raphael, Topaz:

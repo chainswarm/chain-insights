@@ -44,7 +44,7 @@ function call(tool, args) {
 
 function main() {
   if (process.argv.includes('--subnet-only')) {
-    const text = call('trade_subnet_activity', [
+    const text = call('trade_bittensor_subnet_activity', [
       'network=bittensor', 'subnet=SN90', 'hours=24', 'end_timestamp=1797159600000',
     ])
     const answer = JSON.parse(text)

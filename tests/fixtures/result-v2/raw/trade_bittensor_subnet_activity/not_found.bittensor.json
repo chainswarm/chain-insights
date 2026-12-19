@@ -1,0 +1,19 @@
+{
+  "tool": "trade_bittensor_subnet_activity",
+  "case": "not_found",
+  "network": "bittensor",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "bittensor",
+    "subnet": "no such subnet name"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "No active registration matched. Check the subnet number or spelling."
+      }
+    ],
+    "isError": true
+  }
+}

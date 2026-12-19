@@ -155,7 +155,7 @@ describe('the reader of the facts limits knows the Contract read', () => {
       ['facts_no_anchor'],
     ],
     [
-      'the Asset read by symbol that meta_token_lookup sends',
+      'the Asset read by symbol that meta_evm_token_lookup sends',
       'USE facts MATCH (t:Asset {symbol: "TCITY"}) RETURN t.asset_contract AS contract, t.verified AS verified LIMIT 26',
       [],
     ],

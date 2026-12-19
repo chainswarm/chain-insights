@@ -2,7 +2,7 @@
   "$id": "chain-insights.answer.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "An answer that reports findings: Summary, Verdict (only when aml_address_risk, aml_token_risk or aml_transaction_risk gave a word), Evidence (at most 10 items by default, each a fact with its standing and a pointer to its row; a deployment may lower the bound with CIA_ANSWER_EVIDENCE_MAX), Limits and Next actions (at most 3). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash. After an error or nothing found, the answer is one or two plain sentences and has no parts.",
+  "description": "An answer that reports findings: Summary, Verdict (only when aml_address_risk, aml_evm_token_risk or aml_transaction_risk gave a word), Evidence (at most 10 items by default, each a fact with its standing and a pointer to its row; a deployment may lower the bound with CIA_ANSWER_EVIDENCE_MAX), Limits and Next actions (at most 3). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash. After an error or nothing found, the answer is one or two plain sentences and has no parts.",
   "properties": {
     "evidence": {
       "description": "At most 10 items by default. A deployment may lower the bound with CIA_ANSWER_EVIDENCE_MAX (1 to 10); it never raises it.",
@@ -78,19 +78,19 @@
                       "meta_help",
                       "meta_network_capabilities",
                       "meta_session_context",
-                      "meta_dex_lookup",
+                      "meta_evm_dex_lookup",
                       "meta_exchange_lookup",
-                      "meta_token_lookup",
+                      "meta_evm_token_lookup",
                       "aml_address_risk",
-                      "aml_token_risk",
+                      "aml_evm_token_risk",
                       "aml_transaction_risk",
                       "aml_exchange_deposit_check",
-                      "aml_deployer_screen",
-                      "trade_volume_origin",
-                      "trade_subnet_activity",
+                      "aml_evm_deployer_screen",
+                      "trade_evm_volume_origin",
+                      "trade_bittensor_subnet_activity",
                       "aml_top_counterparties",
                       "aml_bridge_top_wallets",
-                      "dex_decode_transaction"
+                      "dex_evm_decode_transaction"
                     ],
                     "type": "string"
                   }
@@ -210,19 +210,19 @@
                         "meta_help",
                         "meta_network_capabilities",
                         "meta_session_context",
-                        "meta_dex_lookup",
+                        "meta_evm_dex_lookup",
                         "meta_exchange_lookup",
-                        "meta_token_lookup",
+                        "meta_evm_token_lookup",
                         "aml_address_risk",
-                        "aml_token_risk",
+                        "aml_evm_token_risk",
                         "aml_transaction_risk",
                         "aml_exchange_deposit_check",
-                        "aml_deployer_screen",
-                        "trade_volume_origin",
-                        "trade_subnet_activity",
+                        "aml_evm_deployer_screen",
+                        "trade_evm_volume_origin",
+                        "trade_bittensor_subnet_activity",
                         "aml_top_counterparties",
                         "aml_bridge_top_wallets",
-                        "dex_decode_transaction"
+                        "dex_evm_decode_transaction"
                       ],
                       "type": "string"
                     }
@@ -268,19 +268,19 @@
               "meta_help",
               "meta_network_capabilities",
               "meta_session_context",
-              "meta_dex_lookup",
+              "meta_evm_dex_lookup",
               "meta_exchange_lookup",
-              "meta_token_lookup",
+              "meta_evm_token_lookup",
               "aml_address_risk",
-              "aml_token_risk",
+              "aml_evm_token_risk",
               "aml_transaction_risk",
               "aml_exchange_deposit_check",
-              "aml_deployer_screen",
-              "trade_volume_origin",
-              "trade_subnet_activity",
+              "aml_evm_deployer_screen",
+              "trade_evm_volume_origin",
+              "trade_bittensor_subnet_activity",
               "aml_top_counterparties",
               "aml_bridge_top_wallets",
-              "dex_decode_transaction"
+              "dex_evm_decode_transaction"
             ],
             "type": "string"
           },
@@ -319,7 +319,7 @@
             "tool": {
               "enum": [
                 "aml_address_risk",
-                "aml_token_risk",
+                "aml_evm_token_risk",
                 "aml_transaction_risk"
               ],
               "type": "string"

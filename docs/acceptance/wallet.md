@@ -27,7 +27,7 @@ cat ~/.chain-insights/wallet.json | jq '.salt, .iv, .tag, .data'
 # Expected: Hex-encoded salt (32 chars), iv (24 chars), tag (32 chars), data (variable)
 
 # Test wallet balance (MCP tool)
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wallet_balance","arguments":{}}}' | chain-insights-mcp-proxy | jq '.result.structuredContent'
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"account_wallet_balance","arguments":{}}}' | chain-insights-mcp-proxy | jq '.result.structuredContent'
 # Expected: Returns address, network, token, amount fields
 
 # Test decryption failure (simulate machine change)

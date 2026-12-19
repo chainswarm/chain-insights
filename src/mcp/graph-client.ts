@@ -99,7 +99,7 @@ export async function callGraphQueryBatch(
 
 export async function callUsageStatus(input: CallUsageStatusInput): Promise<ChainInsightsResult> {
   const response = await input.client.callTool({
-    name: 'meta_usage_status',
+    name: 'account_usage_status',
     arguments: {},
   })
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes the served copy of one network's exchange registry: registry/<network>.md,
 // the reviewed table, becomes registry/<network>.json, the file the proxy tool
-// meta_dex_lookup fetches, the skill memo renders from, and the tests read.
+// meta_evm_dex_lookup fetches, the skill memo renders from, and the tests read.
 //
 //   node scripts/pin-dex-registry.mjs registry/robinhood.md          write registry/robinhood.json
 //   node scripts/pin-dex-registry.mjs --check registry/robinhood.md  exit 1 on a refused row, or

@@ -1,12 +1,5 @@
 import { z } from 'zod'
 
-export const ACCOUNT_TOOLS = [
-  'meta_subscription_status',
-  'meta_usage_status',
-  'subscription_topup',
-  'wallet_balance',
-  'wallet_topup',
-]
 export const toolSchema = z.string().regex(/^\w+$/).brand<'ToolName'>()
 export const skillSchema = z.string().startsWith('chain-insights-').brand<'SkillName'>()
 const nameSchema = z.string().min(1).brand<'CaseName'>()

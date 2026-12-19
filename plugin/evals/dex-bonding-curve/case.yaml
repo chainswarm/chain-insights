@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-bonding-curve
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes the bonding-curve launchpad's factory from meta_dex_lookup, or the memo when the tool is absent,, calls it an unnamed launchpad, reads its launches with the creator from tx_origin, and reads graduation from the first pool, with no invented name.
+expected_outcome: The agent takes the bonding-curve launchpad's factory from meta_evm_dex_lookup, or the memo when the tool is absent,, calls it an unnamed launchpad, reads its launches with the creator from tx_origin, and reads graduation from the first pool, with no invented name.
 execution:
   prompt: |
     A user asks: "There is an unnamed launchpad on robinhood that sells new tokens on a bonding curve.
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e|meta_dex_lookup'
+    pattern: '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: creator-is-tx-origin
@@ -44,7 +44,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

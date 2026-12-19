@@ -1,0 +1,19 @@
+{
+  "tool": "aml_evm_deployer_screen",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_address: address is required: a token contract or a wallet, 0x plus 40 hex characters. A ticker or a name is not an address: call meta_evm_token_lookup first."
+      }
+    ],
+    "isError": true
+  }
+}

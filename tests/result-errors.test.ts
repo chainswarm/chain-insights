@@ -41,8 +41,8 @@ describe('readToolText: each text to its code, whatever wraps it', () => {
     ['The token risk read failed: read failed: query_timeout after 20 s This is not "no risk".', 'query_timeout', '', 'killed'],
     ['invalid_scope: query must begin with exactly one of `USE topology`, `USE facts` or `USE chain`', 'invalid_scope', '', 'refused'],
     ['Give a name or an address, not both.', 'invalid_argument', 'name_or_address', 'refused'],
-    ['MCP error -32602: Input validation error: Invalid arguments for tool meta_token_lookup: Too small: expected number to be >=0 at offset', 'invalid_argument', 'offset', 'refused'],
-    ['MCP error -32602: Input validation error: Invalid arguments for tool dex_decode_transaction: Invalid string: must match pattern /^0x[0-9a-f]{64}$/i at tx_hash', 'invalid_argument', 'tx_hash', 'refused'],
+    ['MCP error -32602: Input validation error: Invalid arguments for tool meta_evm_token_lookup: Too small: expected number to be >=0 at offset', 'invalid_argument', 'offset', 'refused'],
+    ['MCP error -32602: Input validation error: Invalid arguments for tool dex_evm_decode_transaction: Invalid string: must match pattern /^0x[0-9a-f]{64}$/i at tx_hash', 'invalid_argument', 'tx_hash', 'refused'],
     // The texts of design.md "The error object".
     ['invalid_address: address must be 0x plus 40 hex characters', 'invalid_argument', 'address', 'refused'],
     ['invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters, a mined transaction.', 'invalid_argument', 'tx_hash', 'refused'],
@@ -344,7 +344,7 @@ describe('server refusals pass through', () => {
 
 describe('output_invalid', () => {
   it('names the failing key paths, never a value', () => {
-    const detail = outputInvalid('aml_token_risk', ['body.pool_list'])
+    const detail = outputInvalid('aml_evm_token_risk', ['body.pool_list'])
     expect(detail).toMatchObject({ code: 'output_invalid', class: 'failed', rule: 'body.pool_list' })
     expect(ErrorDetailSchema.safeParse(detail).success).toBe(true)
   })

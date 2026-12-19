@@ -57,16 +57,16 @@ it('matches only whole names outside negative groups', async () => {
     'graph_query_batch',
     'my_graph_query',
     '(?<!graph_query)',
-    '(?!a(b)c[)]graph_query)meta_dex_lookup',
+    '(?!a(b)c[)]graph_query)meta_evm_dex_lookup',
     String.raw`(?!a\)graph_query)`,
   ])
     expect(await proof([plan(pattern)])).toBeNull()
   expect(
     await proof(
-      [plan('(?!a(b)c[)]graph_query)meta_dex_lookup')],
+      [plan('(?!a(b)c[)]graph_query)meta_evm_dex_lookup')],
       'test',
       undefined,
-      'meta_dex_lookup'
+      'meta_evm_dex_lookup'
     )
   ).toBe('plans')
 })
@@ -95,15 +95,15 @@ it('counts the tools with no declared output schema and the tools in no tool fam
   const { buildInventory, count } = await import('../src/eval-coverage/count.js')
   put(
     'src/mcp/proxy.ts',
-    `export const LOCAL_TOOL_NAMES = new Set(['meta_dex_lookup','meta_help','view'])
+    `export const LOCAL_TOOL_NAMES = new Set(['meta_evm_dex_lookup','meta_help','view'])
  export const APP_ONLY_LOCAL_TOOL_NAMES = new Set(['view'])
  server.registerTool('meta_help', { outputSchema: TOOL_RESULT_SCHEMAS.meta_help })
  server.registerTool(graphTool, { outputSchema: graphTool === 'graph_query' ? TOOL_RESULT_SCHEMAS.graph_query : TOOL_RESULT_SCHEMAS.graph_query_batch })`
   )
-  put('src/mcp/result/core.ts', `export const TOOL_FAMILY = {\n  graph_query: 'query',\n  meta_help: 'meta',\n  meta_dex_lookup: 'meta',\n} as const`)
+  put('src/mcp/result/core.ts', `export const TOOL_FAMILY = {\n  graph_query: 'query',\n  meta_help: 'meta',\n  meta_evm_dex_lookup: 'meta',\n} as const`)
   const parts = await readTree(root)
   const coverage = count(buildInventory(parts), parts.cases, parts.skills, parts.recorded, parts)
-  expect(coverage.tools_without_output_schema).toEqual(['meta_dex_lookup'])
+  expect(coverage.tools_without_output_schema).toEqual(['meta_evm_dex_lookup'])
   expect(coverage.tools_without_family).toEqual(['graph_query_batch'])
   expect(coverage.counts).toMatchObject({ tools_without_output_schema: 1, tools_without_family: 1 })
 })
@@ -112,12 +112,12 @@ it('counts no tool of NOT_OFFERED_TOOLS as served, though LOCAL_TOOL_NAMES names
   const { readTree } = await import('../src/eval-coverage/tree.js')
   put(
     'src/mcp/proxy.ts',
-    `export const LOCAL_TOOL_NAMES = new Set(['meta_dex_lookup','meta_help','trade_wallet_record','view'])
+    `export const LOCAL_TOOL_NAMES = new Set(['meta_evm_dex_lookup','meta_help','trade_wallet_record','view'])
  export const APP_ONLY_LOCAL_TOOL_NAMES = new Set(['view'])`
   )
   put('src/mcp/result/core.ts', `export const NOT_OFFERED_TOOLS = [\n  'trade_wallet_record',\n] as const`)
   const parts = await readTree(root)
-  expect([...parts.tools].sort()).toEqual(['graph_query', 'graph_query_batch', 'meta_dex_lookup', 'meta_help'])
+  expect([...parts.tools].sort()).toEqual(['graph_query', 'graph_query_batch', 'meta_evm_dex_lookup', 'meta_help'])
 })
 it('refuses a NOT_OFFERED_TOOLS it cannot read, rather than count those tools as served', async () => {
   const { root, put } = smallTree()
@@ -150,7 +150,7 @@ it('separates skill gaps, proof gaps, account tools and two doors', async () => 
   expect(inventory.tools).toEqual([
     'graph_query',
     'graph_query_batch',
-    'meta_dex_lookup',
+    'meta_evm_dex_lookup',
     'meta_help',
   ])
   const coverage = count(inventory, parts.cases, parts.skills, parts.recorded)
@@ -218,11 +218,11 @@ it('stops on malformed cases and unknown doors before writing', async () => {
 })
 it('requires the tool in every top-level alternative', async () => {
   for (const pattern of [
-    'DEPLOYED_CONTRACT|meta_dex_lookup',
-    'meta_dex_lookup|',
-    'meta_dex_lookup|(?!meta_dex_lookup)other',
+    'DEPLOYED_CONTRACT|meta_evm_dex_lookup',
+    'meta_evm_dex_lookup|',
+    'meta_evm_dex_lookup|(?!meta_evm_dex_lookup)other',
   ])
-    expect(await proof([plan(pattern)], 'test', undefined, 'meta_dex_lookup')).toBeNull()
+    expect(await proof([plan(pattern)], 'test', undefined, 'meta_evm_dex_lookup')).toBeNull()
   for (const pattern of [
     'graph_query first|then graph_query',
     '(a|b)graph_query',

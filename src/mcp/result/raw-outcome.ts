@@ -187,22 +187,22 @@ const CONTENT: Record<InvestigationTool, Content> = {
       : typeof structured.setting === 'string'
         ? outcome('found', 'the state of the settings')
         : failed('output_invalid', 'the reply holds no setting'),
-  meta_dex_lookup: lookup,
+  meta_evm_dex_lookup: lookup,
   meta_exchange_lookup: lookup,
-  meta_token_lookup: tokenLookup,
+  meta_evm_token_lookup: tokenLookup,
   aml_address_risk: byFound,
-  aml_token_risk: byFound,
+  aml_evm_token_risk: byFound,
   aml_transaction_risk: byFound,
   aml_exchange_deposit_check: byFound,
-  aml_deployer_screen: byFound,
-  trade_volume_origin: volumeOrigin,
+  aml_evm_deployer_screen: byFound,
+  trade_evm_volume_origin: volumeOrigin,
   trade_smart_flow: (structured) => byCount(size(structured.rows), 'rows'),
   trade_token_smart_money: (structured) => byCount(size(structured.rows), 'rows'),
   trade_wallet_record: (structured) => byCount(size(structured.record) + size(structured.round_trips), 'record rows'),
-  trade_subnet_activity: subnetActivity,
+  trade_bittensor_subnet_activity: subnetActivity,
   aml_top_counterparties: (structured) => byCount(size(structured.counterparties), 'counterparties'),
   aml_bridge_top_wallets: (structured) => byCount(size(structured.wallets), 'wallets'),
-  dex_decode_transaction: decoded,
+  dex_evm_decode_transaction: decoded,
 }
 
 /** The words of the server's rate limit, wherever a part of a reply quotes it. */

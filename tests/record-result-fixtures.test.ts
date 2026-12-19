@@ -99,7 +99,7 @@ describe('record-result-fixtures: a reply counts only for the case its content i
     const spent = { content: [{ type: 'text', text: 'The free allowance is spent.' }], structuredContent: { code: 'free_tier_spent' }, isError: true }
     expect(rawOutcome('graph_query', spent)).toMatchObject({ case: 'failed', code: 'free_tier_spent' })
     const behind = { content: [{ type: 'text', text: 'The deployer screen read failed: Query execution failed: family_behind: the money family is 9975786 blocks behind' }], isError: true }
-    expect(rawOutcome('aml_deployer_screen', behind)).toMatchObject({ case: 'failed', code: 'family_behind' })
+    expect(rawOutcome('aml_evm_deployer_screen', behind)).toMatchObject({ case: 'failed', code: 'family_behind' })
     for (const kind of [...CASE_KINDS, NO_COLUMNS_KIND]) {
       for (const reply of [RATE_REPLY, timeout, spent, behind]) {
         const verdict = rawOutcome('aml_address_risk', reply)
@@ -110,7 +110,7 @@ describe('record-result-fixtures: a reply counts only for the case its content i
 
   it('fails a success reply that quotes the rate limit where cia writes what it could not read, never for a row', () => {
     const reply = { structuredContent: { matched: { dex: 'aero' }, notes: ['graph reads failed: too many requests from this address'] }, isError: false }
-    expect(rawOutcome('meta_dex_lookup', reply)).toMatchObject({ case: 'failed', code: 'rate_limited' })
+    expect(rawOutcome('meta_evm_dex_lookup', reply)).toMatchObject({ case: 'failed', code: 'rate_limited' })
     const notRead = { structuredContent: { found: true, not_read: [{ part: 'x', code: 'not_served', reason: 'too many requests' }] }, isError: false }
     expect(rawOutcome('aml_address_risk', notRead)).toMatchObject({ case: 'failed', code: 'rate_limited' })
     const row = { structuredContent: { rows: [{ token_name: 'Too Many Requests Coin' }] }, isError: false }
@@ -121,7 +121,7 @@ describe('record-result-fixtures: a reply counts only for the case its content i
     const sdk = { content: [{ type: 'text', text: 'MCP error -32602: Input validation error: Invalid arguments for tool meta_rules: Unrecognized key: "stray"' }], isError: true }
     const own = { content: [{ type: 'text', text: 'invalid_symbol: a symbol holds no double quote, backslash or control character.' }], isError: true }
     expect(outcomeName(rawOutcome('meta_rules', sdk))).toBe('refusal')
-    expect(outcomeName(rawOutcome('meta_token_lookup', own))).toBe(OWN_REFUSAL_KIND)
+    expect(outcomeName(rawOutcome('meta_evm_token_lookup', own))).toBe(OWN_REFUSAL_KIND)
     expect(keeps('refusal', 'refusal')).toBe(true)
     expect(keeps('refusal', OWN_REFUSAL_KIND)).toBe(true)
     expect(keeps(OWN_REFUSAL_KIND, 'refusal')).toBe(false)
@@ -130,7 +130,7 @@ describe('record-result-fixtures: a reply counts only for the case its content i
 
   it('never counts a decode of source_unavailable for any case: it is a failed inner read', () => {
     const unavailable = { structuredContent: { outcome: 'source_unavailable', movements: [], swaps: [] }, isError: false }
-    const verdict = rawOutcome('dex_decode_transaction', unavailable)
+    const verdict = rawOutcome('dex_evm_decode_transaction', unavailable)
     expect(verdict).toMatchObject({ case: 'failed', code: 'upstream_failed' })
     for (const kind of [...CASE_KINDS, OWN_REFUSAL_KIND]) expect(keeps(kind, outcomeName(verdict))).toBe(false)
   })
@@ -152,7 +152,7 @@ describe('record-result-fixtures: a reply counts only for the case its content i
 
   it('counts a refusal only when the tool refused the arguments, and a normal reply never as a refusal', () => {
     const refusal = { content: [{ type: 'text', text: 'invalid_address: address must be 0x plus 40 hex characters' }], isError: true }
-    expect(rawOutcome('meta_dex_lookup', refusal).case).toBe('refusal')
+    expect(rawOutcome('meta_evm_dex_lookup', refusal).case).toBe('refusal')
     const schemaReply = { structuredContent: { layers: { topology: { labels: ['Address'] } } }, isError: false }
     expect(rawOutcome('meta_schema', schemaReply).case).toBe('found')
   })
@@ -162,13 +162,13 @@ describe('record-result-fixtures: a reply counts only for the case its content i
     expect(rawOutcome('aml_address_risk', sc({ found: false })).case).toBe('not_found')
     expect(rawOutcome('aml_address_risk', sc({ found: true })).case).toBe('found')
     expect(rawOutcome('graph_query', sc({ facts: { query: { results: [] } } })).case).toBe('empty')
-    expect(rawOutcome('meta_token_lookup', sc({ candidates: [], match_count: 0 })).case).toBe('not_found')
-    expect(rawOutcome('meta_token_lookup', sc({ candidates: [], match_count: null, offset: 100000 })).case).toBe('empty')
-    expect(rawOutcome('dex_decode_transaction', sc({ outcome: 'no_matching_decoder', movements: [{}], swaps: [] })).case).toBe('found')
-    expect(rawOutcome('dex_decode_transaction', sc({ outcome: 'no_matching_decoder', movements: [], swaps: [] })).case).toBe('empty')
-    expect(rawOutcome('trade_volume_origin', sc({ token: null })).case).toBe('not_found')
+    expect(rawOutcome('meta_evm_token_lookup', sc({ candidates: [], match_count: 0 })).case).toBe('not_found')
+    expect(rawOutcome('meta_evm_token_lookup', sc({ candidates: [], match_count: null, offset: 100000 })).case).toBe('empty')
+    expect(rawOutcome('dex_evm_decode_transaction', sc({ outcome: 'no_matching_decoder', movements: [{}], swaps: [] })).case).toBe('found')
+    expect(rawOutcome('dex_evm_decode_transaction', sc({ outcome: 'no_matching_decoder', movements: [], swaps: [] })).case).toBe('empty')
+    expect(rawOutcome('trade_evm_volume_origin', sc({ token: null })).case).toBe('not_found')
     const noSubnet = { content: [{ type: 'text', text: 'No active registration matched. Check the subnet number or spelling.' }], isError: true }
-    expect(rawOutcome('trade_subnet_activity', noSubnet).case).toBe('not_found')
+    expect(rawOutcome('trade_bittensor_subnet_activity', noSubnet).case).toBe('not_found')
   })
 })
 
@@ -192,8 +192,8 @@ describe('record-result-fixtures: the coverage rule', () => {
 
   it('counts a file whose content is another case as wrong, never as its name', () => {
     const recorded = plannedRecordings()
-    recorded.aml_token_risk = recorded.aml_token_risk!.map((entry) => (entry.kind === 'found' ? { ...entry, outcome: 'failed_rate_limited' } : entry))
-    const line = coverageOf(recorded, declared).lines.find((item) => item.startsWith('aml_token_risk '))
+    recorded.aml_evm_token_risk = recorded.aml_evm_token_risk!.map((entry) => (entry.kind === 'found' ? { ...entry, outcome: 'failed_rate_limited' } : entry))
+    const line = coverageOf(recorded, declared).lines.find((item) => item.startsWith('aml_evm_token_risk '))
     expect(line).toContain('found=0')
     expect(line).toContain('wrong=found:failed_rate_limited')
     expect(line).toContain('missing=found')
@@ -205,9 +205,9 @@ describe('record-result-fixtures: the coverage rule', () => {
     expect(naHolds('aml_address_risk', 'empty', 'no_arguments', declared)).toBe(false)
     expect(naHolds('meta_rules', 'refusal', 'no_arguments', declared)).toBe(false)
     expect(naHolds('meta_rules', OWN_REFUSAL_KIND, 'no_arguments', declared)).toBe(true)
-    expect(naHolds('meta_token_lookup', OWN_REFUSAL_KIND, 'no_arguments', declared)).toBe(false)
+    expect(naHolds('meta_evm_token_lookup', OWN_REFUSAL_KIND, 'no_arguments', declared)).toBe(false)
     expect(naHolds('meta_rules', 'empty', 'it never happens', declared)).toBe(false)
-    expect(naHolds('trade_subnet_activity', 'section_wallets', 'no_section_argument', { trade_subnet_activity: { properties: ['network', 'subnet', 'parts'] } })).toBe(false)
+    expect(naHolds('trade_bittensor_subnet_activity', 'section_wallets', 'no_section_argument', { trade_bittensor_subnet_activity: { properties: ['network', 'subnet', 'parts'] } })).toBe(false)
     const recorded = plannedRecordings()
     recorded.aml_top_counterparties = [...recorded.aml_top_counterparties!, { kind: 'not_found', n_a: 'no_subject_argument' }]
     const line = coverageOf(recorded, declared).lines.find((item) => item.startsWith('aml_top_counterparties '))
@@ -216,15 +216,15 @@ describe('record-result-fixtures: the coverage rule', () => {
 
   it('knows the declared arguments of every tool, and the subnet read declares no section argument', () => {
     expect(Object.keys(declared).sort()).toEqual([...INVESTIGATION_TOOLS].sort())
-    expect(declared.trade_subnet_activity!.properties).toEqual(['network', 'subnet', 'hours', 'end_timestamp'])
-    for (const kind of SUBNET_SECTION_KINDS) expect(naHolds('trade_subnet_activity', kind, 'no_section_argument', declared)).toBe(true)
+    expect(declared.trade_bittensor_subnet_activity!.properties).toEqual(['network', 'subnet', 'hours', 'end_timestamp'])
+    for (const kind of SUBNET_SECTION_KINDS) expect(naHolds('trade_bittensor_subnet_activity', kind, 'no_section_argument', declared)).toBe(true)
     expect(Object.keys(N_A_REASONS).sort()).toEqual(['no_arguments', 'no_section_argument', 'no_subject_argument'])
   })
 
   it('marks a tool incomplete when its only refusal is the SDK input check', () => {
     const recorded = plannedRecordings()
-    recorded.meta_token_lookup = recorded.meta_token_lookup!.filter((entry) => entry.kind !== OWN_REFUSAL_KIND)
-    const line = coverageOf(recorded, declared).lines.find((item) => item.startsWith('meta_token_lookup '))
+    recorded.meta_evm_token_lookup = recorded.meta_evm_token_lookup!.filter((entry) => entry.kind !== OWN_REFUSAL_KIND)
+    const line = coverageOf(recorded, declared).lines.find((item) => item.startsWith('meta_evm_token_lookup '))
     expect(line).toContain('refusal=1 refusal_own=0')
     expect(line).toContain('missing=refusal_own')
   })
@@ -245,8 +245,8 @@ describe('record-result-fixtures: the coverage rule', () => {
   it('prints one line per tool and the total', () => {
     const { lines } = coverageOf(plannedRecordings(), declared)
     expect(lines).toHaveLength(24)
-    expect(lines.find((line) => line.startsWith('meta_token_lookup '))).toBe(
-      'meta_token_lookup networks=1 found=1 not_found=1 empty=1 refusal=1 refusal_own=1 n_a=0'
+    expect(lines.find((line) => line.startsWith('meta_evm_token_lookup '))).toBe(
+      'meta_evm_token_lookup networks=1 found=1 not_found=1 empty=1 refusal=1 refusal_own=1 n_a=0'
     )
   })
 
@@ -257,11 +257,11 @@ describe('record-result-fixtures: the coverage rule', () => {
       mkdirSync(join(dir, tool), { recursive: true })
       writeFileSync(join(dir, tool, name), JSON.stringify(body))
     }
-    write('aml_token_risk', 'found.robinhood.json', { reply: RATE_REPLY })
-    write('aml_token_risk', 'not_found.robinhood.json', { reply: { structuredContent: { found: false }, isError: false } })
+    write('aml_evm_token_risk', 'found.robinhood.json', { reply: RATE_REPLY })
+    write('aml_evm_token_risk', 'not_found.robinhood.json', { reply: { structuredContent: { found: false }, isError: false } })
     write('meta_rules', 'empty.n-a.json', { n_a: { because: 'no_arguments' } })
     const recorded = readRecorded(dir, judge)
-    expect(recorded.aml_token_risk).toEqual([
+    expect(recorded.aml_evm_token_risk).toEqual([
       { kind: 'found', network: 'robinhood', outcome: 'failed_rate_limited', noColumns: false },
       { kind: 'not_found', network: 'robinhood', outcome: 'not_found', noColumns: false },
     ])

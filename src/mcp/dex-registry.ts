@@ -1,5 +1,5 @@
 /**
- * The exchange registry, as the proxy tool meta_dex_lookup reads it.
+ * The exchange registry, as the proxy tool meta_evm_dex_lookup reads it.
  *
  * The reviewed table lives in this repository, registry/<network>.md, and its
  * served copy registry/<network>.json is checked in CI

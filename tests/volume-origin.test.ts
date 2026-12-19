@@ -9,7 +9,7 @@ import {
 } from '../src/mcp/volume-origin.js'
 import { readV2 } from './helpers/v2-reply.js'
 
-// The shell of trade_volume_origin around an in-memory graph port: each call
+// The shell of trade_evm_volume_origin around an in-memory graph port: each call
 // answers from a list written here. No server, no driver.
 
 const PONS = '0x39dbed3a2bd333467115de45665cc57f813c4571'
@@ -53,7 +53,7 @@ function harness(...batches: Array<Record<string, Reply>>) {
 
 const RETRY_HINT = /send the same call again once|try again|retry/i
 
-describe('trade_volume_origin: a read too big for one window', () => {
+describe('trade_evm_volume_origin: a read too big for one window', () => {
   const limits = [
     { code: 'facts_query_memory_limit', part: 'sealed' },
     { code: 'facts_query_cpu_limit', part: 'open' },
@@ -70,7 +70,7 @@ describe('trade_volume_origin: a read too big for one window', () => {
     expect(sent).toHaveLength(1)
     const { reply, body, detail } = readV2(result)
     // No window and no totals: the body's window is null, its sums empty, the token named in detail.
-    expect(reply).toMatchObject({ tool: 'trade_volume_origin', family: 'trade' })
+    expect(reply).toMatchObject({ tool: 'trade_evm_volume_origin', family: 'trade' })
     expect(body).toMatchObject({ window: null, sums: {} })
     expect(detail).toMatchObject({ token: PONS })
     expect(detail).not.toHaveProperty('totals_source')
@@ -92,7 +92,7 @@ describe('trade_volume_origin: a read too big for one window', () => {
   })
 })
 
-describe('trade_volume_origin: closed days and today', () => {
+describe('trade_evm_volume_origin: closed days and today', () => {
   it('asks for sealed_through and day_state', async () => {
     const { sent, deps } = harness({ window: [{ swaps: 0, wallets: 0, sealed_through: '2026-11-30' }] })
     await handleTradeVolumeOrigin({ network: 'robinhood', token: PONS }, deps)
@@ -128,7 +128,7 @@ describe('trade_volume_origin: closed days and today', () => {
   })
 })
 
-describe('trade_volume_origin: the description', () => {
+describe('trade_evm_volume_origin: the description', () => {
   it('carries the closed-day rule and the one-window rule, and no retry hint', () => {
     expect(TRADE_VOLUME_ORIGIN_DESCRIPTION).toContain('window.closed_through')
     expect(TRADE_VOLUME_ORIGIN_DESCRIPTION).toContain('today so far')

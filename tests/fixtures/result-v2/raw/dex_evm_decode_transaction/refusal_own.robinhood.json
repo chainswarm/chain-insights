@@ -1,0 +1,18 @@
+{
+  "tool": "dex_evm_decode_transaction",
+  "case": "refusal_own",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Supply network and tx_hash."
+      }
+    ],
+    "isError": true
+  }
+}

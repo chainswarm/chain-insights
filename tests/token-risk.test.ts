@@ -27,7 +27,7 @@ import { repoRoot } from './dex-registry.js'
 import { errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
 import { TOKEN_RISK_PLACES } from '../src/mcp/result/judgement.js'
 
-// aml_token_risk is built on the address answer: at most four batches of at
+// aml_evm_token_risk is built on the address answer: at most four batches of at
 // most 20 reads. No graph is reached: a fake answers each read by its id, in
 // the shape the graph server returns, and counts the batches it was sent.
 
@@ -247,7 +247,7 @@ const expectBudget = (sent: Batch[]) => {
   for (const batch of sent) expect(batch.queries.length).toBeLessThanOrEqual(BATCH_MEMBER_LIMIT)
 }
 
-describe('aml_token_risk: a token', () => {
+describe('aml_evm_token_risk: a token', () => {
   it('names the founder (the sending wallet), the factory by its registry name, the gas wallet and the pools', async () => {
     const { result, structured, sent } = await call()
     expect(result.isError).toBe(false)
@@ -560,7 +560,7 @@ describe('aml_token_risk: a token', () => {
   })
 })
 
-describe('aml_token_risk: who raises the word', () => {
+describe('aml_evm_token_risk: who raises the word', () => {
   const scam = { evidence: ['scam:APPROVAL_DRAINER'] }
   const cases: Array<[string, Record<string, Answer>, string, string | null, string | null]> = [
     ['a critical founder raises the token', { founder_node: [account(scam)] }, 'critical', 'founder', FOUNDER],
@@ -599,7 +599,7 @@ describe('aml_token_risk: who raises the word', () => {
   })
 })
 
-describe('aml_token_risk: a pool, a wallet, nothing', () => {
+describe('aml_evm_token_risk: a pool, a wallet, nothing', () => {
   it('reads what the node labels say: Pool wins over Token', () => {
     expect([['Address', 'Token', 'Pool'], ['Address', 'Token'], ['Address', 'Account'], []].map(askedAsOf)).toEqual([
       'pool',
@@ -744,7 +744,7 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
   })
 })
 
-describe('aml_token_risk: the answer', () => {
+describe('aml_evm_token_risk: the answer', () => {
   it('writes no hint, no summary, no verdict, and never the word suspect', async () => {
     const { result, structured } = await call(
       tokenAnswers({ node: [{ ...TOKEN_ROW, evidence: ['scam:FAKE_TOKEN'], judgements: ['suspect:FAKE_TOKEN'] }] }),
@@ -851,9 +851,9 @@ describe('aml_token_risk: the answer', () => {
   })
 
   it('is a listed local tool, and its description tells the host how to judge', () => {
-    expect(LOCAL_TOOL_NAMES.has('aml_token_risk')).toBe(true)
-    expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['aml_token_risk']).toEqual([...AML_TOKEN_RISK_ARGS])
-    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['aml_token_risk']).toBe(AML_TOKEN_RISK_DESCRIPTION)
+    expect(LOCAL_TOOL_NAMES.has('aml_evm_token_risk')).toBe(true)
+    expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['aml_evm_token_risk']).toEqual([...AML_TOKEN_RISK_ARGS])
+    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['aml_evm_token_risk']).toBe(AML_TOKEN_RISK_DESCRIPTION)
     expect(AML_TOKEN_RISK_DESCRIPTION).toContain(TOKEN_RISK_READING_RULE)
     for (const term of ['aml_address_risk', 'raised_by', 'never raise', 'pools_found', 'not_read', 'in full', 'tokens worth']) {
       expect(AML_TOKEN_RISK_DESCRIPTION).toContain(term)

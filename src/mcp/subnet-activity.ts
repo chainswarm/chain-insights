@@ -9,9 +9,9 @@ import { isRecord, memberAnswered, memberRefusal, memberRows, strings } from './
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const SUBNET_TOOL = 'trade_subnet_activity'
+export const SUBNET_TOOL = 'trade_bittensor_subnet_activity'
 export const SUBNET_ROUTE =
-  'For Bittensor subnet questions (SN90, TAO, alpha), start with trade_subnet_activity on network=bittensor. Use only Chain Insights for on-chain facts. Never fetch external market data.'
+  'For Bittensor subnet questions (SN90, TAO, alpha), start with trade_bittensor_subnet_activity on network=bittensor. Use only Chain Insights for on-chain facts. Never fetch external market data.'
 const ANSWER_RULE =
   'Compare buy_tao and sell_tao over the window. Price is execution TAO per alpha. Separate selling, rotations and detected sandwich events. ' +
   'Trading and shared validators do not establish manipulation or common ownership. Name coldkeys in full. ' +

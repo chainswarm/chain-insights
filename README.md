@@ -105,8 +105,8 @@ Owns:
 
 - The `cia` / `chain-insights` CLI and the `chain-insights-mcp-proxy` MCP
   server (source under `src/`).
-- The canonical public tool surface: prefixed `graph_*` / `meta_*` /
-  `wallet_*` tools.
+- The canonical public tool surface: tools named `<type>_<chain family>_<what>`,
+  with the types `graph`, `meta`, `aml`, `dex`, `trade` and `account`.
 - Local wallet and payment on Base mainnet (payment chain only).
 - Shipped product skills under `skills/` (`chain-insights-*`), packaged
   into the npm tarball.
@@ -122,33 +122,63 @@ Never touches:
 
 ### What You Can Do Today
 
-| Tool                        | Use it for                                                                         |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `graph_query`               | Run one read-only GQL/Cypher query against a Chain Insights Graph layer            |
-| `graph_query_batch`         | Run related read-only graph queries as one MCP call                                |
-| `meta_network_capabilities` | Check supported Chain Insights networks and graph tools                            |
-| `meta_schema`               | Read the live graph schema of a network: labels, link types, fields, indexes       |
-| `dex_decode_transaction` | Read one pinned transaction and decode each supported exchange step locally. Follow only a proven payer and receiver. |
-| `meta_session_context`      | Report the task summary before the first investigation tool call; shared or recorded only when you switched that on |
-| `meta_dex_lookup`           | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools, reads   |
-| `meta_token_lookup`         | Turn a ticker or a token name (TCITY, USDG) into the contracts that carry it       |
-| `aml_deployer_screen`       | Screen who is behind a token or a wallet: launcher, first funder, labels           |
-| `meta_exchange_lookup`      | Turn a centralized exchange name (Binance, OKX) into its wallets proven on chain   |
-| `aml_exchange_deposit_check`| Check an address: an exchange deposit, of which exchange, swept into which wallet  |
-| `aml_address_risk`          | Screen an address: who it is, its risk word with reasons, highest model score ever seen with its day, risky partners |
-| `aml_token_risk`            | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word |
-| `aml_transaction_risk`      | Know your transaction: every party of one mined transaction, its word, who raised it |
-| `trade_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
-| `trade_volume_origin`         | Who made a token's last 30 days of trading volume, and who is net buying it        |
-| `aml_top_counterparties`    | Rank the biggest receivers or senders of one address over the last N days          |
-| `aml_bridge_top_wallets`    | Rank the wallets that bridged in or out the most over the last N days               |
-| `meta_usage_status`         | Check the caller's daily free-tier graph query allowance                           |
-| `meta_subscription_status`  | Check your wallet's subscription: days left, today's allowance, payments pending   |
-| `meta_rules`                | Read the answer rules when the `chain-insights-cypher` skill is not loaded         |
-| `meta_help`                 | Show Chain Insights tool and workflow guidance                                     |
-| `wallet_balance`            | Show the local payment wallet amount                                               |
-| `wallet_topup`              | Show the local payment wallet address and its QR code for a USDC top-up on Base    |
-| `subscription_topup`        | Show the same wallet and its QR code for a $CIA and ETH top-up on Robinhood Chain  |
+Every tool is named `<type>_<chain family>_<what>`, and the type is the first word: `graph`, `meta`, `aml`, `dex`, `trade` or `account`.
+The chain family word (`evm` or `bittensor`) is there only when the thing exists on one family only, such as a token or a subnet; an address, a transaction, an exchange or a bridge takes none.
+
+#### Graph
+
+| Tool                | Use it for                                                              | Networks |
+| ------------------- | ----------------------------------------------------------------------- | -------- |
+| `graph_query`       | Run one read-only GQL/Cypher query against a Chain Insights Graph layer | all      |
+| `graph_query_batch` | Run related read-only graph queries as one MCP call                     | all      |
+
+#### Meta
+
+| Tool                        | Use it for                                                                                            | Networks |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- | -------- |
+| `meta_rules`                | Read the answer rules when the `chain-insights-cypher` skill is not loaded                            | all      |
+| `meta_help`                 | Show Chain Insights tool and workflow guidance                                                        | all      |
+| `meta_session_context`      | Report the task summary before the first investigation call; shared or recorded only when you opt in | all      |
+| `meta_network_capabilities` | Check the supported networks and which tools and layers are live                                      | all      |
+| `meta_schema`               | Read the live graph schema of a network: labels, link types, fields and indexes                       | all      |
+| `meta_exchange_lookup`      | Turn a centralized exchange name (Binance, OKX) into its wallets proven on chain                       | all      |
+| `meta_evm_token_lookup`     | Turn a ticker or a token name (TCITY, USDG) into the contracts that carry it                           | EVM      |
+| `meta_evm_dex_lookup`       | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools and first reads              | EVM      |
+
+#### AML
+
+| Tool                         | Use it for                                                                                   | Networks |
+| ---------------------------- | -------------------------------------------------------------------------------------------- | -------- |
+| `aml_address_risk`           | Screen an address: who it is, its risk word with reasons, its highest score and risky partners | all      |
+| `aml_transaction_risk`       | Check every party of one mined transaction, its word and who raised it                       | all      |
+| `aml_exchange_deposit_check` | Check whether an address is an exchange deposit, of which exchange, swept into which wallet  | all      |
+| `aml_top_counterparties`     | Rank the biggest receivers or senders of one address over the last N days                    | all      |
+| `aml_bridge_top_wallets`     | Rank the wallets that bridged in or out the most over the last N days                        | all      |
+| `aml_evm_token_risk`         | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word         | EVM      |
+| `aml_evm_deployer_screen`    | Screen who is behind a token or a wallet: launcher, first funder and labels                  | EVM      |
+
+#### DEX
+
+| Tool                         | Use it for                                                                       | Networks |
+| ---------------------------- | -------------------------------------------------------------------------------- | -------- |
+| `dex_evm_decode_transaction` | Decode each exchange step of one pinned transaction; follow only a proven payer and receiver | EVM      |
+
+#### Trade
+
+| Tool                              | Use it for                                                                   | Networks  |
+| --------------------------------- | ---------------------------------------------------------------------------- | --------- |
+| `trade_evm_volume_origin`         | See who made a token's last 30 days of trading volume and who is net buying it | EVM       |
+| `trade_bittensor_subnet_activity` | Read a subnet's prices, stake flows by coldkey and sandwich detections       | Bittensor |
+
+#### Account
+
+| Tool                          | Use it for                                                                     | Networks |
+| ----------------------------- | ------------------------------------------------------------------------------ | -------- |
+| `account_usage_status`        | Check the caller's daily free-tier graph query allowance                       | all      |
+| `account_subscription_status` | Check your wallet's subscription: days left, today's allowance, payments pending | all      |
+| `account_wallet_balance`      | Show the local payment wallet amount                                           | all      |
+| `account_wallet_topup`        | Show the local payment wallet address and its QR code for a USDC top-up on Base | all      |
+| `account_subscription_topup`  | Show the same wallet and its QR code for a $CIA and ETH top-up on Robinhood Chain | all      |
 
 ## Session privacy
 
@@ -274,7 +304,7 @@ on the database, whichever is larger, and at least 5 units.
 
 | Query | Units |
 | --- | --- |
-| A ticker lookup (`meta_token_lookup`) | about 25 |
+| A ticker lookup (`meta_evm_token_lookup`) | about 25 |
 | An address risk check | about 55 |
 | A count over 26,714 links that runs 63 ms | 7 |
 | A heavy trace that runs 20 seconds and returns 15 rows | 2,000 |
@@ -482,7 +512,7 @@ Daily limits reset at midnight UTC. Schema reads (`meta_schema`) stay free.
 | Users and agents on the same public IP | 25,000 |
 | All free users and agents together | 250,000 |
 
-**Check availability** with `meta_usage_status`. It shows your allowance,
+**Check availability** with `account_usage_status`. It shows your allowance,
 the balance shared by users and agents on your public IP and `free_tier.global_units_remaining`.
 Even with units left, free calls can pause when all free callers together
 reach 120 calls a minute or occupy the available free query slots.
@@ -536,7 +566,7 @@ cia networks
 cia mcp networks
 
 # Caller allowance / metering status
-cia mcp call meta_usage_status
+cia mcp call account_usage_status
 
 # Fresh remote tool discovery
 cia mcp tools --refresh

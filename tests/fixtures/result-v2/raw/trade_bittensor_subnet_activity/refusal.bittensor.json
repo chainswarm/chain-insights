@@ -1,0 +1,20 @@
+{
+  "tool": "trade_bittensor_subnet_activity",
+  "case": "refusal",
+  "network": "bittensor",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "bittensor",
+    "subnet": "SN90",
+    "hours": 1000
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool trade_bittensor_subnet_activity: Too big: expected number to be <=168 at hours"
+      }
+    ],
+    "isError": true
+  }
+}

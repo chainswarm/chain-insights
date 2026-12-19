@@ -1,5 +1,5 @@
 {
-  "note": "The graph_expand node reads and the aml_deployer_screen batch of chain-insights 0.82.0, written from main before the ROUTED_TO change. A lane with no ROUTED_TO must send these, byte for byte. Since 0.93.6 each node read also asks for the card marks of both card forms (card_version, is_malicious, categories, case_judgements beside the three flags).",
+  "note": "The graph_expand node reads and the aml_evm_deployer_screen batch of chain-insights 0.82.0, written from main before the ROUTED_TO change. A lane with no ROUTED_TO must send these, byte for byte. Since 0.93.6 each node read also asks for the card marks of both card forms (card_version, is_malicious, categories, case_judgements beside the three flags).",
   "flows": [
     {
       "address": "0x04911a118f11c75667e4d0dfb8e640af5a353550",

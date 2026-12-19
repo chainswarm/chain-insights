@@ -228,11 +228,11 @@ function lazyGraphSession(name: string) {
 
 /**
  * The proxy's risk tools, run with the CLI's own graph session:
- * aml_address_risk and aml_token_risk. Every argument is checked before the
+ * aml_address_risk and aml_evm_token_risk. Every argument is checked before the
  * session opens.
  */
 async function runRiskToolCli(
-  tool: 'aml_address_risk' | 'aml_token_risk',
+  tool: 'aml_address_risk' | 'aml_evm_token_risk',
   args: { network: unknown; address: unknown; surroundings?: unknown }
 ): Promise<McpTextResult> {
   const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
@@ -437,7 +437,7 @@ function addVolumeOriginWorkflowCommand(parent: Command, networksCommand: string
 function addRiskWorkflowCommand(
   parent: Command,
   networksCommand: string,
-  tool: 'aml_address_risk' | 'aml_token_risk'
+  tool: 'aml_address_risk' | 'aml_evm_token_risk'
 ): void {
   const address = tool === 'aml_address_risk'
   parent.addCommand(
@@ -527,7 +527,7 @@ program
 const workflowCommand = program.command('workflow').description('Run a high-level CIA workflow')
 
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_address_risk')
-addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_token_risk')
+addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_evm_token_risk')
 addTransactionRiskWorkflowCommand(workflowCommand, 'cia networks')
 addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
 workflowCommand.addCommand(
@@ -1338,7 +1338,7 @@ mcpCommand.addCommand(
         assertPublicMcpToolName(tool)
         validatePublicMcpToolArguments(tool, args)
 
-        if (tool === 'wallet_balance') {
+        if (tool === 'account_wallet_balance') {
           const { getWalletBalanceText } = await import('./wallet/tools.js')
           console.log(await getWalletBalanceText())
           return
@@ -1380,7 +1380,7 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'meta_dex_lookup') {
+        if (tool === 'meta_evm_dex_lookup') {
           // The proxy's local tool, run here with the CLI's own graph session.
           const { handleMetaDexLookup } = await import('./mcp/dex-tool.js')
           const { loadRegistry } = await import('./mcp/dex-registry.js')
@@ -1404,7 +1404,7 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'meta_token_lookup') {
+        if (tool === 'meta_evm_token_lookup') {
           // The proxy's local tool, run here with the CLI's own graph session.
           const { handleMetaTokenLookup } = await import('./mcp/token-lookup.js')
           const { metaTokenLookupArgs } = await import('./mcp/call-args.js')
@@ -1422,7 +1422,7 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'aml_deployer_screen') {
+        if (tool === 'aml_evm_deployer_screen') {
           // The proxy's local tool, run here with the CLI's own graph session.
           const { handleAmlDeployerScreen } = await import('./mcp/deployer-screen.js')
           type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
@@ -1517,9 +1517,9 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'trade_subnet_activity') return runSubnetCli(args, opts.json)
+        if (tool === 'trade_bittensor_subnet_activity') return runSubnetCli(args, opts.json)
 
-        if (tool === 'trade_volume_origin') {
+        if (tool === 'trade_evm_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.
           const result = await runVolumeOriginCli({
             network: args['network'],
@@ -1545,7 +1545,7 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'aml_address_risk' || tool === 'aml_token_risk') {
+        if (tool === 'aml_address_risk' || tool === 'aml_evm_token_risk') {
           // The proxy's local tool, run here with the CLI's own graph session.
           const surroundings = args['surroundings']
           const result = await runRiskToolCli(tool, {
@@ -1567,13 +1567,13 @@ mcpCommand.addCommand(
 
         if (tool === 'meta_help') {
           console.log(
-            'Graph tools: graph_query and graph_query_batch. Metadata and payment tools: meta_* and wallet_balance.'
+            'Graph tools: graph_query and graph_query_batch. Metadata tools: meta_*. Account and payment tools: account_*.'
           )
           return
         }
 
         await withGraphMcpClient('chain-insights-cli-call', async (client, config) => {
-          if (tool === 'meta_usage_status') {
+          if (tool === 'account_usage_status') {
             try {
               const result = await client.callTool({ name: 'usage_status', arguments: {} })
               printMcpTextContent(
@@ -1594,7 +1594,7 @@ mcpCommand.addCommand(
             }
             return
           }
-          if (tool === 'meta_subscription_status') {
+          if (tool === 'account_subscription_status') {
             try {
               // The server reads the wallet from the proof header; only an
               // older server whose schema requires `wallet` is sent it.

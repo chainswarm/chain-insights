@@ -1,13 +1,13 @@
 ---
 name: chain-insights-subnet
-door: trade_subnet_activity
+door: trade_bittensor_subnet_activity
 description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation and sandwich trading.
 ---
 
 # Investigate a Bittensor subnet
 
 Load `chain-insights-cypher` first and follow its session context rule.
-Call `meta_session_context` once first. Start the investigation with `trade_subnet_activity`. Use network `bittensor`,
+Call `meta_session_context` once first. Start the investigation with `trade_bittensor_subnet_activity`. Use network `bittensor`,
 the user's subnet name or number as `subnet`, and `hours` (default 24,
 one week 168, maximum 168). Use `end_timestamp` in epoch milliseconds
 for an exclusive historical end. For example, for KubeTEE over six hours:

@@ -140,7 +140,7 @@ export interface WalletBalanceFacts {
 
 export interface WalletBalanceResult {
   schema: 'chain-insights.result.v1'
-  tool: 'wallet_balance'
+  tool: 'account_wallet_balance'
   hint: null
   facts: {
     wallet: WalletBalanceFacts
@@ -489,7 +489,7 @@ export async function getWalletBalanceResult(
   ])
   return {
     schema: 'chain-insights.result.v1',
-    tool: 'wallet_balance',
+    tool: 'account_wallet_balance',
     hint: null,
     facts: {
       wallet: {

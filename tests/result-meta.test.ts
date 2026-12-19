@@ -19,9 +19,9 @@ const META_TOOLS: MetaTool[] = [
   'meta_help',
   'meta_network_capabilities',
   'meta_session_context',
-  'meta_dex_lookup',
+  'meta_evm_dex_lookup',
   'meta_exchange_lookup',
-  'meta_token_lookup',
+  'meta_evm_token_lookup',
 ]
 const recordings = rawRecordings().filter((rec) => (META_TOOLS as string[]).includes(rec.tool))
 
@@ -93,17 +93,17 @@ describe('meta tools: the text tools keep plain text', () => {
 })
 
 describe('meta tools: a catalogue', () => {
-  it('meta_dex_lookup: family meta, kind catalogue, the candidates, the registry version in source.version', () => {
-    const reply = replyOf('meta_dex_lookup/found.robinhood.json')
+  it('meta_evm_dex_lookup: family meta, kind catalogue, the candidates, the registry version in source.version', () => {
+    const reply = replyOf('meta_evm_dex_lookup/found.robinhood.json')
     expect(reply).toMatchObject({ family: 'meta', found: true, body: { kind: 'catalogue', matched: true } })
     expect(body(reply).candidates).toEqual(expect.any(Array))
     expect((body(reply).source as Json).version).toMatch(/^\d+$/)
     expect((body(reply).detail as Json).match).toMatchObject({ dex: 'aero' })
   })
 
-  it('meta_token_lookup: the next candidates are a next read with offset, never a cursor', () => {
-    const reply = replyOf('meta_token_lookup/found.robinhood.json')
-    expect(reply.next).toEqual([expect.objectContaining({ tool: 'meta_token_lookup', arguments: expect.objectContaining({ offset: 15 }) })])
+  it('meta_evm_token_lookup: the next candidates are a next read with offset, never a cursor', () => {
+    const reply = replyOf('meta_evm_token_lookup/found.robinhood.json')
+    expect(reply.next).toEqual([expect.objectContaining({ tool: 'meta_evm_token_lookup', arguments: expect.objectContaining({ offset: 15 }) })])
     expect(reply.page).toMatchObject({ cursor: null })
   })
 

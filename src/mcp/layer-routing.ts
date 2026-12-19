@@ -71,7 +71,7 @@ export const ROUTING_NOT_SERVED =
 
 /**
  * The level rule, in one sentence. The descriptions of graph_query and
- * meta_dex_lookup carry it word for word, so a host that loads no skill reads
+ * meta_evm_dex_lookup carry it word for word, so a host that loads no skill reads
  * it, and every skill that teaches the levels repeats it
  * (tests/host-parity.test.ts).
  */

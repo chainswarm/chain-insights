@@ -6,9 +6,9 @@
  *   tool                        kind        candidates
  *   meta_schema                 catalogue   one per layer
  *   meta_network_capabilities   catalogue   one per network
- *   meta_dex_lookup             catalogue   the exchanges
+ *   meta_evm_dex_lookup             catalogue   the exchanges
  *   meta_exchange_lookup        catalogue   the exchanges
- *   meta_token_lookup           catalogue   the contracts of a symbol
+ *   meta_evm_token_lookup           catalogue   the contracts of a symbol
  *   meta_rules, meta_help       text        their text, also as the text block
  *   meta_session_context        state       shared, setting, mining
  *
@@ -52,9 +52,9 @@ export type MetaTool =
   | 'meta_help'
   | 'meta_network_capabilities'
   | 'meta_session_context'
-  | 'meta_dex_lookup'
+  | 'meta_evm_dex_lookup'
   | 'meta_exchange_lookup'
-  | 'meta_token_lookup'
+  | 'meta_evm_token_lookup'
 
 function source(name: string, version: string | null, recordedOn: string | null, cached: boolean | null): Json {
   return { name, version, recorded_on: recordedOn, cached }
@@ -224,7 +224,7 @@ const sessionContext: ToolBuilder = {
 }
 
 // ---------------------------------------------------------------------------
-// meta_token_lookup
+// meta_evm_token_lookup
 
 export const TOKEN_LOOKUP_PLACES = {
   schema: 'dropped',
@@ -248,9 +248,9 @@ const tokenLookup: ToolBuilder = {
     const candidates = records(raw.candidates)
     const network = networkOf(ctx.tool, raw, ctx.arguments)
     const nextOffset = readCount(raw.next_offset)
-    const verdict = rawOutcome('meta_token_lookup', { structuredContent: raw })
+    const verdict = rawOutcome('meta_evm_token_lookup', { structuredContent: raw })
     return reply(
-      replyOf('meta_token_lookup', {
+      replyOf('meta_evm_token_lookup', {
         network,
         found: verdict.case === 'found' ? true : verdict.case === 'not_found' ? false : null,
         through_block: null,
@@ -259,7 +259,7 @@ const tokenLookup: ToolBuilder = {
         next:
           nextOffset === null
             ? []
-            : [{ tool: 'meta_token_lookup', arguments: { network, symbol: raw.query, offset: nextOffset }, why: 'The next candidates of the same symbol.' }],
+            : [{ tool: 'meta_evm_token_lookup', arguments: { network, symbol: raw.query, offset: nextOffset }, why: 'The next candidates of the same symbol.' }],
         page: pageOf(candidates.length, readCount(raw.match_count), raw.truncated === true),
         hint: text(raw.hint),
         body: {
@@ -275,7 +275,7 @@ const tokenLookup: ToolBuilder = {
 }
 
 // ---------------------------------------------------------------------------
-// meta_dex_lookup, meta_exchange_lookup
+// meta_evm_dex_lookup, meta_exchange_lookup
 
 export const DEX_LOOKUP_PLACES = {
   schema: 'dropped',
@@ -344,9 +344,9 @@ export const META_BUILDERS: Record<MetaTool, ToolBuilder> = {
   meta_help: textTool,
   meta_network_capabilities: capabilities,
   meta_session_context: sessionContext,
-  meta_dex_lookup: registryLookup(DEX_LOOKUP_PLACES),
+  meta_evm_dex_lookup: registryLookup(DEX_LOOKUP_PLACES),
   meta_exchange_lookup: registryLookup(EXCHANGE_LOOKUP_PLACES),
-  meta_token_lookup: tokenLookup,
+  meta_evm_token_lookup: tokenLookup,
 }
 
 /** The reply of one call of a meta tool. Pure. */

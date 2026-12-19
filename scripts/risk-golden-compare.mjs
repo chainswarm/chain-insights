@@ -1,12 +1,12 @@
 // The pure part of the risk golden runner (scripts/risk-golden.mjs): what one
-// answer of aml_address_risk, aml_token_risk, trade_volume_origin or
+// answer of aml_address_risk, aml_evm_token_risk, trade_evm_volume_origin or
 // aml_transaction_risk says, and
 // whether it meets the expect block of its golden case. No read, no network: the unit test
 // tests/risk-golden-compare.test.ts holds it.
 
 /**
  * The kinds of a golden set: address asks aml_address_risk, pool and token
- * aml_token_risk, volume trade_volume_origin, transaction aml_transaction_risk.
+ * aml_evm_token_risk, volume trade_evm_volume_origin, transaction aml_transaction_risk.
  */
 export const GOLDEN_KINDS = /** @type {const} */ (['address', 'pool', 'token', 'volume', 'transaction'])
 

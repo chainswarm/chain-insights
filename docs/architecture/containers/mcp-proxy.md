@@ -19,7 +19,7 @@ Exposes Chain Insights investigation tools to AI agents through stdio MCP transp
 
 ## Data Flow
 
--> graphMcp: Proxies `graph_query` and `graph_query_batch`; the backend's own `network_capabilities` and `usage_status` are read behind `meta_network_capabilities` and `meta_usage_status`, never exposed by name
+-> graphMcp: Proxies `graph_query` and `graph_query_batch`; the backend's own `network_capabilities` and `usage_status` are read behind `meta_network_capabilities` and `account_usage_status`, never exposed by name
 -> mcp-proxy.jsonl: Writes runtime logs (tool calls, topology queries, errors, durations)
 
 ## Invariants

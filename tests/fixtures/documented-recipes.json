@@ -467,7 +467,7 @@
       "layer": "topology",
       "expect_rows": true,
       "shape": "route",
-      "description": "The pools of an exchange by one factory (skill chain-insights-dex, reference R3, and the pool read of meta_dex_lookup): the :Pool contracts the Aero concentrated-liquidity factory deployed, ranked by lifetime volume. Anchored on the factory, so it is admitted on any lane and answers in under 100 ms, however far behind the exchange family is; the factory comes from registry/robinhood.json.",
+      "description": "The pools of an exchange by one factory (skill chain-insights-dex, reference R3, and the pool read of meta_evm_dex_lookup): the :Pool contracts the Aero concentrated-liquidity factory deployed, ranked by lifetime volume. Anchored on the factory, so it is admitted on any lane and answers in under 100 ms, however far behind the exchange family is; the factory comes from registry/robinhood.json.",
       "features": [
         "address-predicate",
         "inline-property-map",
@@ -482,7 +482,7 @@
       "layer": "topology",
       "expect_rows": true,
       "shape": "levels",
-      "description": "The pools of an exchange by one factory on a lane with the levels (skill chain-insights-dex, reference R3L, and the pool read of meta_dex_lookup there): a pool has no address totals on that lane, so the :Pool contracts the Aero concentrated-liquidity factory deployed are ranked by the USD sold into each on its SWAPPED links, with the swap count. A pool nobody swapped in is left out. Anchored on the factory.",
+      "description": "The pools of an exchange by one factory on a lane with the levels (skill chain-insights-dex, reference R3L, and the pool read of meta_evm_dex_lookup there): a pool has no address totals on that lane, so the :Pool contracts the Aero concentrated-liquidity factory deployed are ranked by the USD sold into each on its SWAPPED links, with the swap count. A pool nobody swapped in is left out. Anchored on the factory.",
       "features": [
         "address-predicate",
         "inline-property-map",
@@ -497,7 +497,7 @@
       "query": "USE topology MATCH (a:Address {address: \"0x72e46c9edf828002fdbfdd0952419790576c0f18\"}) RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels, a.is_contract AS is_contract LIMIT 1",
       "layer": "topology",
       "expect_rows": true,
-      "description": "One registry contract read by its address (the contract read of meta_dex_lookup): the Aero router is confirmed when the graph shows it as a contract. One member per factory, manager and router of the exchange, in one batch with Head and the pools read.",
+      "description": "One registry contract read by its address (the contract read of meta_evm_dex_lookup): the Aero router is confirmed when the graph shows it as a contract. One member per factory, manager and router of the exchange, in one batch with Head and the pools read.",
       "features": [
         "address-predicate",
         "inline-property-map"
@@ -523,7 +523,7 @@
       "layer": "topology",
       "expect_rows": true,
       "shape": "levels",
-      "description": "The traders at one pool on a lane with the levels (skills chain-insights-dex, reference R4L, and chain-insights-dex-gauge, and the trader read of meta_dex_lookup there): on that lane a pool transaction is not on FLOWED_TO, so nothing flows into a pool. The traders of the busiest Aero pool are on its SWAPPED links, ranked by the USD each sold into it.",
+      "description": "The traders at one pool on a lane with the levels (skills chain-insights-dex, reference R4L, and chain-insights-dex-gauge, and the trader read of meta_evm_dex_lookup there): there, a pool transaction is not on FLOWED_TO, so nothing flows into a pool. The traders of the busiest Aero pool are on its SWAPPED links, ranked by the USD each sold into it.",
       "features": [
         "address-predicate",
         "inline-property-map",

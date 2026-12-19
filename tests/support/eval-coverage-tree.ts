@@ -14,7 +14,7 @@ export const sample = {
   name: 'sample',
   tags: ['plan-only'],
   execution: { prompt: 'Plan a graph_query on Robinhood' },
-  graders: [call('wallet_balance')],
+  graders: [call('account_wallet_balance')],
 }
 
 export function smallTree() {
@@ -28,7 +28,7 @@ export function smallTree() {
   }
   put(
     'src/mcp/proxy.ts',
-    `export const LOCAL_TOOL_NAMES = new Set(['meta_dex_lookup','meta_help','view','wallet_balance','wallet_topup','subscription_topup','meta_usage_status','meta_subscription_status'])
+    `export const LOCAL_TOOL_NAMES = new Set(['meta_evm_dex_lookup','meta_help','view','account_wallet_balance','account_wallet_topup','account_subscription_topup','account_usage_status','account_subscription_status'])
  export const APP_ONLY_LOCAL_TOOL_NAMES = new Set(['view'])`
   )
   put(
@@ -37,7 +37,7 @@ export function smallTree() {
   )
   put('src/mcp/families.json', { families: [{ name: 'money', layers: ['flows'] }] })
   const skill = 'skills/chain-insights-test/SKILL.md'
-  put(skill, 'door: meta_help, meta_dex_lookup')
+  put(skill, 'door: meta_help, meta_evm_dex_lookup')
   put('skills/chain-insights-test/more/info.md', 'graph_query_batch')
   const caseFile = 'plugin/evals/sample/case.yaml'
   put(caseFile, sample)

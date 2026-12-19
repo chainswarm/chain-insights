@@ -177,7 +177,7 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(result.status).toBe(1)
     // An error is one line on stderr: the code, the argument it names, and the tool's own words.
     expect(result.stderr.trim().split('\n')).toEqual([
-      'invalid_argument (address): address is required: 0x plus 40 hex characters. A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.',
+      'invalid_argument (address): address is required: 0x plus 40 hex characters. A name or a ticker is not an address: call meta_evm_token_lookup or meta_exchange_lookup first.',
     ])
     expect(result.stdout).toBe('')
   })

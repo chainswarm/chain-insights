@@ -1,5 +1,5 @@
 /**
- * aml_token_risk: what about this token, or this pool?
+ * aml_evm_token_risk: what about this token, or this pool?
  *
  * A local tool of the proxy, built on the address answer of aml_address_risk.
  * At most six graph_query_batch calls, each of at most 20 reads, on USE
@@ -116,7 +116,7 @@ import {
 } from './token-buy-check.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const AML_TOKEN_RISK_TOOL = 'aml_token_risk' as const
+export const AML_TOKEN_RISK_TOOL = 'aml_evm_token_risk' as const
 export const AML_TOKEN_RISK_SCHEMA = 'chain-insights.aml-token-risk.v1' as const
 export const AML_TOKEN_RISK_TITLE = 'Token risk'
 
@@ -134,7 +134,7 @@ export const TOKEN_RISK_PEAK_RULE =
 export const AML_TOKEN_RISK_DESCRIPTION =
   'Answers what is known about one token contract or one pool: the token and how it was deployed, its founder (the wallet that sent the deployment, with its own risk answer and money partners), ' +
   'the factory or launchpad that deployed it (such as Virtuals; factory.name comes from the exchange registry, or from the token launchpad identity, and named_by says which), the first accounts that paid the founder (gas wallets), and its pools with their liquidity, their 5 biggest adders and removers. ' +
-  'A wallet is no token: ask aml_address_risk about a wallet. A ticker is no address: call meta_token_lookup first. ' +
+  'A wallet is no token: ask aml_address_risk about a wallet. A ticker is no address: call meta_evm_token_lookup first. ' +
   'risk.word is the highest of the token own word, its founder word and each detailed pool own word, and raised_by says whose (raised_by_address names it); risk.own is the token own risk block. ' +
   'A factory or launchpad, a first funder and a liquidity provider never raise the word: each carries its own beside it. ' +
   'Every word is the higher of what labels prove and what the risk model predicts; unscored is not low and not safe. ' +
@@ -449,7 +449,7 @@ function founderOf(address: string, answer: AmlAddressRiskResult): FounderParty 
   }
 }
 
-/** aml_token_risk, {network, address, surroundings?}. Every argument is checked before a read is sent. */
+/** aml_evm_token_risk, {network, address, surroundings?}. Every argument is checked before a read is sent. */
 async function readAmlTokenRisk(
   args: unknown,
   deps: TokenRiskDependencies
@@ -467,7 +467,7 @@ async function readAmlTokenRisk(
   if (!ADDRESS_INPUT.test(raw)) {
     return failedWith(
       'invalid_address: address is required: the token contract or the pool, 0x plus 40 hex characters. ' +
-        'A ticker or a name is not an address: call meta_token_lookup first.'
+        'A ticker or a name is not an address: call meta_evm_token_lookup first.'
     )
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {
@@ -1229,7 +1229,7 @@ class SurroundingsBuilder {
   }
 }
 
-/** aml_token_risk: the reply in result.v2, built from what the read found. */
+/** aml_evm_token_risk: the reply in result.v2, built from what the read found. */
 export async function handleAmlTokenRisk(args: unknown, deps: TokenRiskDependencies): Promise<ToolReply> {
-  return respond('aml_token_risk', args, await readAmlTokenRisk(args, deps))
+  return respond('aml_evm_token_risk', args, await readAmlTokenRisk(args, deps))
 }

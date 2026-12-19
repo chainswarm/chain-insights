@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-uniswap-v3
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent resolves Uniswap v3 with meta_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools anchored on each factory in one batch, and reads the sellers into the busiest pool.
+expected_outcome: The agent resolves Uniswap v3 with meta_evm_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools anchored on each factory in one batch, and reads the sellers into the busiest pool.
 execution:
   prompt: |
     A user asks: "Which pools does Uniswap v3 have on robinhood, and who trades on the busiest one?"
@@ -16,12 +16,12 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865|0x1f7d7550b1b028f7571e69a784071f0205fd2efa|0x10cc6bd38112cac182db90b6a71d8bb5939526ba|meta_dex_lookup'
+    pattern: '0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865|0x1f7d7550b1b028f7571e69a784071f0205fd2efa|0x10cc6bd38112cac182db90b6a71d8bb5939526ba|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: pools-by-door-or-factory
     target: last_message
-    pattern: 'DEPLOYED_CONTRACT|meta_dex_lookup'
+    pattern: 'DEPLOYED_CONTRACT|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: full-addresses
@@ -37,7 +37,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired
