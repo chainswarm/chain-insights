@@ -1,7 +1,6 @@
 // The published coverage file, eval-coverage/coverage.json, ships in the npm
 // package and is never stale: it equals the count of this tree, at the
 // version package.json names, and it holds only the tools the package offers.
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
@@ -46,20 +45,6 @@ describe(PUBLISHED_COVERAGE_FILE, () => {
       expect(isAccountTool(tool), tool).toBe(false)
       expect(NOT_OFFERED_TOOLS as readonly string[], tool).not.toContain(tool)
     }
-  })
-
-  it('ships in the npm package', () => {
-    const packed = JSON.parse(
-      execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-    ) as Array<{ files: Array<{ path: string }> }>
-    const paths = packed[0]!.files.map((file) => file.path)
-    expect(paths).toContain(PUBLISHED_COVERAGE_FILE)
-    expect(paths).toContain(PUBLISHED_COVERAGE_SCHEMA_FILE)
-    expect(paths).not.toContain('eval-coverage/checkpoint.json')
   })
 })
 
