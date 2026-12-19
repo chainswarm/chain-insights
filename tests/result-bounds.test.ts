@@ -9,6 +9,7 @@ import * as z from 'zod'
 import { describe, expect, it } from 'vitest'
 import { INVESTIGATION_TOOLS, TOOL_FAMILY } from '../src/mcp/result/core.js'
 import { RULE_KINDS, schemaRules, tolerantOf, type Rule } from './helpers/schema-bounds.js'
+import { TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
 import { NO_PAGE, sampleBody, sampleReply } from './helpers/result-samples.js'
 
 const root = join(import.meta.dirname, '..')
@@ -243,6 +244,50 @@ const ROWS: Record<string, Row> = {
   'coreShape.error_detail#nullable': COMPOSITE,
 }
 
+/**
+ * The whole list of each closed list, and the source of each pattern, written
+ * out here: a list given one more word, or a pattern made wider, fails even
+ * when the row's one value outside is still refused.
+ */
+const TOOLS_23 = [
+  'graph_query', 'graph_query_batch', 'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities',
+  'meta_session_context', 'meta_dex_lookup', 'meta_exchange_lookup', 'meta_token_lookup', 'aml_address_risk',
+  'aml_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_deployer_screen', 'trade_volume_origin',
+  'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_subnet_activity', 'aml_top_counterparties',
+  'aml_bridge_top_wallets', 'dex_decode_transaction',
+]
+const SET_BY_5 = ['rules', 'model', 'both', 'mark', 'none']
+const CODE_SOURCE = '^[a-z][a-z0-9_]*$'
+const PINS: Record<string, readonly string[] | string> = {
+  'MeaningSchema#enum': ['address', 'amount_usd', 'amount_token', 'time', 'label', 'count', 'number', 'block', 'hash', 'text', 'unknown'],
+  'ColumnSchema.source#enum': ['server', 'cia'],
+  'NotReadSchema.code#pattern': CODE_SOURCE,
+  'NextSchema.tool#enum': TOOLS_23,
+  'PageSchema.cursor#pattern': '^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$',
+  'PageSchema.handle#enum': ['local', 'resource', 'none'],
+  'PageSchema.raw_sha256#pattern': '^[0-9a-f]{64}$',
+  'ErrorDetailSchema.code#pattern': CODE_SOURCE,
+  'ErrorDetailSchema.class#enum': ['refused', 'killed', 'capacity', 'failed', 'unknown'],
+  'QueryResultBodySchema.columns_source#enum': ['server', 'none'],
+  'QueryMemberSchema.columns_source#enum': ['server', 'none'],
+  'RiskWordSchema.value#enum': ['critical', 'high', 'medium', 'low', 'unscored', 'unknown'],
+  'RiskWordSchema.set_by#enum': SET_BY_5,
+  'ExchangeRoleWordSchema.set_by#enum': SET_BY_5,
+  'ReasonSchema.standing#enum': ['proven', 'reported', 'predicted', 'unknown'],
+  'SubjectSchema.kind#enum': ['address', 'token', 'transaction', 'deployer'],
+}
+
+/** The pinned list of an enum, or the source of a pattern, as the schema holds it now. */
+function heldNow(rule: Rule): readonly string[] | string | null {
+  const def = (rule.node as unknown as { _zod: { def: { entries?: Record<string, string>; checks?: Array<{ _zod: { def: { format?: string; pattern?: RegExp } } }> } } })._zod.def
+  if (rule.kind === 'enum') return Object.values(def.entries ?? {})
+  if (rule.kind === 'pattern') {
+    const check = (def.checks ?? []).find((item) => item._zod.def.format === 'regex')
+    return check?._zod.def.pattern?.source ?? null
+  }
+  return null
+}
+
 // The rules of each tool's own schema: the same five, one row each per tool.
 for (const tool of INVESTIGATION_TOOLS) {
   const other = INVESTIGATION_TOOLS.find((name) => TOOL_FAMILY[name] !== TOOL_FAMILY[tool]) ?? 'graph_query'
@@ -283,6 +328,10 @@ function prove(rule: Rule, row: Row): string | null {
     }
     case 'value':
       if (row.tolerant !== rule.tolerant) return `tolerant ${String(rule.tolerant)}, row says ${String(row.tolerant)}`
+      if (rule.kind === 'literal') {
+        const values = (rule.node as unknown as { _zod: { def: { values: unknown[] } } })._zod.def.values
+        if (values.length !== 1 || values[0] !== row.inside) return `the literal holds ${JSON.stringify(values)}`
+      }
       return ok(row.inside) && !ok(row.outside) ? null : 'the value just outside passes, or the one inside fails'
     case 'strict':
       return rule.kind === 'strict' && hasUnrecognizedKey(rule.node) ? null : 'a stray key passes'
@@ -321,7 +370,9 @@ describe('every rule of the result schemas has a row, and each row proves its ru
   it('knows the kind of every node and check of every schema', () => {
     const notKnown = rules.filter((rule) => rule.kind === 'not_known').map((rule) => `${rule.id}: ${rule.what ?? ''}`)
     const counts = Object.fromEntries(RULE_KINDS.map((kind) => [kind, rules.filter((rule) => rule.kind === kind).length]))
-    console.log(`schema_rules=${rules.length} rows=${Object.keys(ROWS).length} kinds=${JSON.stringify(counts)}`)
+    const rowCount = Object.entries(ROWS).length
+    const summary = `schema_rules=${rules.length} rows=${rowCount} kinds=${JSON.stringify(counts)}`
+    console.log(summary)
     expect(notKnown).toEqual([])
   })
 
@@ -343,6 +394,13 @@ describe('every rule of the result schemas has a row, and each row proves its ru
     expect(new Set(ids).size).toBe(ids.length)
   })
 
+  it('pins the whole list of every closed list and the source of every pattern', () => {
+    const pinned = rules.filter((rule) => rule.kind === 'enum' || rule.kind === 'pattern')
+    expect(pinned.map((rule) => rule.id).sort()).toEqual(Object.keys(PINS).sort())
+    const moved = pinned.filter((rule) => JSON.stringify(heldNow(rule)) !== JSON.stringify(PINS[rule.id]))
+    expect(moved.map((rule) => `${rule.id}: ${JSON.stringify(heldNow(rule))}`)).toEqual([])
+  })
+
   it('proves every rule from both sides', () => {
     const failed = rules.flatMap((rule) => {
       const row = ROWS[rule.id]
@@ -351,5 +409,33 @@ describe('every rule of the result schemas has a row, and each row proves its ru
       return why === null ? [] : [`${rule.id}: ${why}`]
     })
     expect(failed).toEqual([])
+  })
+})
+
+describe('each judgement tool judges its own subjects on its own scale, and refuses every other', () => {
+  // Written out here, not read from tools.ts: a tool rule widened in the source fails below.
+  const JUDGES: Record<string, { subjects: readonly string[]; scale: 'risk' | 'exchange_role' | null }> = {
+    aml_address_risk: { subjects: ['address'], scale: 'risk' },
+    aml_token_risk: { subjects: ['token'], scale: 'risk' },
+    aml_transaction_risk: { subjects: ['transaction'], scale: 'risk' },
+    aml_exchange_deposit_check: { subjects: ['address'], scale: 'exchange_role' },
+    aml_deployer_screen: { subjects: ['token', 'deployer'], scale: null },
+  }
+  const KINDS = ['address', 'token', 'transaction', 'deployer'] as const
+  const WORDS = {
+    risk: { scale: 'risk', value: 'low', set_by: 'rules' },
+    exchange_role: { scale: 'exchange_role', value: 'deposit', set_by: 'mark' },
+  } as const
+
+  it.each(Object.entries(JUDGES))('%s', (tool, { subjects, scale }) => {
+    const judged = INVESTIGATION_TOOLS.find((name) => name === tool)!
+    const reply = sampleReply(judged)
+    const body = reply.body as Record<string, unknown>
+    const own = (subject: string, word: unknown): boolean =>
+      TOOL_RESULT_SCHEMAS[judged].safeParse({ ...reply, body: { ...body, subject: { kind: subject, id: '0x1' }, word } }).success
+    const ownWord = scale === null ? null : WORDS[scale]
+    for (const kind of KINDS) expect(own(kind, ownWord), `${tool} subject ${kind}`).toBe(subjects.includes(kind))
+    for (const [name, word] of Object.entries(WORDS)) expect(own(subjects[0]!, word), `${tool} scale ${name}`).toBe(name === scale)
+    expect(own(subjects[0]!, null)).toBe(true)
   })
 })

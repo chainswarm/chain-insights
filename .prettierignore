@@ -14,3 +14,7 @@ src/mcp/apps/claude-view.html
 # A verbatim copy of the graph server's own family table. Kept byte for byte,
 # so a diff against the server's file shows drift. tests/families-parity.test.ts holds its content.
 src/mcp/families.json
+
+# Byte-pinned: tests/result-json-schema.test.ts compares it with what
+# scripts/write-schemas.mjs writes.
+schemas/

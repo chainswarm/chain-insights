@@ -52,7 +52,8 @@
     "skills",
     "!skills/rbmk-*",
     "registry",
-    "docs/*.md"
+    "docs/*.md",
+    "schemas"
   ],
   "scripts": {
     "build": "tsdown && mkdir -p dist/assets dist/apps && cp -r src/wallet/mcp-proxy/assets/* dist/assets/ && cp src/mcp/apps/claude-view.html dist/apps/",
@@ -71,6 +72,7 @@
     "test:coverage": "vitest run --coverage",
     "eval:coverage": "tsx src/eval-coverage/cli.ts",
     "eval": "node scripts/run-evals.mjs",
+    "schemas:write": "node scripts/write-schemas.mjs",
     "eval:deposit": "node scripts/run-evals.mjs --case 'aml-exchange-check-*'"
   },
   "dependencies": {

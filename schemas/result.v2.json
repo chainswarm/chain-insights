@@ -1,0 +1,3309 @@
+{
+  "$defs": {
+    "CatalogueSource": {
+      "additionalProperties": false,
+      "properties": {
+        "cached": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "recorded_on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "recorded_on",
+        "cached"
+      ],
+      "type": "object"
+    },
+    "Column": {
+      "additionalProperties": {},
+      "properties": {
+        "meaning": {
+          "$ref": "#/$defs/Meaning"
+        },
+        "name": {
+          "type": "string"
+        },
+        "server_word": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "server",
+            "cia"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "meaning",
+        "source"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(object): server_word only beside the meaning unknown"
+      ],
+      "x-tolerant": true
+    },
+    "Detail": {
+      "additionalProperties": {
+        "x-tolerant": true
+      },
+      "propertyNames": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "class": {
+          "enum": [
+            "refused",
+            "killed",
+            "capacity",
+            "failed",
+            "unknown"
+          ],
+          "type": "string",
+          "x-tolerant": true
+        },
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "example": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "server_word": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "rule",
+        "class",
+        "fix",
+        "example"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(object): server_word only beside the class unknown"
+      ]
+    },
+    "ExchangeRoleWord": {
+      "additionalProperties": false,
+      "properties": {
+        "scale": {
+          "const": "exchange_role",
+          "type": "string"
+        },
+        "set_by": {
+          "enum": [
+            "rules",
+            "model",
+            "both",
+            "mark",
+            "none"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "scale",
+        "value",
+        "set_by"
+      ],
+      "type": "object"
+    },
+    "JudgementBody": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Detail"
+        },
+        "exposure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Detail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/Reason"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "word": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Word"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "subject",
+        "word",
+        "reasons",
+        "exposure",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "Meaning": {
+      "enum": [
+        "address",
+        "amount_usd",
+        "amount_token",
+        "time",
+        "label",
+        "count",
+        "number",
+        "block",
+        "hash",
+        "text",
+        "unknown"
+      ],
+      "type": "string",
+      "x-tolerant": true
+    },
+    "MetaBody": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/MetaCatalogueBody"
+        },
+        {
+          "$ref": "#/$defs/MetaTextBody"
+        },
+        {
+          "$ref": "#/$defs/MetaStateBody"
+        }
+      ]
+    },
+    "MetaCatalogueBody": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "detail": {
+          "$ref": "#/$defs/Detail"
+        },
+        "kind": {
+          "const": "catalogue",
+          "type": "string"
+        },
+        "matched": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/CatalogueSource"
+        }
+      },
+      "required": [
+        "kind",
+        "matched",
+        "candidates",
+        "source",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "MetaStateBody": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "state",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/Detail"
+        }
+      },
+      "required": [
+        "kind",
+        "state"
+      ],
+      "type": "object"
+    },
+    "MetaTextBody": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "text",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Next": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "additionalProperties": {
+            "x-tolerant": true
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "tool": {
+          "enum": [
+            "graph_query",
+            "graph_query_batch",
+            "meta_schema",
+            "meta_rules",
+            "meta_help",
+            "meta_network_capabilities",
+            "meta_session_context",
+            "meta_dex_lookup",
+            "meta_exchange_lookup",
+            "meta_token_lookup",
+            "aml_address_risk",
+            "aml_token_risk",
+            "aml_transaction_risk",
+            "aml_exchange_deposit_check",
+            "aml_deployer_screen",
+            "trade_volume_origin",
+            "trade_smart_flow",
+            "trade_token_smart_money",
+            "trade_wallet_record",
+            "trade_subnet_activity",
+            "aml_top_counterparties",
+            "aml_bridge_top_wallets",
+            "dex_decode_transaction"
+          ],
+          "type": "string"
+        },
+        "why": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "arguments",
+        "why"
+      ],
+      "type": "object"
+    },
+    "NotRead": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "code": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "part": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "part",
+        "code",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Page": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "pattern": "^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "handle": {
+          "enum": [
+            "local",
+            "resource",
+            "none"
+          ],
+          "type": "string"
+        },
+        "raw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "raw_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "returned": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stored": {
+          "type": "boolean"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "returned",
+        "total",
+        "truncated",
+        "cursor",
+        "handle",
+        "data_url",
+        "resource",
+        "stored",
+        "raw",
+        "raw_sha256"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(object): data_url only with handle local",
+        "(object): nothing kept and no cursor with handle none",
+        "(object): raw and raw_sha256 together"
+      ]
+    },
+    "QueryBatchBody": {
+      "additionalProperties": false,
+      "properties": {
+        "members": {
+          "items": {
+            "$ref": "#/$defs/QueryMember"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "members"
+      ],
+      "type": "object"
+    },
+    "QueryBody": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QueryResultBody"
+        },
+        {
+          "$ref": "#/$defs/QueryBatchBody"
+        }
+      ]
+    },
+    "QueryMember": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "type": "array"
+        },
+        "columns_source": {
+          "enum": [
+            "server",
+            "none"
+          ],
+          "type": "string"
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "columns",
+        "columns_source",
+        "rows",
+        "page",
+        "not_read",
+        "error_detail",
+        "usage"
+      ],
+      "type": "object"
+    },
+    "QueryResultBody": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "type": "array"
+        },
+        "columns_source": {
+          "enum": [
+            "server",
+            "none"
+          ],
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "columns",
+        "columns_source",
+        "rows",
+        "usage"
+      ],
+      "type": "object"
+    },
+    "Reason": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plain": {
+          "type": "string"
+        },
+        "server_word": {
+          "type": "string"
+        },
+        "standing": {
+          "enum": [
+            "proven",
+            "reported",
+            "predicted",
+            "unknown"
+          ],
+          "type": "string",
+          "x-tolerant": true
+        }
+      },
+      "required": [
+        "plain",
+        "standing",
+        "code"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(object): server_word only beside the standing unknown"
+      ]
+    },
+    "RiskWord": {
+      "additionalProperties": false,
+      "properties": {
+        "scale": {
+          "const": "risk",
+          "type": "string"
+        },
+        "server_word": {
+          "type": "string"
+        },
+        "set_by": {
+          "enum": [
+            "rules",
+            "model",
+            "both",
+            "mark",
+            "none"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "unscored",
+            "unknown"
+          ],
+          "type": "string",
+          "x-tolerant": true
+        }
+      },
+      "required": [
+        "scale",
+        "value",
+        "set_by"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(object): server_word only beside the value unknown"
+      ]
+    },
+    "Row": {
+      "additionalProperties": {
+        "x-tolerant": true
+      },
+      "propertyNames": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "Section": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "sums": {
+          "$ref": "#/$defs/Sums"
+        }
+      },
+      "required": [
+        "name",
+        "rows",
+        "sums"
+      ],
+      "type": "object"
+    },
+    "Subject": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "address",
+                "token",
+                "transaction",
+                "deployer"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "Sums": {
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "propertyNames": {
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "TradeBody": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Detail"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "type": "array"
+        },
+        "sums": {
+          "$ref": "#/$defs/Sums"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "window",
+        "rows",
+        "sums",
+        "sections",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "TradeWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "from_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from_day": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_day": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "from_day",
+        "to_day",
+        "from_block",
+        "to_block"
+      ],
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "billed_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "billed_units": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "elapsed_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "billed_units",
+        "billed_by",
+        "elapsed_ms"
+      ],
+      "type": "object"
+    },
+    "Word": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RiskWord"
+        },
+        {
+          "$ref": "#/$defs/ExchangeRoleWord"
+        }
+      ]
+    },
+    "aml_address_risk": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgementBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "judgement",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_address_risk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): aml_address_risk judges a address; a subject with no kind only beside found false",
+        "(reply): aml_address_risk gives a word on the scale risk"
+      ]
+    },
+    "aml_bridge_top_wallets": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_bridge_top_wallets",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "aml_deployer_screen": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgementBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "judgement",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_deployer_screen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): aml_deployer_screen judges a token or deployer; a subject with no kind only beside found false",
+        "(reply): aml_deployer_screen gives no word"
+      ]
+    },
+    "aml_exchange_deposit_check": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgementBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "judgement",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_exchange_deposit_check",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): aml_exchange_deposit_check judges a address; a subject with no kind only beside found false",
+        "(reply): aml_exchange_deposit_check gives a word on the scale exchange_role"
+      ]
+    },
+    "aml_token_risk": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgementBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "judgement",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_token_risk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): aml_token_risk judges a token; a subject with no kind only beside found false",
+        "(reply): aml_token_risk gives a word on the scale risk"
+      ]
+    },
+    "aml_top_counterparties": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_top_counterparties",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "aml_transaction_risk": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgementBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "judgement",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_transaction_risk",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): aml_transaction_risk judges a transaction; a subject with no kind only beside found false",
+        "(reply): aml_transaction_risk gives a word on the scale risk"
+      ]
+    },
+    "core": {
+      "additionalProperties": false,
+      "properties": {
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail"
+      ],
+      "type": "object"
+    },
+    "dex_decode_transaction": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "dex_decode_transaction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): one transaction has no window",
+        "(reply): one transaction has no sums"
+      ]
+    },
+    "graph_query": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueryResultBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "query",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "graph_query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "graph_query_batch": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueryBatchBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "query",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "graph_query_batch",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "meta_dex_lookup": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaCatalogueBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_dex_lookup",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "meta_exchange_lookup": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaCatalogueBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_exchange_lookup",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "meta_help": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaTextBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_help",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): meta_help takes no network"
+      ]
+    },
+    "meta_network_capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaCatalogueBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_network_capabilities",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): meta_network_capabilities takes no network"
+      ]
+    },
+    "meta_rules": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaTextBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_rules",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): meta_rules takes no network"
+      ]
+    },
+    "meta_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaCatalogueBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_schema",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "meta_session_context": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaStateBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_session_context",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): meta_session_context takes no network"
+      ]
+    },
+    "meta_token_lookup": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaCatalogueBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_token_lookup",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "trade_smart_flow": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "trade_smart_flow",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "trade_subnet_activity": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "trade_subnet_activity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null",
+        "(reply): the subnet read holds its rows in sections",
+        "(reply): sections are summary, wallets, trades, sandwiches, in this order"
+      ]
+    },
+    "trade_token_smart_money": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "trade_token_smart_money",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "trade_volume_origin": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "trade_volume_origin",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    },
+    "trade_wallet_record": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "trade_wallet_record",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object",
+      "x-refinements": [
+        "(reply): error_detail is set exactly when body is null"
+      ]
+    }
+  },
+  "$id": "chain-insights.result.v2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One definition per tool, named by the tool. Each reply holds the core keys, its tool and family, and the body of its family or an error. The other definitions are shared parts.",
+  "title": "The reply of a Chain Insights investigation tool"
+}

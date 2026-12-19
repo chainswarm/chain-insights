@@ -56,7 +56,7 @@ const META_BODY = {
   meta_token_lookup: MetaCatalogueBodySchema,
 } as const
 
-type JudgementTool = 'aml_address_risk' | 'aml_token_risk' | 'aml_transaction_risk' | 'aml_exchange_deposit_check' | 'aml_deployer_screen'
+export type JudgementTool = 'aml_address_risk' | 'aml_token_risk' | 'aml_transaction_risk' | 'aml_exchange_deposit_check' | 'aml_deployer_screen'
 type JudgementBody = z.infer<typeof JudgementBodySchema>
 
 const JUDGEMENT_RULES: Record<JudgementTool, { subjects: readonly SubjectKind[]; scale: 'risk' | 'exchange_role' | null }> = {
@@ -67,22 +67,27 @@ const JUDGEMENT_RULES: Record<JudgementTool, { subjects: readonly SubjectKind[];
   aml_deployer_screen: { subjects: ['token', 'deployer'], scale: null },
 }
 
+/** The subjects and the scale of each judgement tool, as the tool rule names them. */
+export function judgementRuleTexts(tool: JudgementTool): { subject: string; word: string } {
+  const { subjects, scale } = JUDGEMENT_RULES[tool]
+  return {
+    subject: `${tool} judges a ${subjects.join(' or ')}; a subject with no kind only beside found false`,
+    word: scale === null ? `${tool} gives no word` : `${tool} gives a word on the scale ${scale}`,
+  }
+}
+
 function judgementRule(tool: JudgementTool): Rule<JudgementBody> {
   const { subjects, scale } = JUDGEMENT_RULES[tool]
+  const texts = judgementRuleTexts(tool)
   return (body, reply) => {
     const issues: Issue[] = []
     const kind = body.subject.kind
     if (kind === null ? reply.found !== false : !subjects.includes(kind)) {
-      issues.push({
-        message: `${tool} judges a ${subjects.join(' or ')}; a subject with no kind only beside found false`,
-        path: ['body', 'subject', 'kind'],
-      })
+      issues.push({ message: texts.subject, path: ['body', 'subject', 'kind'] })
     }
-    if (scale === null && body.word !== null) {
-      issues.push({ message: `${tool} gives no word`, path: ['body', 'word'] })
-    }
+    if (scale === null && body.word !== null) issues.push({ message: texts.word, path: ['body', 'word'] })
     if (scale !== null && body.word !== null && body.word.scale !== scale) {
-      issues.push({ message: `${tool} gives a word on the scale ${scale}`, path: ['body', 'word', 'scale'] })
+      issues.push({ message: texts.word, path: ['body', 'word', 'scale'] })
     }
     return issues
   }
@@ -90,21 +95,50 @@ function judgementRule(tool: JudgementTool): Rule<JudgementBody> {
 
 type TradeBody = z.infer<typeof TradeBodySchema>
 
+const SUBNET_TEXTS = {
+  rows: 'the subnet read holds its rows in sections',
+  sections: `sections are ${SUBNET_SECTIONS.join(', ')}, in this order`,
+} as const
+
 const subnetRule: Rule<TradeBody> = (body) => {
   const issues: Issue[] = []
-  if (body.rows.length > 0) issues.push({ message: 'the subnet read holds its rows in sections', path: ['body', 'rows'] })
+  if (body.rows.length > 0) issues.push({ message: SUBNET_TEXTS.rows, path: ['body', 'rows'] })
   const names = body.sections.map((section) => section.name)
-  if (names.join(',') !== SUBNET_SECTIONS.join(',')) {
-    issues.push({ message: `sections are ${SUBNET_SECTIONS.join(', ')}, in this order`, path: ['body', 'sections'] })
-  }
+  if (names.join(',') !== SUBNET_SECTIONS.join(',')) issues.push({ message: SUBNET_TEXTS.sections, path: ['body', 'sections'] })
   return issues
 }
 
+const DECODE_TEXTS = { window: 'one transaction has no window', sums: 'one transaction has no sums' } as const
+
 const decodeRule: Rule<TradeBody> = (body) => {
   const issues: Issue[] = []
-  if (body.window !== null) issues.push({ message: 'one transaction has no window', path: ['body', 'window'] })
-  if (Object.keys(body.sums).length > 0) issues.push({ message: 'one transaction has no sums', path: ['body', 'sums'] })
+  if (body.window !== null) issues.push({ message: DECODE_TEXTS.window, path: ['body', 'window'] })
+  if (Object.keys(body.sums).length > 0) issues.push({ message: DECODE_TEXTS.sums, path: ['body', 'sums'] })
   return issues
+}
+
+const BODY_OR_ERROR = 'error_detail is set exactly when body is null'
+const takesNoNetwork = (tool: InvestigationTool): string => `${tool} takes no network`
+
+function isJudgementTool(tool: InvestigationTool): tool is JudgementTool {
+  return Object.hasOwn(JUDGEMENT_RULES, tool)
+}
+
+/**
+ * The rules a tool's reply holds beyond its JSON shape, each by the message it
+ * gives when broken. The published schema file lists them (`x-refinements`):
+ * a rule widened, narrowed or dropped changes the file.
+ */
+export function toolRuleTexts(tool: InvestigationTool): string[] {
+  const texts: string[] = [BODY_OR_ERROR]
+  if ((NETWORKLESS_TOOLS as readonly InvestigationTool[]).includes(tool)) texts.push(takesNoNetwork(tool))
+  if (isJudgementTool(tool)) {
+    const { subject, word } = judgementRuleTexts(tool)
+    texts.push(subject, word)
+  }
+  if (tool === 'trade_subnet_activity') texts.push(SUBNET_TEXTS.rows, SUBNET_TEXTS.sections)
+  if (tool === 'dex_decode_transaction') texts.push(DECODE_TEXTS.window, DECODE_TEXTS.sums)
+  return texts
 }
 
 const noRule = (): Issue[] => []
@@ -132,10 +166,10 @@ export function resultSchema<T extends InvestigationTool, B extends z.ZodType>(
       // The body's type is generic here: read the reply as a plain record.
       const reply: Record<string, unknown> = parsed
       if ((reply.error_detail === null) !== (reply.body !== null)) {
-        ctx.addIssue({ code: 'custom', message: 'error_detail is set exactly when body is null', path: ['error_detail'] })
+        ctx.addIssue({ code: 'custom', message: BODY_OR_ERROR, path: ['error_detail'] })
       }
       if (networkless && reply.network !== null) {
-        ctx.addIssue({ code: 'custom', message: `${tool} takes no network`, path: ['network'] })
+        ctx.addIssue({ code: 'custom', message: takesNoNetwork(tool), path: ['network'] })
       }
       if (reply.body !== null) {
         for (const issue of rule(reply.body as z.infer<B>, reply)) ctx.addIssue({ code: 'custom', ...issue })
