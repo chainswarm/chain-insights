@@ -54,15 +54,15 @@ describe('the server\'s meanings', () => {
     })
     const members = reply.body.members as Array<{ columns: unknown; columns_source: string }>
     expect(members[0]).toMatchObject({ columns: [{ name: 'n', meaning: 'count', source: 'server' }], columns_source: 'server' })
-    expect(members[1]).toMatchObject({ columns: [{ name: 'm', meaning: 'unknown', source: 'server' }], columns_source: 'none' })
+    expect(members[1]).toMatchObject({ columns: [{ name: 'm', meaning: 'unknown', source: 'rows' }], columns_source: 'none' })
   })
 
   it('an older server that sends no meanings gives today\'s columns: every row key, meaning unknown', () => {
     const reply = replyOf('graph_query', { query: { results: [{ a: 1, b: 'x' }], count: 1 } })
     expect(reply.body.columns_source).toBe('none')
     expect(reply.body.columns).toEqual([
-      { name: 'a', meaning: 'unknown', source: 'server' },
-      { name: 'b', meaning: 'unknown', source: 'server' },
+      { name: 'a', meaning: 'unknown', source: 'rows' },
+      { name: 'b', meaning: 'unknown', source: 'rows' },
     ])
   })
 })

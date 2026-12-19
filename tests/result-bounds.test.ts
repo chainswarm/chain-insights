@@ -264,7 +264,7 @@ const SET_BY_5 = ['rules', 'model', 'both', 'mark', 'none']
 const CODE_SOURCE = '^[a-z][a-z0-9_]*$'
 const PINS: Record<string, readonly string[] | string> = {
   'MeaningSchema#enum': ['address', 'amount_usd', 'amount_token', 'time', 'label', 'count', 'number', 'block', 'hash', 'text', 'unknown'],
-  'ColumnSchema.source#enum': ['server', 'cia'],
+  'ColumnSchema.source#enum': ['server', 'rows', 'cia'],
   'NotReadSchema.code#pattern': CODE_SOURCE,
   'NextSchema.tool#enum': TOOLS_23,
   'PageSchema.cursor#pattern': '^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$',

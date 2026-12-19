@@ -106,7 +106,8 @@ function readQuery(raw: RawGraphQuery, id: string | null, errorDetail: ErrorDeta
   const rows = serverRows.map(withTwins)
   const twins = new Set(serverRows.flatMap((row, index) => twinKeys(row, rows[index] ?? row)))
   const served = Array.isArray(raw.columns) ? raw.columns.map(readServerColumn).filter((column): column is Column => column !== null) : null
-  const serverColumns: Column[] = served ?? [...new Set(serverRows.flatMap((row) => Object.keys(row)))].map((name) => ({ name, meaning: 'unknown', source: 'server' }))
+  // A server that sent no meanings: the columns come from the row keys, never claimed as the server's.
+  const serverColumns: Column[] = served ?? [...new Set(serverRows.flatMap((row) => Object.keys(row)))].map((name) => ({ name, meaning: 'unknown', source: 'rows' }))
   const named = new Set(serverColumns.map((column) => column.name))
   const twinColumns: Column[] = [...twins]
     .filter((name) => !named.has(name))

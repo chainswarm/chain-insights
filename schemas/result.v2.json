@@ -69,6 +69,7 @@
         "source": {
           "enum": [
             "server",
+            "rows",
             "cia"
           ],
           "type": "string"

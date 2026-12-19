@@ -48,15 +48,27 @@ describe('graph_query and graph_query_batch: every recorded raw reply through th
 })
 
 describe('columns', () => {
-  it('a server that sends no columns: every column unknown, columns_source none', () => {
+  it('a server that sends no columns: every column unknown, read from the row keys, never claimed as the server\'s', () => {
     const { reply } = wrap(serverReply({ results: [{ address: '0x1', worth: 2 }], count: 1 }))
     expect(body(reply)).toMatchObject({
       columns_source: 'none',
       columns: [
-        { name: 'address', meaning: 'unknown', source: 'server' },
-        { name: 'worth', meaning: 'unknown', source: 'server' },
+        { name: 'address', meaning: 'unknown', source: 'rows' },
+        { name: 'worth', meaning: 'unknown', source: 'rows' },
       ],
     })
+  })
+
+  it('columns_source and each column\'s source agree: server with the server\'s columns, none with columns from the row keys', () => {
+    const silent = body(wrap(serverReply({ results: [{ behind_money: 12 }], count: 1 })).reply) as { columns_source: string; columns: Array<{ source: string }> }
+    const sent = body(wrap(serverReply({ results: [{ behind_money: 12 }], count: 1, columns: [{ name: 'behind_money', meaning: 'number', source: 'server' }] })).reply) as {
+      columns_source: string
+      columns: Array<{ source: string }>
+    }
+    expect(silent.columns_source).toBe('none')
+    expect(silent.columns.map((column) => column.source)).toEqual(['rows'])
+    expect(sent.columns_source).toBe('server')
+    expect(sent.columns.map((column) => column.source)).toEqual(['server'])
   })
 
   it('takes the server\'s meanings; a word from a later server is unknown with its word, a new key passes', () => {
