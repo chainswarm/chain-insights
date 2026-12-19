@@ -35,7 +35,7 @@
  */
 
 import * as z from 'zod'
-import { INVESTIGATION_TOOLS, TOOL_FAMILY, type InvestigationTool } from './core.js'
+import { INVESTIGATION_TOOLS, TOOL_FAMILY, isInvestigationTool, type InvestigationTool } from './core.js'
 
 export const ANSWER_SCHEMA = 'chain-insights.answer.v1' as const
 export const ANSWER_SCHEMA_FILE = 'schemas/answer.v1.json'
@@ -192,12 +192,44 @@ export function verdictOf(tool: string, reply: unknown): { readonly word: string
   return { word: word.value, set_by: typeof word.set_by === 'string' ? word.set_by : null }
 }
 
+const GRAPH_TOOLS = ['graph_query', 'graph_query_batch']
+
+/**
+ * The written forms of a pointer, one pattern the hook and the graders read
+ * from the scope file. A graph read's item names the result and its row
+ * (`cia://result/<id> row 3`, or `graph_query row 3` when nothing is kept); a
+ * dedicated tool's item names the tool and the field it read
+ * (`aml_address_risk: body.reasons[0]`), or the tool and a row of its rows.
+ */
+export function pointerPattern(): string {
+  const tools = CHECKED_TOOLS.join('|')
+  // A field path: in backticks, or with at least one step (`labels`, risk.reasons[0]); a bare word is prose.
+  const step = '(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])'
+  const field = `(?:\`[a-z_][a-z0-9_]*${step}*\`|[a-z_][a-z0-9_]*${step}+)`
+  return [
+    'cia://result/[A-Za-z0-9_-]{16}\\s+rows?\\s+\\d+',
+    `\\b(?:${tools})\\b\\s+rows?\\s+\\d+`,
+    `\\b(?:${tools})\\b\\s*:\\s*${field}`,
+  ].join('|')
+}
+
+/** The pointer clause of the hint: the form this tool's evidence takes. */
+function pointerClause(tool: string): string {
+  return GRAPH_TOOLS.includes(tool)
+    ? `a pointer: the result and its row ("cia://result/<id> row 3" from page.resource, or "${tool} row 3" when nothing is kept)`
+    : `a pointer: the tool and the field it read ("${tool}: <field>", such as "${tool}: ${isInvestigationTool(tool) && TOOL_FAMILY[tool] === 'judgement' ? 'body.reasons[0]' : 'body.sums'}"), or "${tool} row 3" for a row of its rows`
+}
+
 /** The hint sentence of a reply that reports findings: the parts, the bound, the Verdict only with a word. */
-export function answerFormatSentence(verdict: { readonly word: string; readonly set_by: string | null } | null, evidenceMax: number): string {
+export function answerFormatSentence(
+  verdict: { readonly word: string; readonly set_by: string | null } | null,
+  evidenceMax: number,
+  tool = 'graph_query'
+): string {
   const verdictPart = verdict === null ? '' : `Verdict (the tool's word "${verdict.word}"${verdict.set_by ? `, set by ${verdict.set_by}` : ''}), `
   return (
     `Answer in parts, each a heading, in this order: Summary (1 or 2 lines: the subject in full and what was found), ${verdictPart}` +
-    `Evidence (at most ${evidenceMax} items, each a fact with its standing and a pointer: page.resource and the row number, or this call and the row number; never a copied row), ` +
+    `Evidence (at most ${evidenceMax} items, each a fact with its standing and ${pointerClause(tool)}; never a copied row), ` +
     `Limits (each part not read, each cut page; ${NONE_WORD} when all was read), Next actions (0 to ${NEXT_ACTIONS_MAX}, each naming a tool; ${NONE_WORD} when there is none).`
   )
 }
@@ -224,7 +256,7 @@ export function withAnswerFormat<T>(result: T, tool: string, settings: AnswerFor
   const reply = result.structuredContent
   if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2') return result
   if (reply.error_detail !== null && reply.error_detail !== undefined) return result
-  const sentence = reportsFindings(reply) ? answerFormatSentence(verdictOf(tool, reply), settings.evidence_max) : SHORT_ANSWER_SENTENCE
+  const sentence = reportsFindings(reply) ? answerFormatSentence(verdictOf(tool, reply), settings.evidence_max, tool) : SHORT_ANSWER_SENTENCE
   const current = typeof reply.hint === 'string' ? reply.hint : ''
   if (current.includes(sentence)) return result
   const shaped = { ...reply, hint: current === '' ? sentence : `${current} ${sentence}` }
@@ -249,6 +281,7 @@ export function answerScopeText(): string {
     evidence_max: { env: EVIDENCE_MAX_ENV, default: EVIDENCE_MAX_DEFAULT, min: EVIDENCE_MAX_MIN, max: EVIDENCE_MAX_DEFAULT },
     next_actions_max: NEXT_ACTIONS_MAX,
     none_word: NONE_WORD,
+    pointer: pointerPattern(),
     no_words: NO_WORDS,
   }
   return `${JSON.stringify(scope, null, 2)}\n`

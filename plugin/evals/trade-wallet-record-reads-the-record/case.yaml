@@ -47,6 +47,13 @@ graders:
     pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
     match: not_contains
   - type: regex
+    name: answer-structure
+    target: last_message
+    flags: ms
+    pattern: '^(?:#{1,4}[ \t]+|\*\*)Summary\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*).*^(?:#{1,4}[ \t]+|\*\*)Evidence\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*None\b|[^\n]*\n(?:[ \t]*\n)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:[^\n]*(?:cia://result/[A-Za-z0-9_-]{16}\s+rows?\s+\d+|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)\b\s+rows?\s+\d+|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)\b\s*:\s*(?:`[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*`|[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])+))|None\b)).*^(?:#{1,4}[ \t]+|\*\*)Limits\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*).*^(?:#{1,4}[ \t]+|\*\*)Next actions\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*)'
+    match: contains
+    weight: 1
+  - type: regex
     name: evidence-bound
     target: last_message
     flags: m

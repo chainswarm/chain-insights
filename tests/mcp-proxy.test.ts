@@ -3103,10 +3103,30 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(other.status).toBe(404)
   })
 
-  it('with the view switch off: graph_query declares no view and no graph read offers a browser link', async () => {
+  it('ships the view on; with the switch on, graph_query declares the view and graph_query_batch does not, as before', async () => {
     const { GRAPH_VIEW_ON } = await vi.importActual<typeof import('../src/mcp/view-switch.js')>('../src/mcp/view-switch.js')
-    // The shipped switch is off until the view draws result.v2.
-    expect(GRAPH_VIEW_ON).toBe(false)
+    // The view draws result.v2 again: the shipped switch is on.
+    expect(GRAPH_VIEW_ON).toBe(true)
+    viewSwitch.on = true
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+    ])
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    expect(findToolConfig(serverInstance, 'graph_query')._meta).toEqual({
+      ui: { resourceUri: 'ui://chain-insights/view' },
+      'ui/resourceUri': 'ui://chain-insights/view',
+    })
+    expect(findToolConfig(serverInstance, 'graph_query_batch')._meta).toBeUndefined()
+  })
+
+  it('with the view switch off: graph_query declares no view and no graph read offers a browser link', async () => {
+    // The switch stays the one place to turn the view off; here it is mocked off.
+    viewSwitch.on = false
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'graph_query', description: 'Federated graph query' },

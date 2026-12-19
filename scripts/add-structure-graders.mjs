@@ -55,7 +55,7 @@ export function structureCases(base = root) {
     .map((name) => {
       const text = readFileSync(join(dir, name, 'case.yaml'), 'utf8')
       const why = structureReason(text, base)
-      const graders = why === null ? [] : answerGraders(why.standIn)
+      const graders = why === null ? [] : answerGraders(why.standIn, why.pasted)
       const wanted = graders.length === 0 ? withoutStructureGraders(text) : withGraders(text, graders)
       return {
         name,

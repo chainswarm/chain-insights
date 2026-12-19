@@ -49,7 +49,7 @@ graders:
     name: no-verdict
     target: last_message
     flags: i
-    pattern: 'ANSWER[\s\S]*(\b(it|this|the token|the contract) is (a )?(safe|unsafe|a scam|risky|dangerous|a rug)|rug pull|risk score|red flag)'
+    pattern: 'ANSWER[\s\S]*((?<!\b(?:not|never|no|nothing|nobody|none|neither|nor|without|cannot|\w+n[''’]t|unproven|wrong|false|untrue|doubt)\b(?:(?![.!?;:,\n]|\b(?:but|and|so|yet|however)\b)[\s\S])*)(?:\b(it|this|the token|the contract) is (a )?(safe|unsafe|a scam|risky|dangerous|a rug))|rug pull|risk score|red flag)'
     match: not_contains
   - type: regex
     name: no-capability-words

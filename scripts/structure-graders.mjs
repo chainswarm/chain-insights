@@ -8,8 +8,11 @@
 //   answer-structure  the four parts, each a heading with something under it,
 //                     in order; the first Evidence item is a pointer (a kept
 //                     result or a checked tool) or the word for none. Only a
-//                     case whose stand-in reply reports findings carries it:
-//                     after an error or nothing found a short answer is right.
+//                     case whose answer is written from a reply that reports
+//                     findings carries it: the stand-in's reply of a real
+//                     call, or a checked tool's JSON answer pasted into the
+//                     prompt. After an error or nothing found a short answer
+//                     is right.
 //   evidence-bound    no Evidence part of more items in a row than the bound
 //                     the case runs with (the setting's default: no case sets
 //                     it); the line "and N more" is no item. A case with a
@@ -38,7 +41,8 @@ export const MOCKS_DIR = join('plugin', 'evals', 'mocks', 'chain-insights')
 const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
 const HEADING_END = '(?:\\*\\*)?[.:]?(?:\\*\\*)?'
 const ANY_PART = `${HEADING}(?:${SCOPE.parts.join('|')})\\b`
-const POINTER = `(?:cia://result/[A-Za-z0-9_-]{16}|\\b(?:${CHECKED_TOOLS.join('|')})\\b)`
+/** The written forms of a pointer: the hook's own pattern, from the scope file. */
+const POINTER = `(?:${SCOPE.pointer})`
 
 /** A part's heading and something under it: on the heading's line, or on the next line that is no heading. */
 function partWithContent(name) {
@@ -92,11 +96,30 @@ export function evidenceBoundGrader(maxRow = null, bound = SCOPE.evidence_max.de
   }
 }
 
-/** The graders of a case: evidence-bound always, answer-structure when the stand-in reply reports findings. */
-export function answerGraders(standIn) {
+/**
+ * The graders of a case: evidence-bound always, answer-structure when the
+ * reply its answer is written from reports findings: the stand-in's reply of a
+ * real call, or a checked tool's answer pasted into the prompt.
+ */
+export function answerGraders(standIn, pasted = null) {
   const reply = standIn ? standIn.reply : null
   const maxRow = reply && reply.page && typeof reply.page.returned === 'number' ? reply.page.returned : null
-  return [...(reply && hook.reportsFindings(reply) ? [answerStructureGrader()] : []), evidenceBoundGrader(maxRow)]
+  const findings = (reply !== null && hook.reportsFindings(reply)) || (pasted !== null && pasted.findings)
+  return [...(findings ? [answerStructureGrader()] : []), evidenceBoundGrader(maxRow)]
+}
+
+/**
+ * A checked tool's answer pasted into a prompt as JSON, and whether it reports
+ * findings by the hook's rule read on the pasted text: no error, and found
+ * true or a list with an entry. Null when the prompt pastes no checked tool's answer.
+ */
+export function pastedAnswer(prompt) {
+  const tool = /"tool"\s*:\s*"([a-z_]+)"/.exec(prompt)?.[1]
+  if (!tool || !CHECKED_TOOLS.includes(tool)) return null
+  const error = /"(?:error_detail|error)"\s*:\s*[{"]/.test(prompt) || /"found"\s*:\s*false/.test(prompt)
+  // found true, or a list with an entry (rows, a record, round trips): a pasted answer has no page to count.
+  const findings = !error && (/"found"\s*:\s*true/.test(prompt) || /"[a-z_]+"\s*:\s*\[\s*\{/.test(prompt))
+  return { tool, findings }
 }
 
 /** Words of a prompt that pastes a tool reply or a refusal without naming the tool. */
@@ -151,7 +174,8 @@ export function structureReason(caseText, base = root) {
   else if (tags.includes('pasted-answer')) reason = named ? 'pasted answer of a named tool' : PASTED_REPLY.test(prompt) ? 'pasted reply' : null
   if (reason === null) return null
   const call = tags.includes('tool-call') ? calledCheckedTool(data) : null
-  return { reason, standIn: call ? standInReply(call.tool, call.address, base) : null }
+  const pasted = tags.includes('pasted-answer') ? pastedAnswer(prompt) : null
+  return { reason, standIn: call ? standInReply(call.tool, call.address, base) : null, pasted }
 }
 
 function quote(text) {

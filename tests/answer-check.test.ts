@@ -114,6 +114,10 @@ describe('the full form, after a reply that reports findings', () => {
     expect(format.formatProblems(answer({ verdict: 'high, set by the rules' }), after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
     const bold = '**Summary** One sentence.\n\n**Evidence**\n- a fact (proven): graph_query row 1\n\n**Limits** None.\n\n**Next actions** None.'
     expect(format.formatProblems(bold, after(FOUND))).toEqual([])
+    // A dedicated tool's item names the tool and the field it read; "None" stands for no item.
+    const dedicated = answer({ verdict: 'high, set by the rules' }).replace(/cia:\/\/result\/AbCdEfGhIjKlMnOp row \d/g, 'aml_address_risk: body.reasons[0]')
+    expect(format.formatProblems(dedicated, after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
+    expect(format.formatProblems(answer({ evidence: 0 }).replace('## Evidence\n', '## Evidence\nNone.'), after(FOUND))).toEqual([])
   })
 
   it.each<[string, string, Call[], string]>([
@@ -128,6 +132,8 @@ describe('the full form, after a reply that reports findings', () => {
     ['a Verdict after the Evidence', answer({ verdict: 'high', order: ['Summary', 'Evidence', 'Verdict', 'Limits', 'Next actions'] }), after(RISK_HIGH, 'aml_address_risk'), 'part_order'],
     ['11 Evidence items', answer({ evidence: 11 }), after(FOUND), 'evidence_over_bound'],
     ['4 next actions', answer({ next: 4 }), after(FOUND), 'next_actions_over_3'],
+    ['an Evidence item in prose, with no pointer', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'the label says so'), after(FOUND), 'evidence_without_pointer'],
+    ['a dedicated tool named with no field', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'aml_address_risk'), after(FOUND), 'evidence_without_pointer'],
   ])('names %s', (_name, text, calls, code) => {
     expect(format.formatProblems(text, calls).join(' ')).toContain(code)
   })

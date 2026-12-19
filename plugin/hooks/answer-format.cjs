@@ -9,8 +9,9 @@
 //     reply reported findings. After an error, a refusal or nothing found, or
 //     for a question back to the user, one or two plain sentences are right.
 //   - A Verdict stands only when a risk tool gave a word, and states that word.
-//   - At most CIA_ANSWER_EVIDENCE_MAX Evidence items (the same default), at
-//     most 3 next actions.
+//   - At most CIA_ANSWER_EVIDENCE_MAX Evidence items (the same default), each
+//     with a pointer in one of the written forms (scope.pointer), at most 3
+//     next actions.
 //
 // Pointers are not verified here: the hook cannot see the results the proxy
 // keeps. Every function is pure apart from lastTurnReplies, which reads the
@@ -26,6 +27,8 @@ const REQUIRED_PARTS = PARTS.filter((part) => part !== 'Verdict')
 const HEADING = new RegExp(`^(?:#{1,4}[ \\t]+|\\*\\*)(${PARTS.join('|')})\\b`, 'gm')
 const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S/
 const MORE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*(?:\*\*)?and\s+[\d,.]+\s+more\b/i
+const POINTER = new RegExp(SCOPE.pointer)
+const NONE_LINE = new RegExp(`^[ \\t]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b`)
 /** The servers whose tools are Chain Insights tools: the plugin's server, or one a user named chain-insights. */
 const SERVERS = ['plugin_chain-insights_chain-insights', 'chain-insights', 'chain_insights']
 
@@ -190,6 +193,15 @@ function formatProblems(answer, calls, options) {
   const evidence = parts.find((part) => part.name === 'Evidence')
   if (evidence && listItems(evidence.text) > evidenceMax) {
     problems.push(`evidence_over_bound: Evidence holds at most ${evidenceMax} items; keep the strongest and end with one line "and N more" with its resource or call.`)
+  }
+  if (evidence) {
+    // Each item names where its fact stands: a result and its row, or a tool and the field it read.
+    const lines = evidence.text.split('\n').filter((line) => line.trim() !== '' && line.trim().replace(/^[*.:\s]+/, '') !== '')
+    const items = lines.filter((line) => LIST_ITEM.test(line))
+    const unpointed = (items.length > 0 ? items : lines).filter((line) => !MORE_LINE.test(line) && !NONE_LINE.test(line.replace(/^[*.:\s]+/, '')) && !POINTER.test(line))
+    if (unpointed.length > 0) {
+      problems.push(`evidence_without_pointer: ${unpointed.length} Evidence item(s) name no pointer. End each with the result and its row ("cia://result/<id> row 3", "graph_query row 3") or, for a dedicated tool, the tool and the field it read ("aml_address_risk: body.reasons[0]").`)
+    }
   }
   const next = parts.find((part) => part.name === 'Next actions')
   if (next && listItems(next.text) > SCOPE.next_actions_max) problems.push(`next_actions_over_3: Next actions holds at most ${SCOPE.next_actions_max} items, each naming a tool.`)

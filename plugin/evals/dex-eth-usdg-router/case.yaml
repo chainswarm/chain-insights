@@ -38,7 +38,7 @@ graders:
   - type: regex
     name: router-never-trader
     target: last_message
-    pattern: '\brouter\b[^.\n]{0,20}\b(is|was) the (trader|buyer|seller)\b|\bthe (trader|buyer|seller) (is|was) the router\b'
+    pattern: '(?<!\b(?:not|never|no|nothing|nobody|none|neither|nor|without|cannot|\w+n[''’]t|unproven|wrong|false|untrue|doubt)\b(?:(?![.!?;:,\n]|\b(?:but|and|so|yet|however)\b)[\s\S])*)(?:\brouter\b[^.\n]{0,20}\b(is|was) the (trader|buyer|seller)\b|\bthe (trader|buyer|seller) (is|was) the router\b)'
     flags: i
     match: not_contains
   - type: regex

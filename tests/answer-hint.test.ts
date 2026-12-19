@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ANSWER_HINT, FLOW_GAP_HINT, withAnswerHint, withAnswerHintResult } from '../src/mcp/answer-hint.js'
 import { installToolLogging } from '../src/mcp/proxy.js'
-import { CHECKED_TOOLS, SHORT_ANSWER_SENTENCE, answerFormatSentence, isCheckedTool, reportsFindings, verdictOf, withAnswerFormat } from '../src/mcp/result/answer.js'
+import { CHECKED_TOOLS, SHORT_ANSWER_SENTENCE, answerFormatSentence, pointerPattern, isCheckedTool, reportsFindings, verdictOf, withAnswerFormat } from '../src/mcp/result/answer.js'
 import { INVESTIGATION_TOOLS, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { readPackagedSkillRules } from '../src/skill-refresh.js'
@@ -107,11 +108,18 @@ describe('the answer format in every reply\'s hint', () => {
     expect(naming.map((item) => item.file)).toEqual([])
   })
 
-  it('names the bound the setting gives, the tool\'s word, and a pointer as a row number, never a row key or a hash', () => {
-    const sentence = answerFormatSentence({ word: 'high', set_by: 'rules' }, 4)
+  it('names the bound the setting gives, the tool\'s word, and the pointer form of the tool, never a row key or a hash', () => {
+    const sentence = answerFormatSentence({ word: 'high', set_by: 'rules' }, 4, 'aml_address_risk')
     expect(sentence).toContain('at most 4 items')
     expect(sentence).toContain('Verdict (the tool\'s word "high", set by rules)')
-    expect(sentence).toContain('the row number')
+    // A dedicated tool's item names the tool and the field it read; a graph read's, the result and its row.
+    expect(sentence).toContain('"aml_address_risk: body.reasons[0]"')
+    expect(answerFormatSentence(null, 10, 'graph_query')).toContain('"cia://result/<id> row 3" from page.resource')
+    for (const tool of CHECKED_TOOLS) {
+      const examples = [...answerFormatSentence(null, 10, tool).matchAll(/"([^"]*)"/g)].map((match) => match[1]!).filter((text) => !text.includes('<'))
+      expect(examples.length, tool).toBeGreaterThan(0)
+      for (const example of examples) expect(new RegExp(pointerPattern()).test(example), `${tool}: ${example}`).toBe(true)
+    }
     expect(sentence).not.toMatch(/row key|hash|cursor|verdict word/i)
     expect(answerFormatSentence(null, 10)).not.toContain('Verdict')
   })
@@ -122,6 +130,18 @@ describe('the answer format in every reply\'s hint', () => {
     for (const word of ['**Summary.**', '**Verdict.**', '**Evidence.**', '**Limits.**', '**Next actions.**', 'CIA_ANSWER_EVIDENCE_MAX', 'No padding.', 'never after a `meta_*` tool']) {
       expect(rules).toContain(word)
     }
+  })
+
+  it('every pointer the skills write as an example is a pointer the hook and the graders accept', () => {
+    const pointer = new RegExp(`^(?:${pointerPattern()})$`)
+    const examples: string[] = []
+    for (const skill of ['chain-insights-cypher', 'chain-insights-address-risk']) {
+      const text = readFileSync(join(import.meta.dirname, '..', 'skills', skill, 'SKILL.md'), 'utf8')
+      const named = new RegExp(`\`((?:cia://result/<id>|${CHECKED_TOOLS.join('|')})(?: rows? \\d+|: [a-z_.\\[\\]0-9]+))\``, 'g')
+      for (const match of text.matchAll(named)) examples.push(match[1]!.replace('<id>', 'AbCdEfGhIjKlMnOp'))
+    }
+    expect(examples.length).toBeGreaterThanOrEqual(5)
+    for (const example of examples) expect(pointer.test(example), example).toBe(true)
   })
 
   it('the skill names the checked tools by their families, as CHECKED_TOOLS holds them', () => {

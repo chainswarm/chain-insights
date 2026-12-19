@@ -134,12 +134,16 @@ describe('the plugin eval suite (plugin/evals)', () => {
     const bound = all.filter((item) => item.hasBound)
     console.log(`cases=${all.length} answer_structure=${structure.length} evidence_bound=${bound.length}`)
     expect(all.filter((item) => item.hasStructure !== item.structure || item.hasBound !== item.bound).map((item) => item.name)).toEqual([])
-    expect(structure).toHaveLength(29)
+    expect(structure).toHaveLength(40)
     expect(bound).toHaveLength(66)
     // Every case with the full form also carries the bound; no plan, no meta-only case carries either.
     expect(structure.filter((item) => !item.hasBound)).toEqual([])
     expect(bound.filter((item) => tagsOfCaseText(item.text).includes('plan-only'))).toEqual([])
     for (const name of ['dex-helper-by-address', 'dex-eth-usdg-router-by-address']) expect(all.find((item) => item.name === name)?.hasBound).toBe(false)
+    // A pasted answer with findings asks for the full form, as the skill says: the address-risk case of the first real run.
+    for (const name of ['address-risk-dust-sender-low', 'kyt-is-it-safe', 'trade-wallet-record-reads-the-record']) {
+      expect(all.find((item) => item.name === name)?.hasStructure, name).toBe(true)
+    }
     // A short answer is right after a refusal, a pasted row beside a picture, and a deposit check that found nothing.
     for (const name of ['token-unknown-contract', 'answer-utc-time', 'aml-exchange-check-unproven-claim-binance']) {
       expect(all.find((item) => item.name === name)?.hasStructure, name).toBe(false)
@@ -176,7 +180,8 @@ describe('the plugin eval suite (plugin/evals)', () => {
 
     it.each([
       ['a kept-result pointer', full('- A deposit (proven): cia://result/AbCdEfGhIjKlMnOp row 2')],
-      ['a call pointer', full('- The role (reported): aml_exchange_deposit_check, this call')],
+      ['a dedicated tool and the field it read', full('- The role (reported): aml_exchange_deposit_check: body.word.value')],
+      ['a graph read and its row', full('- A deposit (proven): graph_query row 4')],
       ['the word for none', full('None.')],
       ['bold headings with text beside them', '**Summary** One line.\n\n**Evidence**\n1. A fact (proven): graph_query row 1\n\n**Limits** None.\n\n**Next actions** None.\n'],
     ])('passes %s', (_name, text) => {
@@ -187,6 +192,8 @@ describe('the plugin eval suite (plugin/evals)', () => {
       ['headings with nothing under them', '## Summary\n\n## Evidence\n\n## Limits\n\n## Next actions\n'],
       ['bold headings with nothing beside or under them', '**Summary**\n\n**Evidence**\n\n**Limits**\n\n**Next actions**\n'],
       ['an Evidence item with no pointer', full('- The address is a deposit address.')],
+      ['an Evidence item that names the tool and no field', full('- The role (reported), from aml_exchange_deposit_check.')],
+      ['an Evidence item in prose, as the first real run wrote it', full('- The label is backed by proof, not a trace. Its kind is `dust_farm`.')],
       ['a short answer', 'The graph holds no token at that contract. Check it and ask again.'],
     ])('fails %s', (_name, text) => {
       expect(passes(text)).toBe(false)

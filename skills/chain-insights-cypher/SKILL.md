@@ -1129,12 +1129,15 @@ replies) hold inside every part: the parts add structure and remove no rule.
 3. **Evidence.** At most `CIA_ANSWER_EVIDENCE_MAX` items, 10 by default (a
    deployment may lower it, never raise it): one fact each, with its
    standing (proven, reported, predicted or unknown) and a pointer to its
-   proof. With a kept result the pointer is the reply's `page.resource`
-   (`cia://result/<id>`) and the row number counted from 1; without one it
-   is the tool by its name, its arguments and the row number in that reply
-   (`graph_query row 3`), or the tool alone when its reply has no rows. Never
-   copy a row, and never write a hash or a row key: a pointer is a row
-   number. A count or a sum over many rows is one item. Past the bound, one
+   proof, written in one of these forms:
+   - a graph read: the result and its row, counted from 1:
+     `cia://result/<id> row 3` from the reply's `page.resource`, or
+     `graph_query row 3` when nothing is kept;
+   - a dedicated tool (a risk screen, a deposit check, a trade read): the
+     tool and the field it read, `aml_exchange_deposit_check: body.word`, or the
+     tool and a row of its rows, `trade_smart_flow row 2`.
+   A sentence with no pointer is no Evidence item. Never copy a row, and
+   never write a hash or a row key. A count or a sum over many rows is one item. Past the bound, one
    line, "and N more", with the resource or the call, never a cursor to page
    through them.
 4. **Limits.** Each part in `not_read` as not read, and each cut page
