@@ -25,6 +25,7 @@ import {
   markLevelOf,
 } from '../src/mcp/mark-fallback.js'
 import { repoRoot } from './dex-registry.js'
+import { judgementView } from './helpers/v2-reply.js'
 
 // aml_address_risk: a judgement mark speaks when no card and no model do (the
 // mark fallback), and an account that runs an EIP-7702 delegate gets the
@@ -76,7 +77,7 @@ async function ask(answers: Record<string, Answer>) {
   const result = await handleAmlAddressRisk({ network: 'robinhood', address: SUBJECT }, g.deps)
   expect(result.isError).toBe(false)
   return {
-    structured: result.structuredContent as unknown as AmlAddressRiskResult,
+    structured: judgementView<AmlAddressRiskResult>(result, 'address'),
     ids: g.sent.map((batch) => batch.queries.map((query) => query.id)),
     sent: g.sent,
   }

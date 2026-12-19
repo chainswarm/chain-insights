@@ -19,6 +19,7 @@ import {
 import { addressOrNull } from '../src/mcp/row-values.js'
 import { handleAmlTopCounterparties, parseTopCounterpartiesArgs } from '../src/mcp/top-counterparties.js'
 import { repoRoot } from './dex-registry.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 // The address a network takes, checked once at the edge. The keys below are the
 // public development keys of Substrate (Alice and Bob) under the generic prefix
@@ -175,7 +176,9 @@ describe('a Bittensor key on each tool path', () => {
       }
     )
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(/^invalid_address: address is required: network bittensor takes/)
+    const { error } = readV2(result)
+    expect(error).toMatchObject({ code: 'invalid_argument', rule: 'address', class: 'refused' })
+    expect(error?.fix).toMatch(/^address is required: network bittensor takes/)
     expect(sent).toHaveLength(0)
   })
 

@@ -12,7 +12,7 @@ import { KNOWN_PUBLIC_TOOL_DESCRIPTIONS, LOCAL_TOOL_NAMES } from '../src/mcp/pro
 import {
   AML_TOKEN_RISK_ARGS,
   AML_TOKEN_RISK_DESCRIPTION,
-  AML_TOKEN_RISK_SCHEMA,
+  AML_TOKEN_RISK_TOOL,
   BATCH_LIMIT,
   BATCH_MEMBER_LIMIT,
   TOKEN_RISK_READING_RULE,
@@ -24,6 +24,8 @@ import {
 } from '../src/mcp/token-risk.js'
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
 import { repoRoot } from './dex-registry.js'
+import { errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
+import { TOKEN_RISK_PLACES } from '../src/mcp/result/judgement.js'
 
 // aml_token_risk is built on the address answer: at most four batches of at
 // most 20 reads. No graph is reached: a fake answers each read by its id, in
@@ -190,7 +192,27 @@ async function call(
 ) {
   const graph = fakeGraph(answer)
   const result = await handleAmlTokenRisk({ network: 'robinhood', address, ...extra }, deps(graph))
-  return { result, structured: result.structuredContent as unknown as AmlTokenRiskResult, sent: graph.sent }
+  return { result, structured: judgementView<AmlTokenRiskResult>(result, 'address'), sent: graph.sent }
+}
+
+/** The lists the tool cut, as result.v2 names them: parts not read with the code cut. */
+function cutParts(structured: { not_read: Array<{ part: string; code: string }> }): string[] {
+  return structured.not_read.filter((entry) => entry.code === 'cut').map((entry) => entry.part)
+}
+
+/** The parts the tool could not read, without the cut lists. */
+function unreadParts<T extends { code: string }>(structured: { not_read: T[] }): T[] {
+  return structured.not_read.filter((entry) => entry.code !== 'cut')
+}
+
+/** The keys of body.detail of a reply. */
+function detailKeysOf(result: unknown): string[] {
+  return Object.keys(readV2(result).detail)
+}
+
+/** The keys of the tool's answer its placement table keeps in body.detail, with the rest of the risk block. */
+function toDetail(keys: string[]): string[] {
+  return keys.filter((key) => key === 'risk' || (TOKEN_RISK_PLACES as Record<string, string>)[key] === 'detail')
 }
 
 const BASE_ANSWER_KEYS = [
@@ -229,10 +251,11 @@ describe('aml_token_risk: a token', () => {
   it('names the founder (the sending wallet), the factory by its registry name, the gas wallet and the pools', async () => {
     const { result, structured, sent } = await call()
     expect(result.isError).toBe(false)
-    expect(Object.keys(structured)).toEqual(ANSWER_KEYS)
-    expect(JSON.parse(result.content[0]!.text)).toEqual(structured)
+    expect(detailKeysOf(result)).toEqual(toDetail(ANSWER_KEYS))
+    expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
+    expect(cutParts(structured)).toEqual([])
     expect(structured).toMatchObject({
-      schema: AML_TOKEN_RISK_SCHEMA,
+      tool: AML_TOKEN_RISK_TOOL,
       asked_as: 'token',
       found: true,
       token: {
@@ -243,8 +266,6 @@ describe('aml_token_risk: a token', () => {
       },
       deployment: { tx_id: FACTORY_DEPLOYMENT.tx_id, created_utc: '2026-10-03 04:00:00 UTC', kind: 'factory' },
       pools_found: 3,
-      pools_truncated: false,
-      parties_truncated: false,
       pool_tokens: [],
       deployer: null,
       not_read: [],
@@ -374,7 +395,7 @@ describe('aml_token_risk: a token', () => {
     }))
     const { structured, sent } = await call(tokenAnswers({ providers_added: rows, providers_removed: [] }))
     expect(structured.pools_found).toBe(12)
-    expect(structured.pools_truncated).toBe(true)
+    expect(cutParts(structured)).toContain('pools')
     expect(structured.pools).toHaveLength(12)
     expect(structured.pools.filter((pool) => pool.detail)).toHaveLength(10)
     expect(
@@ -399,8 +420,9 @@ describe('aml_token_risk: a token', () => {
     const { structured, sent } = await call(
       tokenAnswers({ pools_added: groups, pools_removed: [], providers_added: rows, providers_removed: [] })
     )
-    expect(structured).toMatchObject({ pools_found: 300, pools_truncated: true, parties_truncated: true })
-    expect(structured.not_read).toEqual([expect.objectContaining({ part: 'pool_parties', code: 'truncated' })])
+    expect(structured).toMatchObject({ pools_found: 300 })
+    expect(cutParts(structured)).toEqual(['pools', 'parties'])
+    expect(unreadParts(structured)).toEqual([expect.objectContaining({ part: 'pool_parties', code: 'truncated' })])
     expect(structured.pools[0]!.adders).toHaveLength(5)
     // A pool beyond the 10 detailed keeps its providers and its side from the grouped read.
     expect(structured.pools[299]).toMatchObject({
@@ -428,8 +450,8 @@ describe('aml_token_risk: a token', () => {
     }))
     const { structured } = await call(tokenAnswers({ pools_added: groups, pools_removed: removed }))
     expect(structured.pools_found).toBe(1000)
-    expect(structured.pools_truncated).toBe(true)
-    expect(structured.not_read.map((entry) => [entry.part, entry.code])).toEqual([
+    expect(cutParts(structured)).toContain('pools')
+    expect(unreadParts(structured).map((entry) => [entry.part, entry.code])).toEqual([
       ['pools', 'truncated'],
       ['pool_removals', 'truncated'],
     ])
@@ -459,10 +481,26 @@ describe('aml_token_risk: a token', () => {
     expect(structured.pools).toEqual([])
     const reason = 'family_behind: the dex family is 400000 blocks behind'
     expect(structured.not_read).toEqual([
-      { part: 'pool_parties', code: 'family_behind', reason },
-      { part: 'pools', code: 'family_behind', reason },
+      { part: 'pool_parties', code: 'family_behind', reason, blocks_behind: 400_000 },
+      { part: 'pools', code: 'family_behind', reason, blocks_behind: 400_000 },
     ])
     expect(structured.founder?.address).toBe(FOUNDER)
+  })
+
+  it('a pool search the server refuses for a family behind: the v2 reply names it with the blocks behind, pools_found stays null, the hint never says no pools', async () => {
+    const refusal = 'Query execution failed: family_behind: the dex family is 9975422 blocks behind the head, above the search limit 100000. Admitted families: interactions, smart_accounts.'
+    const graph = fakeGraph(
+      tokenAnswers({
+        providers_added: { id: 'providers_added', ok: false, error: refusal },
+        providers_removed: { id: 'providers_removed', ok: false, error: refusal },
+        first_adders: { id: 'first_adders', ok: false, error: refusal },
+      })
+    )
+    const { reply } = readV2(await handleAmlTokenRisk({ network: 'robinhood', address: TOKEN }, deps(graph)))
+    const pools = (reply.not_read as Array<Record<string, unknown>>).filter((entry) => entry.part === 'pools')
+    expect(pools).toEqual([{ part: 'pools', code: 'family_behind', reason: refusal, blocks_behind: 9_975_422 }])
+    expect(((reply.body as { detail: Record<string, unknown> }).detail).pools_found).toBeNull()
+    expect(String(reply.hint)).not.toMatch(/no pools?\b/i)
   })
 
   it('names every other part that did not answer, and a batch that failed whole', async () => {
@@ -476,7 +514,8 @@ describe('aml_token_risk: a token', () => {
         deployment: [FACTORY_DEPLOYMENT],
       })
     )
-    expect(structured.not_read.map((entry) => [entry.part, entry.code, entry.pool ?? null])).toEqual([
+    // In result.v2 the pool a part concerns is the part's address.
+    expect(unreadParts(structured).map((entry) => [entry.part, entry.code, (entry as { address?: string }).address ?? null])).toEqual([
       ['founder_senders', 'query_timeout', null],
       ['factory', 'not_answered', null],
       ['pool_parties', 'query_timeout', null],
@@ -500,7 +539,7 @@ describe('aml_token_risk: a token', () => {
         },
       }
     )
-    const answer = result.structuredContent as unknown as AmlTokenRiskResult
+    const answer = judgementView<AmlTokenRiskResult>(result, 'address')
     expect(answer.founder).toBeNull()
     expect(answer.pools_found).toBeNull()
     expect(answer.not_read.map((entry) => entry.part)).toEqual([
@@ -571,7 +610,7 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
   })
 
   it('a pool: its own word only, its sums and parties, its tokens and its deployer beside it', async () => {
-    const { structured, sent } = await call(
+    const { result, structured, sent } = await call(
       tokenAnswers({
         node: [poolNode({ node_labels: ['Address', 'Contract', 'Token', 'Pool'], risk_level: 'LOW', risk_score: 0.2 })],
         deployment: [FACTORY_DEPLOYMENT],
@@ -585,7 +624,7 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
       {},
       POOL
     )
-    expect(Object.keys(structured)).toEqual(BASE_ANSWER_KEYS)
+    expect(detailKeysOf(result)).toEqual(toDetail(BASE_ANSWER_KEYS))
     expect(structured.asked_as).toBe('pool')
     expect(structured.token).toBeNull()
     expect(structured.risk).toMatchObject({ word: 'low', score: 0.2, raised_by: 'pool', raised_by_address: POOL })
@@ -667,12 +706,12 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
   })
 
   it('a wallet is answered as an address: its own word, and nothing else read', async () => {
-    const { structured, sent } = await call(
+    const { result, structured, sent } = await call(
       tokenAnswers({ node: [account({ evidence: ['scam'] })] }),
       {},
       FOUNDER
     )
-    expect(Object.keys(structured)).toEqual(BASE_ANSWER_KEYS)
+    expect(detailKeysOf(result)).toEqual(toDetail(BASE_ANSWER_KEYS))
     expect(structured).toMatchObject({
       asked_as: 'address',
       found: true,
@@ -701,18 +740,21 @@ describe('aml_token_risk: a pool, a wallet, nothing', () => {
   it('a subject read that fails is an error, never "no risk"', async () => {
     const { result } = await call(tokenAnswers({ node: { id: 'node', ok: false, error: 'memory_limit' } }))
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('This is not "no risk"')
+    expect(errorWords(result)).toContain('This is not "no risk"')
   })
 })
 
 describe('aml_token_risk: the answer', () => {
   it('writes no hint, no summary, no verdict, and never the word suspect', async () => {
-    const { structured } = await call(
+    const { result, structured } = await call(
       tokenAnswers({ node: [{ ...TOKEN_ROW, evidence: ['scam:FAKE_TOKEN'], judgements: ['suspect:FAKE_TOKEN'] }] }),
       { surroundings: true }
     )
-    expect(Object.keys(structured)).toEqual([...ANSWER_KEYS, 'surroundings'])
-    const text = JSON.stringify(structured)
+    expect(detailKeysOf(result)).toEqual(toDetail([...ANSWER_KEYS, 'surroundings']))
+    // The core's hint is the host's line; the tool writes none, only the rule that chain values are data.
+    const { UNTRUSTED_TEXT_RULE } = await import('../src/mcp/result/core.js')
+    expect(readV2(result).reply.hint).toBe(UNTRUSTED_TEXT_RULE)
+    const text = JSON.stringify({ ...structured, hint: undefined })
     expect(text).not.toMatch(/"(hint|summary|verdict|advice)"/)
     expect(text).not.toMatch(/\bsafe\b/i)
     expect(text).not.toContain('suspect')
@@ -786,12 +828,12 @@ describe('aml_token_risk: the answer', () => {
     }
     const graph = fakeGraph(tokenAnswers())
     const noCard = await handleAmlTokenRisk({ network: 'robinhood', address: TOKEN }, { ...deps(graph), loadAddressCard: async () => null })
-    expect(noCard.content[0]!.text).toContain('address card dictionary did not load')
+    expect(errorWords(noCard)).toContain('address card dictionary did not load')
     const down = await handleAmlTokenRisk(
       { network: 'robinhood', address: TOKEN },
       { ...deps(graph), unavailable: () => 'the graph is not connected.' }
     )
-    expect(down.content[0]!.text).toContain('the graph is not connected.')
+    expect(errorWords(down)).toContain('the graph is not connected.')
     expect(graph.sent).toEqual([])
     const offline = await handleAmlTokenRisk(
       { network: 'robinhood', address: TOKEN },
@@ -805,7 +847,7 @@ describe('aml_token_risk: the answer', () => {
         },
       }
     )
-    expect((offline.structuredContent as unknown as AmlTokenRiskResult).factory?.name).toBeNull()
+    expect(judgementView<AmlTokenRiskResult>(offline, 'address').factory?.name).toBeNull()
   })
 
   it('is a listed local tool, and its description tells the host how to judge', () => {

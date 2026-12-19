@@ -17,6 +17,7 @@ import {
   getGraphSchema,
   handleMetaSchema,
   linkSampleQuery,
+  GRAPH_SCHEMA_SOURCE,
   normalizeSchemaNetwork,
   type GraphSchemaClient,
 } from '../src/mcp/graph-schema.js'
@@ -28,6 +29,7 @@ import {
 } from '../src/mcp/graph-schema-cache.js'
 import { propertiesOf } from './support/facts-columns.js'
 import { flat, read } from './support/schema-text.js'
+import { errorLine, readV2 } from './helpers/v2-reply.js'
 
 // The replies of the default endpoint of 2026-10-06, recorded once through one
 // MCP session: one reply for each read of a build, keyed by its query.
@@ -824,10 +826,12 @@ describe('the meta_schema answer', () => {
     const result = await handleMetaSchema({ network: 'robinhood' }, deps(fakeClient().client))
 
     expect(result.isError).toBe(false)
-    expect(result.structuredContent).toMatchObject({
-      schema: 'chain-insights.graph-schema.v1',
+    // The reply is result.v2; its text block stays the compact schema for the model.
+    expect(readV2(result).reply).toMatchObject({
+      tool: 'meta_schema',
       network: 'robinhood',
-      cached: false,
+      found: true,
+      body: { kind: 'catalogue', source: { name: GRAPH_SCHEMA_SOURCE, cached: false } },
     })
     const text = result.content[0]!.text
     expect(text.split('\n')[0]).toBe('Graph schema, network robinhood')
@@ -848,7 +852,7 @@ describe('the meta_schema answer', () => {
     await handleMetaSchema({ network: 'robinhood' }, deps(client))
     const second = await handleMetaSchema({ network: 'robinhood' }, deps(client))
 
-    expect(second.structuredContent).toMatchObject({ cached: true })
+    expect(readV2(second).body).toMatchObject({ source: { cached: true } })
     expect(second.content[0]!.text).toContain(
       'from the cache, kept 24 hours; refresh=true rebuilds it'
     )
@@ -859,18 +863,18 @@ describe('the meta_schema answer', () => {
     await handleMetaSchema({ network: 'robinhood' }, deps(run.client))
     const again = await handleMetaSchema({ network: 'robinhood', refresh: true }, deps(run.client))
 
-    expect(again.structuredContent).toMatchObject({ cached: false })
+    expect(readV2(again).body).toMatchObject({ source: { cached: false } })
     expect(run.calls).toHaveLength(2 * readsOfOneBuild.length)
   })
 
   it.each([
-    [{}, /invalid_network: network is required/],
-    [{ network: 'robinhood', refresh: 'yes' }, /invalid_refresh/],
-    [{ network: 'ethereum' }, /network_not_served: "ethereum"/],
+    [{}, /^invalid_network\(network\): network is required/],
+    [{ network: 'robinhood', refresh: 'yes' }, /^invalid_argument\(refresh\)/],
+    [{ network: 'ethereum' }, /^invalid_network\(network\): "ethereum"/],
   ])('refuses %j as an error answer with its own words', async (args, pattern) => {
     const result = await handleMetaSchema(args, deps(fakeClient().client))
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(pattern)
+    expect(errorLine(result)).toMatch(pattern)
   })
 
   it('describes a failure that is not its own', async () => {
@@ -884,7 +888,7 @@ describe('the meta_schema answer', () => {
       }
     )
     expect(result).toMatchObject({ isError: true })
-    expect(result.content[0]!.text).toBe('MCP call failed: payment required')
+    expect(errorLine(result)).toBe('payment_required(payment): payment required')
   })
 
   it('prints the notes of a partial schema, and the empty section says none read', async () => {

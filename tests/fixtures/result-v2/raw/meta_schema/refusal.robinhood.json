@@ -1,0 +1,19 @@
+{
+  "tool": "meta_schema",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "refresh": "yes"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool meta_schema: Invalid input: expected boolean, received string at refresh"
+      }
+    ],
+    "isError": true
+  }
+}

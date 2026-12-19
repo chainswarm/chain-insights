@@ -24,6 +24,7 @@ import {
 import { exchangeRoleRead } from '../src/mcp/graph-schema.js'
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
 import { repoRoot } from './dex-registry.js'
+import { catalogueView, errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
 
 // The two doors of the skill chain-insights-aml-exchange. meta_exchange_lookup
 // answers from the served lookup file alone; aml_exchange_deposit_check sends one
@@ -42,7 +43,7 @@ const loadExchangeRegistry = async (network: string) =>
 
 const lookupResult = async (args: Record<string, unknown>) => {
   const result = await handleMetaExchangeLookup(args, { loadExchangeRegistry })
-  return { result, structured: result.structuredContent as unknown as MetaExchangeLookupResult }
+  return { result, structured: catalogueView<MetaExchangeLookupResult>(result) }
 }
 
 const BITGET_HOT = '0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771'
@@ -154,10 +155,8 @@ describe('meta_exchange_lookup', () => {
       { network: 'robinhood', name: 'OKX', address: BITGET_HOT },
       { loadExchangeRegistry: counted }
     )
-    expect(both).toMatchObject({
-      isError: true,
-      content: [{ text: 'Give a name or an address, not both.' }],
-    })
+    expect(both.isError).toBe(true)
+    expect(readV2(both).error).toMatchObject({ code: 'invalid_argument', rule: 'name_or_address', fix: 'Give a name or an address, not both.' })
     const short = await handleMetaExchangeLookup(
       { network: 'robinhood', address: '0xed9a' },
       { loadExchangeRegistry: counted }
@@ -209,7 +208,7 @@ const check = async (members: unknown[], sent: Batch[] = []) => {
   )
   return {
     result,
-    structured: result.structuredContent as unknown as AmlExchangeDepositCheckResult,
+    structured: judgementView<AmlExchangeDepositCheckResult>(result, 'address'),
   }
 }
 
@@ -421,6 +420,19 @@ describe('aml_exchange_deposit_check', () => {
     expect(structured.hint).toContain('2 addresses paid it (1 of them exchange wallets)')
   })
 
+  it('a refused behaviour read is named in not_read with the server code and the blocks behind, never a silent null', async () => {
+    const { result } = await check([
+      nodeMember({ address: DEPOSIT, labels: [], exchange_role: null }),
+      sweptMember([]),
+      { id: 'paid_by', ok: false, error: 'family_behind: the money family is 2400000 blocks behind the head, above the search limit 100000.' },
+      { id: 'paid', ok: true, results: [{ receivers: 5, receivers_exchange: 0 }] },
+    ])
+    const { reply } = readV2(result)
+    expect(reply.not_read).toEqual(
+      expect.arrayContaining([{ part: 'behaviour.paid_by', code: 'family_behind', reason: 'family_behind: the money family is 2400000 blocks behind the head, above the search limit 100000.', blocks_behind: 2_400_000 }])
+    )
+  })
+
   it('a behaviour read that fails leaves its counts null and the check still answers', async () => {
     const { result, structured } = await check([
       nodeMember({ address: DEPOSIT, labels: [], exchange_role: null }),
@@ -456,8 +468,8 @@ describe('aml_exchange_deposit_check', () => {
       { id: 'swept', ok: false, error: 'query_timeout' },
     ])
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('query_timeout')
-    expect(result.content[0]!.text).toContain('This is not "no deposit"')
+    expect(readV2(result).error).toMatchObject({ code: 'query_timeout', class: 'killed' })
+    expect(errorWords(result)).toContain('This is not "no deposit"')
   })
 
   it('refuses a name in place of an address, before any read', async () => {
@@ -562,6 +574,13 @@ describe('aml_exchange_deposit_check: the exchange model inferred a role', () =>
       sourced: { is_deposit: true, exchange_role: 'deposit', says: 'is a deposit address of Bitget on robinhood.' },
     },
     {
+      name: 'an address marked hot wallet that also swept: the hint says deposit, and so does the word',
+      node: { address: DEPOSIT, labels: ['Exchange', 'bitget'], exchange_role: 'hot_wallet' },
+      swept: [{ hot_wallet: BITGET_HOT, hot_wallet_labels: ['Exchange', 'bitget'], sweep_count: 1 }],
+      inferred: null,
+      sourced: { is_deposit: true, exchange_role: 'hot_wallet', says: 'is a deposit address of Bitget on robinhood.' },
+    },
+    {
       name: 'a role with no entry of the exchange model is no inferred mark',
       node: {
         address: DEPOSIT,
@@ -580,6 +599,13 @@ describe('aml_exchange_deposit_check: the exchange model inferred a role', () =>
     expect(result.isError).toBe(false)
     expect(structured.found).toBe(true)
     expect(text).not.toMatch(/unknown|not supported|unsupported|PREDICTED/)
+    // The word is the sourced verdict the hint states: deposit when the address is one, else its marked
+    // role, else none. A model guess never stands in the word.
+    const word = readV2<Record<string, unknown>, { word: { value: string; set_by: string } }>(result).body.word
+    const verdict = inferred ? 'none' : sourced!.is_deposit ? 'deposit' : (sourced!.exchange_role ?? 'none')
+    expect(word.value).toBe(verdict)
+    expect(word.set_by).toBe(verdict === 'none' ? 'none' : 'mark')
+    if (verdict !== 'none') expect(structured.hint).toContain(`is a ${verdict.replace('_', ' ')}`)
     if (inferred) {
       const { says, ...fields } = inferred
       expect(structured).toMatchObject({ ...fields, inferred: true, is_deposit: false, exchange_role: null })

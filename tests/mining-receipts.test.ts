@@ -171,14 +171,14 @@ describe('receipts in mining mode', () => {
     noteServed('graph_query', vector.arguments, answer) // outside a tool call: kept nowhere
 
     const events = await readSession(parseSessionId(id))
-    expect(MINING_FORMAT_VERSION).toBe(2)
-    expect(events[0]).toMatchObject({ event: 'header', format_version: 2 })
+    expect(MINING_FORMAT_VERSION).toBe(3)
+    expect(events[0]).toMatchObject({ event: 'header', format_version: 3 })
     const calls = events.filter((event) => event.event === 'call')
     expect(calls.map((call) => call.served)).toEqual([
       [{ tool: 'graph_query', arguments: vector.arguments, receipt }],
       [{ tool: 'graph_query', arguments: { ...vector.arguments, network: 'base' }, receipt: null }],
     ])
-    expect((await listSessions())[0]).toMatchObject({ session: id, format_version: 2, calls: 2 })
+    expect((await listSessions())[0]).toMatchObject({ session: id, format_version: 3, calls: 2 })
 
     // One valid receipt of two served calls: a refused call has none.
     const checked = sessionReceipts(events, keys)
@@ -234,7 +234,7 @@ describe('receipts in mining mode', () => {
     await runCollectingServed(collected, async () => noteServed('graph_query', vector.arguments, wire))
     await recorder.call({ tool: 'graph_query', arguments: vector.arguments, outcome: 'ok', answer: null, durationMs: 1, served: collected })
     const events = await readSession(parseSessionId(id))
-    expect(events[0]).toMatchObject({ event: 'header', format_version: 2 })
+    expect(events[0]).toMatchObject({ event: 'header', format_version: MINING_FORMAT_VERSION })
     expect(events.find((event) => event.event === 'call')).toMatchObject({ served: [{ receipt: rowsReceipt }] })
     expect(sessionReceipts(events, keys)).toMatchObject({ valid: 1, total: 1 })
 
@@ -247,6 +247,36 @@ describe('receipts in mining mode', () => {
     // The eleven-field receipt of the first vector still checks as before.
     expect(Object.keys(parseReceipt(receipt)!)).toHaveLength(11)
     expect(checkServedCall(served, trusted)).toBe('valid')
+  })
+
+  it('records a graph read that asked for column meanings exactly as before: its arguments hold no _meta, its receipt is kept whole and checks', async () => {
+    // The server sends the meanings and leaves them out of its rows digest (a run key):
+    // the reply's canonical form without them is the rows text the second vector signs.
+    const withColumns = JSON.parse(rowsVector.reply) as { facts: { query: Record<string, unknown> } }
+    withColumns.facts.query.columns = [{ name: 'a', meaning: 'address', source: 'server' }, { name: 'n', meaning: 'count', source: 'server' }]
+    const runKeys = ['elapsed_ms', 'billed_units', 'billed_by', 'timeout_seconds', 'columns']
+    const rowsOf = (reply: { facts: { query: Record<string, unknown> } }) => ({
+      ...reply,
+      facts: { ...reply.facts, query: Object.fromEntries(Object.entries(reply.facts.query).filter(([key]) => !runKeys.includes(key))) },
+    })
+    expect(canonicalJson(rowsOf(withColumns))).toBe(rowsVector.rowsText)
+
+    await saveConfig({ mining: 'on' })
+    const id = randomUUID()
+    const recorder = createMiningRecorder({ id, host: () => undefined }, () => 'test-release', (error) => { throw error })
+    const collected: ServedCall[] = []
+    const text = JSON.stringify(withColumns)
+    const wire = { content: [{ type: 'text', text }], _meta: { [RECEIPT_META_KEY]: rowsReceipt } }
+    // The proxy notes the call's arguments; the _meta that asked for meanings is no argument.
+    await runCollectingServed(collected, async () => noteServed('graph_query', vector.arguments, wire))
+    await recorder.call({ tool: 'graph_query', arguments: vector.arguments, outcome: 'ok', answer: answerSummary(wire), durationMs: 1, served: collected })
+    const events = await readSession(parseSessionId(id))
+    const call = events.find((event) => event.event === 'call') as { served: ServedCall[]; answer: { sha256: string } }
+    expect(call.served).toEqual([{ tool: 'graph_query', arguments: vector.arguments, receipt: rowsReceipt }])
+    expect(argumentsSha256(call.served[0]!.arguments)).toBe(rowsReceipt.arguments_sha256)
+    // The answer's fingerprint is taken as before: the SHA-256 of its text.
+    expect(call.answer.sha256).toBe(createHash('sha256').update(text, 'utf8').digest('hex'))
+    expect(sessionReceipts(events, keys)).toMatchObject({ valid: 1, total: 1 })
   })
 
   it('keeps a signed field it does not know, as the server sent it', () => {

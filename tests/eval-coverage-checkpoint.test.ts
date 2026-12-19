@@ -65,6 +65,8 @@ async function setup() {
     account_tools_left_out: 5,
     tools_without_proof: 4,
     tools_without_skill: 1,
+    tools_without_output_schema: 4,
+    tools_without_family: 4,
     cases_without_proof: 1,
     cases_without_family: 0,
   }

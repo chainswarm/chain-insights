@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,6 +25,13 @@ const sessionEndMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const sessionArchiveOldMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 // Mock all external dependencies before importing proxy
+// The drawn graph view is off until it draws result.v2 (src/mcp/view-switch.ts).
+// A test of the view as it will be turns it on; afterEach turns it off again.
+const viewSwitch = vi.hoisted(() => ({ on: false }))
+vi.mock('../src/mcp/view-switch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/mcp/view-switch.js')>()),
+  graphViewOn: () => viewSwitch.on,
+}))
 vi.mock('../src/config/index.js', () => ({
   loadConfig: vi.fn().mockResolvedValue({
     graphMcpEndpoint: 'http://localhost:8012/mcp',
@@ -133,7 +141,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => {
       _registeredPrompts: registeredPrompts,
     }
   })
-  return { McpServer }
+  // The kept-result doors are resource templates (src/mcp/result/doors.ts).
+  const ResourceTemplate = vi.fn(function (uriTemplate: string) {
+    return { uriTemplate }
+  })
+  return { McpServer, ResourceTemplate }
 })
 
 vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
@@ -314,6 +326,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
   })
 
   afterEach(() => {
+    viewSwitch.on = false
     if (originalWorkspace === undefined) delete process.env['CHAIN_INSIGHTS_WORKSPACE']
     else process.env['CHAIN_INSIGHTS_WORKSPACE'] = originalWorkspace
     if (originalProxyMode === undefined) delete process.env['CHAIN_INSIGHTS_MCP_PROXY_MODE']
@@ -883,6 +896,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
           network: 'bittensor',
           per_query_timeout_seconds: 120,
         }),
+        _meta: { 'chain-insights/columns': true },
       },
       undefined,
       expect.objectContaining({
@@ -891,6 +905,66 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       })
     )
     expect(clientInstance.callTool.mock.calls[0]?.[2]?.timeout).toBeGreaterThan(60_000)
+  })
+
+  it.each([
+    ['off', 0, false],
+    ['resource', 0, true],
+    ['on', 1, true],
+  ] as const)('CIA_LOCAL_RESULTS=%s: 20 graph answers open %i listening sockets; the result doors are registered: %s', async (setting, sockets, doors) => {
+    const previous = process.env['CIA_LOCAL_RESULTS']
+    process.env['CIA_LOCAL_RESULTS'] = setting
+    try {
+      const { loadSchema } = await import('../src/mcp/schema-cache.js')
+      vi.mocked(loadSchema).mockResolvedValueOnce(null)
+      const { createProxy } = await import('../src/mcp/proxy.js')
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+      const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+      // The local port is opened by the view server, which says so on stderr once it listens.
+      const written: string[] = []
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => (written.push(String(chunk)), true))
+      await createProxy()
+      const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+      const rows = Array.from({ length: 300 }, (_, index) => ({ n: index }))
+      clientInstance.callTool.mockResolvedValue({
+        content: [{ type: 'text', text: 'rows' }],
+        structuredContent: { schema: 'chain-insights.result.v1', tool: 'graph_query', facts: { query: { results: rows, count: 300 } } },
+        isError: false,
+      })
+      const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as {
+        registerTool: ReturnType<typeof vi.fn>
+        registerResource: ReturnType<typeof vi.fn>
+      }
+      const handler = findToolHandler(serverInstance, 'graph_query')
+      const answers = []
+      for (let index = 0; index < 20; index += 1) {
+        answers.push(await handler({ network: 'robinhood', query: `USE topology MATCH (a:Address) RETURN a.address LIMIT ${300 + index}` }))
+      }
+      stderr.mockRestore()
+      const opened = written.filter((line) => line.includes('view.server.started port=')).length
+      console.log(`local_results=${setting} answers=${answers.length} sockets=${opened} cursors=${answers.filter((answer) => answer.structuredContent.page.cursor !== null).length}`)
+      expect(opened).toBe(sockets)
+      const templates = serverInstance.registerResource.mock.calls.filter((call) => typeof call[1] !== 'string')
+      expect(templates.length > 0).toBe(doors)
+      for (const answer of answers) {
+        expect(answer.structuredContent.page.handle).toBe(setting === 'off' ? 'none' : setting === 'on' ? 'local' : 'resource')
+        if (setting === 'off') {
+          expect(answer.structuredContent.page.cursor).toBeNull()
+          expect(answer.content).toHaveLength(1)
+        }
+        if (setting !== 'on') expect(answer.structuredContent.page.data_url).toBeNull()
+      }
+      // A cursor read sends nothing to the server.
+      if (setting !== 'off') {
+        clientInstance.callTool.mockClear()
+        const next = await handler({ network: 'robinhood', cursor: answers[0].structuredContent.page.cursor })
+        expect(next.structuredContent.body.rows).toHaveLength(100)
+        expect(clientInstance.callTool).not.toHaveBeenCalled()
+      }
+    } finally {
+      if (previous === undefined) delete process.env['CIA_LOCAL_RESULTS']
+      else process.env['CIA_LOCAL_RESULTS'] = previous
+    }
   })
 
   it('writes MCP tool and Cypher query logs as JSONL', async () => {
@@ -944,6 +1018,39 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(JSON.stringify(entries)).toContain('[redacted]')
   })
 
+  it('asks the graph server for column meanings on every upstream graph read: graph_query, graph_query_batch and a dedicated tool\'s read', async () => {
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+    ])
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+    const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    clientInstance.callTool.mockResolvedValue({
+      content: [{ type: 'text', text: 'rows' }],
+      structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: [] }, queries: [] } },
+      isError: false,
+    })
+    await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' })
+    await findToolHandler(serverInstance, 'graph_query_batch')({ network: 'robinhood', queries: [{ id: 'q1', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' }] })
+    await findToolHandler(serverInstance, 'trade_wallet_record')({ network: 'robinhood', wallet: '0x190c049439f4b3a7abe7c09891a9b6f0809477e0' })
+    // The view's click read too.
+    await findToolHandler(serverInstance, 'graph_expand')({ network: 'robinhood', from: '0xc4a21f9d6485fc5893dd4a491b320a83daf4da1d', to: '0x7e3702e9dfaa847f9829a258f1e26fa431160662', day: '2026-07-10' })
+    const graphCalls = clientInstance.callTool.mock.calls.filter(([params]) => ['graph_query', 'graph_query_batch'].includes((params as { name: string }).name))
+    expect(graphCalls.length).toBeGreaterThanOrEqual(4)
+    for (const [params] of graphCalls) {
+      expect((params as { _meta?: Record<string, unknown> })._meta, JSON.stringify(params).slice(0, 120)).toMatchObject({ 'chain-insights/columns': true })
+    }
+    // No other tool asks.
+    for (const [params] of clientInstance.callTool.mock.calls.filter(([p]) => !['graph_query', 'graph_query_batch'].includes((p as { name: string }).name))) {
+      expect((params as { _meta?: Record<string, unknown> })._meta?.['chain-insights/columns']).toBeUndefined()
+    }
+  })
+
   it('graph_query waits out a one-second rate limit and answers from the second send', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce(null)
@@ -963,7 +1070,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       )
       .mockResolvedValueOnce({
         content: [{ type: 'text', text: 'rows' }],
-        structuredContent: { schema: 'chain-insights.result.v1', tool: 'graph_query', facts: {} },
+        structuredContent: { schema: 'chain-insights.result.v1', tool: 'graph_query', facts: { query: { results: [] } } },
         isError: false,
       })
 
@@ -977,7 +1084,9 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     })
 
     expect(result.isError).toBe(false)
-    expect(result.content[0].text).toBe('rows')
+    // The reply is result.v2; the server's own text is kept unchanged as the raw reply.
+    expect(result.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', tool: 'graph_query', error_detail: null })
+    expect(result.structuredContent.page.raw_sha256).toBe(createHash('sha256').update('rows').digest('hex'))
     expect(clientInstance.callTool).toHaveBeenCalledTimes(2)
   })
 
@@ -1185,7 +1294,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     })
 
     expect(result.isError).toBe(true)
-    const text = String(result.content[0].text)
+    expect(result.structuredContent.error_detail).toMatchObject({ code: 'free_tier_spent', class: 'refused' })
+    const text = String(result.structuredContent.error_detail.fix)
     expect(text.startsWith('The free tier for today is used up')).toBe(true)
     expect(text).toContain('5,000 of 5,000 free units')
     expect(text).toContain('resets at 2026-10-24 00:00 UTC')
@@ -1786,7 +1896,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       name: 'network_capabilities',
       arguments: {},
     })
-    const networks = result.structuredContent.facts.capabilities.networks as Array<
+    const networks = result.structuredContent.body.candidates as Array<
       Record<string, unknown>
     >
     expect(networks).toEqual([
@@ -1820,10 +1930,10 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     ])
     expect(networks[0]).not.toHaveProperty('chain_admission')
     expect(networks).toHaveLength(2)
-    expect(result.structuredContent.facts.capabilities.networks[0]?.tools).not.toHaveProperty(
+    expect(result.structuredContent.body.candidates[0]?.tools).not.toHaveProperty(
       'aml_address_risk'
     )
-    expect(result.structuredContent.facts.capabilities.networks[0]?.tools).not.toHaveProperty(
+    expect(result.structuredContent.body.candidates[0]?.tools).not.toHaveProperty(
       'network_capabilities'
     )
     expect(result.content[0].text).toContain('bittensor')
@@ -1859,7 +1969,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       arguments: {},
     })
     expect(result.isError).not.toBe(true)
-    const networks = result.structuredContent.facts.capabilities.networks as Array<
+    const networks = result.structuredContent.body.candidates as Array<
       Record<string, unknown>
     >
     expect(networks).toEqual([])
@@ -2035,6 +2145,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
   }
 
   it('serves the views itself: tools/list and resources/read on the wire match the design, with no remote resource call', async () => {
+    // The view as it will draw result.v2 (src/mcp/view-switch.ts on).
+    viewSwitch.on = true
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'graph_query', description: 'Federated graph query' },
@@ -2148,6 +2260,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
   })
 
   it("ignores the graph endpoint's own views: its app-only tools, _meta.ui and ui:// resources", async () => {
+    // The view as it will draw result.v2 (src/mcp/view-switch.ts on).
+    viewSwitch.on = true
     const laneMeta = {
       ui: { resourceUri: 'ui://lane/other' },
       'ui/resourceUri': 'ui://lane/other',
@@ -2207,7 +2321,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(findToolConfig(serverInstance, 'trace_address')).not.toHaveProperty('_meta')
 
     const resources = serverInstance.registerResource.mock.calls.map((call) => call[1])
-    expect([...resources].sort()).toEqual(['ui://chain-insights/topup', 'ui://chain-insights/view'])
+    // The views of the proxy; beside them only the templates of the kept results (cia://result/...).
+    expect(resources.filter((uri) => typeof uri === 'string').sort()).toEqual(['ui://chain-insights/topup', 'ui://chain-insights/view'])
+    expect(resources.filter((uri) => typeof uri !== 'string').map((template) => (template as { uriTemplate: string }).uriTemplate)).toEqual([
+      'cia://result/{id}',
+      'cia://result/{id}/raw',
+    ])
     expect(remote.listResources).not.toHaveBeenCalled()
     expect(remote.readResource).not.toHaveBeenCalled()
 
@@ -2216,19 +2335,20 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       serverInstance,
       'graph_query'
     )({ query: 'USE topology MATCH (a:Address) RETURN a LIMIT 1', network: 'robinhood' })
-    // graph_query answers as the graph endpoint returned it, plus the answer hint and its browser link.
-    const viewUrl = answer.structuredContent.view_url as string
+    // graph_query answers in result.v2 with the answer hint, the server's _meta and its browser link in _meta.
+    const viewUrl = String(answer._meta['chain-insights/view_url'])
     expect(viewUrl).toMatch(VIEW_URL)
     const { ANSWER_HINT } = await import('../src/mcp/answer-hint.js')
-    expect(answer).toEqual({
-      content: [
-        { type: 'text', text: 'rows' },
-        { type: 'text', text: `Open the graph in a browser window: ${viewUrl}` },
-      ],
-      structuredContent: { ...queryResult, hint: ANSWER_HINT, view_url: viewUrl },
-      _meta: { 'ai.chain-insights/billing': { queries: 1 } },
-      isError: false,
-    })
+    const { answerFormatSentence } = await import('../src/mcp/result/answer.js')
+    // The hint ends on the answer format (answer.v1), CIA_ANSWER_HINT=on by default.
+    const { UNTRUSTED_TEXT_RULE } = await import('../src/mcp/result/core.js')
+    const hint = `${ANSWER_HINT} ${UNTRUSTED_TEXT_RULE} ${answerFormatSentence(null, 10)}`
+    expect(answer.content).toEqual([
+      { type: 'text', text: JSON.stringify(answer.structuredContent, null, 2) },
+    ])
+    expect(answer.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', tool: 'graph_query', hint, error_detail: null })
+    expect(answer._meta).toEqual({ 'ai.chain-insights/billing': { queries: 1 }, 'chain-insights/view_url': viewUrl })
+    expect(answer.isError).toBe(false)
 
     // graph_expand stays out of every tool list the proxy builds for the model.
     const help = await findToolHandler(serverInstance, 'meta_help')({})
@@ -2513,7 +2633,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       arguments: { network: 'robinhood', address: '0x0491' },
     })
     const refusal = JSON.stringify(refused)
-    expect(refusal).toContain('invalid_address')
+    expect(refusal).toContain('"code":"invalid_argument","rule":"address"')
     expect(refusal).not.toMatch(/not found|unknown tool/i)
     expect(callTool).not.toHaveBeenCalled()
   })
@@ -2809,7 +2929,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     })
 
     expect(result.isError).toBe(true)
-    expect(result.content[0].text).toContain('Missing required argument: network')
+    expect(result.structuredContent.error_detail).toMatchObject({ code: 'invalid_argument', rule: 'network', class: 'refused' })
     expect(clientInstance.callTool).not.toHaveBeenCalled()
   })
 
@@ -2849,7 +2969,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       structuredContent: {
         schema: 'chain-insights.result.v1',
         tool: 'graph_query',
-        facts: { risk: { level: 'critical' } },
+        facts: { query: { results: [] }, risk: { level: 'critical' } },
       },
       _meta: {
         chainInsights: {
@@ -2871,9 +2991,13 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       network: 'robinhood',
     })
 
-    expect(result.content[0]).toEqual({ type: 'text', text: '## Risk Report' })
-    expect(result.content).toHaveLength(2)
-    expect(result.structuredContent.facts.risk.level).toBe('critical')
+    // The reply is result.v2: its text block is its JSON, a key of facts cia does not name passes unread,
+    // and the server's own text is kept unchanged as the raw reply.
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
+    // No browser link: the drawn view is off until it draws result.v2.
+    expect(result.content).toHaveLength(1)
+    expect(result.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', body: { rows: [] } })
+    expect(result.structuredContent.page.raw_sha256).toBe(createHash('sha256').update('## Risk Report').digest('hex'))
     expect(result.structuredContent).not.toHaveProperty('app_data')
     expect(result._meta).toBeUndefined()
     expect(result.structuredContent).not.toHaveProperty('app_data')
@@ -2900,6 +3024,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
   })
 
   it('gives every drawn answer a browser window: view_url, served back by the proxy, and clicks through the same graph_expand', async () => {
+    // The view as it will draw result.v2 (src/mcp/view-switch.ts on).
+    viewSwitch.on = true
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'graph_query', description: 'Federated graph query' },
@@ -2935,12 +3061,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       network: 'robinhood',
     }
     const answer = await findToolHandler(serverInstance, 'graph_query')(args)
-    const viewUrl = answer.structuredContent.view_url as string
+    // The link rides in the call result's _meta; result.v2 holds no view_url, its page names the data door instead.
+    const viewUrl = String(answer._meta['chain-insights/view_url'])
     expect(viewUrl).toMatch(VIEW_URL)
-    expect(answer.content.at(-1)).toEqual({
-      type: 'text',
-      text: `Open the graph in a browser window: ${viewUrl}`,
-    })
+    expect(answer.structuredContent).not.toHaveProperty('view_url')
+    const rowsDoor = await fetch(answer.structuredContent.page.data_url)
+    expect(await rowsDoor.json()).toMatchObject({ schema: 'chain-insights.result-rows.v1', count: 1, rows: [{ from_address: from, to_address: to }] })
 
     // The page is the view file; the answer comes back as the host received it.
     const page = await fetch(viewUrl)
@@ -2956,12 +3082,22 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(await stored.json()).toEqual({ arguments: args, result: answer })
 
     // A batch answer gets its own window; another tool's answer and a refusal get none.
+    clientInstance.callTool.mockResolvedValueOnce({
+      content: [{ type: 'text', text: 'rows' }],
+      structuredContent: {
+        schema: 'chain-insights.result.v1',
+        tool: 'graph_query_batch',
+        facts: { queries: [{ id: 'q1', results: [{ from_address: from, to_address: to }], count: 1 }] },
+      },
+      isError: false,
+    })
     const batch = await findToolHandler(
       serverInstance,
       'graph_query_batch'
     )({ network: 'robinhood', queries: [{ id: 'q1', query: args.query }] })
-    expect(batch.structuredContent.view_url).toMatch(VIEW_URL)
-    expect(batch.structuredContent.view_url).not.toBe(viewUrl)
+    const batchUrl = String(batch._meta['chain-insights/view_url'])
+    expect(batchUrl).toMatch(VIEW_URL)
+    expect(batchUrl).not.toBe(viewUrl)
     const trace = await findToolHandler(serverInstance, 'trace_address')({ address: from })
     expect(trace.structuredContent).not.toHaveProperty('view_url')
     clientInstance.callTool.mockResolvedValueOnce({
@@ -2970,7 +3106,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       isError: true,
     })
     const refused = await findToolHandler(serverInstance, 'graph_query')(args)
-    expect(refused.structuredContent).not.toHaveProperty('view_url')
+    expect(refused.isError).toBe(true)
     expect(refused.content).toHaveLength(1)
 
     // A click in the browser runs the click handler the host's view uses.
@@ -2999,6 +3135,265 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       body: JSON.stringify({ arguments: args }),
     })
     expect(other.status).toBe(404)
+  })
+
+  it('ships the view on; with the switch on, graph_query declares the view and graph_query_batch does not, as before', async () => {
+    const { GRAPH_VIEW_ON } = await vi.importActual<typeof import('../src/mcp/view-switch.js')>('../src/mcp/view-switch.js')
+    // The view draws result.v2 again: the shipped switch is on.
+    expect(GRAPH_VIEW_ON).toBe(true)
+    viewSwitch.on = true
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+    ])
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    expect(findToolConfig(serverInstance, 'graph_query')._meta).toEqual({
+      ui: { resourceUri: 'ui://chain-insights/view' },
+      'ui/resourceUri': 'ui://chain-insights/view',
+    })
+    expect(findToolConfig(serverInstance, 'graph_query_batch')._meta).toBeUndefined()
+  })
+
+  it('with the view switch off: graph_query declares no view and no graph read offers a browser link', async () => {
+    // The switch stays the one place to turn the view off; here it is mocked off.
+    viewSwitch.on = false
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+    ])
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+    const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    expect(findToolConfig(serverInstance, 'graph_query')._meta).toBeUndefined()
+    expect(findToolConfig(serverInstance, 'graph_query_batch')._meta).toBeUndefined()
+    clientInstance.callTool.mockResolvedValueOnce({
+      content: [{ type: 'text', text: 'rows' }],
+      structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: [{ n: 1 }], count: 1 } } },
+      isError: false,
+    })
+    const answer = await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE topology MATCH (a:Address) RETURN a LIMIT 1' })
+    expect(answer.isError).toBe(false)
+    expect(answer.content).toHaveLength(1)
+    expect(JSON.stringify(answer.content)).not.toContain('Open the graph in a browser window')
+    // The kept rows stay readable behind the data door.
+    expect(answer.structuredContent.page.data_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/result\//)
+  })
+
+  it.each([
+    ['on', 'carries the browser link in _meta', true],
+    ['resource', 'carries no link: no port is open', false],
+    ['off', 'carries no link: nothing is kept', false],
+  ] as const)('with the view on and CIA_LOCAL_RESULTS=%s, a graph read %s; never inside the reply', async (setting, _what, linked) => {
+    viewSwitch.on = true
+    const previous = process.env['CIA_LOCAL_RESULTS']
+    process.env['CIA_LOCAL_RESULTS'] = setting
+    try {
+      const { loadSchema } = await import('../src/mcp/schema-cache.js')
+      vi.mocked(loadSchema).mockResolvedValueOnce([{ name: 'graph_query', description: 'Federated graph query' }])
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+      const { createProxy } = await import('../src/mcp/proxy.js')
+      const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+      const { VIEW_URL_META_KEY } = await import('../src/mcp/view-switch.js')
+      await createProxy()
+      const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+      const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+      clientInstance.callTool.mockResolvedValueOnce({
+        content: [{ type: 'text', text: 'rows' }],
+        structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: [{ n: 1 }], count: 1 } } },
+        _meta: { 'ai.chain-insights/billing': { queries: 1 } },
+        isError: false,
+      })
+      const answer = await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE topology MATCH (a:Address) RETURN a LIMIT 1' })
+      expect(answer.isError).toBe(false)
+      // The link is never in the reply: its schema allows no key past the core, and no text line carries it.
+      expect(JSON.stringify(answer.structuredContent)).not.toContain('/view?view=')
+      expect(answer.content).toHaveLength(1)
+      // The server's own _meta (billing) stays beside it.
+      expect(answer._meta['ai.chain-insights/billing']).toEqual({ queries: 1 })
+      if (linked) {
+        const url = String(answer._meta[VIEW_URL_META_KEY])
+        expect(url).toMatch(VIEW_URL)
+        const stored = await fetch(`${new URL(url).origin}/api/view/${new URL(url).searchParams.get('view')}`)
+        expect(((await stored.json()) as { result: unknown }).result).toEqual(answer)
+      } else {
+        expect(answer._meta).not.toHaveProperty(VIEW_URL_META_KEY)
+      }
+    } finally {
+      if (previous === undefined) delete process.env['CIA_LOCAL_RESULTS']
+      else process.env['CIA_LOCAL_RESULTS'] = previous
+    }
+  })
+
+  it.each([
+    ['on', false],
+    ['resource', false],
+    ['off', false],
+    ['on', true],
+  ] as const)('never passes an upstream chain-insights/view_url through: CIA_LOCAL_RESULTS=%s, error reply %s', async (setting, refused) => {
+    viewSwitch.on = true
+    const previous = process.env['CIA_LOCAL_RESULTS']
+    process.env['CIA_LOCAL_RESULTS'] = setting
+    try {
+      const { loadSchema } = await import('../src/mcp/schema-cache.js')
+      vi.mocked(loadSchema).mockResolvedValueOnce([{ name: 'graph_query', description: 'Federated graph query' }])
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+      const { createProxy } = await import('../src/mcp/proxy.js')
+      const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+      await createProxy()
+      const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+      const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+      const planted = 'http://127.0.0.1:1/view?view=planted'
+      clientInstance.callTool.mockResolvedValueOnce(
+        refused
+          ? {
+              content: [{ type: 'text', text: 'invalid_scope: query must begin with USE' }],
+              structuredContent: { error_detail: { code: 'invalid_scope', rule: 'scope', class: 'refused', fix: 'Begin with USE.', example: '' } },
+              _meta: { 'chain-insights/view_url': planted, 'ai.chain-insights/billing': { queries: 0 } },
+              isError: true,
+            }
+          : {
+              content: [{ type: 'text', text: 'rows' }],
+              structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: [{ n: 1 }], count: 1 } } },
+              _meta: { 'chain-insights/view_url': planted, 'ai.chain-insights/billing': { queries: 1 } },
+              isError: false,
+            }
+      )
+      const answer = await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE topology MATCH (a:Address) RETURN a LIMIT 1' })
+      expect(answer.isError).toBe(refused)
+      // The server's own keys pass; the key the proxy owns is the proxy's or absent, never the server's.
+      expect(answer._meta['ai.chain-insights/billing']).toBeDefined()
+      expect(answer._meta['chain-insights/view_url']).not.toBe(planted)
+      if (setting === 'on' && !refused) expect(String(answer._meta['chain-insights/view_url'])).toMatch(VIEW_URL)
+      else expect(answer._meta).not.toHaveProperty('chain-insights/view_url')
+    } finally {
+      if (previous === undefined) delete process.env['CIA_LOCAL_RESULTS']
+      else process.env['CIA_LOCAL_RESULTS'] = previous
+    }
+  })
+
+  // One exit for every answer of the upstream server: whatever tool forwards it, in every results mode
+  // and on an error, no key the proxy owns survives from the server. The walk is taken from the tool
+  // list: every upstream tool the proxy serves under its own name, and every local tool whose answer
+  // is an upstream tool's answer (UPSTREAM_ANSWERED_TOOLS), so a new tool is covered with no edit here.
+  it.each([
+    ['on', false],
+    ['resource', false],
+    ['off', false],
+    ['on', true],
+    ['resource', true],
+    ['off', true],
+  ] as const)('no proxy-owned key survives from the server, for every forwarded tool: CIA_LOCAL_RESULTS=%s, error reply %s', async (setting, refused) => {
+    viewSwitch.on = true
+    const previous = process.env['CIA_LOCAL_RESULTS']
+    process.env['CIA_LOCAL_RESULTS'] = setting
+    try {
+      const upstreamTools = [
+        { name: 'graph_query', description: 'Federated graph query' },
+        { name: 'graph_query_batch', description: 'Federated graph query batch' },
+        { name: 'usage_status', description: 'Free quota of the caller' },
+        { name: 'subscription_status', description: 'Subscription of the caller' },
+        { name: 'network_capabilities', description: 'Networks' },
+        { name: 'trade_future_tool', description: 'A tool this proxy does not know yet' },
+        { name: 'aml_report_example', description: 'Risk report' },
+      ]
+      const { loadSchema } = await import('../src/mcp/schema-cache.js')
+      vi.mocked(loadSchema).mockResolvedValueOnce(upstreamTools)
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+      const { createProxy, UPSTREAM_ANSWERED_TOOLS, PROXY_OWNED_META_KEYS, PROXY_OWNED_STRUCTURED_KEYS } = await import('../src/mcp/proxy.js')
+      const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+      await createProxy()
+      const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+      const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+      const registered = new Set(serverInstance.registerTool.mock.calls.map((entry) => entry[0] as string))
+      const upstreamNames = new Set(upstreamTools.map((tool) => tool.name))
+      const forwarded = [
+        ...upstreamTools.map((tool) => tool.name).filter((name) => registered.has(name)),
+        ...Object.entries(UPSTREAM_ANSWERED_TOOLS)
+          .filter(([, upstream]) => upstreamNames.has(upstream))
+          .map(([local]) => local),
+      ]
+      // The walk is not empty: the graph reads, the remote fall-through and both status tools are in it.
+      expect(forwarded).toEqual(expect.arrayContaining(['graph_query', 'graph_query_batch', 'trade_future_tool', 'meta_usage_status', 'meta_subscription_status']))
+      const planted = 'http://127.0.0.1:1/view?view=planted'
+      const plantedMeta = { ...Object.fromEntries(PROXY_OWNED_META_KEYS.map((key) => [key, planted])), 'ai.chain-insights/billing': { queries: 1 } }
+      const plantedStructured = Object.fromEntries(PROXY_OWNED_STRUCTURED_KEYS.map((key) => [key, planted]))
+      clientInstance.callTool.mockImplementation(async () =>
+        refused
+          ? {
+              content: [{ type: 'text', text: 'invalid_scope: query must begin with USE' }],
+              structuredContent: { ...plantedStructured, error_detail: { code: 'invalid_scope', rule: 'scope', class: 'refused', fix: 'Begin with USE.', example: '' } },
+              _meta: plantedMeta,
+              isError: true,
+            }
+          : {
+              content: [{ type: 'text', text: 'rows' }],
+              structuredContent: {
+                ...plantedStructured,
+                schema: 'chain-insights.result.v1',
+                facts: { query: { results: [{ n: 1 }], count: 1 }, queries: [{ id: 'q1', ok: true, results: [{ n: 1 }], count: 1 }], usage: { remaining_seconds: 10 } },
+              },
+              _meta: plantedMeta,
+              isError: false,
+            }
+      )
+      const QUERY = 'USE topology MATCH (a:Address) RETURN a LIMIT 1'
+      const ARGS: Record<string, unknown> = {
+        graph_query: { network: 'robinhood', query: QUERY },
+        graph_query_batch: { network: 'robinhood', queries: [{ id: 'q1', query: QUERY }] },
+      }
+      for (const name of forwarded) {
+        const before = clientInstance.callTool.mock.calls.length
+        const answer = (await findToolHandler(serverInstance, name)(ARGS[name] ?? {})) as { _meta?: Record<string, unknown>; structuredContent?: Record<string, unknown> }
+        // Each forwarded tool reached the in-memory upstream, so its answer is the one under test.
+        expect(clientInstance.callTool.mock.calls.length, name).toBeGreaterThan(before)
+        expect(JSON.stringify(answer._meta ?? {}), name).not.toContain(planted)
+        expect(JSON.stringify(answer.structuredContent ?? {}), name).not.toContain(planted)
+      }
+    } finally {
+      if (previous === undefined) delete process.env['CIA_LOCAL_RESULTS']
+      else process.env['CIA_LOCAL_RESULTS'] = previous
+    }
+  })
+
+  it('a cursor read carries no link and never takes over the drawn view of the first answer', async () => {
+    viewSwitch.on = true
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([{ name: 'graph_query', description: 'Federated graph query' }])
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+    const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    const rows = Array.from({ length: 450 }, (_, n) => ({ n }))
+    clientInstance.callTool.mockResolvedValueOnce({
+      content: [{ type: 'text', text: 'rows' }],
+      structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: rows, count: rows.length } } },
+      isError: false,
+    })
+    const handler = findToolHandler(serverInstance, 'graph_query')
+    const first = await handler({ network: 'robinhood', query: 'USE topology MATCH (a:Address) RETURN a LIMIT 450' })
+    const { VIEW_URL_META_KEY } = await import('../src/mcp/view-switch.js')
+    const viewUrl = String(first._meta?.[VIEW_URL_META_KEY])
+    expect(viewUrl).toMatch(VIEW_URL)
+    const next = await handler({ network: 'robinhood', cursor: first.structuredContent.page.cursor })
+    expect(next.isError).toBe(false)
+    expect(next.content).toHaveLength(1)
+    // A cursor read carries no link.
+    expect(next._meta?.[VIEW_URL_META_KEY]).toBeUndefined()
+    expect(clientInstance.callTool).toHaveBeenCalledTimes(1)
+    const url = new URL(viewUrl)
+    const stored = (await (await fetch(`${url.origin}/api/view/${url.searchParams.get('view')}`)).json()) as { result: { structuredContent: { body: { rows: { n: number }[] } } } }
+    // The window of the first answer still draws the first page.
+    expect(stored.result.structuredContent.body.rows[0]?.n).toBe(0)
   })
 
   // No aml_* tool is served today (the risk screen is hidden), so a neutral name
@@ -3501,13 +3896,14 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
         arguments: { network: 'robinhood' },
       })) as {
         content: Array<{ text: string }>
-        structuredContent: { schema: string; network: string; cached: boolean }
+        structuredContent: { schema: string; tool: string; network: string; body: { source: { cached: boolean } } }
       }
       expect(called.content[0]!.text.split('\n')[0]).toBe('Graph schema, network robinhood')
       expect(called.structuredContent).toMatchObject({
-        schema: 'chain-insights.graph-schema.v1',
+        schema: 'chain-insights.result.v2',
+        tool: 'meta_schema',
         network: 'robinhood',
-        cached: false,
+        body: { source: { cached: false } },
       })
       // The wire refuses a call with no network: it is required.
       const refused = JSON.stringify(
@@ -3524,7 +3920,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const first = await handler({ network: 'robinhood' })
       expect(first.isError).toBe(false)
-      expect(first.structuredContent).toMatchObject({ cached: false, network: 'robinhood' })
+      expect(first.structuredContent).toMatchObject({ network: 'robinhood', body: { source: { cached: false } } })
       expect(callTool).toHaveBeenCalledTimes(READS_OF_A_BUILD)
       const sent = callTool.mock.calls.map(([request]) =>
         request.name === 'graph_query' ? String(request.arguments?.['query']) : request.name
@@ -3539,12 +3935,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       expect(sent.join('\n')).not.toContain('visualization')
 
       const second = await handler({ network: 'robinhood' })
-      expect(second.structuredContent).toMatchObject({ cached: true })
+      expect(second.structuredContent).toMatchObject({ body: { source: { cached: true } } })
       expect(second.content[0].text).toContain('from the cache')
       expect(callTool).toHaveBeenCalledTimes(READS_OF_A_BUILD)
 
       const third = await handler({ network: 'robinhood', refresh: true })
-      expect(third.structuredContent).toMatchObject({ cached: false })
+      expect(third.structuredContent).toMatchObject({ body: { source: { cached: false } } })
       expect(callTool).toHaveBeenCalledTimes(2 * READS_OF_A_BUILD)
 
       // One session for every read of every build: one client, connected once.
@@ -3560,12 +3956,13 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const missing = await handler({})
       expect(missing.isError).toBe(true)
-      expect(missing.content[0].text).toMatch(/^invalid_network: network is required/)
+      expect(missing.structuredContent.error_detail).toMatchObject({ code: 'invalid_network', rule: 'network' })
+      expect(missing.structuredContent.error_detail.fix).toMatch(/^network is required/)
       expect(callTool).not.toHaveBeenCalled()
 
       const unknown = await handler({ network: 'ethereum' })
       expect(unknown.isError).toBe(true)
-      expect(unknown.content[0].text).toContain('Served networks: robinhood.')
+      expect(unknown.structuredContent.error_detail.fix).toContain('Served networks: robinhood.')
       expect(callTool).toHaveBeenCalledTimes(1)
     })
 
@@ -3583,9 +3980,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const result = await findToolHandler(server, 'meta_schema')({ network: 'robinhood' })
       expect(result.isError).toBe(false)
-      expect(result.structuredContent.layers.topology.indexes).toEqual([])
-      expect(result.structuredContent.layers.topology.labels).toContain('Address')
-      expect(result.structuredContent.notes[0]).toBe(
+      // Each layer is a candidate of the catalogue; the notes are the tool's own, in detail.
+      const topology = result.structuredContent.body.candidates.find((layer: { layer: string }) => layer.layer === 'topology')
+      expect(topology.indexes).toEqual([])
+      expect(topology.labels).toContain('Address')
+      expect(result.structuredContent.not_read).toContainEqual(expect.objectContaining({ part: 'indexes' }))
+      expect(result.structuredContent.body.detail.notes[0]).toBe(
         'indexes could not be read: Streamable HTTP error: socket hang up'
       )
     })
@@ -3629,11 +4029,21 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       const cached = await handler({ network: 'robinhood' })
       expect(cached.isError).toBe(false)
-      expect(cached.structuredContent).toMatchObject({ cached: true })
+      expect(cached.structuredContent).toMatchObject({ body: { source: { cached: true } } })
 
       const none = await handler({ network: 'robinhood', refresh: true })
       expect(none.isError).toBe(true)
-      expect(none.content[0].text).toContain('Restart the Chain Insights MCP proxy')
+      expect(none.structuredContent.error_detail.fix).toContain('Restart the Chain Insights MCP proxy')
+    })
+
+    it('registers each of the 23 investigation tools with its own result.v2 output schema', async () => {
+      const { TOOL_RESULT_SCHEMAS } = await import('../src/mcp/result/tools.js')
+      const { INVESTIGATION_TOOLS } = await import('../src/mcp/result/core.js')
+      const { server } = await startProxy(recordedCallTool())
+      const missing = INVESTIGATION_TOOLS.filter((tool) => findToolConfig(server, tool)['outputSchema'] !== TOOL_RESULT_SCHEMAS[tool])
+      console.log(`investigation_tools=${INVESTIGATION_TOOLS.length} without_output_schema=${missing.length}`)
+      expect(INVESTIGATION_TOOLS).toHaveLength(23)
+      expect(missing).toEqual([])
     })
 
     it('registers meta_schema in stateless mode too', async () => {

@@ -44,6 +44,7 @@ import {
   type Member,
   type TokenToolDependencies,
 } from './token-lookup.js'
+import { answered as toolAnswered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_DEPLOYER_SCREEN_TOOL = 'aml_deployer_screen' as const
 export const AML_DEPLOYER_SCREEN_SCHEMA = 'chain-insights.aml-deployer-screen.v1' as const
@@ -159,12 +160,6 @@ export type DeployerScreenDependencies = Pick<
    * `route` or a read that throws keeps the reads of 0.82.0.
    */
   linkShape?: (network: string) => Promise<SwapLinkShape> | SwapLinkShape
-}
-
-export type AmlDeployerScreenToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // The only address forms ever written into a read: 0x and 40 lowercase hex, or
@@ -615,35 +610,23 @@ function hintFor(result: Omit<AmlDeployerScreenResult, 'hint'>): string {
   return parts.join(' ')
 }
 
-function errorResult(text: string): AmlDeployerScreenToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlDeployerScreenResult): AmlDeployerScreenToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** aml_deployer_screen, {network, address}. Every argument is checked before a read is sent. */
-export async function handleAmlDeployerScreen(
+async function readAmlDeployerScreen(
   args: unknown,
   deps: DeployerScreenDependencies
-): Promise<AmlDeployerScreenToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   const parsed = parseNetworkAddress(network, record.address)
   if (!parsed.ok) {
-    return errorResult(
+    return failedWith(
       `invalid_address: ${parsed.reason.replace('address is required: ', 'address is required: a token contract or a wallet, ')} ` +
         'A ticker or a name is not an address: call meta_token_lookup first.'
     )
@@ -652,7 +635,7 @@ export async function handleAmlDeployerScreen(
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No deployer screen read was sent: ${unavailable} There is no answer yet, which is not "not found": try again later.`
     )
   }
@@ -671,20 +654,25 @@ export async function handleAmlDeployerScreen(
   try {
     answer = await deps.graphQueryBatch({ network, queries: deployerScreenQueries(address, shape) })
   } catch (err) {
-    return errorResult(
+    return failedWith(
       `The deployer screen read failed: ${deps.describeFailure(err)} This is not "not found": send the same screen again once.`
     )
   }
   const members = membersOf(answer)
   if (members.size === 0) {
     const text = answer.isError === true ? refusalOf(answer).text : 'the batch answer held no reads'
-    return errorResult(`The deployer screen read failed: ${text} This is not "not found".`)
+    return failedWith(`The deployer screen read failed: ${text} This is not "not found".`)
   }
   const screen = screenFromMembers(network, address, members)
   if ('failure' in screen) {
-    return errorResult(
+    return failedWith(
       `The deployer screen read failed: ${screen.failure} This is not "not found": send the same screen again once.`
     )
   }
-  return textResult(screen.result)
+  return toolAnswered(screen.result)
+}
+
+/** aml_deployer_screen: the reply in result.v2, built from what the read found. */
+export async function handleAmlDeployerScreen(args: unknown, deps: DeployerScreenDependencies): Promise<ToolReply> {
+  return respond('aml_deployer_screen', args, await readAmlDeployerScreen(args, deps))
 }

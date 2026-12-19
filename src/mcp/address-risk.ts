@@ -123,6 +123,7 @@ import {
   utcOrNull,
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
+import { answered as toolAnswered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_ADDRESS_RISK_TOOL = 'aml_address_risk' as const
 export const AML_ADDRESS_RISK_SCHEMA = 'chain-insights.aml-address-risk.v2' as const
@@ -379,12 +380,6 @@ export interface AddressRiskDependencies {
   }) => Promise<GraphAnswer>
   unavailable?: () => Promise<string | undefined> | string | undefined
   describeFailure: (err: unknown) => string
-}
-
-export type AmlAddressRiskToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 /** A full address as a caller may type it: 0x plus 40 hex characters, any case. */
@@ -1071,48 +1066,36 @@ function delegationFromMembers(
   })
 }
 
-function errorResult(text: string): AmlAddressRiskToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlAddressRiskResult): AmlAddressRiskToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** aml_address_risk, {network, address, surroundings?}. Every argument is checked before a read is sent. */
-export async function handleAmlAddressRisk(
+async function readAmlAddressRisk(
   args: unknown,
   deps: AddressRiskDependencies
-): Promise<AmlAddressRiskToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   const parsed = parseNetworkAddress(network, record.address)
   if (!parsed.ok) {
-    return errorResult(
+    return failedWith(
       `invalid_address: ${parsed.reason} ` +
         'A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.'
     )
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {
-    return errorResult('invalid_surroundings: surroundings is true or false.')
+    return failedWith('invalid_surroundings: surroundings is true or false.')
   }
   const address: NetworkAddress = parsed.address
   const surroundings = record.surroundings === true
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No address risk read was sent: ${unavailable} There is no answer yet, which is not "no risk": try again later.`
     )
   }
@@ -1124,7 +1107,7 @@ export async function handleAmlAddressRisk(
       severity: deps.loadAddressCardV5,
     })
   } catch (err) {
-    return errorResult(
+    return failedWith(
       `No address risk read was sent: the address card dictionary did not load (${(err as Error).message}). ` +
         'There is no answer yet, which is not "no risk".'
     )
@@ -1154,7 +1137,7 @@ export async function handleAmlAddressRisk(
   }
   const [nodeQuery, ...partnerQueries] = addressRiskQueries(address)
   const first = await read([nodeQuery!])
-  if ('failure' in first) return errorResult(`The address risk read failed: ${first.failure}`)
+  if ('failure' in first) return failedWith(`The address risk read failed: ${first.failure}`)
   const members = first.members
   const nodeRow = memberRows(members.get('node'))[0]
   const merge = async (queries: Array<{ id: string; query: string }>) => {
@@ -1182,9 +1165,14 @@ export async function handleAmlAddressRisk(
     facts: true,
   })
   if ('failure' in built) {
-    return errorResult(
+    return failedWith(
       `The address risk read failed: ${built.failure} This is not "no risk": send the same call again once.`
     )
   }
-  return textResult(built.result)
+  return toolAnswered(built.result)
+}
+
+/** aml_address_risk: the reply in result.v2, built from what the read found. */
+export async function handleAmlAddressRisk(args: unknown, deps: AddressRiskDependencies): Promise<ToolReply> {
+  return respond('aml_address_risk', args, await readAmlAddressRisk(args, deps))
 }

@@ -1,6 +1,6 @@
 {
   "name": "chain-insights",
-  "version": "0.114.6",
+  "version": "0.115.0",
   "description": "AML investigation CLI and MCP proxy for blockchain risk screening and Chain Insights Graph access",
   "homepage": "https://chain-insights.ai",
   "repository": {
@@ -52,7 +52,8 @@
     "skills",
     "!skills/rbmk-*",
     "registry",
-    "docs/*.md"
+    "docs/*.md",
+    "schemas"
   ],
   "scripts": {
     "build": "tsdown && mkdir -p dist/assets dist/apps && cp -r src/wallet/mcp-proxy/assets/* dist/assets/ && cp src/mcp/apps/claude-view.html dist/apps/",
@@ -71,6 +72,7 @@
     "test:coverage": "vitest run --coverage",
     "eval:coverage": "tsx src/eval-coverage/cli.ts",
     "eval": "node scripts/run-evals.mjs",
+    "schemas:write": "node scripts/write-schemas.mjs",
     "eval:deposit": "node scripts/run-evals.mjs --case 'aml-exchange-check-*'"
   },
   "dependencies": {
@@ -87,6 +89,7 @@
     "@arethetypeswrong/cli": "^0.18.5",
     "@types/node": "^26.2.0",
     "@vitest/coverage-v8": "^5.0.3",
+    "ajv": "8.20.0",
     "jsqr": "1.4.0",
     "oxlint": "^1.0.0",
     "prettier": "^3.0.0",

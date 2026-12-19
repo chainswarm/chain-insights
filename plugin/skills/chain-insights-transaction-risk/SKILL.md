@@ -102,6 +102,46 @@ Every reason of a malicious label names its kind of harm in
   `shown_level` after the points the trace could not see through
   (`uncertain_points`). When there is one or more, say so in plain words.
 
+## Answer format
+
+When the tool reports findings, answer in the parts of `answer.v1`: Summary,
+Evidence, Limits, Next actions, each a heading with something under it, in
+this order. When the tool gave a word, a Verdict, that word and who set it,
+stands second, after the Summary. After an error or nothing found, one or two
+plain sentences: what happened and the next step. Each Evidence item
+starts, right after the bullet, with its pointer: one token in backticks,
+the tool and the field it stands on, `aml_transaction_risk: body.word`, and
+one field per item. At most 10 items: the word and who raised it first, then
+the parties checked in full, then the malicious, sanctioned, mixer and
+pattern touches; past ten, one line "and N more".
+
+A worked example, for a payment whose word the model alone set:
+
+```markdown
+**Summary.** On Robinhood Chain, the transaction
+0x7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e sent
+tokens worth about 900 USD on 2026-11-03 from
+0x5d1f3b7a9c2e4d6f8a0b1c3e5d7f9a2b4c6e8d0f to your wallet
+0x6e2a4c8b0d1f3e5a7c9b2d4f6a8c0e1b3d5f7a9c.
+
+**Verdict.** Low, set by the risk model alone: a prediction, raised by the sender.
+
+**Evidence.**
+- `aml_transaction_risk: body.word` The model reads the sender low; no label proves it (predicted).
+- `aml_transaction_risk: body.detail.parties[0]` The sender is the payer and was checked in full (proven).
+- `aml_transaction_risk: body.detail.touches` No party is listed as malicious or sanctioned (proven).
+
+**Limits.**
+- None: every part was read.
+
+**Next actions.**
+- `aml_address_risk` on the sender, to see who funded it.
+```
+
+The full rule, with the Evidence bound and its pointers, is "Answer format
+(answer.v1)" in `chain-insights-cypher`. The rules of this skill fill the
+parts; every one of them still holds.
+
 ## The judgement is yours
 
 The tool states facts and measures. You write the judgement:

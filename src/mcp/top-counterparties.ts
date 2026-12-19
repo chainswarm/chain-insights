@@ -28,11 +28,13 @@ import {
   addressOrNull,
   isRecord,
   memberAnswered,
+  memberRefusal,
   memberRows,
   numberOrNull,
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer } from './token-lookup.js'
 import { addressInFullDescription, isReadAddress, parseNetworkAddress, type NetworkAddress } from './network-address.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_TOP_COUNTERPARTIES_TOOL = 'aml_top_counterparties' as const
 export const AML_TOP_COUNTERPARTIES_SCHEMA = 'chain-insights.aml-top-counterparties.v1' as const
@@ -128,6 +130,8 @@ export interface AmlTopCounterpartiesResult {
   counterparties: Counterparty[]
   candidates_read: number
   complete: boolean
+  /** The day reads the server did not answer: each link, the code and the server's words. The link stays at_most. */
+  not_read: Array<{ part: 'day_reads'; code: string; reason: string; address: string }>
   hint: string
 }
 
@@ -141,12 +145,6 @@ export interface TopCounterpartiesDependencies {
   describeFailure: (err: unknown) => string
   /** The clock; the current time when absent. */
   now?: () => Date
-}
-
-export type AmlTopCounterpartiesToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 // ---------------------------------------------------------------- the input
@@ -441,18 +439,6 @@ function hintFor(result: Omit<AmlTopCounterpartiesResult, 'hint'>): string {
 
 // ---------------------------------------------------------------- the shell
 
-function errorResult(text: string): AmlTopCounterpartiesToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlTopCounterpartiesResult): AmlTopCounterpartiesToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 const NOT_AN_ANSWER = 'This is not "no counterparties": send the same call again once.'
 
 /** The rows of a graph_query answer, or the reason it gave none. */
@@ -468,20 +454,27 @@ function rowsOfQuery(answer: GraphAnswer): { rows: Array<Record<string, unknown>
 async function readDays(
   deps: TopCounterpartiesDependencies,
   network: string,
-  batches: Array<Array<{ id: string; query: string }>>
+  batches: Array<Array<{ id: string; query: string }>>,
+  unread: (why: { code: string; reason: string }) => void
 ): Promise<Refinement> {
   const days: DayTotals[] = []
   for (const queries of batches) {
     let answer: GraphAnswer
     try {
       answer = await deps.graphQueryBatch({ network, queries })
-    } catch {
+    } catch (err) {
+      // An error with no message still names the part: an empty reason is no reason.
+      unread({ code: 'not_answered', reason: deps.describeFailure(err).trim() || 'The day read failed and gave no reason.' })
       return 'unread'
     }
     const members = membersOf(answer)
     for (const { id } of queries) {
       const member = members.get(id)
-      if (!memberAnswered(member)) return 'unread'
+      if (!memberAnswered(member)) {
+        // A refused day is named with the server's code and words, never a silent bound.
+        unread(memberRefusal(id, member))
+        return 'unread'
+      }
       days.push(dayTotalOf(memberRows(member)[0]))
     }
   }
@@ -489,31 +482,32 @@ async function readDays(
 }
 
 /** aml_top_counterparties, {network, address, side, days, limit}. Every argument is checked before a read is sent. */
-export async function handleAmlTopCounterparties(
+async function readAmlTopCounterparties(
   args: unknown,
   deps: TopCounterpartiesDependencies
-): Promise<AmlTopCounterpartiesToolResult> {
+): Promise<ToolOutcome> {
   const parsed = parseTopCounterpartiesArgs(args)
-  if ('error' in parsed) return errorResult(parsed.error)
+  if ('error' in parsed) return failedWith(parsed.error)
   const { network, address, side, days, limit } = parsed.input
   const window = windowOf((deps.now?.() ?? new Date()).getTime(), days)
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(`No counterparty read was sent: ${unavailable} There is no answer yet, which is not "no counterparties": try again later.`)
+    return failedWith(`No counterparty read was sent: ${unavailable} There is no answer yet, which is not "no counterparties": try again later.`)
   }
 
   let answer: GraphAnswer
   try {
     answer = await deps.graphQuery({ network, query: candidatesQuery(address, side, window) })
   } catch (err) {
-    return errorResult(`The counterparty read failed: ${deps.describeFailure(err)} ${NOT_AN_ANSWER}`)
+    return failedWith(`The counterparty read failed: ${deps.describeFailure(err)} ${NOT_AN_ANSWER}`)
   }
   const read = rowsOfQuery(answer)
-  if ('failure' in read) return errorResult(`The counterparty read failed: ${read.failure} ${NOT_AN_ANSWER}`)
+  if ('failure' in read) return failedWith(`The counterparty read failed: ${read.failure} ${NOT_AN_ANSWER}`)
   const candidates = read.rows.map(candidateOf).filter((link): link is CandidateLink => link !== null)
 
   const refined = new Map<string, Refinement>()
+  const notRead: AmlTopCounterpartiesResult['not_read'] = []
   let calls = 0
   for (;;) {
     const next = nextToRefine({ candidates, window, limit, refined })
@@ -521,7 +515,7 @@ export async function handleAmlTopCounterparties(
     const batches = dayReadBatches(address, next.address, side, daysToRead(next, window))
     if (calls + batches.length > DAY_READ_BATCH_BUDGET) break
     calls += batches.length
-    refined.set(next.address, await readDays(deps, network, batches))
+    refined.set(next.address, await readDays(deps, network, batches, (why) => notRead.push({ part: 'day_reads', ...why, address: next.address })))
   }
 
   const ranked = rankCounterparties({ candidates, window, limit, refined })
@@ -535,6 +529,12 @@ export async function handleAmlTopCounterparties(
     counterparties: ranked.counterparties,
     candidates_read: read.rows.length,
     complete: ranked.complete,
+    not_read: notRead,
   }
-  return textResult({ ...result, hint: hintFor(result) })
+  return answered({ ...result, hint: hintFor(result) })
+}
+
+/** aml_top_counterparties: the reply in result.v2, built from what the read found. */
+export async function handleAmlTopCounterparties(args: unknown, deps: TopCounterpartiesDependencies): Promise<ToolReply> {
+  return respond('aml_top_counterparties', args, await readAmlTopCounterparties(args, deps))
 }

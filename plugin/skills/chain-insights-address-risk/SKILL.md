@@ -21,21 +21,64 @@ hold even when it cannot load:
 
 ## How to present an address check
 
-For a successful lookup, give a short answer in this order. Use plain
-language. Show raw JSON only if the user requests it.
+For a successful lookup, give a short answer in the parts of `answer.v1`
+(the full rule: "Answer format (answer.v1)" in `chain-insights-cypher`). Use
+these headings, in this order, and no other heading: Summary, Evidence,
+Limits and Next actions, and the Verdict second, after the Summary, only
+when the tool gave a risk word. An explanation (why the word is medium, what
+the twin means) goes inside the Summary or the Evidence. Use plain language:
+a field name or a code (`rules_word`, `counterparties_read`,
+`exchange_hot_wallet`) never stands in a sentence; say it in words, and name
+the field only in the pointer that starts an Evidence item. Show raw JSON
+only if the user requests it.
 
-1. **Identity and risk.** Name the network and full address. Give the
-   service and wallet role when known, then the risk word. For an
-   unscored address, explain that safety remains unknown.
-2. **Evidence.** Explain what labels establish and what the model
-   predicts separately. Cite the sources the result supplies. If the
-   rules found no risk and the model gave no score, say both.
-3. **Exposure.** When available, give the number of counterparties
-   checked and how many were flagged. Limit the conclusion to that
-   sample. If the check was skipped or incomplete, explain the gap.
-   Never turn missing data into a zero.
-4. **Limits.** State what the evidence leaves open, once. Include a
-   next check when it would answer the user's question.
+1. **Summary.** Name the network and full address. Give the service and
+   wallet role when known. Never open with the risk word.
+2. **Verdict.** Only when the tool gave a risk word: that word and who set
+   it. An unscored address has no Verdict: say in the Summary that safety
+   remains unknown.
+3. **Evidence.** Explain what labels establish and what the model
+   predicts separately. Cite the sources the result supplies. Start each
+   item, right after the bullet, with its pointer: one token in backticks,
+   the tool in lower case, a colon and the path of the field it stands on in
+   the answer you read, `aml_address_risk: risk.reasons[0]`, and nothing
+   else inside the backticks. One item stands on one field: a fact from a
+   second field is a second item, never a field name in the sentence, and
+   never one in brackets after it, and never a second pointer in the same
+   item. Write "none of them is flagged", not "(`exposure.with_risk` is
+   empty)". Two fields, such as the counterparties read and the flagged
+   ones, are two items, as in the example below. The tool is `aml_address_risk` also
+   when you read a pasted result or an excerpt; never this skill's name. If the
+   rules found no risk and the model gave no score, say both. When
+   available, give the number of counterparties checked and how many were
+   flagged. Limit the conclusion to that sample.
+4. **Limits.** State what the evidence leaves open, once. If the check was
+   skipped or incomplete, explain the gap. Never turn missing data into a
+   zero.
+5. **Next actions.** A next check when it would answer the user's question.
+
+A worked example, for an address the rules mark as an impersonator and the
+model also reads high:
+
+```markdown
+**Summary.** On Robinhood Chain, 0x9e2d4c6b8a0f1e3d5c7b9a2f4e6d8c0b1a3f5e7d
+is marked as an impersonator: it copies the first and last characters of
+real addresses to catch mistaken payments.
+
+**Verdict.** High, set by both the rules and the model.
+
+**Evidence.**
+- `aml_address_risk: risk.reasons[0]` The label is impersonation, with proven standing.
+- `aml_address_risk: model.level` The model reads it high on its own. That is a prediction that agrees with the label.
+- `aml_address_risk: exposure.counterparties_read` 20 counterparties were read.
+- `aml_address_risk: exposure.with_risk` 2 of them are flagged. This covers that sample only.
+
+**Limits.**
+- The address has more links than the 20 read, so the sample may miss others.
+
+**Next actions.**
+- `aml_top_counterparties` on the address, to see who paid it.
+```
 
 If the lookup failed or the address was not found, lead with that
 outcome. Do not assign a risk word from missing results.
@@ -107,7 +150,9 @@ Two questions stay apart. How sure are we: the reason's `standing`, and its
   from 0 to 1. The reason's level is the `shown_level` after that loss.
 - When `uncertain_points` is above 0, say so in plain words: "reached
   through one point the trace could not see through, so it is shown
-  medium". Say the label's own level beside it.
+  medium". Say the label's own level beside it. Then the link to the label
+  is less certain in every part of the answer, the Limits included: never
+  call the address a known or proven thief or mule.
 - `labels` in the answer lists each malicious label once: its kind, its own
   `level` before any loss, and its `trail` when it has one.
 - An address with several labels takes the highest level among them.

@@ -11,6 +11,7 @@ import {
   type RoundTripRow,
   type WalletRecordDependencies,
 } from '../src/mcp/wallet-record.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 const WALLET = '0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
 const PONS = '0x39dbed3a2bd333467115de45665cc57f813c4571'
@@ -101,14 +102,17 @@ describe('wallet record: the tool', () => {
     )
     expect(result.isError).toBe(false)
     expect(sent).toHaveLength(2)
-    expect(result.structuredContent).toMatchObject({
+    const { reply } = readV2(result)
+    expect(reply).toMatchObject({
       tool: TRADE_WALLET_RECORD_TOOL,
-      wallet: WALLET,
-      record: [{ cell: 'all', round_trips_judged: 47, round_trips_won: 20 }, { cell: 'early_fast' }],
-      round_trips: [{ day: '2026-09-30', token: PONS, kind: 'round_trip', judged: true }, { kind: 'bag_sale' }],
-      next_to_day: '2026-09-29',
-      day_cut: null,
-      rule: WALLET_RECORD_RULE,
+      // The page before this one is a next read up to next_to_day; no day cut leaves the page whole.
+      next: [{ tool: TRADE_WALLET_RECORD_TOOL, arguments: { wallet: WALLET, to_day: '2026-09-29' } }],
+      page: { truncated: false, cursor: null },
+      body: {
+        rows: [{ cell: 'all', round_trips_judged: 47, round_trips_won: 20 }, { cell: 'early_fast' }],
+        sections: [{ name: 'round_trips', rows: [{ day: '2026-09-30', token: PONS, kind: 'round_trip', judged: true }, { kind: 'bag_sale' }] }],
+        detail: { wallet: WALLET, rule: WALLET_RECORD_RULE },
+      },
     })
   })
 
@@ -118,6 +122,6 @@ describe('wallet record: the tool', () => {
       { graphQuery: async () => ({ isError: true, content: [{ type: 'text', text: 'query_timeout' }] }) as never, describeFailure: String }
     )
     expect(result.isError).toBe(true)
-    expect(result.content[0].text).toContain('not "no trades"')
+    expect(readV2(result).error?.fix).toContain('not "no trades"')
   })
 })

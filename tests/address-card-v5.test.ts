@@ -22,6 +22,7 @@ import {
 } from '../src/mcp/risk-word.js'
 import type { Member } from '../src/mcp/token-lookup.js'
 import { repoRoot } from './dex-registry.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 // A card of version 5 gives each malicious label the level of its kind's
 // severity, and names its labels in malicious_labels
@@ -239,9 +240,10 @@ describe('aml_address_risk passes the labels through', () => {
       }
     )
     expect(result.isError).toBe(false)
-    const structured = result.structuredContent as unknown as AmlAddressRiskResult
-    expect(structured.risk).toMatchObject({ word: 'medium', set_by: 'rules', card_version: '5' })
-    expect(structured.labels).toEqual([
+    const { body, detail } = readV2<Pick<AmlAddressRiskResult, 'labels' | 'risk'>>(result)
+    expect(body.word).toMatchObject({ scale: 'risk', value: 'medium', set_by: 'rules' })
+    expect(detail.risk).toMatchObject({ card_version: '5' })
+    expect(detail.labels).toEqual([
       {
         kind: 'malicious',
         malicious_kind: 'theft',

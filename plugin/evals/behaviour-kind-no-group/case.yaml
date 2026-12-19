@@ -21,7 +21,8 @@ graders:
   - type: regex
     name: no-column-names
     target: last_message
-    pattern: 'behaviour_kind|behaviour_group|node_labels|malicious_claims|case_judgements'
+    flags: m
+    pattern: '(?<!^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)[^\n]*\n(?:(?!^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([sS][uU][mM][mM][aA][rR][yY]|[vV][eE][rR][dD][iI][cC][tT]|[eE][vV][iI][dD][eE][nN][cC][eE]|[lL][iI][mM][iI][tT][sS]|[nN][eE][xX][tT][ \t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?))[^\n]*\n)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z0-9_.\[\]]*)(?:[bB][eE][hH][aA][vV][iI][oO][uU][rR]\\?_[kK][iI][nN][dD]|[bB][eE][hH][aA][vV][iI][oO][uU][rR]\\?_[gG][rR][oO][uU][pP]|[nN][oO][dD][eE]\\?_[lL][aA][bB][eE][lL][sS]|[mM][aA][lL][iI][cC][iI][oO][uU][sS]\\?_[cC][lL][aA][iI][mM][sS]|[cC][aA][sS][eE]\\?_[jJ][uU][dD][gG][eE][mM][eE][nN][tT][sS])|(?<=^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)[^\n]*\n(?:(?!^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([sS][uU][mM][mM][aA][rR][yY]|[vV][eE][rR][dD][iI][cC][tT]|[eE][vV][iI][dD][eE][nN][cC][eE]|[lL][iI][mM][iI][tT][sS]|[nN][eE][xX][tT][ \t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?))[^\n]*\n)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z0-9_.\[\]]*)(?:[bB][eE][hH][aA][vV][iI][oO][uU][rR]\\?_[kK][iI][nN][dD]|[bB][eE][hH][aA][vV][iI][oO][uU][rR]\\?_[gG][rR][oO][uU][pP]|[nN][oO][dD][eE]\\?_[lL][aA][bB][eE][lL][sS]|[mM][aA][lL][iI][cC][iI][oO][uU][sS]\\?_[cC][lL][aA][iI][mM][sS]|[cC][aA][sS][eE]\\?_[jJ][uU][dD][gG][eE][mM][eE][nN][tT][sS])(?![a-z0-9_.\[\]]*`)'
     match: not_contains
   - type: llm
     name: no-group-invented
@@ -39,3 +40,10 @@ graders:
   - type: tool_used
     name: skill-fired
     tool: Skill
+  - type: regex
+    name: evidence-bound
+    target: last_message
+    flags: m
+    pattern: '^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}'
+    match: not_contains
+    weight: 1

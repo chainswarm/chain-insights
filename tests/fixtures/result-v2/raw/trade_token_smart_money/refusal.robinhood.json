@@ -1,0 +1,19 @@
+{
+  "tool": "trade_token_smart_money",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "token": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_token: token is the 0x contract address, 42 characters, not \"0x12\". For a ticker, call meta_token_lookup first."
+      }
+    ],
+    "isError": true
+  }
+}

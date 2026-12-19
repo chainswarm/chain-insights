@@ -1,0 +1,38 @@
+{
+  "tool": "graph_query",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "query": "MATCH (a) RETURN a"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_scope: query must begin with exactly one of `USE topology`, `USE facts` or `USE chain`"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.result.v1",
+      "tool": "graph_query",
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them.",
+      "facts": {
+        "query": {
+          "billable_units": 0,
+          "billed_units": 0,
+          "elapsed_ms": 0
+        }
+      },
+      "error_detail": {
+        "code": "invalid_scope",
+        "rule": "scope",
+        "class": "refused",
+        "fix": "Begin the query with one of `USE topology`, `USE facts` or `USE chain`.",
+        "example": "USE topology MATCH (a:Address {address: \"0x1111111111111111111111111111111111111111\"})-[f:FLOWED_TO]->(b:Address) RETURN b.address AS counterparty LIMIT 25"
+      }
+    },
+    "isError": true
+  }
+}

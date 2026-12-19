@@ -47,6 +47,8 @@ export function renderCoverageTable(coverage: Coverage): string {
   for (const field of [
     'tools_without_proof',
     'tools_without_skill',
+    'tools_without_output_schema',
+    'tools_without_family',
     'cases_without_proof',
     'cases_without_family',
   ] as const) {

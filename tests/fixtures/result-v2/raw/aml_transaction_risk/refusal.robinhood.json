@@ -1,0 +1,19 @@
+{
+  "tool": "aml_transaction_risk",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "tx_hash": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters, a mined transaction."
+      }
+    ],
+    "isError": true
+  }
+}

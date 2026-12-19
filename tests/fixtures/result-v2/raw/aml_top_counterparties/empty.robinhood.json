@@ -1,0 +1,35 @@
+{
+  "tool": "aml_top_counterparties",
+  "case": "empty",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.aml-top-counterparties.v1\",\n  \"tool\": \"aml_top_counterparties\",\n  \"network\": \"robinhood\",\n  \"address\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n  \"side\": \"receivers\",\n  \"window\": {\n    \"from_day\": \"2026-12-12\",\n    \"to_day\": \"2026-12-19\",\n    \"days\": 7\n  },\n  \"counterparties\": [],\n  \"candidates_read\": 0,\n  \"complete\": true,\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Say: the graph shows no money link of the addresses 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed paid from 2026-12-12 through 2026-12-19 (today so far, UTC): 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed has no money link of that side in the window. A pool, a token contract, a router and a bridge hold no money links of their own, so an empty list for one of them is the answer. That covers this window only: never say the address was never active. Do not call again with other days or the other side, and do not rank by hand.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.aml-top-counterparties.v1",
+      "tool": "aml_top_counterparties",
+      "network": "robinhood",
+      "address": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+      "side": "receivers",
+      "window": {
+        "from_day": "2026-12-12",
+        "to_day": "2026-12-19",
+        "days": 7
+      },
+      "counterparties": [],
+      "candidates_read": 0,
+      "complete": true,
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Say: the graph shows no money link of the addresses 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed paid from 2026-12-12 through 2026-12-19 (today so far, UTC): 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed has no money link of that side in the window. A pool, a token contract, a router and a bridge hold no money links of their own, so an empty list for one of them is the answer. That covers this window only: never say the address was never active. Do not call again with other days or the other side, and do not rank by hand."
+    },
+    "isError": false
+  }
+}

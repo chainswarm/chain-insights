@@ -90,6 +90,105 @@ The proxy:
 - Publishes instructions with required argument rules, workflow guidance, and
   schema hints.
 
+## The reply of every investigation tool
+
+Every one of the 23 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
+`trade_*` and `dex_*` tools; not the wallet and account tools) replies in
+one format, `chain-insights.result.v2`. The reply is the tool's
+`structuredContent`; its text block is the same reply as JSON, except for
+`meta_rules`, `meta_help` and `meta_schema`, whose text block stays the text a
+model reads. Each tool declares the reply as its MCP `outputSchema`, and the
+MCP library checks it on every call.
+
+### The core
+
+Every reply holds these keys, and its body:
+
+| Key | What it holds |
+|---|---|
+| `schema` | `chain-insights.result.v2` |
+| `tool` | the tool that replied |
+| `family` | its tool family (below) |
+| `network` | the network read, or `null` for a tool that takes none |
+| `found` | `true`, `false`, or `null` when the question names no subject. Not found is an answer, never an error |
+| `through_block` | the head the reply read, when it knows it |
+| `not_read` | each part not read, cut or not covered: `part`, `code`, `reason`. A part not read is never zero |
+| `next` | at most 5 reads that go on from here: a tool and its arguments |
+| `page` | the slice this reply holds and how to read on (below) |
+| `hint` | one line for the host |
+| `error_detail` | `code`, `rule`, `class` (`refused`, `killed`, `capacity`, `failed`), `fix`, `example`; set exactly when the call failed, and then `body` is `null` |
+| `body` | the body of the tool family |
+
+### The tool families
+
+| Family | Tools | Body |
+|---|---|---|
+| `query` | `graph_query`, `graph_query_batch` | `columns` (each with its `meaning` from the server, or `unknown`), `columns_source`, `rows`, `usage`; a batch holds `members`, each with its own columns, rows, page and error |
+| `meta` | the 8 `meta_*` tools | a catalogue (`matched`, `candidates`, `source`, `detail`), a text, or the session `state` |
+| `judgement` | `aml_address_risk`, `aml_token_risk`, `aml_transaction_risk`, `aml_exchange_deposit_check`, `aml_deployer_screen` | `subject`, `word` (a risk word, an exchange role, or none) and who set it, `reasons`, `exposure`, `detail` |
+| `trade` | `trade_*`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `dex_decode_transaction` | `window`, `rows`, `sums`, named `sections`, `detail` |
+
+### Pages, the cursor and the kept result
+
+A graph reply holds at most `CIA_RESULT_PAGE_ROWS` rows (200 by default).
+`page` says `returned`, `total` (`null` when the server cut the result) and
+`truncated`. The whole result stays on your machine for the life of the
+proxy: `page.resource` (`cia://result/<id>`) serves every row over MCP,
+`page.data_url` serves them on 127.0.0.1, and `page.raw` serves the graph
+server's own text, byte for byte, with its SHA-256 in `page.raw_sha256`.
+With `CIA_LOCAL_RESULTS=on`, the call result of a graph read also carries
+the link of its drawn view in `_meta`, under `chain-insights/view_url`
+(`http://127.0.0.1:<port>/view?view=<id>`), never in the reply; a cursor
+read carries none.
+
+- **A cursor read is free.** Send `graph_query` with `cursor` set to
+  `page.cursor`: the next rows come from your machine, and no query reaches the
+  graph server. A cursor is signed by the proxy that made it: a cursor of
+  another process, of a result no longer kept, or with one changed character is
+  refused, and nothing is sent.
+- **A new query is paid.** Rows that are not kept come only from a new query.
+  For a question about every row, ask the graph for a count or a sum.
+
+### The settings
+
+Read once when the proxy starts. A value outside its range stops the start
+with one line that names the setting.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CIA_LOCAL_RESULTS` | `on` | `on`: keep results and open the local door on 127.0.0.1; `resource`: keep them, no port; `off`: keep nothing, no cursor |
+| `CIA_RESULT_PAGE_ROWS` | `200` | rows in one reply, 10 to 1,000 |
+| `CIA_RESULT_STORE_MAX` | `50` | results kept, 1 to 500, the oldest dropped first |
+| `CIA_RESULT_STORE_MAX_BYTES` | `134217728` | memory the kept results may hold, 1 MiB to 1 GiB; rows count at twice their JSON size, as the heap holds them |
+| `CIA_ANSWER_EVIDENCE_MAX` | `10` | Evidence items of an answer, 1 to 10: a deployment may lower the bound, never raise it |
+| `CIA_ANSWER_HINT` | `on` | `off`: no reply's hint names the answer's form (a host with its own answer form) |
+
+### The answer's four parts
+
+The parts are for an answer that reports findings: after one of the 15
+investigation tools that are not `meta_*` tools, when its reply found
+something. Such an answer holds, as headings with something under each and in
+this order: **Summary** (1 or 2 lines: the subject and what was found),
+**Evidence** (at most `CIA_ANSWER_EVIDENCE_MAX` items, each a fact with its
+standing and a pointer: the resource and the row number, or the call and the
+row number), **Limits** (each part not read, each cut page) and
+**Next actions** (0 to 3, each naming a tool). When `aml_address_risk`,
+`aml_token_risk` or `aml_transaction_risk` gave a word, a **Verdict** stands
+second: that word and who set it. After an error, a refusal or nothing found,
+the answer is one or two plain sentences, with no headings.
+
+The reply's `hint` says which form fits, `meta_rules` returns the full rule,
+and the Claude Code plugin's Stop hook sends an answer that misses a part
+back once. The hook does not verify pointers: it cannot see the results the
+proxy keeps.
+
+### The schema files
+
+The npm package ships both formats as JSON Schema (draft 2020-12):
+`schemas/result.v2.json` (one definition per tool, its rules written in JSON
+Schema itself) and `schemas/answer.v1.json` (the parts of an answer). In an
+install they are `node_modules/chain-insights/schemas/`.
+
 ## Local Tools
 
 | Tool                         | Purpose                                                                              |
@@ -193,7 +292,7 @@ The fingerprint, `tools_release` and `arguments` are enough to replay an
 answer later and compare it.
 
 ```json
-{"event":"header","format_version":2,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
+{"event":"header","format_version":3,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
 {"event":"turn","turn":1,"request":"Is this address an exchange deposit?","plan":"Check the deposit, then its sweeps","model":"claude","skills":["chain-insights-cypher"],"at":"2026-12-12T10:00:00.000Z"}
 {"event":"why","turn":1,"why":"Read the exchange role before any walk","at":"2026-12-12T10:00:01.000Z"}
 {"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"served":[{"tool":"graph_query","arguments":{"network":"robinhood","query":"USE topology MATCH (a:Address {address: \"0x0000000000000000000000000000000000000001\"}) RETURN a.exchange_role AS role"},"receipt":{"schema":"tool-receipt/v1","nonce":"000102030405060708090a0b0c0d0e0f","tool":"graph_query","arguments_sha256":"<64 hex>","answer_sha256":"<64 hex>","rows_sha256":"<64 hex>","wallet":"0x00000000000000000000000000000000000000aa","tools_release":"1.4.0","answered_at":1797090002,"charged":false,"key_id":"56475aa75463474c","signature":"<base64>"}}],"at":"2026-12-12T10:00:02.000Z"}
@@ -202,24 +301,27 @@ answer later and compare it.
 **The `--json` output.** `cia mining list --json` prints one object:
 
 ```json
-{"format_version":2,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","format_version":2,"started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
+{"format_version":3,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","format_version":3,"started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
 ```
 
 Sessions are listed newest first. `path` is what `cia mining path <session>`
 prints for the same session, so a tool that lists the sessions never has to
 know the folder. Each session carries the `format_version` of its own file.
 `cia mining show <session> --json` prints
-`{"format_version":2,"session":"<id>","events":[...],"receipts":{...}}`: the
+`{"format_version":3,"session":"<id>","events":[...],"receipts":{...}}`: the
 lines of the file as objects, and the result of the receipt check
 (`checked`, `valid`, `total`, and `wallets`, the receipts counted by the
 wallet they name). `checked` is `false` and `valid` is `null` when the public
 keys could not be read.
 
-**The format version.** `format_version` is `2`. It is the number in the
+**The format version.** `format_version` is `3`. It is the number in the
 header line of a new file and at the top of both `--json` outputs. A change
 to a line or to a `--json` shape raises it. A reader should refuse a version
 it does not know.
 
+- Version 3 counts `answer.rows` from the rows of a `chain-insights.result.v2`
+  reply (`body.rows`, or the rows of the members of a batch): the rows in that
+  reply, not the rows of the whole result.
 - Version 2 adds `served` to every `call` line, `format_version` to each
   session of the list, and `receipts` to `cia mining show --json`.
 - A version 1 file is still listed and shown. Its calls have no `served`,
@@ -1286,8 +1388,9 @@ Graph endpoint serves data only:
 - `graph_expand` carries `_meta.ui.visibility` `["app"]`: the view calls it,
   and hosts keep it out of the model's tool list.
 - The endpoint's own `ui://` resources and `_meta.ui` are not forwarded.
-- The answers of `graph_query` and `graph_query_batch` keep their
-  `structuredContent` exactly as the endpoint returned it.
+- The answers of `graph_query` and `graph_query_batch` are
+  `chain-insights.result.v2` replies (see "The reply of every investigation
+  tool"); the endpoint's own text is kept unchanged behind `page.raw`.
 - `wallet_topup` draws `ui://chain-insights/topup`: the wallet address, its QR
   code, Base Mainnet and USDC, in Claude's light or dark theme. The view signs
   nothing and sends nothing. Only the local proxy offers it.
@@ -1422,7 +1525,7 @@ offering) costs one cent per 100 units. Paid per call in USDC, the queries of
 one minute add up and round up to the next cent together. It has no daily limit and no rate
 limit for paying agents. A subscription costs 4 USD a
 day and gives 100,000 units (10 USD) a day at 60 requests a minute; the user
-buys it with `cia subscription buy --days N` for $CIA or adds `--pay-with tao` for native TAO. Both payments extend the same subscription.
+buys it with `cia subscription buy --days N` for $CIA.
 Use explicit LIMIT and pagination in your query when you want bounded result
 sets.
 

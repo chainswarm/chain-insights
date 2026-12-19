@@ -91,3 +91,12 @@ USE topology MATCH (s:Subnet) WHERE s.netuid = 90 AND s.removed_height IS NULL R
 - Use only advertised event reads. If a section is missing, refused, stale
   or partial, report its scope and withhold affected totals. Never convert
   a missing section to zero. Follow the Cypher refusal rule.
+
+## Answer format
+
+When the tool reports findings, answer in the parts of `answer.v1`: Summary,
+Evidence, Limits, Next actions, each a heading with something under it, in
+this order. After an error or nothing found, one or two plain sentences: what
+happened and the next step. The full rule, with the Evidence bound and its
+pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
+of this skill fill the parts; every one of them still holds.

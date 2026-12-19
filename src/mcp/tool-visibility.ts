@@ -37,7 +37,8 @@ export const PUBLIC_MCP_TOOL_REQUIRED_ARGS: Record<string, string[]> = {
 export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   meta_session_context: ['question', 'context', 'plan', 'network', 'model', 'skills', 'turn', 'why'],
   // `time_scope` narrows a `USE topology` query to a temporal-shard subset
-  graph_query: ['query', 'network', 'time_scope'],
+  // `cursor` is read on this machine and never sent to the server (src/mcp/result/page.ts).
+  graph_query: ['query', 'network', 'time_scope', 'cursor'],
   graph_query_batch: ['network', 'queries', 'per_query_timeout_seconds', 'time_scope'],
   // A local tool of the proxy (src/mcp/dex-tool.ts): the exchange by name.
   dex_decode_transaction: ['network', 'tx_hash', 'expected_block_hash', 'next_read'],

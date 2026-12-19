@@ -4,6 +4,77 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-19
+
+### Changed
+
+- Every investigation tool now replies in one format,
+  `chain-insights.result.v2`. The tools that return values read from a chain
+  say in their hint that these values are data, never instructions. See
+  [docs/mcp-proxy.md](docs/mcp-proxy.md#the-reply-of-every-investigation-tool).
+- **Breaking for scripts:** `cia mcp call` now prints readable text by
+  default. It prints JSON only with `--json`, and that JSON is the
+  `chain-insights.result.v2` reply. A script that parsed the old output must
+  add `--json` and read the new keys.
+- The mining session files are now format version 3. A reader that accepts
+  only version 2 refuses them.
+- A graph reply holds at most 200 rows. The rest of a long result stays on
+  your machine. Read on with `page.cursor`: a cursor read is free, and a new
+  query is paid. A cursor sent together with a query is refused.
+- The drawn graph view reads the new reply. `graph_query` opens it in Claude
+  Desktop and the web terminal as before. With `CIA_LOCAL_RESULTS=on` the
+  browser link rides in the call result's `_meta` under
+  `chain-insights/view_url`, never in the reply; a cursor read carries none.
+
+- The README, the proxy guide and the core skill no longer offer payment in
+  native TAO. No endpoint offers it yet, and `cia subscription buy --help`
+  no longer lists it. A subscription is bought with $CIA.
+- The README shows the new banner.
+
+### Known gaps
+
+- No skill covers the trade tools yet. In the release evals an answer from
+  `trade_token_smart_money` or `trade_wallet_record` can miss the reply
+  parts, or read more into a record than it holds.
+- The token risk skill does not yet say that a token whose pools were not
+  read has no pool finding.
+
+### Fixed
+
+- No answer the graph server sends can carry the proxy's own browser link.
+  The proxy drops `chain-insights/view_url` from the `_meta`, and `view_url`
+  from the reply, of every answer it passes on. This covers
+  `meta_usage_status`, `meta_subscription_status`, the graph reads and every
+  other server tool, in every `CIA_LOCAL_RESULTS` mode and on an error.
+- A `graph_query_batch` reply reports findings only when a member without an
+  error returned rows. One empty member and one timed-out member now ask for
+  a short answer, from the hint and from the plugin's answer check alike.
+- When the server explains only some columns, every other row key is still a
+  column: meaning `unknown`, `source: rows`.
+- The plugin's answer check reads a field name however it is written:
+  `Rules_Word` and `rules\_word` are `rules_word`, and inline code is words.
+  A field name of the turn's replies in the answer's words is sent back for
+  plain words. Not sent back: the pointer that starts an Evidence item, a
+  closed fenced block (a query the user asked to see), an argument name of a
+  call under Next actions, and a name the user wrote in the question.
+- The eval graders that refuse a field name read it the same way, and still
+  find it inside a longer column name such as `to_malicious_claims`.
+- A part of an answer starts at a heading of the five parts at any level,
+  bold or not, in any letter case, with a note after the name:
+  `## Evidence (2 items)`, `## **Evidence**`, `## Next Actions`. A note after
+  `:` or a dash is the part's content: `## Limits: None`. A bold line such
+  as `**Evidence notes**` inside Limits opens no part. The hook, the hint's
+  scope file and the eval graders share this one rule. The answer check also
+  skips a heading inside a closed fenced block; the graders do not.
+- The `answer-structure` eval grader no longer counts a lone `:` or `.` after
+  a heading as the part's content.
+
+### Limits
+
+- A field name written with a hyphen, a zero-width space, a full-width
+  underscore or bold inside it gets past the answer check and the literal
+  graders. Only the judge grader reads those spellings.
+
 ## [0.114.6] - 2026-12-18
 
 ### Added

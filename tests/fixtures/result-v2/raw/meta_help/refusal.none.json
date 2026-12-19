@@ -1,0 +1,18 @@
+{
+  "tool": "meta_help",
+  "case": "refusal",
+  "network": null,
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "stray": 1
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool meta_help: Unrecognized key: \"stray\""
+      }
+    ],
+    "isError": true
+  }
+}

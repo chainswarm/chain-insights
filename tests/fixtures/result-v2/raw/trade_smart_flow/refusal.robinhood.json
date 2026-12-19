@@ -1,0 +1,19 @@
+{
+  "tool": "trade_smart_flow",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "day": "yesterday"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_day: day is a UTC date, YYYY-MM-DD, not \"yesterday\"."
+      }
+    ],
+    "isError": true
+  }
+}

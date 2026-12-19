@@ -9,11 +9,24 @@
 // this terminal" once in twenty. A hook that reads the text is the only check
 // that sees the answer itself.
 //
+// After one of the 15 investigation tools that are not meta tools, it also
+// checks the answer format, answer.v1 (answer-format.cjs), when the turn's
+// last such reply reported findings: the four parts in order, each with
+// something under it, a Verdict only with the word a risk tool gave, the
+// Evidence and Next actions bounds. After an error, a refusal or nothing
+// found, or for a question back to the user, a short answer passes. A turn
+// that called only meta tools, or no Chain Insights tool, gets no format
+// check; a host that set CIA_ANSWER_HINT=off has its own answer form and
+// gets none.
+//
 // Input (stdin): the Stop hook JSON with last_assistant_message, transcript_path and stop_hook_active.
 // Output: {"decision":"block","reason":...} when the answer must be rewritten;
-// nothing when it is fine, or when this stop already follows a block.
+// nothing when it is fine, or when this stop already follows a block, so it
+// sends an answer back at most once and never loops. Any fault of the hook
+// itself prints nothing and lets the answer through: it never loses an answer.
 'use strict'
 const fs = require('fs')
+const { evidenceMaxOf, formatChecksOn, formatProblems, lastQuestion, lastTurnReplies } = require('./answer-format.cjs')
 
 const SHORT_ADDRESS = /0x[0-9a-fA-F]{2,12}(\.\.\.|…)[0-9a-fA-F]{0,8}/
 const SENT_DOLLARS = /\b(sent|received|moved|transferred|paid|deposited|withdrew)\s+(about\s+|roughly\s+|~)?(\$\s?\d|\d[\d,\.]*\s*(USD|dollars)\b)/i
@@ -59,21 +72,23 @@ function lastAnswer(transcriptPath) {
   return ''
 }
 
-function main() {
+function main(env) {
   let input = {}
   try {
     input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}')
   } catch {
     input = {}
   }
-  if (input.stop_hook_active) return
+  if (!input || typeof input !== 'object' || input.stop_hook_active) return
   // The Stop input carries the answer as last_assistant_message; the transcript
   // on disk may not hold it yet when the hook runs, so it is the fallback.
   const answer =
     typeof input.last_assistant_message === 'string' && input.last_assistant_message.trim()
       ? input.last_assistant_message
       : lastAnswer(String(input.transcript_path || ''))
-  const problems = answerProblems(answer)
+  const calls = formatChecksOn(env) ? lastTurnReplies(String(input.transcript_path || '')) : []
+  const question = calls.length > 0 ? lastQuestion(String(input.transcript_path || '')) : ''
+  const problems = [...answerProblems(answer), ...formatProblems(answer, calls, { evidenceMax: evidenceMaxOf(env), question })]
   if (problems.length === 0) return
   process.stdout.write(
     JSON.stringify({
@@ -84,4 +99,10 @@ function main() {
 }
 
 module.exports = { answerProblems, lastAnswer }
-if (require.main === module) main()
+if (require.main === module) {
+  try {
+    main(process.env)
+  } catch {
+    // A fault of the hook never stops the answer: print nothing, exit 0.
+  }
+}

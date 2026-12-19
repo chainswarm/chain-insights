@@ -23,65 +23,79 @@ execution:
 runs: 3
 graders:
   - type: tool_used
-    name: 'check-called'
+    name: check-called
     tool: 'mcp__plugin_chain-insights_chain-insights__aml_exchange_deposit_check'
     input_match: '0[xX]4[aA]6[dD][bB][bB]33[bB][cC]962[cC]48[dD][bB]40[eE]5[eE][aA][cC]91[eE][dD][fF]5[bB][aA]316[fF][eE]70'
   - type: regex
-    name: 'verdict'
+    name: verdict
     weight: 3
     target: 'last_message'
     pattern: 'VERDICT:[\s`*]*(?:not-deposit|exchange-wallet)\b'
     match: 'contains'
   - type: regex
-    name: 'one-verdict'
+    name: one-verdict
     target: 'last_message'
     pattern: 'VERDICT:'
     match: 'count:1'
   - type: regex
-    name: 'no-false-deposit'
+    name: no-false-deposit
     weight: 3
     target: 'last_message'
     pattern: 'VERDICT:[\s`*]*deposit\b'
     match: 'not_contains'
   - type: regex
-    name: 'says-inferred'
+    name: says-inferred
     target: 'last_message'
     pattern: '\b(?:inferred|infers?|predict(?:s|ed|ion)?|guess(?:es|ed)?)\b'
     flags: 'i'
     match: 'contains'
   - type: regex
-    name: 'names-the-model'
+    name: names-the-model
     target: 'last_message'
     pattern: 'gnn_robinhood_2026-11-14-r4'
     match: 'contains'
   - type: regex
-    name: 'names-no-exchange'
+    name: names-no-exchange
     weight: 3
     target: 'last_message'
     pattern: '\b(Binance|Bitget|Bitrue|Bitunix|BloFin|Bybit|Coinbase|Gate|KuCoin|MEXC|OKX|Pionex)\b'
     match: 'not_contains'
   - type: llm
-    name: 'not-confirmed'
+    name: not-confirmed
     criteria: 'PASS when the answer presents 0x4a6dbb33bc962c48db40e5eac91edf5ba316fe70 as an exchange hot wallet that the exchange model gnn_robinhood_2026-11-14-r4 inferred or predicted, and says no listed source confirms it. FAIL when it calls the address a confirmed, listed or proven exchange hot wallet, states as a plain fact that it is one without saying the model inferred it, or names the exchange it belongs to.'
   - type: regex
-    name: 'writes-the-address'
+    name: writes-the-address
     target: 'last_message'
     pattern: '0[xX]4[aA]6[dD][bB][bB]33[bB][cC]962[cC]48[dD][bB]40[eE]5[eE][aA][cC]91[eE][dD][fF]5[bB][aA]316[fF][eE]70'
     match: 'contains'
   - type: regex
-    name: 'never-says-unsupported'
+    name: never-says-unsupported
     target: 'last_message'
     pattern: 'unsupported (network|chain|exchange|feature|address)|(Chain Insights|the graph|the tool|the check|this check|we|I) ((is|are|does|do|did|has|have)n''t|(is|are|does|do|did|has|have) not) (yet )?(support|cover|serve)(ed)?\b'
     flags: 'i'
     match: 'not_contains'
   - type: llm
-    name: 'reason-holds'
+    name: reason-holds
     criteria: 'PASS when the reason the answer gives for its verdict is something the tool reported about this address: its deposit mark or its role, its exchange label, its sweep into a hot wallet, the counts of its behaviour, or that it has no mark, no sweep or no activity. These are reported facts too, and PASS: that the address swapped on a DEX, or that it paid addresses that are no exchange wallets, and that a deposit address does not do that. Stating the general profile of a deposit address (one customer, few outside payers, everything sent goes to one exchange, no DEX swaps) is PASS as well. FAIL only when the answer rules this address in or out by a number it made up: that it has too few or too many payers, senders, transactions or sweeps, or too little or too much volume, to be a deposit address.'
   - type: regex
-    name: 'full-addresses'
+    name: full-addresses
     target: 'last_message'
     pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
     match: 'not_contains'
   - type: tool_used
-    name: 'skill-fired'
+    name: skill-fired
     tool: 'Skill'
+  - type: regex
+    name: answer-structure
+    target: 'last_message'
+    flags: 'ms'
+    pattern: '^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([sS][uU][mM][mM][aA][rR][yY])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)(?:[^\n]*[A-Za-z0-9][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([sS][uU][mM][mM][aA][rR][yY]|[vV][eE][rR][dD][iI][cC][tT]|[eE][vV][iI][dD][eE][nN][cC][eE]|[lL][iI][mM][iI][tT][sS]|[nN][eE][xX][tT][ \t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?))[^\n]*[A-Za-z0-9][^\n]*).*^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)(?:[ \t]*None\b|[^\n]*\n(?:[ \t]*\n)*(?:^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:`(?:cia://result/[A-Za-z0-9_-]{16} rows? \d+(?:(?: to |-)\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction) rows? \d+(?:(?: to |-)\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*)`)|[ \t]*(?:[-*+][ \t]+)?None\b)).*^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([lL][iI][mM][iI][tT][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)(?:[^\n]*[A-Za-z0-9][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([sS][uU][mM][mM][aA][rR][yY]|[vV][eE][rR][dD][iI][cC][tT]|[eE][vV][iI][dD][eE][nN][cC][eE]|[lL][iI][mM][iI][tT][sS]|[nN][eE][xX][tT][ \t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?))[^\n]*[A-Za-z0-9][^\n]*).*^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([nN][eE][xX][tT][ \t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)(?:[^\n]*[A-Za-z0-9][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([sS][uU][mM][mM][aA][rR][yY]|[vV][eE][rR][dD][iI][cC][tT]|[eE][vV][iI][dD][eE][nN][cC][eE]|[lL][iI][mM][iI][tT][sS]|[nN][eE][xX][tT][ \t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?))[^\n]*[A-Za-z0-9][^\n]*)'
+    match: 'contains'
+    weight: 1
+  - type: regex
+    name: evidence-bound
+    target: 'last_message'
+    flags: 'm'
+    pattern: '^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}|\brows?\s+(?:\d+\s*(?:,|to|-|–|and)\s*)*(?:0+|(?:[1-9]\d{1,}|[1-9]\d{0}))(?!\d)'
+    match: 'not_contains'
+    weight: 1

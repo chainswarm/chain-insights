@@ -110,7 +110,7 @@ the `pools` of the swaps it settles:
 
 ## The next lead
 
-End with who to trace next: the buyer's biggest receivers, the newest-links
+Give who to trace next as the answer's Next actions (`answer.v1`): the buyer's biggest receivers, the newest-links
 read of `chain-insights-cypher` anchored on the buyer. When the buyer is the
 seller itself, trace the seller's onward flows instead.
 
@@ -148,3 +148,12 @@ USE topology
 MATCH (s:Address)-[sw:SWAPPED]->(m:Address {address: "0x8366a39cc670b4001a1121b8f6a443a643e40951"})
 RETURN s.address AS from_address, m.address AS to_address, sw.sold_usd AS sold_usd, sw.swap_count AS swap_count, sw.pools AS pools, sw.last_seen_height AS last_seen_height ORDER BY sw.sold_usd DESC LIMIT 25
 ```
+
+## Answer format
+
+When the tool reports findings, answer in the parts of `answer.v1`: Summary,
+Evidence, Limits, Next actions, each a heading with something under it, in
+this order. After an error or nothing found, one or two plain sentences: what
+happened and the next step. The full rule, with the Evidence bound and its
+pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
+of this skill fill the parts; every one of them still holds.

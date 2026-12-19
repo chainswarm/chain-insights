@@ -1,0 +1,44 @@
+{
+  "schema": "eval-coverage.checkpoint.v1",
+  "digest": "02ca83730bc0e721aacfc27deef67a9e6e368831c106ba845685ccb045c761b7",
+  "steps": {
+    "inventory": {
+      "state": "done"
+    },
+    "count": {
+      "state": "done"
+    },
+    "judge": {
+      "state": "done"
+    },
+    "close_gaps": {
+      "state": "could_not_run",
+      "reason": "recording_refused"
+    },
+    "dependents": {
+      "state": "done"
+    },
+    "checkpoint": {
+      "state": "done"
+    }
+  },
+  "counts": {
+    "cases": 205,
+    "skills": 12,
+    "tools": 23,
+    "account_tools_left_out": 5,
+    "tools_without_proof": 5,
+    "tools_without_skill": 5,
+    "cases_without_proof": 65,
+    "cases_without_family": 2,
+    "tools_without_output_schema": 0,
+    "tools_without_family": 0
+  },
+  "judged": {
+    "rules": 984,
+    "covered": 502,
+    "uncovered": 316,
+    "doubts": 1154,
+    "unjudged": 0
+  }
+}

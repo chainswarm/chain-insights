@@ -1,0 +1,19 @@
+{
+  "tool": "trade_subnet_activity",
+  "case": "refusal_own",
+  "network": "bittensor",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "bittensor",
+    "subnet": "SN70000"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Use a subnet number between 1 and 65535."
+      }
+    ],
+    "isError": true
+  }
+}

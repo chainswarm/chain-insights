@@ -89,6 +89,24 @@ it('gives explicit families priority and leaves ambiguous cases out', async () =
   expect(family(address() + 'f')).toEqual([])
   expect(family('unknown')).toEqual([])
 })
+it('counts the tools with no declared output schema and the tools in no tool family', async () => {
+  const { root, put } = smallTree()
+  const { readTree } = await import('../src/eval-coverage/tree.js')
+  const { buildInventory, count } = await import('../src/eval-coverage/count.js')
+  put(
+    'src/mcp/proxy.ts',
+    `export const LOCAL_TOOL_NAMES = new Set(['meta_dex_lookup','meta_help','view'])
+ export const APP_ONLY_LOCAL_TOOL_NAMES = new Set(['view'])
+ server.registerTool('meta_help', { outputSchema: TOOL_RESULT_SCHEMAS.meta_help })
+ server.registerTool(graphTool, { outputSchema: graphTool === 'graph_query' ? TOOL_RESULT_SCHEMAS.graph_query : TOOL_RESULT_SCHEMAS.graph_query_batch })`
+  )
+  put('src/mcp/result/core.ts', `export const TOOL_FAMILY = {\n  graph_query: 'query',\n  meta_help: 'meta',\n  meta_dex_lookup: 'meta',\n} as const`)
+  const parts = await readTree(root)
+  const coverage = count(buildInventory(parts), parts.cases, parts.skills, parts.recorded, parts)
+  expect(coverage.tools_without_output_schema).toEqual(['meta_dex_lookup'])
+  expect(coverage.tools_without_family).toEqual(['graph_query_batch'])
+  expect(coverage.counts).toMatchObject({ tools_without_output_schema: 1, tools_without_family: 1 })
+})
 it('separates skill gaps, proof gaps, account tools and two doors', async () => {
   const { root, put, caseFile } = smallTree()
   put(caseFile, { ...sample, graders: [...sample.graders, call('graph_query')] })

@@ -64,6 +64,8 @@ describe('MCP graph batch client', () => {
         network: 'ethereum',
         queries,
       },
+      // A graph read asks for column meanings (src/mcp/columns-meta.ts).
+      _meta: { 'chain-insights/columns': true },
     })
     expect(result).toEqual({
       schema: 'chain-insights.result.v1',
@@ -123,6 +125,8 @@ describe('MCP graph batch client', () => {
         queries,
         per_query_timeout_seconds: 12,
       },
+      // A graph read asks for column meanings (src/mcp/columns-meta.ts).
+      _meta: { 'chain-insights/columns': true },
     })
   })
 

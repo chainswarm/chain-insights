@@ -6,7 +6,8 @@
 // must still read the tool's real title, description and input schema, because
 // a tool description is the one text every host reads. This script starts the
 // built proxy, asks it for tools/list, and writes the entries of the tools that
-// have a stand-in to plugin/evals/mocks/chain-insights/_tools.json.
+// have a stand-in to plugin/evals/mocks/chain-insights/_tools.json, the output
+// schema each one declares (chain-insights.result.v2) included.
 //
 //   npm run build
 //   node scripts/pin-eval-tools.mjs            write the file
@@ -43,8 +44,8 @@ export function renderToolsFile(listed, names) {
     throw new Error(`the proxy lists no tool named: ${missing.join(', ')}`)
   }
   const tools = names.map((name) => {
-    const { name: toolName, title, description, inputSchema, annotations } = byName.get(name)
-    return { name: toolName, title, description, inputSchema, annotations }
+    const { name: toolName, title, description, inputSchema, outputSchema, annotations } = byName.get(name)
+    return { name: toolName, title, description, inputSchema, ...(outputSchema ? { outputSchema } : {}), annotations }
   })
   return `${JSON.stringify({ tools }, null, 2)}\n`
 }

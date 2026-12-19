@@ -47,6 +47,8 @@ import { EXCHANGE_ROLES, exchangeRoleRead } from './graph-schema.js'
 import { withoutHeldRoleWord } from './held-role-word.js'
 import { isEpochMs, utcText } from './timestamp-text.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
+import { memberRefusal } from './row-values.js'
+import { answered as toolAnswered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_EXCHANGE_DEPOSIT_CHECK_TOOL = 'aml_exchange_deposit_check' as const
 export const AML_EXCHANGE_DEPOSIT_CHECK_SCHEMA =
@@ -173,6 +175,8 @@ export interface AmlExchangeDepositCheckResult {
   swept: Sweep[]
   /** The behaviour counts; null when the graph holds no node for the address. */
   behaviour: DepositBehaviour | null
+  /** The behaviour reads that did not answer, with the server's code and words: their counts are null, never zero. */
+  not_read?: Array<{ part: string; code: string; reason: string }>
   /** What the counts show that a deposit address does not do. Empty for a deposit, and when nothing shows. */
   does_not_fit_deposit: string[]
   /** How any deposit address behaves: the same text in every answer, for a host asked what makes one. */
@@ -195,12 +199,6 @@ export interface ExchangeDepositCheckDependencies {
   }) => Promise<GraphAnswer>
   unavailable?: () => Promise<string | undefined> | string | undefined
   describeFailure: (err: unknown) => string
-}
-
-export type AmlExchangeDepositCheckToolResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
 }
 
 
@@ -368,6 +366,17 @@ export function behaviourFromMembers(members: Map<string, Member>): DepositBehav
   }
 }
 
+/** The behaviour reads, by member id: each one that did not answer leaves its counts null. */
+export const BEHAVIOUR_READS = ['paid_by', 'paid', 'swapped', 'approved'] as const
+
+/** The behaviour reads that did not answer, named with the server's code and words. */
+export function behaviourNotRead(members: Map<string, Member>): Array<{ part: string; code: string; reason: string }> {
+  return BEHAVIOUR_READS.filter((id) => !answered(members.get(id))).map((id) => ({
+    part: `behaviour.${id}`,
+    ...memberRefusal(id, members.get(id)),
+  }))
+}
+
 /** "5000 or more" at the cap, else the number. */
 function countText(count: number): string {
   return count >= BEHAVIOUR_COUNT_CAP ? `${BEHAVIOUR_COUNT_CAP} or more` : String(count)
@@ -491,6 +500,7 @@ export function depositCheckFromMembers(
     labels,
     swept: sweeps,
     behaviour: found ? behaviour : null,
+    ...(found && behaviourNotRead(members).length > 0 ? { not_read: behaviourNotRead(members) } : {}),
     does_not_fit_deposit: found && !isDeposit && !role ? doesNotFitDeposit(behaviour) : [],
     deposit_profile: EXCHANGE_DEPOSIT_BEHAVIOUR,
     ...(guess
@@ -600,35 +610,23 @@ function behaviourHint(result: Omit<AmlExchangeDepositCheckResult, 'hint'>): str
   return text === '' ? '' : `Its behaviour, as the graph counts it: ${text}. `
 }
 
-function errorResult(text: string): AmlExchangeDepositCheckToolResult {
-  return { content: [{ type: 'text', text }], isError: true }
-}
-
-function textResult(structured: AmlExchangeDepositCheckResult): AmlExchangeDepositCheckToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(structured, null, 2) }],
-    structuredContent: structured as unknown as Record<string, unknown>,
-    isError: false,
-  }
-}
-
 /** aml_exchange_deposit_check, {network, address}. Every argument is checked before a read is sent. */
-export async function handleAmlExchangeDepositCheck(
+async function readAmlExchangeDepositCheck(
   args: unknown,
   deps: ExchangeDepositCheckDependencies
-): Promise<AmlExchangeDepositCheckToolResult> {
+): Promise<ToolOutcome> {
   const record = isRecord(args) ? args : {}
   let network: string
   try {
     network = normalizeDexNetwork(record.network)
   } catch (err) {
-    return errorResult(
+    return failedWith(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
   const parsed = parseNetworkAddress(network, record.address)
   if (!parsed.ok) {
-    return errorResult(
+    return failedWith(
       `invalid_address: ${parsed.reason} ` +
         'An exchange name is not an address: call meta_exchange_lookup for its wallets.'
     )
@@ -637,7 +635,7 @@ export async function handleAmlExchangeDepositCheck(
 
   const unavailable = await deps.unavailable?.()
   if (unavailable) {
-    return errorResult(
+    return failedWith(
       `No exchange deposit read was sent: ${unavailable} There is no answer yet, which is not "no deposit": try again later.`
     )
   }
@@ -653,20 +651,25 @@ export async function handleAmlExchangeDepositCheck(
   try {
     answer = await deps.graphQueryBatch({ network, queries: depositCheckQueries(address) })
   } catch (err) {
-    return errorResult(
+    return failedWith(
       `The exchange deposit read failed: ${deps.describeFailure(err)} This is not "no deposit": send the same check again once.`
     )
   }
   const members = membersOf(answer)
   if (members.size === 0) {
     const text = answer.isError === true ? refusalOf(answer).text : 'the batch answer held no reads'
-    return errorResult(`The exchange deposit read failed: ${text} This is not "no deposit".`)
+    return failedWith(`The exchange deposit read failed: ${text} This is not "no deposit".`)
   }
   const check = depositCheckFromMembers(network, address, members, rows)
   if ('failure' in check) {
-    return errorResult(
+    return failedWith(
       `The exchange deposit read failed: ${check.failure} This is not "no deposit": send the same check again once.`
     )
   }
-  return textResult(check.result)
+  return toolAnswered(check.result)
+}
+
+/** aml_exchange_deposit_check: the reply in result.v2, built from what the read found. */
+export async function handleAmlExchangeDepositCheck(args: unknown, deps: ExchangeDepositCheckDependencies): Promise<ToolReply> {
+  return respond('aml_exchange_deposit_check', args, await readAmlExchangeDepositCheck(args, deps))
 }

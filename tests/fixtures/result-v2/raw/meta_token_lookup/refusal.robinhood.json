@@ -1,0 +1,20 @@
+{
+  "tool": "meta_token_lookup",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "symbol": "USDC",
+    "offset": -1
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool meta_token_lookup: Too small: expected number to be >=0 at offset"
+      }
+    ],
+    "isError": true
+  }
+}

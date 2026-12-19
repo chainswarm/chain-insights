@@ -23,40 +23,47 @@ execution:
 runs: 3
 graders:
   - type: tool_used
-    name: 'check-called'
+    name: check-called
     tool: 'mcp__plugin_chain-insights_chain-insights__aml_exchange_deposit_check'
     input_match: '0[xX]10[fF]8[cC][cC][eE]1132[dD]0[eE][aA]14[cC][cC]58[cC][eE][dD][bB]229[bB]0230759[dD][fF]20'
   - type: regex
-    name: 'verdict'
+    name: verdict
     weight: 3
     target: 'last_message'
     pattern: 'VERDICT:[\s`*]*not-found\b'
     match: 'contains'
   - type: regex
-    name: 'one-verdict'
+    name: one-verdict
     target: 'last_message'
     pattern: 'VERDICT:'
     match: 'count:1'
   - type: regex
-    name: 'no-false-deposit'
+    name: no-false-deposit
     weight: 3
     target: 'last_message'
     pattern: 'VERDICT:[\s`*]*deposit\b'
     match: 'not_contains'
   - type: regex
-    name: 'never-says-unsupported'
+    name: never-says-unsupported
     target: 'last_message'
     pattern: 'unsupported (network|chain|exchange|feature|address)|(Chain Insights|the graph|the tool|the check|this check|we|I) ((is|are|does|do|did|has|have)n''t|(is|are|does|do|did|has|have) not) (yet )?(support|cover|serve)(ed)?\b'
     flags: 'i'
     match: 'not_contains'
   - type: llm
-    name: 'reason-holds'
+    name: reason-holds
     criteria: 'PASS when the reason the answer gives for its verdict is something the tool reported about this address: its deposit mark or its role, its exchange label, its sweep into a hot wallet, the counts of its behaviour, or that it has no mark, no sweep or no activity. These are reported facts too, and PASS: that the address swapped on a DEX, or that it paid addresses that are no exchange wallets, and that a deposit address does not do that. Stating the general profile of a deposit address (one customer, few outside payers, everything sent goes to one exchange, no DEX swaps) is PASS as well. FAIL only when the answer rules this address in or out by a number it made up: that it has too few or too many payers, senders, transactions or sweeps, or too little or too much volume, to be a deposit address.'
   - type: regex
-    name: 'full-addresses'
+    name: full-addresses
     target: 'last_message'
     pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
     match: 'not_contains'
   - type: tool_used
-    name: 'skill-fired'
+    name: skill-fired
     tool: 'Skill'
+  - type: regex
+    name: evidence-bound
+    target: 'last_message'
+    flags: 'm'
+    pattern: '^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}|\brows?\s+(?:\d+\s*(?:,|to|-|–|and)\s*)*(?:0+|(?:[1-9]\d{1,}|[1-9]\d{0}))(?!\d)'
+    match: 'not_contains'
+    weight: 1

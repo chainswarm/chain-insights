@@ -16,6 +16,7 @@
  * adds a note. It never fails the tool.
  */
 
+import { withColumnsMeta } from './columns-meta.js'
 import { findNetworkCapability, mirrorGraphNetworkCapabilities } from './capabilities.js'
 import type { NetworkCapability } from './capabilities.js'
 import {
@@ -31,6 +32,7 @@ import { CONTRACT_READ_PROPERTIES } from './contract-read.js'
 import { refusalText, type GraphQueryAnswer } from './flows.js'
 import { loadGraphSchemaCache, saveGraphSchemaCache } from './graph-schema-cache.js'
 import { levelLines, swapLinkShape } from './layer-routing.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const GRAPH_SCHEMA_ID = 'chain-insights.graph-schema.v1' as const
 export const GRAPH_SCHEMA_SOURCE = 'live catalog' as const
@@ -177,6 +179,12 @@ export interface GraphSchemaDocument {
    */
   address_card?: AddressCardSection
   notes: string[]
+  /**
+   * The reads the build could not make, each by its part and its cause:
+   * `network_capabilities` when the network itself could not be checked.
+   * Absent on a document built before it was kept.
+   */
+  not_read?: Array<{ part: string; reason: string }>
 }
 
 /** A refusal with its own words for the caller: a bad argument, an unserved network, an endpoint that is down. */
@@ -311,6 +319,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)))
 
   const problems: string[] = []
+  const unread: Array<{ part: string; reason: string }> = []
   const remarks: string[] = []
   let billed = 0
   let calls = 0
@@ -323,6 +332,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
 
   function fail(label: string, reason: string, halt?: Halt): null {
     problems.push(`${label} could not be read: ${reason}`)
+    unread.push({ part: label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), reason })
     if (halt && !halted) {
       halted = true
       if (halt === 'payment') {
@@ -345,10 +355,10 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     await pace()
     let answer: GraphQueryAnswer
     try {
-      answer = (await client.callTool({
+      answer = (await client.callTool(withColumnsMeta({
         name: 'graph_query',
         arguments: { network, query },
-      })) as GraphQueryAnswer
+      }))) as GraphQueryAnswer
     } catch (err) {
       return fail(label, err instanceof Error ? err.message : String(err), haltOfError(err))
     }
@@ -550,6 +560,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       layers: { topology, facts, chain },
       ...(levels ? { swap_links: 'levels' as const } : {}),
       notes: [...problems, ...remarks],
+      ...(unread.length > 0 ? { not_read: unread } : {}),
     },
   }
 }
@@ -706,25 +717,18 @@ export interface GraphSchemaDependencies {
   sleep?: (ms: number) => Promise<void>
 }
 
-export type MetaSchemaResult = {
-  content: Array<{ type: 'text'; text: string }>
-  structuredContent?: Record<string, unknown>
-  isError: boolean
-}
-
-function errorResult(text: string): MetaSchemaResult {
-  return { content: [{ type: 'text', text }], isError: true }
+/** What a meta_schema read found, and the compact text of a schema for the model. */
+interface SchemaRead {
+  readonly outcome: ToolOutcome
+  readonly text?: string
 }
 
 /** meta_schema, {network, refresh?}. Every argument is checked before the first read. */
-export async function handleMetaSchema(
-  args: unknown,
-  deps: GraphSchemaDependencies
-): Promise<MetaSchemaResult> {
+async function readMetaSchema(args: unknown, deps: GraphSchemaDependencies): Promise<SchemaRead> {
   const record = isRecord(args) ? args : {}
   const refresh = record.refresh
   if (refresh !== undefined && refresh !== null && typeof refresh !== 'boolean') {
-    return errorResult('invalid_refresh: refresh must be true or false')
+    return { outcome: failedWith('invalid_refresh: refresh must be true or false') }
   }
   try {
     const schema = await getGraphSchema({
@@ -739,12 +743,18 @@ export async function handleMetaSchema(
     const document = deps.loadAddressCard
       ? await withAddressCard(schema, deps.loadAddressCard)
       : schema
-    return {
-      content: [{ type: 'text', text: formatGraphSchemaText(document) }],
-      structuredContent: document as unknown as Record<string, unknown>,
-      isError: false,
-    }
+    return { outcome: answered(document), text: formatGraphSchemaText(document) }
   } catch (err) {
-    return errorResult(err instanceof GraphSchemaError ? err.message : deps.describeFailure(err))
+    return { outcome: failedWith(err instanceof GraphSchemaError ? err.message : deps.describeFailure(err)) }
   }
+}
+
+/**
+ * meta_schema: the reply in result.v2, built from what the read found. Its
+ * text block stays the compact schema text the model reads, as for the rules
+ * and the help: the reply's JSON would be the same facts in many more words.
+ */
+export async function handleMetaSchema(args: unknown, deps: GraphSchemaDependencies): Promise<ToolReply> {
+  const read = await readMetaSchema(args, deps)
+  return respond('meta_schema', args, read.outcome, read.text === undefined ? {} : { text: read.text })
 }

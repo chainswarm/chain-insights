@@ -1,0 +1,1127 @@
+{
+  "tool": "meta_schema",
+  "case": "found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Graph schema, network robinhood\nSource: live catalog, built 2026-12-19T00:17:05.994Z (read now for 0 billed units and cached for 24 hours)\n\nUSE topology\nLabels: Account, Address, Bridge, Bundler, Chain, Contract, Deposit, DexPoolOwner, EntryPoint, EvmAuthorizationRequest, Exchange, GlobalState, GraphMigrationLease, GraphShape, HotWallet, IssuerFrozen, Launchpad, Malicious, Mixer, NFT, Paymaster, Pool, Protocol, SelfTrader, SmartAccount, SyncCursor, SyncRewriteCursor, System, Token\nLink types: ADDED_LIQUIDITY, APPROVED, BRIDGED, BUNDLED, DEPLOYED_CONTRACT, FLOWED_TO, LINKED, OPERATED_BY, REMOVED_LIQUIDITY, ROUTED_TO, SIGNED_AUTHORIZATION, SIGNED_FOR, SPONSORED, SWAPPED, SWEPT, TRANSFERRED\nProperty keys (182): activity_span_days, address, address_roles, advanced_at_ms, amount, amount_raw_sum, amount_usd_sum, application_status, asset, asset_id_watermark, asset_key, authority, authorization_index, baseline_id, basis, behaviour, behaviour_kind, behaviour_week, block_date, block_height, block_timestamp, bought_amount_raw, bought_asset, bought_key, bought_usd, bought_usd_sum, call_type, card_updated_ms, card_version, case_judgements, categories, caught_up, ceiling, chain_id, confidence, confidence_score, contract_creation_block_height, contract_creation_confidence, contract_creation_timestamp, contract_creation_tx_id, contract_creation_type, created_at_ms, declared_owner, degree_in, degree_out, degree_total, delegate, deployer_address, eligibility, entrypoints, event_count, events, evidence, exchange_role, expires_at_ms, exposed_pass, factory_address, failed_operations, family, fees_raw_sum, first_activity_timestamp, first_height, first_seen_height, first_seen_timestamp, flows_synced_robinhood_through_height, generation, granted_tokens, graph_identity, has_infinite_grant, held_reason, holder, identities, identity, identity_name, inferred_exchange_role, inferred_exchange_role_updated_timestamp, inferred_sources, inferred_updated_timestamp, infinite_tokens, is_contract, is_exchange, is_issuer_frozen, is_malicious, judgements, key, kind, label_risk_labels, label_risk_levels, label_risk_updated_timestamps, labels, last_activity_timestamp, last_bridge_event_id, last_height, last_seen_height, last_seen_timestamp, layer, ledger_seals_judged_through, ledger_unit_part_version, liquidity_added_usd, liquidity_net_usd, liquidity_removed_usd, liquidity_unnamed_add_synced_through_height, liquidity_unnamed_remove_synced_through_height, malicious_claims, migrate_lock_ms, missing_valuation_price_count, net_flow_usd, network, nonce, operations, operator_address, owner_address, owner_state, page_key, pair_id, pair_key, pass_run, passkey_owners, passkey_owners_height, paths, pending_asset_ids, pending_asset_passes, phase, pool_id, position, projection_version, provider_count, range_hi, range_lo, receiver_added_usd, receiver_count, receiver_provided, recovery_status, request_id, request_kind, rewrite_handoff_since, risk, role_fit, selfdestruct_beneficiary, selfdestructed, selfdestructed_at_height, shape_id, shape_lock_ms, shape_since, shard_from_ms, shard_through_ms, sold_amount_raw, sold_asset, sold_key, sold_usd, source, source_chain_id, source_event, sources, suspect_labels, swap_count, sweep_count, synced_through_height, token_standard, total_in_usd, total_out_usd, total_volume_usd, tx_count, tx_id, tx_in_count, tx_index, tx_origin, tx_out_count, tx_total_count, unknown_quantity_count, unnamed_side_count, unpriced_count, unrepresentable_quantity_count, usd, usd_range_count, valuation_complete, valuation_coverage_ratio, valuation_tracked_count, valued_count, warmup_requested_at_ms, writer, writer_id\nIndexes:\n- link ADDED_LIQUIDITY(asset_key) ONLINE\n- link ADDED_LIQUIDITY(pair_key, asset_key) ONLINE\n- node Address(address) ONLINE\n- node Address(contract_creation_timestamp) ONLINE\n- node Address(exposed_pass) ONLINE\n- link BRIDGED(pair_key, kind, asset_key) ONLINE\n- node Chain(network, address) ONLINE\n- link DEPLOYED_CONTRACT(block_height) ONLINE\n- node DexPoolOwner(pool_id) ONLINE\n- node EvmAuthorizationRequest(request_id) ONLINE\n- link FLOWED_TO(last_seen_timestamp) ONLINE\n- link FLOWED_TO(pair_key) ONLINE\n- node GlobalState(key) ONLINE\n- link OPERATED_BY(last_seen_timestamp) ONLINE\n- link OPERATED_BY(pair_id) ONLINE\n- link REMOVED_LIQUIDITY(asset_key) ONLINE\n- link REMOVED_LIQUIDITY(pair_key, asset_key) ONLINE\n- link ROUTED_TO(pair_key) ONLINE\n- link SWAPPED(pair_key, bought_key, sold_key) ONLINE\n- node SyncCursor(layer) ONLINE\n- node SyncRewriteCursor(layer, source) ONLINE\n- link TRANSFERRED(asset_key, last_seen_timestamp) ONLINE\n- link TRANSFERRED(pair_key, asset_key) ONLINE\nFields, from a sample:\n- Address: activity_span_days, address, card_updated_ms, card_version, contract_creation_block_height, contract_creation_confidence, contract_creation_timestamp, contract_creation_tx_id, contract_creation_type, degree_in, degree_out, degree_total, first_activity_timestamp, identities, identity, identity_name, is_contract, label_risk_labels, label_risk_levels, label_risk_updated_timestamps, labels, last_activity_timestamp, net_flow_usd, network, sources, total_in_usd, total_out_usd, total_volume_usd, tx_in_count, tx_out_count, tx_total_count\n- FLOWED_TO: amount_usd_sum, first_seen_timestamp, last_seen_timestamp, network, pair_key, synced_through_height, tx_count, unpriced_count\n- ROUTED_TO: amount_usd_sum, bought_usd_sum, first_seen_timestamp, last_seen_timestamp, network, pair_key, swap_count, synced_through_height, tx_count, unpriced_count\n- OPERATED_BY: amount_usd_sum, first_seen_timestamp, last_seen_timestamp, missing_valuation_price_count, network, operator_address, owner_address, pair_id, synced_through_height, token_standard, tx_count, unknown_quantity_count, unrepresentable_quantity_count, usd_range_count, valuation_complete, valuation_coverage_ratio, valuation_tracked_count, valued_count\n- LINKED: basis, confidence, declared_owner, last_height, network, owner_state, source_event\n- SWAPPED: bought_amount_raw, bought_asset, bought_key, bought_usd, first_seen_height, first_seen_timestamp, last_seen_height, last_seen_timestamp, network, pair_key, sold_amount_raw, sold_asset, sold_key, sold_usd, swap_count, synced_through_height\n- BRIDGED: amount_raw_sum, asset, asset_key, events, first_height, kind, last_bridge_event_id, last_height, network, pair_key, synced_through_height\n- ADDED_LIQUIDITY: amount_raw_sum, asset, asset_key, event_count, first_seen_height, last_seen_height, network, pair_key, synced_through_height, unnamed_side_count, unpriced_count, usd\n- REMOVED_LIQUIDITY: amount_raw_sum, asset, asset_key, event_count, fees_raw_sum, first_seen_height, last_seen_height, network, pair_key, receiver_added_usd, receiver_provided, synced_through_height, unnamed_side_count, unpriced_count, usd\n- SWEPT: amount_raw_sum, amount_usd_sum, asset, asset_key, first_seen_height, first_seen_timestamp, last_seen_height, last_seen_timestamp, network, pair_key, paths, sweep_count, unpriced_count\n\nUSE facts\nRelationships: TRANSFER, BRIDGE_CROSSING, SWAP, LIQUIDITY_ADD, LIQUIDITY_REMOVE\nTRANSFER columns: tx_id, block_date, block_height, block_timestamp, event_index, edge_index, kind, asset_contract, asset_symbol, amount, amount_usd, price_usd, price_missing, token_id, token_standard, operator_address, raw_amount, decimals\nContract properties, one contract by its address: contract_address, capabilities, observed, standards, roles, listings, implementation_address, beacon_address, created_block\n\nUSE chain\nLookups: Transaction, Block, Head, Address\n\nAddress card, on every :Address node (registry/address-card.json, version 2, fetched)\nRule: Read the address card (identity, address_roles, behaviour, evidence, judgements, risk), not the labels list.\nCard properties:\n- identity (string, question identity): What the address is: the identity word of the lowest rank. Values: exchange, payment_processor, otc_desk, mixer, bridge, launchpad, dex, defi, gambling, token, protocol, foundation, validator, implementation, contract, hub, whale, miner, neuron, subnet.\n- identity_name (string, question identity): The name the winning identity row gives, such as the exchange id. Absent when the value is empty or repeats the word.\n- identities (list<string>, question identity): Every identity word of the address, each once, in rank order. Values: exchange, payment_processor, otc_desk, mixer, bridge, launchpad, dex, defi, gambling, token, protocol, foundation, validator, implementation, contract, hub, whale, miner, neuron, subnet.\n- address_roles (list<string>, question role): Every role word of the address, each once, sorted. Values: exchange_deposit, exchange_hot_wallet, exchange_cold_wallet, exchange_withdrawal, router, bundler, paymaster, entrypoint.\n- behaviour (string, question behaviour): What kind of automated or high-volume account one week of on-chain counts shows. Not a risk. Values: SWAP_BOT_FARM_WALLET, DEX_TRADER_BOT, VOLUME_RING_HUB, WALLET_FARM_CONTROLLER, FIXED_AMOUNT_DISTRIBUTOR, MIXER_LOOP_HUB, PAYOUT_DESK.\n- behaviour_week (string, question behaviour): The last day of the week the behaviour was read for.\n- role_fit (string, question role): Whether the behaviour fits the address's role: fits, silent (no behaviour) or off_pattern. Absent when no role of the address has a fits list. Values: fits, silent, off_pattern.\n- evidence (list<string>, question evidence, entries word:VALUE): What the address did or what was done to it: one entry per live row, word:VALUE, or the word alone when the value is empty or repeats the word. Sorted. Values: scam, exploit, fraud, stolen, poisoning, sanctioned, issuer_frozen, traced, victim, target.\n- judgements (list<string>, question judgement, entries word:VALUE): Risky patterns that do not convict on their own: one entry per live row, word:VALUE. Sorted. A judgement accuses nobody. Values: suspect.\n- exposed (string, question exposure): How close the address sits to a scam kind, one grade below proof: JSON text, an array with one block per scam kind, sorted by scam_kind (band top, high or raised; scam_kind; steps; path; path_address; way; link_payments; link_two_way; day; profile; paid_once). Absent when there is nothing to show. It is never evidence against the address and sets no risk word. Values: top, high, raised.\n- risk (string, question card): The highest level of any live word of the address. Absent when every word is none. Values: critical, high, medium, low.\n- sources (list<string>, question card): Who gave the answers on the card, in this order. Values: registry, rule, evidence.\n- card_version (string, question card): The vocabulary version that resolved the card.\n- card_updated_ms (integer, question card): When the labels layer last wrote the card, in epoch milliseconds.\nMarks, the node labels a card word gives:\n- Bridge (question identity): bridge\n- ColdWallet (question role): exchange_cold_wallet\n- Deposit (question role): exchange_deposit\n- Exchange (question identity): exchange\n- HotWallet (question role): exchange_hot_wallet\n- IssuerFrozen (question evidence): issuer_frozen\n- Launchpad (question identity): launchpad\n- Mixer (question identity): mixer\n- OnMoneyTrail (question evidence): traced\n- Poisoned (question evidence): poisoning\n- Protocol (question identity): bridge, contract, defi, dex, launchpad, mixer\n- Sanctioned (question evidence): sanctioned\n- Scam (question evidence): exploit, fraud, scam, stolen\n- Service (question identity): otc_desk, payment_processor\n- Targeted (question evidence): target, victim\n- Token (question identity): token\n- Victim (question evidence): victim\n- Withdrawal (question role): exchange_withdrawal\nFlags, true when the card holds one of the words:\n- is_exchange (question identity): exchange\n- is_issuer_frozen (question evidence): issuer_frozen\n- is_sanctioned (question evidence): sanctioned\n- is_scam (question evidence): exploit, fraud, scam, stolen\n- is_service (question identity): otc_desk, payment_processor\n- is_victim (question evidence): victim\n\nNotes:\n- Link types with no sample: APPROVED, BUNDLED, DEPLOYED_CONTRACT, SIGNED_AUTHORIZATION, SIGNED_FOR, SPONSORED, TRANSFERRED. Read the keys of one with USE topology MATCH ()-[r:<TYPE>]->() RETURN keys(r) AS keys LIMIT 5.\n- synced_through_height and pair_key are sync bookkeeping: never filter or sort on them.\n- exchange_role on an :Exchange address says which wallet of its exchange it is: deposit, hot_wallet, cold_wallet, withdrawal. A lane not yet re-indexed still carries it as cex_role; read coalesce(a.exchange_role, a.cex_role). SWEPT runs from an exchange deposit to the hot wallet it swept into; a trail that reaches it ends there. inferred_exchange_role (deposit or hot_wallet) is the exchange model's guess, with its ml:exchange-roles:<model>:<basis> entry in inferred_sources: never a label, never a SWEPT link, and always said as inferred by that model.\n- behaviour_kind on an :Address is how a busy account behaves, counted by a rule over one week: SWAP_BOT_FARM_WALLET, DEX_TRADER_BOT, VOLUME_RING_HUB, WALLET_FARM_CONTROLLER, FIXED_AMOUNT_DISTRIBUTOR, MIXER_LOOP_HUB, PAYOUT_DESK. behaviour_group is <behaviour_kind>:<first payer address>, 3 or more accounts of one kind with the same first payer. Read both anchored on an address. A behaviour kind describes automation or volume, it is not a risk signal by itself; say so, and never present it as an accusation.\n- Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row. Where money went or came from is a walk on `FLOWED_TO` and `ROUTED_TO`: a `ROUTED_TO` step is a swap that changes the asset, a self link when the payer got the bought asset itself, and the payer's `SWAPPED` links name what it sold, what it got and at which pool. A router or a pool never holds the money. Who traded at a pool is its `SWAPPED` links, each from a trader to the pool, and who provides its liquidity is `ADDED_LIQUIDITY` and `REMOVED_LIQUIDITY`. A pool has no level 2 link. Asked about a pool, say it is a pool and offer its traders and its liquidity providers from level 1, never an empty trace. A lane whose `money` family in `meta_network_capabilities` lists no `ROUTED_TO` has the graph of before: there `SWAPPED` runs from a payer to a recipient and holds the whole route, with its `pools`. A guarded walk or route writes `FLOWED_TO|ROUTED_TO` on a lane whose `money` family lists `ROUTED_TO`, and `FLOWED_TO|SWAPPED` on the graph of before; nothing else in it changes. On a lane whose `money` family lists `ROUTED_TO`, the actor exposure read over one `LINKED` hop walks `FLOWED_TO|ROUTED_TO` and returns `r.amount_usd_sum` and `r.tx_count`, which both links carry, in place of `FLOWED_TO|SWAPPED` and `coalesce(r.amount_usd_sum, r.bought_usd)`.\n- Fields come from a sample of the live graph. A rare field may be missing."
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.graph-schema.v1",
+      "network": "robinhood",
+      "built_at": "2026-12-19T00:17:05.994Z",
+      "source": "live catalog",
+      "cached": false,
+      "billed_units": 0,
+      "layers": {
+        "topology": {
+          "labels": [
+            "Account",
+            "Address",
+            "Bridge",
+            "Bundler",
+            "Chain",
+            "Contract",
+            "Deposit",
+            "DexPoolOwner",
+            "EntryPoint",
+            "EvmAuthorizationRequest",
+            "Exchange",
+            "GlobalState",
+            "GraphMigrationLease",
+            "GraphShape",
+            "HotWallet",
+            "IssuerFrozen",
+            "Launchpad",
+            "Malicious",
+            "Mixer",
+            "NFT",
+            "Paymaster",
+            "Pool",
+            "Protocol",
+            "SelfTrader",
+            "SmartAccount",
+            "SyncCursor",
+            "SyncRewriteCursor",
+            "System",
+            "Token"
+          ],
+          "link_types": [
+            "ADDED_LIQUIDITY",
+            "APPROVED",
+            "BRIDGED",
+            "BUNDLED",
+            "DEPLOYED_CONTRACT",
+            "FLOWED_TO",
+            "LINKED",
+            "OPERATED_BY",
+            "REMOVED_LIQUIDITY",
+            "ROUTED_TO",
+            "SIGNED_AUTHORIZATION",
+            "SIGNED_FOR",
+            "SPONSORED",
+            "SWAPPED",
+            "SWEPT",
+            "TRANSFERRED"
+          ],
+          "property_keys": [
+            "activity_span_days",
+            "address",
+            "address_roles",
+            "advanced_at_ms",
+            "amount",
+            "amount_raw_sum",
+            "amount_usd_sum",
+            "application_status",
+            "asset",
+            "asset_id_watermark",
+            "asset_key",
+            "authority",
+            "authorization_index",
+            "baseline_id",
+            "basis",
+            "behaviour",
+            "behaviour_kind",
+            "behaviour_week",
+            "block_date",
+            "block_height",
+            "block_timestamp",
+            "bought_amount_raw",
+            "bought_asset",
+            "bought_key",
+            "bought_usd",
+            "bought_usd_sum",
+            "call_type",
+            "card_updated_ms",
+            "card_version",
+            "case_judgements",
+            "categories",
+            "caught_up",
+            "ceiling",
+            "chain_id",
+            "confidence",
+            "confidence_score",
+            "contract_creation_block_height",
+            "contract_creation_confidence",
+            "contract_creation_timestamp",
+            "contract_creation_tx_id",
+            "contract_creation_type",
+            "created_at_ms",
+            "declared_owner",
+            "degree_in",
+            "degree_out",
+            "degree_total",
+            "delegate",
+            "deployer_address",
+            "eligibility",
+            "entrypoints",
+            "event_count",
+            "events",
+            "evidence",
+            "exchange_role",
+            "expires_at_ms",
+            "exposed_pass",
+            "factory_address",
+            "failed_operations",
+            "family",
+            "fees_raw_sum",
+            "first_activity_timestamp",
+            "first_height",
+            "first_seen_height",
+            "first_seen_timestamp",
+            "flows_synced_robinhood_through_height",
+            "generation",
+            "granted_tokens",
+            "graph_identity",
+            "has_infinite_grant",
+            "held_reason",
+            "holder",
+            "identities",
+            "identity",
+            "identity_name",
+            "inferred_exchange_role",
+            "inferred_exchange_role_updated_timestamp",
+            "inferred_sources",
+            "inferred_updated_timestamp",
+            "infinite_tokens",
+            "is_contract",
+            "is_exchange",
+            "is_issuer_frozen",
+            "is_malicious",
+            "judgements",
+            "key",
+            "kind",
+            "label_risk_labels",
+            "label_risk_levels",
+            "label_risk_updated_timestamps",
+            "labels",
+            "last_activity_timestamp",
+            "last_bridge_event_id",
+            "last_height",
+            "last_seen_height",
+            "last_seen_timestamp",
+            "layer",
+            "ledger_seals_judged_through",
+            "ledger_unit_part_version",
+            "liquidity_added_usd",
+            "liquidity_net_usd",
+            "liquidity_removed_usd",
+            "liquidity_unnamed_add_synced_through_height",
+            "liquidity_unnamed_remove_synced_through_height",
+            "malicious_claims",
+            "migrate_lock_ms",
+            "missing_valuation_price_count",
+            "net_flow_usd",
+            "network",
+            "nonce",
+            "operations",
+            "operator_address",
+            "owner_address",
+            "owner_state",
+            "page_key",
+            "pair_id",
+            "pair_key",
+            "pass_run",
+            "passkey_owners",
+            "passkey_owners_height",
+            "paths",
+            "pending_asset_ids",
+            "pending_asset_passes",
+            "phase",
+            "pool_id",
+            "position",
+            "projection_version",
+            "provider_count",
+            "range_hi",
+            "range_lo",
+            "receiver_added_usd",
+            "receiver_count",
+            "receiver_provided",
+            "recovery_status",
+            "request_id",
+            "request_kind",
+            "rewrite_handoff_since",
+            "risk",
+            "role_fit",
+            "selfdestruct_beneficiary",
+            "selfdestructed",
+            "selfdestructed_at_height",
+            "shape_id",
+            "shape_lock_ms",
+            "shape_since",
+            "shard_from_ms",
+            "shard_through_ms",
+            "sold_amount_raw",
+            "sold_asset",
+            "sold_key",
+            "sold_usd",
+            "source",
+            "source_chain_id",
+            "source_event",
+            "sources",
+            "suspect_labels",
+            "swap_count",
+            "sweep_count",
+            "synced_through_height",
+            "token_standard",
+            "total_in_usd",
+            "total_out_usd",
+            "total_volume_usd",
+            "tx_count",
+            "tx_id",
+            "tx_in_count",
+            "tx_index",
+            "tx_origin",
+            "tx_out_count",
+            "tx_total_count",
+            "unknown_quantity_count",
+            "unnamed_side_count",
+            "unpriced_count",
+            "unrepresentable_quantity_count",
+            "usd",
+            "usd_range_count",
+            "valuation_complete",
+            "valuation_coverage_ratio",
+            "valuation_tracked_count",
+            "valued_count",
+            "warmup_requested_at_ms",
+            "writer",
+            "writer_id"
+          ],
+          "indexes": [
+            {
+              "name": "added_liquidity_asset_key_idx",
+              "entity": "link",
+              "types": [
+                "ADDED_LIQUIDITY"
+              ],
+              "properties": [
+                "asset_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "added_liquidity_pair_asset_key_idx",
+              "entity": "link",
+              "types": [
+                "ADDED_LIQUIDITY"
+              ],
+              "properties": [
+                "pair_key",
+                "asset_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "address_address_unique",
+              "entity": "node",
+              "types": [
+                "Address"
+              ],
+              "properties": [
+                "address"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "address_contract_creation_timestamp_idx",
+              "entity": "node",
+              "types": [
+                "Address"
+              ],
+              "properties": [
+                "contract_creation_timestamp"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "address_exposed_pass_idx",
+              "entity": "node",
+              "types": [
+                "Address"
+              ],
+              "properties": [
+                "exposed_pass"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "bridged_pair_kind_asset_key_idx",
+              "entity": "link",
+              "types": [
+                "BRIDGED"
+              ],
+              "properties": [
+                "pair_key",
+                "kind",
+                "asset_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "chain_network_address_unique",
+              "entity": "node",
+              "types": [
+                "Chain"
+              ],
+              "properties": [
+                "network",
+                "address"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "deployed_contract_block_height_idx",
+              "entity": "link",
+              "types": [
+                "DEPLOYED_CONTRACT"
+              ],
+              "properties": [
+                "block_height"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "dex_pool_owner_pool_id_unique",
+              "entity": "node",
+              "types": [
+                "DexPoolOwner"
+              ],
+              "properties": [
+                "pool_id"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "evm_authorization_request_id_unique",
+              "entity": "node",
+              "types": [
+                "EvmAuthorizationRequest"
+              ],
+              "properties": [
+                "request_id"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "flowed_to_last_seen_timestamp_idx",
+              "entity": "link",
+              "types": [
+                "FLOWED_TO"
+              ],
+              "properties": [
+                "last_seen_timestamp"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "flowed_to_pair_key_idx",
+              "entity": "link",
+              "types": [
+                "FLOWED_TO"
+              ],
+              "properties": [
+                "pair_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "global_state_key_unique",
+              "entity": "node",
+              "types": [
+                "GlobalState"
+              ],
+              "properties": [
+                "key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "operated_by_last_seen_timestamp_idx",
+              "entity": "link",
+              "types": [
+                "OPERATED_BY"
+              ],
+              "properties": [
+                "last_seen_timestamp"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "operated_by_pair_id_idx",
+              "entity": "link",
+              "types": [
+                "OPERATED_BY"
+              ],
+              "properties": [
+                "pair_id"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "removed_liquidity_asset_key_idx",
+              "entity": "link",
+              "types": [
+                "REMOVED_LIQUIDITY"
+              ],
+              "properties": [
+                "asset_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "removed_liquidity_pair_asset_key_idx",
+              "entity": "link",
+              "types": [
+                "REMOVED_LIQUIDITY"
+              ],
+              "properties": [
+                "pair_key",
+                "asset_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "routed_to_pair_key_idx",
+              "entity": "link",
+              "types": [
+                "ROUTED_TO"
+              ],
+              "properties": [
+                "pair_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "swapped_pair_keys_idx",
+              "entity": "link",
+              "types": [
+                "SWAPPED"
+              ],
+              "properties": [
+                "pair_key",
+                "bought_key",
+                "sold_key"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "sync_cursor_layer_unique",
+              "entity": "node",
+              "types": [
+                "SyncCursor"
+              ],
+              "properties": [
+                "layer"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "sync_rewrite_cursor_unique",
+              "entity": "node",
+              "types": [
+                "SyncRewriteCursor"
+              ],
+              "properties": [
+                "layer",
+                "source"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "transferred_asset_key_last_seen_idx",
+              "entity": "link",
+              "types": [
+                "TRANSFERRED"
+              ],
+              "properties": [
+                "asset_key",
+                "last_seen_timestamp"
+              ],
+              "state": "ONLINE"
+            },
+            {
+              "name": "transferred_pair_asset_key_idx",
+              "entity": "link",
+              "types": [
+                "TRANSFERRED"
+              ],
+              "properties": [
+                "pair_key",
+                "asset_key"
+              ],
+              "state": "ONLINE"
+            }
+          ],
+          "samples": {
+            "Address": [
+              "activity_span_days",
+              "address",
+              "card_updated_ms",
+              "card_version",
+              "contract_creation_block_height",
+              "contract_creation_confidence",
+              "contract_creation_timestamp",
+              "contract_creation_tx_id",
+              "contract_creation_type",
+              "degree_in",
+              "degree_out",
+              "degree_total",
+              "first_activity_timestamp",
+              "identities",
+              "identity",
+              "identity_name",
+              "is_contract",
+              "label_risk_labels",
+              "label_risk_levels",
+              "label_risk_updated_timestamps",
+              "labels",
+              "last_activity_timestamp",
+              "net_flow_usd",
+              "network",
+              "sources",
+              "total_in_usd",
+              "total_out_usd",
+              "total_volume_usd",
+              "tx_in_count",
+              "tx_out_count",
+              "tx_total_count"
+            ],
+            "FLOWED_TO": [
+              "amount_usd_sum",
+              "first_seen_timestamp",
+              "last_seen_timestamp",
+              "network",
+              "pair_key",
+              "synced_through_height",
+              "tx_count",
+              "unpriced_count"
+            ],
+            "ROUTED_TO": [
+              "amount_usd_sum",
+              "bought_usd_sum",
+              "first_seen_timestamp",
+              "last_seen_timestamp",
+              "network",
+              "pair_key",
+              "swap_count",
+              "synced_through_height",
+              "tx_count",
+              "unpriced_count"
+            ],
+            "OPERATED_BY": [
+              "amount_usd_sum",
+              "first_seen_timestamp",
+              "last_seen_timestamp",
+              "missing_valuation_price_count",
+              "network",
+              "operator_address",
+              "owner_address",
+              "pair_id",
+              "synced_through_height",
+              "token_standard",
+              "tx_count",
+              "unknown_quantity_count",
+              "unrepresentable_quantity_count",
+              "usd_range_count",
+              "valuation_complete",
+              "valuation_coverage_ratio",
+              "valuation_tracked_count",
+              "valued_count"
+            ],
+            "LINKED": [
+              "basis",
+              "confidence",
+              "declared_owner",
+              "last_height",
+              "network",
+              "owner_state",
+              "source_event"
+            ],
+            "SWAPPED": [
+              "bought_amount_raw",
+              "bought_asset",
+              "bought_key",
+              "bought_usd",
+              "first_seen_height",
+              "first_seen_timestamp",
+              "last_seen_height",
+              "last_seen_timestamp",
+              "network",
+              "pair_key",
+              "sold_amount_raw",
+              "sold_asset",
+              "sold_key",
+              "sold_usd",
+              "swap_count",
+              "synced_through_height"
+            ],
+            "BRIDGED": [
+              "amount_raw_sum",
+              "asset",
+              "asset_key",
+              "events",
+              "first_height",
+              "kind",
+              "last_bridge_event_id",
+              "last_height",
+              "network",
+              "pair_key",
+              "synced_through_height"
+            ],
+            "ADDED_LIQUIDITY": [
+              "amount_raw_sum",
+              "asset",
+              "asset_key",
+              "event_count",
+              "first_seen_height",
+              "last_seen_height",
+              "network",
+              "pair_key",
+              "synced_through_height",
+              "unnamed_side_count",
+              "unpriced_count",
+              "usd"
+            ],
+            "REMOVED_LIQUIDITY": [
+              "amount_raw_sum",
+              "asset",
+              "asset_key",
+              "event_count",
+              "fees_raw_sum",
+              "first_seen_height",
+              "last_seen_height",
+              "network",
+              "pair_key",
+              "receiver_added_usd",
+              "receiver_provided",
+              "synced_through_height",
+              "unnamed_side_count",
+              "unpriced_count",
+              "usd"
+            ],
+            "SWEPT": [
+              "amount_raw_sum",
+              "amount_usd_sum",
+              "asset",
+              "asset_key",
+              "first_seen_height",
+              "first_seen_timestamp",
+              "last_seen_height",
+              "last_seen_timestamp",
+              "network",
+              "pair_key",
+              "paths",
+              "sweep_count",
+              "unpriced_count"
+            ]
+          }
+        },
+        "facts": {
+          "relationships": [
+            "TRANSFER",
+            "BRIDGE_CROSSING",
+            "SWAP",
+            "LIQUIDITY_ADD",
+            "LIQUIDITY_REMOVE"
+          ],
+          "transfer_columns": [
+            "tx_id",
+            "block_date",
+            "block_height",
+            "block_timestamp",
+            "event_index",
+            "edge_index",
+            "kind",
+            "asset_contract",
+            "asset_symbol",
+            "amount",
+            "amount_usd",
+            "price_usd",
+            "price_missing",
+            "token_id",
+            "token_standard",
+            "operator_address",
+            "raw_amount",
+            "decimals"
+          ],
+          "contract_properties": [
+            "contract_address",
+            "capabilities",
+            "observed",
+            "standards",
+            "roles",
+            "listings",
+            "implementation_address",
+            "beacon_address",
+            "created_block"
+          ]
+        },
+        "chain": {
+          "lookups": [
+            "Transaction",
+            "Block",
+            "Head",
+            "Address"
+          ]
+        }
+      },
+      "swap_links": "levels",
+      "notes": [
+        "Link types with no sample: APPROVED, BUNDLED, DEPLOYED_CONTRACT, SIGNED_AUTHORIZATION, SIGNED_FOR, SPONSORED, TRANSFERRED. Read the keys of one with USE topology MATCH ()-[r:<TYPE>]->() RETURN keys(r) AS keys LIMIT 5.",
+        "synced_through_height and pair_key are sync bookkeeping: never filter or sort on them.",
+        "exchange_role on an :Exchange address says which wallet of its exchange it is: deposit, hot_wallet, cold_wallet, withdrawal. A lane not yet re-indexed still carries it as cex_role; read coalesce(a.exchange_role, a.cex_role). SWEPT runs from an exchange deposit to the hot wallet it swept into; a trail that reaches it ends there. inferred_exchange_role (deposit or hot_wallet) is the exchange model's guess, with its ml:exchange-roles:<model>:<basis> entry in inferred_sources: never a label, never a SWEPT link, and always said as inferred by that model.",
+        "behaviour_kind on an :Address is how a busy account behaves, counted by a rule over one week: SWAP_BOT_FARM_WALLET, DEX_TRADER_BOT, VOLUME_RING_HUB, WALLET_FARM_CONTROLLER, FIXED_AMOUNT_DISTRIBUTOR, MIXER_LOOP_HUB, PAYOUT_DESK. behaviour_group is <behaviour_kind>:<first payer address>, 3 or more accounts of one kind with the same first payer. Read both anchored on an address. A behaviour kind describes automation or volume, it is not a risk signal by itself; say so, and never present it as an accusation.",
+        "Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row. Where money went or came from is a walk on `FLOWED_TO` and `ROUTED_TO`: a `ROUTED_TO` step is a swap that changes the asset, a self link when the payer got the bought asset itself, and the payer's `SWAPPED` links name what it sold, what it got and at which pool. A router or a pool never holds the money. Who traded at a pool is its `SWAPPED` links, each from a trader to the pool, and who provides its liquidity is `ADDED_LIQUIDITY` and `REMOVED_LIQUIDITY`. A pool has no level 2 link. Asked about a pool, say it is a pool and offer its traders and its liquidity providers from level 1, never an empty trace. A lane whose `money` family in `meta_network_capabilities` lists no `ROUTED_TO` has the graph of before: there `SWAPPED` runs from a payer to a recipient and holds the whole route, with its `pools`. A guarded walk or route writes `FLOWED_TO|ROUTED_TO` on a lane whose `money` family lists `ROUTED_TO`, and `FLOWED_TO|SWAPPED` on the graph of before; nothing else in it changes. On a lane whose `money` family lists `ROUTED_TO`, the actor exposure read over one `LINKED` hop walks `FLOWED_TO|ROUTED_TO` and returns `r.amount_usd_sum` and `r.tx_count`, which both links carry, in place of `FLOWED_TO|SWAPPED` and `coalesce(r.amount_usd_sum, r.bought_usd)`.",
+        "Fields come from a sample of the live graph. A rare field may be missing."
+      ],
+      "address_card": {
+        "file": "registry/address-card.json",
+        "version": "2",
+        "source": "fetched",
+        "rule": "Read the address card (identity, address_roles, behaviour, evidence, judgements, risk), not the labels list.",
+        "properties": [
+          {
+            "name": "identity",
+            "type": "string",
+            "question": "identity",
+            "means": "What the address is: the identity word of the lowest rank.",
+            "values": [
+              "exchange",
+              "payment_processor",
+              "otc_desk",
+              "mixer",
+              "bridge",
+              "launchpad",
+              "dex",
+              "defi",
+              "gambling",
+              "token",
+              "protocol",
+              "foundation",
+              "validator",
+              "implementation",
+              "contract",
+              "hub",
+              "whale",
+              "miner",
+              "neuron",
+              "subnet"
+            ]
+          },
+          {
+            "name": "identity_name",
+            "type": "string",
+            "question": "identity",
+            "means": "The name the winning identity row gives, such as the exchange id. Absent when the value is empty or repeats the word."
+          },
+          {
+            "name": "identities",
+            "type": "list<string>",
+            "question": "identity",
+            "means": "Every identity word of the address, each once, in rank order.",
+            "values": [
+              "exchange",
+              "payment_processor",
+              "otc_desk",
+              "mixer",
+              "bridge",
+              "launchpad",
+              "dex",
+              "defi",
+              "gambling",
+              "token",
+              "protocol",
+              "foundation",
+              "validator",
+              "implementation",
+              "contract",
+              "hub",
+              "whale",
+              "miner",
+              "neuron",
+              "subnet"
+            ]
+          },
+          {
+            "name": "address_roles",
+            "type": "list<string>",
+            "question": "role",
+            "means": "Every role word of the address, each once, sorted.",
+            "values": [
+              "exchange_deposit",
+              "exchange_hot_wallet",
+              "exchange_cold_wallet",
+              "exchange_withdrawal",
+              "router",
+              "bundler",
+              "paymaster",
+              "entrypoint"
+            ]
+          },
+          {
+            "name": "behaviour",
+            "type": "string",
+            "question": "behaviour",
+            "means": "What kind of automated or high-volume account one week of on-chain counts shows. Not a risk.",
+            "values": [
+              "SWAP_BOT_FARM_WALLET",
+              "DEX_TRADER_BOT",
+              "VOLUME_RING_HUB",
+              "WALLET_FARM_CONTROLLER",
+              "FIXED_AMOUNT_DISTRIBUTOR",
+              "MIXER_LOOP_HUB",
+              "PAYOUT_DESK"
+            ]
+          },
+          {
+            "name": "behaviour_week",
+            "type": "string",
+            "question": "behaviour",
+            "means": "The last day of the week the behaviour was read for."
+          },
+          {
+            "name": "role_fit",
+            "type": "string",
+            "question": "role",
+            "means": "Whether the behaviour fits the address's role: fits, silent (no behaviour) or off_pattern. Absent when no role of the address has a fits list.",
+            "values": [
+              "fits",
+              "silent",
+              "off_pattern"
+            ]
+          },
+          {
+            "name": "evidence",
+            "type": "list<string>",
+            "question": "evidence",
+            "means": "What the address did or what was done to it: one entry per live row, word:VALUE, or the word alone when the value is empty or repeats the word. Sorted.",
+            "values": [
+              "scam",
+              "exploit",
+              "fraud",
+              "stolen",
+              "poisoning",
+              "sanctioned",
+              "issuer_frozen",
+              "traced",
+              "victim",
+              "target"
+            ],
+            "value_form": "word:VALUE"
+          },
+          {
+            "name": "judgements",
+            "type": "list<string>",
+            "question": "judgement",
+            "means": "Risky patterns that do not convict on their own: one entry per live row, word:VALUE. Sorted. A judgement accuses nobody.",
+            "values": [
+              "suspect"
+            ],
+            "value_form": "word:VALUE"
+          },
+          {
+            "name": "exposed",
+            "type": "string",
+            "question": "exposure",
+            "means": "How close the address sits to a scam kind, one grade below proof: JSON text, an array with one block per scam kind, sorted by scam_kind (band top, high or raised; scam_kind; steps; path; path_address; way; link_payments; link_two_way; day; profile; paid_once). Absent when there is nothing to show. It is never evidence against the address and sets no risk word.",
+            "values": [
+              "top",
+              "high",
+              "raised"
+            ]
+          },
+          {
+            "name": "risk",
+            "type": "string",
+            "question": "card",
+            "means": "The highest level of any live word of the address. Absent when every word is none.",
+            "values": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          {
+            "name": "sources",
+            "type": "list<string>",
+            "question": "card",
+            "means": "Who gave the answers on the card, in this order.",
+            "values": [
+              "registry",
+              "rule",
+              "evidence"
+            ]
+          },
+          {
+            "name": "card_version",
+            "type": "string",
+            "question": "card",
+            "means": "The vocabulary version that resolved the card."
+          },
+          {
+            "name": "card_updated_ms",
+            "type": "integer",
+            "question": "card",
+            "means": "When the labels layer last wrote the card, in epoch milliseconds."
+          }
+        ],
+        "marks": [
+          {
+            "name": "Bridge",
+            "question": "identity",
+            "words": [
+              "bridge"
+            ]
+          },
+          {
+            "name": "ColdWallet",
+            "question": "role",
+            "words": [
+              "exchange_cold_wallet"
+            ]
+          },
+          {
+            "name": "Deposit",
+            "question": "role",
+            "words": [
+              "exchange_deposit"
+            ]
+          },
+          {
+            "name": "Exchange",
+            "question": "identity",
+            "words": [
+              "exchange"
+            ]
+          },
+          {
+            "name": "HotWallet",
+            "question": "role",
+            "words": [
+              "exchange_hot_wallet"
+            ]
+          },
+          {
+            "name": "IssuerFrozen",
+            "question": "evidence",
+            "words": [
+              "issuer_frozen"
+            ]
+          },
+          {
+            "name": "Launchpad",
+            "question": "identity",
+            "words": [
+              "launchpad"
+            ]
+          },
+          {
+            "name": "Mixer",
+            "question": "identity",
+            "words": [
+              "mixer"
+            ]
+          },
+          {
+            "name": "OnMoneyTrail",
+            "question": "evidence",
+            "words": [
+              "traced"
+            ]
+          },
+          {
+            "name": "Poisoned",
+            "question": "evidence",
+            "words": [
+              "poisoning"
+            ]
+          },
+          {
+            "name": "Protocol",
+            "question": "identity",
+            "words": [
+              "bridge",
+              "contract",
+              "defi",
+              "dex",
+              "launchpad",
+              "mixer"
+            ]
+          },
+          {
+            "name": "Sanctioned",
+            "question": "evidence",
+            "words": [
+              "sanctioned"
+            ]
+          },
+          {
+            "name": "Scam",
+            "question": "evidence",
+            "words": [
+              "exploit",
+              "fraud",
+              "scam",
+              "stolen"
+            ]
+          },
+          {
+            "name": "Service",
+            "question": "identity",
+            "words": [
+              "otc_desk",
+              "payment_processor"
+            ]
+          },
+          {
+            "name": "Targeted",
+            "question": "evidence",
+            "words": [
+              "target",
+              "victim"
+            ]
+          },
+          {
+            "name": "Token",
+            "question": "identity",
+            "words": [
+              "token"
+            ]
+          },
+          {
+            "name": "Victim",
+            "question": "evidence",
+            "words": [
+              "victim"
+            ]
+          },
+          {
+            "name": "Withdrawal",
+            "question": "role",
+            "words": [
+              "exchange_withdrawal"
+            ]
+          }
+        ],
+        "flags": [
+          {
+            "name": "is_exchange",
+            "question": "identity",
+            "words": [
+              "exchange"
+            ]
+          },
+          {
+            "name": "is_issuer_frozen",
+            "question": "evidence",
+            "words": [
+              "issuer_frozen"
+            ]
+          },
+          {
+            "name": "is_sanctioned",
+            "question": "evidence",
+            "words": [
+              "sanctioned"
+            ]
+          },
+          {
+            "name": "is_scam",
+            "question": "evidence",
+            "words": [
+              "exploit",
+              "fraud",
+              "scam",
+              "stolen"
+            ]
+          },
+          {
+            "name": "is_service",
+            "question": "identity",
+            "words": [
+              "otc_desk",
+              "payment_processor"
+            ]
+          },
+          {
+            "name": "is_victim",
+            "question": "evidence",
+            "words": [
+              "victim"
+            ]
+          }
+        ]
+      }
+    },
+    "isError": false
+  }
+}

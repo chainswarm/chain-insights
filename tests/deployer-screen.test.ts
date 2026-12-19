@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AML_DEPLOYER_SCREEN_ARGS,
-  AML_DEPLOYER_SCREEN_SCHEMA,
   AML_DEPLOYER_SCREEN_TOOL,
   NOT_COVERED,
   deployerScreenQueries,
@@ -17,6 +16,7 @@ import {
 import { KNOWN_PUBLIC_TOOL_DESCRIPTIONS, LOCAL_TOOL_NAMES } from '../src/mcp/proxy.js'
 import type { GraphAnswer } from '../src/mcp/token-lookup.js'
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
+import { errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
 
 // aml_deployer_screen against a fake graph transport at the proxy boundary. The
 // member answers are the structuredContent the graph answered on 2026-11-06 for
@@ -63,7 +63,7 @@ function harness(reply: GraphAnswer | Error, unavailable?: string) {
   }
   const screen = async (args: Record<string, unknown>) => {
     const result = await handleAmlDeployerScreen(args, deps)
-    return { result, structured: result.structuredContent as unknown as AmlDeployerScreenResult }
+    return { result, structured: judgementView<AmlDeployerScreenResult>(result, 'input') }
   }
   return { calls, screen }
 }
@@ -98,7 +98,7 @@ describe('aml_deployer_screen reads', () => {
     const { calls, screen } = harness(batchAnswer([], []))
     const { result } = await screen({ network: 'robinhood', ...args })
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toMatch(/^invalid_address:/)
+    expect(readV2(result).error).toMatchObject({ code: 'invalid_argument', rule: 'address', class: 'refused' })
     expect(calls).toEqual([])
   })
 
@@ -117,7 +117,6 @@ describe('aml_deployer_screen answers from the recorded graph', () => {
     const { result, structured } = await screen({ network: 'robinhood', address })
     expect(result.isError).toBe(false)
     expect(structured).toMatchObject({
-      schema: AML_DEPLOYER_SCREEN_SCHEMA,
       tool: AML_DEPLOYER_SCREEN_TOOL,
       network: 'robinhood',
       input: address,
@@ -153,11 +152,12 @@ describe('aml_deployer_screen answers from the recorded graph', () => {
         funding_usd: 2404.7781255,
       },
       bridged_in: null,
-      not_covered: [...NOT_COVERED],
+      // What the graph cannot see yet is a part not read, code not_covered.
+      not_read: NOT_COVERED.map((part) => ({ part, code: 'not_covered', reason: 'The graph cannot see this part yet.' })),
     })
     expect(structured.first_funder!.funded_at_utc).toBe('2026-10-29 14:47:25 UTC')
     expect(structured.launcher!.first_activity_utc).toBe('2026-10-29 14:47:25 UTC')
-    expect(JSON.parse(result.content[0]!.text)).toEqual(structured)
+    expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
   })
 
   it('a token created by a factory: the launcher is the sender, not the factory', async () => {
@@ -244,7 +244,8 @@ describe('aml_deployer_screen answers from the recorded graph', () => {
       launcher_resolved: null,
       first_funder: null,
       bridged_in: null,
-      not_covered: [...NOT_COVERED],
+      // What the graph cannot see yet is a part not read, code not_covered.
+      not_read: NOT_COVERED.map((part) => ({ part, code: 'not_covered', reason: 'The graph cannot see this part yet.' })),
     })
     expect(structured.hint).toContain('is not in the Chain Insights Graph')
   })
@@ -329,8 +330,8 @@ describe('aml_deployer_screen when a read fails', () => {
       batchAnswer({ error: 'query_timeout: the read ran past its time' }, rowsOf('wallet_bridged_in'))
     ).screen({ network: 'robinhood', address })
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('query_timeout')
-    expect(result.content[0]!.text).toContain('not "not found"')
+    expect(readV2(result).error).toMatchObject({ code: 'query_timeout', class: 'killed' })
+    expect(errorWords(result)).toContain('not "not found"')
   })
 
   it('a failed wallet read after an empty token read is an error', async () => {
@@ -339,13 +340,13 @@ describe('aml_deployer_screen when a read fails', () => {
       address,
     })
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('graph_busy')
+    expect(errorWords(result)).toContain('graph_busy')
   })
 
   it('a batch call that throws is an error with the failure text', async () => {
     const { result } = await harness(new Error('payment required')).screen({ network: 'robinhood', address })
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('MCP call failed: payment required')
+    expect(errorWords(result)).toContain('payment required')
   })
 
   it('an unreachable graph sends no read', async () => {

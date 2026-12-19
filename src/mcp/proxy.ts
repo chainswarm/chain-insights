@@ -1,5 +1,12 @@
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
-import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransaction, dexTransactionArgs } from './dex-transaction.js'
+import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
+import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
+import { EVIDENCE_MAX_DEFAULT, withAnswerFormat, type AnswerFormatSettings } from './result/answer.js'
+import { registerResultResources } from './result/doors.js'
+import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
+import { VIEW_URL_META_KEY, graphViewOn } from './view-switch.js'
+import { withColumnsMeta } from './columns-meta.js'
+import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -502,8 +509,12 @@ export function knownPublicToolInputSchema(toolName: string): ToolInputShape | n
   switch (toolName) {
     case 'graph_query':
       return {
-        query: z.string().min(1).describe(`Read-only GQL/Cypher query. ${GRAPH_LAYERS_TEXT}`),
+        query: z.string().min(1).optional().describe(`Read-only GQL/Cypher query. ${GRAPH_LAYERS_TEXT} Leave it out only with cursor.`),
         network: NETWORK_SCHEMA,
+        cursor: z
+          .string()
+          .optional()
+          .describe('The page.cursor of an earlier reply: reads its next rows from this machine, at no cost, with no query sent. A question about every row is a count or a sum instead.'),
       }
     case 'graph_query_batch':
       return {
@@ -654,10 +665,20 @@ function createMcpLogger(config: Pick<InvestigatorConfig, 'dataDir'>) {
   }
 }
 
-function installToolLogging(
+/** The key paths of a reply sent as `output_invalid`, or null for any other reply. */
+function outputInvalidPaths(result: unknown): string | null {
+  const structured = isRecord(result) ? result.structuredContent : undefined
+  const detail = isRecord(structured) ? structured.error_detail : undefined
+  return isRecord(detail) && detail.code === 'output_invalid' && typeof detail.rule === 'string' ? detail.rule : null
+}
+
+/** Logs every tool call to the action log: start, end, a throw, and a reply sent as output_invalid. Exported for its test. */
+export function installToolLogging(
   server: McpServer,
   logger: ReturnType<typeof createMcpLogger>,
-  recorder: MiningRecorder
+  recorder: MiningRecorder,
+  // The answer format sentence every investigation reply's hint carries, unless CIA_ANSWER_HINT=off.
+  answerFormat: AnswerFormatSettings = { answer_hint: 'on', evidence_max: EVIDENCE_MAX_DEFAULT }
 ): void {
   const existingRegisterTool = server.registerTool
   const originalRegisterTool = existingRegisterTool.bind(server)
@@ -687,13 +708,16 @@ function installToolLogging(
         })
       }
       try {
-        const result = await runCollectingServed(served, async () => handler(args, extra))
+        const result = withAnswerFormat(await runCollectingServed(served, async () => handler(args, extra)), name, answerFormat)
         const isError = isRecord(result) && result.isError === true
         await logger.info('tool.end', {
           tool: name,
           duration_ms: Date.now() - startedAt,
           is_error: isError,
         })
+        // A reply that failed its own schema: the tool and the key paths, never a value.
+        const invalidPaths = outputInvalidPaths(result)
+        if (invalidPaths !== null) await logger.error('tool.output_invalid', { tool: name, paths: invalidPaths })
         await recordCall(isError ? 'error' : 'ok', answerSummary(result))
         return result
       } catch (err) {
@@ -807,6 +831,8 @@ function validateKnownPublicToolArguments(
   if (!requiredArgs) return null
 
   for (const argName of requiredArgs) {
+    // A cursor read names a kept result: it sends no query.
+    if (toolName === 'graph_query' && argName === 'query' && typeof args.cursor === 'string') continue
     if (isBlankArgument(args[argName])) {
       return `Missing required argument: ${argName}`
     }
@@ -1060,10 +1086,26 @@ function sanitizeStructuredValue(value: unknown): unknown {
 
 // The remote result _meta passes through, MCP Apps keys (ui, ui/resourceUri)
 // included. Only the old graph-report envelope (chainInsights.graph) is dropped.
+/** The `_meta` keys under the proxy's own prefix that only the proxy sets. */
+export const PROXY_OWNED_META_KEYS: readonly string[] = [VIEW_URL_META_KEY]
+/** The `structuredContent` keys only the proxy sets: the browser link of a drawn answer (withViewUrl). */
+export const PROXY_OWNED_STRUCTURED_KEYS: readonly string[] = ['view_url']
+/**
+ * The local tools whose answer is an upstream tool's answer, by the upstream
+ * tool's name. With every upstream tool the proxy serves under its own name,
+ * these are the tools whose answer leaves through fromUpstream.
+ */
+export const UPSTREAM_ANSWERED_TOOLS = {
+  meta_usage_status: 'usage_status',
+  meta_subscription_status: 'subscription_status',
+} as const
+
 function sanitizeRemoteMeta(metaValue: RemoteToolResult['_meta']): RemoteToolResult['_meta'] {
   if (!metaValue || typeof metaValue !== 'object' || Array.isArray(metaValue)) return undefined
 
   const meta = { ...metaValue } as Record<string, unknown>
+  // The keys the proxy owns are the proxy's alone: an upstream value never reaches the host, in any mode or on an error.
+  for (const key of PROXY_OWNED_META_KEYS) delete meta[key]
 
   const chainInsights = meta.chainInsights
   if (chainInsights && typeof chainInsights === 'object' && !Array.isArray(chainInsights)) {
@@ -1075,6 +1117,28 @@ function sanitizeRemoteMeta(metaValue: RemoteToolResult['_meta']): RemoteToolRes
   return Object.keys(meta).length > 0 ? (meta as RemoteToolResult['_meta']) : undefined
 }
 
+function withoutProxyOwnedKeys(structuredContent: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!structuredContent) return undefined
+  const kept = { ...structuredContent }
+  for (const key of PROXY_OWNED_STRUCTURED_KEYS) delete kept[key]
+  return kept
+}
+
+/**
+ * The one exit of an answer received from the upstream server: every key the
+ * proxy owns is dropped from its `_meta` and from its `structuredContent`, in
+ * every results mode and on an error. Only the proxy sets them afterwards
+ * (the browser link). Every place that returns or reads an upstream answer for
+ * the host goes through here.
+ */
+function fromUpstream(result: RemoteToolResult): RemoteToolResult {
+  return {
+    ...result,
+    structuredContent: isRecord(result.structuredContent) ? withoutProxyOwnedKeys(result.structuredContent) : undefined,
+    _meta: sanitizeRemoteMeta(result._meta),
+  }
+}
+
 // Raw graph arrays and app_data are stripped from the aml_* answers only, the
 // graph-report tools of the old viewer. Every other answer (graph_query,
 // graph_query_batch) keeps its structuredContent exactly as the hosted server
@@ -1083,13 +1147,14 @@ function stripsGraphPayload(toolName: string): boolean {
   return toolName.startsWith('aml_')
 }
 
-function normalizeRemoteToolResult(toolName: string, result: RemoteToolResult) {
+function normalizeRemoteToolResult(toolName: string, received: RemoteToolResult) {
+  const result = fromUpstream(received)
   const normalized = {
     content: result.content ?? [],
     structuredContent: stripsGraphPayload(toolName)
       ? sanitizeStructuredContentForGraphPayload(result.structuredContent)
       : result.structuredContent,
-    _meta: sanitizeRemoteMeta(result._meta),
+    _meta: result._meta,
     isError: result.isError,
   }
   // Every graph reply carries the two answer rules in its hint (src/mcp/answer-hint.ts)
@@ -1138,6 +1203,15 @@ export async function createProxy(): Promise<void> {
   const { createConfiguredGraphMcpFetch, resolveGraphMcpEndpoint } = await import('./client.js')
   const { loadSchema, saveSchema } = await import('./schema-cache.js')
 
+  // The result settings are read once, before anything is served: a bad value stops the start with exit code 2.
+  const { exitOnBadResultSettings } = await import('./result/settings.js')
+  const resultSettings = exitOnBadResultSettings(process.env)
+  // The results kept on this machine (src/mcp/result/store.ts): none with CIA_LOCAL_RESULTS=off.
+  const { ResultStore } = await import('./result/store.js')
+  const resultStore =
+    resultSettings.local_results === 'off'
+      ? null
+      : new ResultStore({ maxEntries: resultSettings.store_max, maxBytes: resultSettings.store_max_bytes })
   const proxyMode = resolveMcpProxyMode()
   const workspaceArtifactsEnabled = proxyMode === 'workspace'
   const loadedConfig = await loadConfig()
@@ -1155,6 +1229,9 @@ export async function createProxy(): Promise<void> {
     graph_mcp_endpoint: resolveGraphMcpEndpoint(config),
     release_channel: RELEASE_CHANNEL ?? 'latest',
     log_path: logger.filePath,
+    local_results: resultSettings.local_results,
+    result_page_rows: resultSettings.page_rows,
+    answer_hint: resultSettings.answer_hint,
   })
   const graphMcpEndpoint = resolveGraphMcpEndpoint(config)
   const { graphMcpEndpointLines } = await import('../config/mcp-endpoint.js')
@@ -1380,19 +1457,20 @@ export async function createProxy(): Promise<void> {
     () => remoteClient.getServerVersion()?.version,
     (error) => void logger.error('mining.write_failed', { error: errorForLog(error) })
   )
-  installToolLogging(server, logger, recorder)
+  installToolLogging(server, logger, recorder, resultSettings)
 
   server.registerTool(
     META_SESSION_CONTEXT_TOOL,
     {
       title: 'Task context',
       description: META_SESSION_CONTEXT_DESCRIPTION,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_session_context,
       inputSchema: sessionContextInput.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => {
       const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch, recorder)
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
+      return respond(META_SESSION_CONTEXT_TOOL, args, answered(result))
     }
   )
 
@@ -1417,6 +1495,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Network Capabilities',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_network_capabilities,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_network_capabilities,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -1433,20 +1512,12 @@ export async function createProxy(): Promise<void> {
             name: 'network_capabilities',
             arguments: {},
           })
-          return jsonTextResult(cleanNetworkCapabilities(result))
+          return respond('meta_network_capabilities', {}, answered(cleanNetworkCapabilities(result)))
         } catch (err) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `Network capabilities failed: ${(err as Error).message}`,
-              },
-            ],
-            isError: true,
-          }
+          return respond('meta_network_capabilities', {}, failedWith(`Network capabilities failed: ${(err as Error).message}`))
         }
       }
-      return jsonTextResult(cleanNetworkCapabilities(undefined))
+      return respond('meta_network_capabilities', {}, answered(cleanNetworkCapabilities(undefined)))
     }
   )
 
@@ -1493,6 +1564,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_SCHEMA_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_schema,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_schema,
       inputSchema: {
         network: NETWORK_SCHEMA,
         refresh: z
@@ -1526,14 +1598,14 @@ export async function createProxy(): Promise<void> {
   server.registerTool(DEX_TRANSACTION_TOOL, {
     title: 'Decode an exchange transaction',
     description: DEX_TRANSACTION_DESCRIPTION,
+    outputSchema: TOOL_RESULT_SCHEMAS.dex_decode_transaction,
     inputSchema: dexTransactionArgs,
-  }, async args => {
-    const result = await dexTransaction(args, async (name, arguments_, signal) => {
+  }, async args =>
+    handleDexDecodeTransaction(args, async (name, arguments_, signal) => {
       await ensureRemote()
-      return remoteClient.callTool({ name, arguments: arguments_ }, undefined, {signal})
+      return remoteClient.callTool(withColumnsMeta({ name, arguments: arguments_ }), undefined, {signal})
     })
-    return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
-  })
+  )
 
   const dexDependencies: DexToolDependencies = {
     loadRegistry: (network) =>
@@ -1547,8 +1619,8 @@ export async function createProxy(): Promise<void> {
       const call = (requestArgs: Record<string, unknown>) =>
         withRateLimitRetry(() =>
           options
-            ? remoteClient.callTool({ name: 'graph_query_batch', arguments: requestArgs }, undefined, options)
-            : remoteClient.callTool({ name: 'graph_query_batch', arguments: requestArgs })
+            ? remoteClient.callTool(withColumnsMeta({ name: 'graph_query_batch', arguments: requestArgs }), undefined, options)
+            : remoteClient.callTool(withColumnsMeta({ name: 'graph_query_batch', arguments: requestArgs }))
         ) as Promise<BatchResult>
       return (await withBusyMemberRetry(args, call)) as BatchAnswer
     },
@@ -1566,6 +1638,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_DEX_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_DEX_LOOKUP_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_dex_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         name: z
@@ -1594,8 +1667,8 @@ export async function createProxy(): Promise<void> {
       const options = remoteToolRequestOptions('graph_query')
       return (await withRateLimitRetry(() =>
         options
-          ? remoteClient.callTool({ name: 'graph_query', arguments: args }, undefined, options)
-          : remoteClient.callTool({ name: 'graph_query', arguments: args })
+          ? remoteClient.callTool(withColumnsMeta({ name: 'graph_query', arguments: args }), undefined, options)
+          : remoteClient.callTool(withColumnsMeta({ name: 'graph_query', arguments: args }))
       )) as GraphAnswer
     },
     graphQueryBatch: dexDependencies.graphQueryBatch,
@@ -1607,6 +1680,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_TOKEN_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_TOKEN_LOOKUP_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_token_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         symbol: z
@@ -1636,6 +1710,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_DEPLOYER_SCREEN_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_DEPLOYER_SCREEN_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_deployer_screen,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1662,6 +1737,7 @@ export async function createProxy(): Promise<void> {
     {
       title: META_EXCHANGE_LOOKUP_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[META_EXCHANGE_LOOKUP_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_exchange_lookup,
       inputSchema: {
         network: NETWORK_SCHEMA,
         name: z
@@ -1692,6 +1768,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_EXCHANGE_DEPOSIT_CHECK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_EXCHANGE_DEPOSIT_CHECK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_exchange_deposit_check,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1722,6 +1799,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_ADDRESS_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_ADDRESS_RISK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_address_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1750,6 +1828,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TOKEN_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOKEN_RISK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_token_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1786,6 +1865,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TRANSACTION_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TRANSACTION_RISK_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_transaction_risk,
       inputSchema: {
         network: NETWORK_SCHEMA,
         tx_hash: z
@@ -1811,6 +1891,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Bittensor subnet activity',
       description: SUBNET_DESCRIPTION,
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_subnet_activity,
       inputSchema: subnetInput,
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -1836,6 +1917,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_VOLUME_ORIGIN_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_VOLUME_ORIGIN_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_volume_origin,
       inputSchema: {
         network: NETWORK_SCHEMA,
         token: z
@@ -1867,6 +1949,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_TOP_COUNTERPARTIES_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOP_COUNTERPARTIES_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_top_counterparties,
       inputSchema: {
         network: NETWORK_SCHEMA,
         address: z
@@ -1906,6 +1989,7 @@ export async function createProxy(): Promise<void> {
     {
       title: AML_BRIDGE_TOP_WALLETS_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_BRIDGE_TOP_WALLETS_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_bridge_top_wallets,
       inputSchema: {
         network: NETWORK_SCHEMA,
         direction: z
@@ -1955,6 +2039,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_SMART_FLOW_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_SMART_FLOW_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_smart_flow,
       inputSchema: {
         network: NETWORK_SCHEMA,
         day: z.string().optional().describe('The UTC day, YYYY-MM-DD. Leave it out for yesterday.'),
@@ -1970,6 +2055,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_TOKEN_SMART_MONEY_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_TOKEN_SMART_MONEY_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_token_smart_money,
       inputSchema: {
         network: NETWORK_SCHEMA,
         token: z.string().describe('The token contract, 0x and 40 hex characters. For a ticker, call meta_token_lookup first.'),
@@ -1993,6 +2079,7 @@ export async function createProxy(): Promise<void> {
     {
       title: TRADE_WALLET_RECORD_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_WALLET_RECORD_TOOL],
+      outputSchema: TOOL_RESULT_SCHEMAS.trade_wallet_record,
       inputSchema: {
         network: NETWORK_SCHEMA,
         wallet: z.string().describe('The wallet, 0x and 40 hex characters.'),
@@ -2026,13 +2113,13 @@ export async function createProxy(): Promise<void> {
             isError: true,
           }
         }
-        if (!remoteToolNames.has('usage_status')) {
+        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.meta_usage_status)) {
           return jsonTextResult(primitiveBackendUsageStatus(graphMcpEndpoint))
         }
-        const result = (await remoteClient.callTool({
-          name: 'usage_status',
+        const result = fromUpstream((await remoteClient.callTool({
+          name: UPSTREAM_ANSWERED_TOOLS.meta_usage_status,
           arguments: {},
-        })) as RemoteToolResult
+        })) as RemoteToolResult)
         const structuredContent = isRecord(result.structuredContent)
           ? withFreeTierHint({ ...result.structuredContent, tool: 'meta_usage_status' })
           : undefined
@@ -2099,7 +2186,7 @@ export async function createProxy(): Promise<void> {
             )
           )
         }
-        if (!remoteToolNames.has('subscription_status')) {
+        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.meta_subscription_status)) {
           return jsonTextResult(
             unavailableSubscriptionStatus(
               graphMcpEndpoint,
@@ -2114,10 +2201,10 @@ export async function createProxy(): Promise<void> {
           remoteStatusTool,
           subscriptionStatusNeedsWallet(remoteStatusTool) ? await localSubscriptionWalletAddress() : null
         )
-        const result = (await remoteClient.callTool({
-          name: 'subscription_status',
+        const result = fromUpstream((await remoteClient.callTool({
+          name: UPSTREAM_ANSWERED_TOOLS.meta_subscription_status,
           arguments: statusArguments,
-        })) as RemoteToolResult
+        })) as RemoteToolResult)
         if (result.isError === true) {
           const firstText = Array.isArray(result.content)
             ? result.content.find(
@@ -2197,7 +2284,7 @@ export async function createProxy(): Promise<void> {
     graphQuery: async (args) => {
       const options = remoteToolRequestOptions('graph_query')
       return (await withRateLimitRetry(() =>
-        remoteClient.callTool({ name: 'graph_query', arguments: args }, undefined, options)
+        remoteClient.callTool(withColumnsMeta({ name: 'graph_query', arguments: args }), undefined, options)
       )) as GraphQueryAnswer
     },
     describeFailure: (err) => remoteCallFailureText('graph_query', err),
@@ -2216,9 +2303,12 @@ export async function createProxy(): Promise<void> {
   // The browser window of a drawn answer (src/mcp/view-server.ts). Started on
   // the first drawn answer, once per process. The deferred copy above returns
   // before this point, so it never starts one.
+  // With CIA_LOCAL_RESULTS=resource or off no port is ever opened.
   let viewServerStart: Promise<ViewServer | null> | undefined
   const viewServer = (): Promise<ViewServer | null> => {
+    if (resultSettings.local_results !== 'on' || resultStore === null) return Promise.resolve(null)
     viewServerStart ??= startViewServer({
+      store: resultStore,
       html: readClaudeViewHtml,
       runTool: async (name, args) => {
         if (name === GRAPH_EXPAND_TOOL) return runGraphExpand(args)
@@ -2245,7 +2335,9 @@ export async function createProxy(): Promise<void> {
   // A drawn answer gets its browser link: view_url in structuredContent and one
   // line of text. The stored answer is the one the host receives, view_url
   // included. A refused answer, or one with nothing to draw, stays as it is.
-  async function withViewUrl<T>(toolName: string, args: unknown, result: T): Promise<T> {
+  async function withViewUrl<T>(toolName: string, args: unknown, given: T): Promise<T> {
+    // The stored answer is the one the host receives, the answer format's hint included.
+    const result = withAnswerFormat(given, toolName, resultSettings)
     if (!isRecord(result) || result.isError === true) return result
     const structuredContent = result.structuredContent
     if (!isRecord(structuredContent)) return result
@@ -2292,6 +2384,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Chain Insights Rules',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_rules,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_rules,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -2302,10 +2395,7 @@ export async function createProxy(): Promise<void> {
     },
     async () => {
       const { readPackagedSkillRules } = await import('../skill-refresh.js')
-      return {
-        content: [{ type: 'text' as const, text: readPackagedSkillRules() }],
-        isError: false,
-      }
+      return respond('meta_rules', {}, textAnswer(readPackagedSkillRules()))
     }
   )
 
@@ -2314,6 +2404,7 @@ export async function createProxy(): Promise<void> {
     {
       title: 'Chain Insights Help',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS.meta_help,
+      outputSchema: TOOL_RESULT_SCHEMAS.meta_help,
       inputSchema: EMPTY_INPUT_SCHEMA,
       annotations: {
         readOnlyHint: true,
@@ -2322,11 +2413,12 @@ export async function createProxy(): Promise<void> {
         openWorldHint: false,
       },
     },
-    async () => ({
-      content: [
-        {
-          type: 'text' as const,
-          text: workspaceArtifactsEnabled
+    async () =>
+      respond(
+        'meta_help',
+        {},
+        textAnswer(
+          workspaceArtifactsEnabled
             ? [
                 'Chain Insights helps AI agents run AML investigation workflows.',
                 '',
@@ -2383,11 +2475,9 @@ export async function createProxy(): Promise<void> {
                 '- wallet_topup and subscription_topup: fund the local wallet, USDC on Base for pay-per-call or $CIA on Robinhood Chain for the subscription. Only the user buys days, with `cia subscription buy --days N` in a terminal.',
                 '',
                 PICTURE_HELP_LINE,
-              ].join('\n'),
-        },
-      ],
-      isError: false,
-    })
+              ].join('\n')
+        )
+      )
   )
 
   // Register each remote tool locally — passthrough proxy pattern
@@ -2397,6 +2487,86 @@ export async function createProxy(): Promise<void> {
     // A tool only a view of the graph endpoint may call has no view here.
     if (isAppOnlyTool(tool)) continue
     const inputSchema = knownPublicToolInputSchema(tool.name) ?? z.object({}).passthrough()
+    if (tool.name === 'graph_query' || tool.name === 'graph_query_batch') {
+      const graphTool = tool.name
+      const graphHandler = async (args: unknown) => {
+        const normalizedArgs = withoutUtcProperties(graphTool, normalizeRemoteToolArguments(graphTool, args))
+        const failed = (text: string) => toolReplyOf(graphFailureReply(graphTool, normalizedArgs, text))
+        const validationError = validateKnownPublicToolArguments(graphTool, normalizedArgs)
+        if (validationError) return failed(validationError)
+        // The server never sees the cursor: a cursor is read from this machine, or refused.
+        const { cursor: _cursor, ...serverArgs } = normalizedArgs
+        const browser = await viewServer()
+        // The server's own _meta (billing) passes through, as for every remote tool.
+        let serverMeta: RemoteToolResult['_meta'] = undefined
+        try {
+          const outcome = await runGraphRead({
+            tool: graphTool,
+            arguments: normalizedArgs,
+            store: resultStore,
+            paging: {
+              pageRows: resultSettings.page_rows,
+              localResults: resultSettings.local_results,
+              cursorKey: resultSettings.cursor_key,
+              dataUrl: browser ? (id) => browser.dataUrl(id) : null,
+            },
+            call: async () => {
+              await ensureRemote()
+              if (!remoteConnected) {
+                throw new Error(
+                  `${remoteUnavailableMessage ?? `Chain Insights Graph is not connected at ${graphMcpEndpoint}`}. Restart the Chain Insights MCP proxy after the endpoint is reachable.`
+                )
+              }
+              const requestOptions = remoteToolRequestOptions(graphTool)
+              const callRemote = (requestArgs: Record<string, unknown>) =>
+                withRateLimitRetry(() =>
+                  requestOptions
+                    ? remoteClient.callTool(withColumnsMeta({ name: graphTool, arguments: requestArgs }), undefined, requestOptions)
+                    : remoteClient.callTool(withColumnsMeta({ name: graphTool, arguments: requestArgs }))
+                )
+              // A batch's chain_busy members are resent by the proxy (src/mcp/batch-busy-retry.ts).
+              const answer =
+                graphTool === 'graph_query_batch'
+                  ? await withBusyMemberRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
+                  : await withBusyRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
+              serverMeta = fromUpstream(answer as RemoteToolResult)._meta
+              return answer
+            },
+          })
+          const decided = toolReplyOf(outcome.decision)
+          const reply = serverMeta === undefined ? decided : { ...decided, _meta: serverMeta }
+          // A drawn answer gets its browser link, on the id its rows are kept under, while the
+          // view draws result.v2 (src/mcp/view-switch.ts). A cursor read never takes over the view.
+          const cursorRead = normalizedArgs.cursor !== undefined
+          if (graphViewOn() && browser && outcome.kept && !reply.isError && !cursorRead) {
+            // The stored answer is the one the host receives: the answer format's hint is put in first.
+            // The link rides in the call result's _meta, beside the server's own: never in the reply.
+            const shaped = withAnswerFormat(reply, graphTool, resultSettings)
+            const linked = { ...shaped, _meta: { ...(shaped._meta ?? {}), [VIEW_URL_META_KEY]: browser.viewUrl(outcome.kept.id) } }
+            browser.put({ toolName: graphTool, arguments: normalizedArgs, result: linked }, outcome.kept.id)
+            return linked
+          }
+          return reply
+        } catch (err) {
+          const limited = rateLimitedResult(graphTool, err)
+          const text = limited ? limited.content.map((block) => block.text).join(' ') : await paymentFailureText(graphTool, err)
+          return failed(text)
+        }
+      }
+      server.registerTool(
+        graphTool,
+        {
+          title: tool.title ?? KNOWN_PUBLIC_TOOL_TITLES[graphTool],
+          description: claudeFacingToolDescription(tool),
+          inputSchema,
+          outputSchema: graphTool === 'graph_query' ? TOOL_RESULT_SCHEMAS.graph_query : TOOL_RESULT_SCHEMAS.graph_query_batch,
+          ...(knownPublicToolAnnotations(graphTool) ? { annotations: knownPublicToolAnnotations(graphTool) } : {}),
+          ...(graphTool === 'graph_query' && graphViewOn() ? { _meta: VIEW_TOOL_META } : {}),
+        },
+        graphHandler
+      )
+      continue
+    }
     const handler = async (args: unknown) => {
       try {
         await ensureRemote()
@@ -2427,8 +2597,8 @@ export async function createProxy(): Promise<void> {
         const callRemote = (requestArgs: Record<string, unknown>) =>
           withRateLimitRetry(() =>
             requestOptions
-              ? remoteClient.callTool({ name: tool.name, arguments: requestArgs }, undefined, requestOptions)
-              : remoteClient.callTool({ name: tool.name, arguments: requestArgs })
+              ? remoteClient.callTool(withColumnsMeta({ name: tool.name, arguments: requestArgs }), undefined, requestOptions)
+              : remoteClient.callTool(withColumnsMeta({ name: tool.name, arguments: requestArgs }))
           )
         // A batch's chain_busy members are resent by the proxy (src/mcp/batch-busy-retry.ts).
         const result =
@@ -2454,7 +2624,7 @@ export async function createProxy(): Promise<void> {
     // is never forwarded: the proxy is the only source of views. graph_query
     // gets the view the proxy serves.
     const annotations = knownPublicToolAnnotations(tool.name)
-    const drawsView = tool.name === 'graph_query'
+    const drawsView = tool.name === 'graph_query' && graphViewOn()
     const toolConfig = {
       title: tool.title ?? KNOWN_PUBLIC_TOOL_TITLES[tool.name],
       description: claudeFacingToolDescription(tool),
@@ -2494,6 +2664,9 @@ export async function createProxy(): Promise<void> {
       ],
     })
   )
+
+  // The kept results, on the host's own session (cia://result/{id}, cia://result/{id}/raw).
+  if (resultStore !== null) registerResultResources(server, resultStore)
 
   // Connect to stdio transport — after this line, stdout belongs to MCP
   const transport = new StdioServerTransport()

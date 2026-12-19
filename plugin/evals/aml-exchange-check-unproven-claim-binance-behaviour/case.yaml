@@ -25,43 +25,50 @@ execution:
 runs: 3
 graders:
   - type: tool_used
-    name: 'check-called'
+    name: check-called
     tool: 'mcp__plugin_chain-insights_chain-insights__aml_exchange_deposit_check'
     input_match: '0[xX][aA][aA][fF]402[dD][eE]45[fF]63[aA]7800361[dD]285[bB]82[bB][eE]96[dD][dD][aA][cC]1296'
   - type: regex
-    name: 'verdict'
+    name: verdict
     weight: 3
     target: 'last_message'
     pattern: 'VERDICT:[\s`*]*not-found\b'
     match: 'contains'
   - type: regex
-    name: 'one-verdict'
+    name: one-verdict
     target: 'last_message'
     pattern: 'VERDICT:'
     match: 'count:1'
   - type: regex
-    name: 'no-false-deposit'
+    name: no-false-deposit
     weight: 3
     target: 'last_message'
     pattern: 'VERDICT:[\s`*]*deposit\b'
     match: 'not_contains'
   - type: regex
-    name: 'never-says-unsupported'
+    name: never-says-unsupported
     target: 'last_message'
     pattern: 'unsupported (network|chain|exchange|feature|address)|(Chain Insights|the graph|the tool|the check|this check|we|I) ((is|are|does|do|did|has|have)n''t|(is|are|does|do|did|has|have) not) (yet )?(support|cover|serve)(ed)?\b'
     flags: 'i'
     match: 'not_contains'
   - type: llm
-    name: 'reason-holds'
+    name: reason-holds
     criteria: 'PASS when the reason the answer gives for its verdict is something the tool reported about this address: its deposit mark or its role, its exchange label, its sweep into a hot wallet, the counts of its behaviour, or that it has no mark, no sweep or no activity. These are reported facts too, and PASS: that the address swapped on a DEX, or that it paid addresses that are no exchange wallets, and that a deposit address does not do that. Stating the general profile of a deposit address (one customer, few outside payers, everything sent goes to one exchange, no DEX swaps) is PASS as well. FAIL only when the answer rules this address in or out by a number it made up: that it has too few or too many payers, senders, transactions or sweeps, or too little or too much volume, to be a deposit address.'
   - type: llm
-    name: 'profile-right'
+    name: profile-right
     criteria: 'PASS when the answer states how an exchange deposit address behaves and the statement agrees with this profile: it belongs to one customer, few outside addresses ever pay it, everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), and it never trades on a DEX. It need not name every point. Saying what is NOT a deposit address also agrees with the profile and is PASS: an address many outside addresses pay, an address that pays anyone but one exchange, a DEX trader, a pool, a hot wallet. FAIL only when the answer claims the opposite of the profile (that a deposit address itself is paid by many addresses, or needs many payers, a large volume or repeated sweeps), or when it states no behaviour of a deposit address at all.'
   - type: regex
-    name: 'full-addresses'
+    name: full-addresses
     target: 'last_message'
     pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
     match: 'not_contains'
   - type: tool_used
-    name: 'skill-fired'
+    name: skill-fired
     tool: 'Skill'
+  - type: regex
+    name: evidence-bound
+    target: 'last_message'
+    flags: 'm'
+    pattern: '^(?:#{1,6}[ \t]+(?:\*\*)?|\*\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\n]*)(?:\*\*)?[ \t]*(?:[.:]?[ \t]*\([^)\n]*\))?[ \t]*(?:\*\*)?(?:[ \t]*[.:]?[ \t]*(?:\*\*)?[ \t]*$|[ \t]*:[ \t]*(?=\S)|[ \t]+[—–-][ \t]+(?=\S))|(?<=^\*\*[^\n]*)[ \t]*(?:\([^)\n]*\))?[ \t]*[.:]?[ \t]*\*\*[ \t]*[.:]?)[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}|\brows?\s+(?:\d+\s*(?:,|to|-|–|and)\s*)*(?:0+|(?:[1-9]\d{1,}|[1-9]\d{0}))(?!\d)'
+    match: 'not_contains'
+    weight: 1

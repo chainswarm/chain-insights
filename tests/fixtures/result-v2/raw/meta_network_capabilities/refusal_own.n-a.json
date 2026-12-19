@@ -1,0 +1,8 @@
+{
+  "tool": "meta_network_capabilities",
+  "case": "refusal_own",
+  "n_a": {
+    "because": "no_arguments",
+    "reason": "the tool declares no argument: every call is the same call, so no call can miss a subject, ask for less, or be refused by the tool itself"
+  }
+}

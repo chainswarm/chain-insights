@@ -7,6 +7,7 @@ import {
 import { addTimestampText, isEpochMs } from './timestamp-text.js'
 import { isRecord, memberAnswered, memberRefusal, memberRows, strings } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
+import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const SUBNET_TOOL = 'trade_subnet_activity'
 export const SUBNET_ROUTE =
@@ -190,7 +191,11 @@ export function activityResult(
   }
 }
 
-export async function handleSubnetActivity(args: unknown, reader: SubnetReader) {
+export async function handleSubnetActivity(args: unknown, reader: SubnetReader): Promise<ToolReply> {
+  return respond(SUBNET_TOOL, args, await readSubnetActivity(args, reader))
+}
+
+async function readSubnetActivity(args: unknown, reader: SubnetReader): Promise<ToolOutcome> {
   try {
     const request = parseSubnetRequest(args, (reader.now?.() ?? new Date()).getTime())
     const unavailable = await reader.unavailable?.()
@@ -205,14 +210,8 @@ export async function handleSubnetActivity(args: unknown, reader: SubnetReader) 
     if (!memberAnswered(found)) throw new Error(memberRefusal('registration', found).reason)
     const subnet = resolveSubnet(request, memberRows(found))
     const queries = activityReads(subnet, request, strings(cap.layers?.facts?.subnet_reads))
-    const structured = activityResult(subnet, request, cap, await batch(queries))
-    return {
-      content: [{ type: 'text' as const, text: JSON.stringify(structured) }],
-      structuredContent: structured,
-      isError: false,
-    }
+    return answered(activityResult(subnet, request, cap, await batch(queries)))
   } catch (error) {
-    const text = error instanceof Error ? error.message : reader.describeFailure(error)
-    return { content: [{ type: 'text' as const, text }], isError: true }
+    return failedWith(error instanceof Error ? error.message : reader.describeFailure(error))
   }
 }

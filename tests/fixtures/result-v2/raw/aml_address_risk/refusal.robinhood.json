@@ -1,0 +1,19 @@
+{
+  "tool": "aml_address_risk",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_address: address is required: 0x plus 40 hex characters. A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first."
+      }
+    ],
+    "isError": true
+  }
+}

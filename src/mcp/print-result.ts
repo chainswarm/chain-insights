@@ -250,3 +250,117 @@ export function printMcpTextContent(result: McpTextResult, options: McpPrintOpti
 
   for (const text of texts) console.log(formatMcpTextContent(text, options.tool, options))
 }
+
+// ---------------------------------------------------------------------------
+// A tool reply in chain-insights.result.v2, for a person in a terminal
+
+/** What to print for one reply: where, the text, and whether the command failed. */
+export interface PrintedReply {
+  readonly stream: 'stdout' | 'stderr'
+  readonly text: string
+  readonly failed: boolean
+}
+
+function isResultV2(value: unknown): value is JsonRecord {
+  return isRecord(value) && value.schema === 'chain-insights.result.v2'
+}
+
+/** An error reply in one line: the code and the argument or rule it names, then its words. */
+export function errorLineOf(detail: JsonRecord): string {
+  const code = displayValue(detail.code) || 'error'
+  const rule = displayValue(detail.rule)
+  const fix = displayValue(detail.fix).replace(/\s+/g, ' ').trim()
+  const example = displayValue(detail.example).trim()
+  return `${code}${rule ? ` (${rule})` : ''}: ${fix}${example ? ` Example: ${example}` : ''}`
+}
+
+function jsonBlock(label: string, value: unknown): string[] {
+  if (!isRecord(value) || Object.keys(value).length === 0) return []
+  return ['', `${label}:`, ...JSON.stringify(value, null, 2).split('\n').map((line) => `  ${line}`)]
+}
+
+function rowsBlock(label: string, rows: unknown): string[] {
+  const list = Array.isArray(rows) ? rows.filter(isRecord) : []
+  return list.length === 0 ? [] : ['', `${label}:`, ...formatTable(list)]
+}
+
+/** The body of a reply, by its tool family, as lines for a person. */
+function bodyLines(family: unknown, body: JsonRecord): string[] {
+  if (family === 'judgement') {
+    const subject = isRecord(body.subject) ? body.subject : {}
+    const word = isRecord(body.word) ? body.word : null
+    const reasons = Array.isArray(body.reasons) ? body.reasons.filter(isRecord) : []
+    return [
+      `Subject: ${displayValue(subject.kind) || 'not placed'} ${displayValue(subject.id)}`,
+      ...(word ? [`Word: ${displayValue(word.value)} (${displayValue(word.scale)}, set by ${displayValue(word.set_by)})`] : []),
+      ...(reasons.length > 0 ? ['', 'Reasons:', ...reasons.map((reason) => `- ${displayValue(reason.plain)} [${displayValue(reason.standing)}]`)] : []),
+      ...jsonBlock('Exposure', body.exposure),
+      ...jsonBlock('Detail', body.detail),
+    ]
+  }
+  if (family === 'trade') {
+    const window = isRecord(body.window) ? body.window : null
+    const sections = Array.isArray(body.sections) ? body.sections.filter(isRecord) : []
+    const sums = isRecord(body.sums) ? Object.entries(body.sums) : []
+    return [
+      ...(window ? [`Window: ${displayValue(window.from_day) || '?'} to ${displayValue(window.to_day) || '?'}`] : []),
+      ...(sums.length > 0 ? [`Sums: ${sums.map(([key, value]) => `${key} ${displayValue(value)}`).join(', ')}`] : []),
+      ...rowsBlock('Rows', body.rows),
+      ...sections.flatMap((section) => rowsBlock(displayValue(section.name), section.rows)),
+      ...jsonBlock('Detail', body.detail),
+    ]
+  }
+  if (family === 'meta') {
+    if (body.kind === 'text') return [displayValue(body.text)]
+    if (body.kind === 'state') return jsonBlock('State', body.state).slice(1)
+    const source = isRecord(body.source) ? body.source : {}
+    return [
+      `Matched: ${displayValue(body.matched)}`,
+      `Source: ${[displayValue(source.name), displayValue(source.version), displayValue(source.recorded_on)].filter(Boolean).join(' ')}`,
+      ...rowsBlock('Candidates', body.candidates),
+      ...jsonBlock('Detail', body.detail),
+    ]
+  }
+  if (Array.isArray(body.members)) {
+    return body.members.filter(isRecord).flatMap((member) => [
+      '',
+      `[${displayValue(member.id)}]`,
+      ...(isRecord(member.error_detail) ? [`Error: ${errorLineOf(member.error_detail)}`] : []),
+      `Rows: ${displayValue(isRecord(member.page) ? member.page.returned : '')}`,
+      ...(Array.isArray(member.rows) && member.rows.length > 0 ? formatTable(member.rows.filter(isRecord)) : ['Results: none']),
+    ])
+  }
+  return rowsBlock('Results', body.rows).length > 0 ? rowsBlock('Results', body.rows) : ['', 'Results: none']
+}
+
+/**
+ * One reply for a terminal. An error is one line on stderr: its code, the
+ * argument or rule it names, and its words. A good answer is its facts for a
+ * person: the tool, the network, what was found, the body of its family and
+ * what was not read. With `json`, the whole reply as JSON, error or not. A
+ * reply in another format prints its text, as before.
+ */
+export function formatToolReply(result: McpTextResult, options: Pick<McpPrintOptions, 'json'> = {}): PrintedReply {
+  const reply = result.structuredContent
+  const texts = (result.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '')
+  const failed = result.isError === true
+  if (!isResultV2(reply)) return { stream: failed ? 'stderr' : 'stdout', text: texts.join('\n'), failed }
+  if (options.json) return { stream: failed ? 'stderr' : 'stdout', text: JSON.stringify(reply, null, 2), failed }
+  if (failed || isRecord(reply.error_detail)) {
+    return { stream: 'stderr', text: errorLineOf(isRecord(reply.error_detail) ? reply.error_detail : {}), failed: true }
+  }
+  const body = isRecord(reply.body) ? reply.body : {}
+  const page = isRecord(reply.page) ? reply.page : {}
+  const notRead = Array.isArray(reply.not_read) ? reply.not_read.filter(isRecord) : []
+  const next = Array.isArray(reply.next) ? reply.next.filter(isRecord) : []
+  const lines = [
+    `Tool: ${displayValue(reply.tool)}`,
+    ...(reply.network === null ? [] : [`Network: ${displayValue(reply.network)}`]),
+    ...(reply.found === null ? [] : [`Found: ${displayValue(reply.found)}`]),
+    ...(page.truncated === true ? [`Rows: ${displayValue(page.returned)} of ${page.total === null ? 'more' : displayValue(page.total)}`] : []),
+    ...bodyLines(reply.family, body),
+    ...(notRead.length > 0 ? ['', 'Not read:', ...notRead.map((entry) => `- ${displayValue(entry.part)} (${displayValue(entry.code)}): ${displayValue(entry.reason)}`)] : []),
+    ...(next.length > 0 ? ['', 'Next reads:', ...next.map((entry) => `- ${displayValue(entry.tool)} ${JSON.stringify(entry.arguments)}: ${displayValue(entry.why)}`)] : []),
+  ]
+  return { stream: 'stdout', text: lines.join('\n'), failed: false }
+}

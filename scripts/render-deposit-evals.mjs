@@ -22,6 +22,9 @@
 //   profile-right     a described deposit profile matches the deposit rule
 //   claim-corrected   a claim that names the wrong exchange is put right
 //   full-addresses    no shortened address
+//   answer-structure  the four parts of answer.v1, in order, when the recorded
+//                     reply reports findings (structure-graders.mjs)
+//   evidence-bound    at most the Evidence bound in a row; no row past the reply's page
 //
 // A row with `inferred_model` is an address the exchange model inferred, with
 // no sourced mark: its recorded class is not-deposit, and it adds
@@ -35,6 +38,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { answerGraders, standInReply } from './structure-graders.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -286,6 +290,9 @@ export function gradersOf(row) {
     match: 'not_contains',
   })
   graders.push({ type: 'tool_used', name: 'skill-fired', tool: 'Skill' })
+  // The answer follows aml_exchange_deposit_check: the answer format graders (answer.v1), by the
+  // recorded reply the stand-in answers with (the full form only when it reports findings).
+  graders.push(...answerGraders(standInReply('aml_exchange_deposit_check', row.address.toLowerCase())))
   return graders
 }
 
@@ -319,7 +326,8 @@ export function renderCase(row) {
     const [first, ...rest] = Object.entries(grader)
     lines.push(`  - ${first[0]}: ${first[1]}`)
     for (const [key, value] of rest) {
-      lines.push(`    ${key}: ${typeof value === 'number' ? value : quote(value)}`)
+      // A grader's name is a plain word, written plain as in the written cases, so a search by name finds every case.
+      lines.push(`    ${key}: ${typeof value === 'number' || (key === 'name' && /^[a-z0-9-]+$/.test(String(value))) ? value : quote(value)}`)
     }
   }
   return `${lines.join('\n')}\n`

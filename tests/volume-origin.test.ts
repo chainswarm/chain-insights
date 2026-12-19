@@ -7,6 +7,7 @@ import {
   refusesDayStates,
   type VolumeOriginDependencies,
 } from '../src/mcp/volume-origin.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 // The shell of trade_volume_origin around an in-memory graph port: each call
 // answers from a list written here. No server, no driver.
@@ -67,14 +68,13 @@ describe('trade_volume_origin: a read too big for one window', () => {
     const result = await handleTradeVolumeOrigin({ network: 'robinhood', token: PONS }, deps)
     expect(result.isError).toBe(false)
     expect(sent).toHaveLength(1)
-    const answer = result.structuredContent as Record<string, unknown>
-    expect(answer).toMatchObject({
-      schema: 'chain-insights.trade-volume-origin.v1',
-      token: PONS,
-      window: null,
-      totals: null,
-    })
-    expect(answer.not_read).toEqual([
+    const { reply, body, detail } = readV2(result)
+    // No window and no totals: the body's window is null, its sums empty, the token named in detail.
+    expect(reply).toMatchObject({ tool: 'trade_volume_origin', family: 'trade' })
+    expect(body).toMatchObject({ window: null, sums: {} })
+    expect(detail).toMatchObject({ token: PONS })
+    expect(detail).not.toHaveProperty('totals_source')
+    expect(reply.not_read).toEqual([
       { part: 'window', code, reason: `this token could not be read in one window: ${error}` },
       { part: 'days', code, reason: `this token could not be read in one window: ${error}` },
     ])
@@ -85,8 +85,10 @@ describe('trade_volume_origin: a read too big for one window', () => {
     const { deps } = harness({ window: { error: 'query_timeout: the read took too long' } })
     const result = await handleTradeVolumeOrigin({ network: 'robinhood', token: PONS }, deps)
     expect(result.isError).toBe(true)
-    expect(result.content[0]!.text).toContain('This is not "no volume".')
-    expect(result.content[0]!.text).not.toMatch(RETRY_HINT)
+    const { error } = readV2(result)
+    expect(error).toMatchObject({ code: 'query_timeout', class: 'killed' })
+    expect(error?.fix).toContain('This is not "no volume".')
+    expect(error?.fix).not.toMatch(RETRY_HINT)
   })
 })
 
@@ -111,7 +113,8 @@ describe('trade_volume_origin: closed days and today', () => {
     expect(result.isError).toBe(false)
     expect(sent).toHaveLength(2)
     expect(sent[1]!.queries.map(({ query }) => query).join(' ')).not.toMatch(/sealed_through|day_state/)
-    const window = (result.structuredContent as { window: Record<string, unknown> }).window
+    // The raw window of the tool, with its counts and day notes, stays in detail.window.
+    const window = readV2<{ window: Record<string, unknown> }>(result).detail.window
     expect(window).not.toHaveProperty('closed_through')
     expect(window).not.toHaveProperty('days_note')
   })

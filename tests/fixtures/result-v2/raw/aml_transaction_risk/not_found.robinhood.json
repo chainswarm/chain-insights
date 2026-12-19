@@ -1,0 +1,61 @@
+{
+  "tool": "aml_transaction_risk",
+  "case": "not_found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "tx_hash": "0xabababababababababababababababababababababababababababababababab"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.aml-transaction-risk.v1\",\n  \"tool\": \"aml_transaction_risk\",\n  \"network\": \"robinhood\",\n  \"found\": false,\n  \"transaction\": {\n    \"tx_hash\": \"0xabababababababababababababababababababababababababababababababab\",\n    \"status\": null,\n    \"from_address\": null,\n    \"to_address\": null,\n    \"created_contract\": null,\n    \"block_height\": null,\n    \"block_date\": null,\n    \"block_utc\": null,\n    \"value\": null,\n    \"input_selector\": null\n  },\n  \"me\": null,\n  \"direction\": null,\n  \"side_checked\": \"both\",\n  \"movements\": [],\n  \"movements_truncated\": false,\n  \"parties\": [],\n  \"risk\": {\n    \"word\": \"unscored\",\n    \"raised_by\": null,\n    \"raised_by_role\": null,\n    \"set_by\": \"none\"\n  },\n  \"touches\": {\n    \"malicious\": [],\n    \"sanctioned\": [],\n    \"mixer\": [],\n    \"pattern\": []\n  },\n  \"source_of_funds\": [],\n  \"not_read\": [],\n  \"reads\": {\n    \"batches\": 1,\n    \"queries\": 6\n  }\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.aml-transaction-risk.v1",
+      "tool": "aml_transaction_risk",
+      "network": "robinhood",
+      "found": false,
+      "transaction": {
+        "tx_hash": "0xabababababababababababababababababababababababababababababababab",
+        "status": null,
+        "from_address": null,
+        "to_address": null,
+        "created_contract": null,
+        "block_height": null,
+        "block_date": null,
+        "block_utc": null,
+        "value": null,
+        "input_selector": null
+      },
+      "me": null,
+      "direction": null,
+      "side_checked": "both",
+      "movements": [],
+      "movements_truncated": false,
+      "parties": [],
+      "risk": {
+        "word": "unscored",
+        "raised_by": null,
+        "raised_by_role": null,
+        "set_by": "none"
+      },
+      "touches": {
+        "malicious": [],
+        "sanctioned": [],
+        "mixer": [],
+        "pattern": []
+      },
+      "source_of_funds": [],
+      "not_read": [],
+      "reads": {
+        "batches": 1,
+        "queries": 6
+      }
+    },
+    "isError": false
+  }
+}

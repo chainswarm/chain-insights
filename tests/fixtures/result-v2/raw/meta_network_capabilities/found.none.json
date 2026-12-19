@@ -1,0 +1,698 @@
+{
+  "tool": "meta_network_capabilities",
+  "case": "found",
+  "network": null,
+  "recorded_on": "2026-12-19",
+  "arguments": {},
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.result.v1\",\n  \"tool\": \"meta_network_capabilities\",\n  \"hint\": null,\n  \"facts\": {\n    \"capabilities\": {\n      \"schema\": \"chain-insights.network-capabilities.v1\",\n      \"networks\": [\n        {\n          \"network\": \"robinhood\",\n          \"display_name\": \"Robinhood Chain\",\n          \"status\": \"live\",\n          \"tools\": {\n            \"graph_query\": \"available\",\n            \"graph_query_batch\": \"available\"\n          },\n          \"layers\": {\n            \"chain\": {\n              \"enabled\": true\n            },\n            \"facts\": {\n              \"enabled\": true,\n              \"relationships\": [\n                \"TRANSFER\",\n                \"BRIDGE_CROSSING\",\n                \"SWAP\",\n                \"LIQUIDITY_ADD\",\n                \"LIQUIDITY_REMOVE\"\n              ]\n            },\n            \"risk\": {\n              \"enabled\": false\n            },\n            \"topology\": {\n              \"enabled\": true\n            }\n          },\n          \"chain_admission\": {\n            \"enabled\": true,\n            \"status\": \"ok\",\n            \"rules_version\": \"3\",\n            \"grammar\": \"chain-v1\",\n            \"lookups\": [\n              \"Transaction\",\n              \"Block\",\n              \"Head\",\n              \"Address\"\n            ],\n            \"ceiling_seconds\": {\n              \"point\": 3,\n              \"state_now\": 5,\n              \"state_past\": 10\n            },\n            \"slots\": 4,\n            \"past_slots\": 2,\n            \"slots_per_caller\": 2,\n            \"calls_per_second_per_caller\": 10,\n            \"batch_max\": 5,\n            \"call_gas\": 200000,\n            \"head_ttl_ms\": 1000,\n            \"max_head_age_seconds\": 60,\n            \"at_block_min_depth\": 256\n          },\n          \"topology_admission\": {\n            \"rules_version\": \"1\",\n            \"shape_mode\": \"enforce\",\n            \"anchor_mode\": \"search\",\n            \"ceiling_seconds\": {\n              \"probe\": 5,\n              \"anchored\": 20,\n              \"walk\": 60,\n              \"search\": 10\n            },\n            \"slots\": 4,\n            \"slots_per_caller\": 2,\n            \"slot_wait_seconds\": 2,\n            \"heavy_permits\": 2,\n            \"max_hops_per_path\": 5,\n            \"max_hops_per_query\": 8,\n            \"max_limit\": 5000,\n            \"probe_max_limit\": 100,\n            \"max_query_bytes\": 8192,\n            \"requests_per_minute_per_ip\": 30,\n            \"requests_per_minute_per_wallet\": 60,\n            \"anchors\": [\n              \"address\",\n              \"address_list\",\n              \"swapped_pair_key\",\n              \"routed_pair_key\"\n            ],\n            \"catalog_calls\": [\n              \"CALL db.labels()\",\n              \"CALL db.relationshipTypes()\",\n              \"CALL db.propertyKeys()\",\n              \"CALL db.schema.visualization()\",\n              \"SHOW INDEXES\"\n            ],\n            \"schema_reads\": [\n              \"CALL db.labels()\",\n              \"CALL db.relationshipTypes()\",\n              \"CALL db.propertyKeys()\",\n              \"CALL db.schema.visualization()\",\n              \"SHOW INDEXES\",\n              \"MATCH (a:Address) RETURN keys(a) AS keys LIMIT 20\",\n              \"MATCH ()-[r:<TYPE>]->() RETURN keys(r) AS keys LIMIT 5\"\n            ],\n            \"schema_reads_note\": \"Schema reads are free of charge on every door: no x402 payment, no subscription allowance and no free daily units, and billable_units is 0. The request rate of the caller still counts them. <TYPE> is any link type, and a LIMIT may be lower.\",\n            \"search_max_behind\": 100000\n          },\n          \"default\": true,\n          \"coverage\": {\n            \"from_block\": 4,\n            \"to_block\": 141536207,\n            \"from_timestamp\": \"2026-04-30T18:08:59Z\",\n            \"to_timestamp\": \"2026-12-19T00:33:22Z\",\n            \"complete_through_block\": 131562273\n          },\n          \"freshness\": {\n            \"last_processed_at\": \"2026-12-19T00:33:22Z\",\n            \"max_data_age_seconds\": 9,\n            \"chain_head_block\": 141536294,\n            \"chain_head_age_seconds\": 0,\n            \"warehouse_blocks_behind_head\": 9974021,\n            \"graph_blocks_behind_head\": 9974021\n          },\n          \"lane_progress\": [\n            {\n              \"lane\": \"core_transfers_source_head\",\n              \"height\": 141536207\n            },\n            {\n              \"lane\": \"core_transfers_internal_follow\",\n              \"height\": 141535971\n            },\n            {\n              \"lane\": \"core_dex_follow\",\n              \"height\": 131562273\n            },\n            {\n              \"lane\": \"core_bridge_follow\",\n              \"height\": 141535971\n            },\n            {\n              \"lane\": \"core_smart_account_follow\",\n              \"height\": 141535971\n            }\n          ],\n          \"graph_progress\": {\n            \"complete_through_block\": 131562273,\n            \"layers\": [\n              {\n                \"layer\": \"flows\",\n                \"position\": 131827307\n              },\n              {\n                \"layer\": \"routed\",\n                \"position\": 131562273\n              },\n              {\n                \"layer\": \"operated_by\",\n                \"position\": 131827307\n              },\n              {\n                \"layer\": \"dex_swaps\",\n                \"position\": 131562273\n              },\n              {\n                \"layer\": \"dex_liquidity\",\n                \"position\": 131561993\n              },\n              {\n                \"layer\": \"bridged\",\n                \"position\": 141535971\n              },\n              {\n                \"layer\": \"approvals\",\n                \"position\": 141536207\n              },\n              {\n                \"layer\": \"sponsored\",\n                \"position\": 141535869\n              },\n              {\n                \"layer\": \"bundled\",\n                \"position\": 141535869\n              },\n              {\n                \"layer\": \"signers\",\n                \"position\": 141535971\n              },\n              {\n                \"layer\": \"owners\",\n                \"position\": 141535971\n              },\n              {\n                \"layer\": \"contracts\",\n                \"position\": 141535971\n              },\n              {\n                \"layer\": \"transfers_by_asset\",\n                \"position\": 131827307\n              }\n            ],\n            \"families\": [\n              {\n                \"name\": \"money\",\n                \"complete_through_block\": 131562273,\n                \"blocks_behind_head\": 9974021,\n                \"layers\": [\n                  \"flows\",\n                  \"routed\",\n                  \"operated_by\"\n                ],\n                \"link_types\": [\n                  \"FLOWED_TO\",\n                  \"ROUTED_TO\",\n                  \"OPERATED_BY\"\n                ],\n                \"link_levels\": {\n                  \"FLOWED_TO\": 2,\n                  \"ROUTED_TO\": 2\n                }\n              },\n              {\n                \"name\": \"dex\",\n                \"complete_through_block\": 131561993,\n                \"blocks_behind_head\": 9974301,\n                \"layers\": [\n                  \"dex_swaps\",\n                  \"dex_liquidity\",\n                  \"dex_pools\"\n                ],\n                \"link_types\": [\n                  \"SWAPPED\",\n                  \"ADDED_LIQUIDITY\",\n                  \"REMOVED_LIQUIDITY\"\n                ],\n                \"link_levels\": {\n                  \"ADDED_LIQUIDITY\": 1,\n                  \"REMOVED_LIQUIDITY\": 1,\n                  \"SWAPPED\": 1\n                }\n              },\n              {\n                \"name\": \"interactions\",\n                \"complete_through_block\": 141535971,\n                \"blocks_behind_head\": 323,\n                \"layers\": [\n                  \"approvals\",\n                  \"bridged\",\n                  \"contracts\",\n                  \"authorization\"\n                ],\n                \"link_types\": [\n                  \"APPROVED\",\n                  \"BRIDGED\",\n                  \"DEPLOYED_CONTRACT\",\n                  \"SIGNED_AUTHORIZATION\"\n                ],\n                \"link_levels\": {}\n              },\n              {\n                \"name\": \"smart_accounts\",\n                \"complete_through_block\": 141535869,\n                \"blocks_behind_head\": 425,\n                \"layers\": [\n                  \"sponsored\",\n                  \"bundled\",\n                  \"signers\",\n                  \"owners\"\n                ],\n                \"link_types\": [\n                  \"SPONSORED\",\n                  \"BUNDLED\",\n                  \"SIGNED_FOR\",\n                  \"LINKED\"\n                ],\n                \"link_levels\": {}\n              },\n              {\n                \"name\": \"annotations\",\n                \"complete_through_block\": null,\n                \"blocks_behind_head\": null,\n                \"fresh\": true,\n                \"layers\": [\n                  \"labels\",\n                  \"ml\",\n                  \"inferred\",\n                  \"kinds\",\n                  \"assets\",\n                  \"cex_sweeps\",\n                  \"blast_radius\"\n                ],\n                \"link_types\": [\n                  \"SWEPT\"\n                ],\n                \"link_levels\": {}\n              },\n              {\n                \"name\": \"transfers\",\n                \"complete_through_block\": 131827307,\n                \"blocks_behind_head\": 9708987,\n                \"layers\": [\n                  \"transfers_by_asset\"\n                ],\n                \"link_types\": [\n                  \"TRANSFERRED\"\n                ],\n                \"link_levels\": {\n                  \"TRANSFERRED\": 1\n                }\n              }\n            ]\n          },\n          \"auth_kinds\": [\n            \"classical\",\n            \"delegated\",\n            \"smart_account\"\n          ]\n        },\n        {\n          \"network\": \"bittensor\",\n          \"display_name\": \"bittensor\",\n          \"status\": \"live\",\n          \"tools\": {\n            \"graph_query\": \"available\",\n            \"graph_query_batch\": \"available\"\n          },\n          \"layers\": {\n            \"chain\": {\n              \"enabled\": true\n            },\n            \"facts\": {\n              \"enabled\": true,\n              \"relationships\": [\n                \"TRANSFER\",\n                \"BRIDGE_CROSSING\",\n                \"SWAP\",\n                \"LIQUIDITY_ADD\",\n                \"LIQUIDITY_REMOVE\"\n              ],\n              \"subnet_reads\": [\n                \"summary\",\n                \"trades\",\n                \"wallets\",\n                \"sandwiches\"\n              ]\n            },\n            \"risk\": {\n              \"enabled\": false\n            },\n            \"topology\": {\n              \"enabled\": true\n            }\n          },\n          \"chain_admission\": {\n            \"native_accounts_configured\": true,\n            \"enabled\": true,\n            \"status\": \"degraded\",\n            \"status_reason\": \"head_unknown\",\n            \"rules_version\": \"3\",\n            \"grammar\": \"chain-v1\",\n            \"lookups\": [\n              \"Transaction\",\n              \"Block\",\n              \"Head\",\n              \"Address\"\n            ],\n            \"ceiling_seconds\": {\n              \"point\": 3,\n              \"state_now\": 5,\n              \"state_past\": 10\n            },\n            \"slots\": 4,\n            \"past_slots\": 2,\n            \"slots_per_caller\": 2,\n            \"calls_per_second_per_caller\": 10,\n            \"batch_max\": 5,\n            \"call_gas\": 200000,\n            \"head_ttl_ms\": 1000,\n            \"max_head_age_seconds\": 60,\n            \"at_block_min_depth\": 256\n          },\n          \"topology_admission\": {\n            \"rules_version\": \"1\",\n            \"shape_mode\": \"enforce\",\n            \"anchor_mode\": \"search\",\n            \"ceiling_seconds\": {\n              \"probe\": 5,\n              \"anchored\": 20,\n              \"walk\": 60,\n              \"search\": 10\n            },\n            \"slots\": 4,\n            \"slots_per_caller\": 2,\n            \"slot_wait_seconds\": 2,\n            \"heavy_permits\": 2,\n            \"max_hops_per_path\": 5,\n            \"max_hops_per_query\": 8,\n            \"max_limit\": 5000,\n            \"probe_max_limit\": 100,\n            \"max_query_bytes\": 8192,\n            \"requests_per_minute_per_ip\": 30,\n            \"requests_per_minute_per_wallet\": 60,\n            \"anchors\": [\n              \"address\",\n              \"address_list\",\n              \"swapped_pair_key\",\n              \"routed_pair_key\"\n            ],\n            \"catalog_calls\": [\n              \"CALL db.labels()\",\n              \"CALL db.relationshipTypes()\",\n              \"CALL db.propertyKeys()\",\n              \"CALL db.schema.visualization()\",\n              \"SHOW INDEXES\"\n            ],\n            \"schema_reads\": [\n              \"CALL db.labels()\",\n              \"CALL db.relationshipTypes()\",\n              \"CALL db.propertyKeys()\",\n              \"CALL db.schema.visualization()\",\n              \"SHOW INDEXES\",\n              \"MATCH (a:Address) RETURN keys(a) AS keys LIMIT 20\",\n              \"MATCH ()-[r:<TYPE>]->() RETURN keys(r) AS keys LIMIT 5\"\n            ],\n            \"schema_reads_note\": \"Schema reads are free of charge on every door: no x402 payment, no subscription allowance and no free daily units, and billable_units is 0. The request rate of the caller still counts them. <TYPE> is any link type, and a LIMIT may be lower.\",\n            \"search_max_behind\": 100000\n          },\n          \"coverage\": {\n            \"from_block\": 84,\n            \"to_block\": 9737601,\n            \"from_timestamp\": \"2023-03-20T19:05:48Z\",\n            \"to_timestamp\": \"2026-12-16T21:13:00Z\",\n            \"complete_through_block\": 9737601\n          },\n          \"freshness\": {\n            \"last_processed_at\": \"2026-12-16T21:13:00Z\",\n            \"max_data_age_seconds\": 184832\n          },\n          \"lane_progress\": [\n            {\n              \"lane\": \"core_transfers_source_head\",\n              \"height\": 9737601\n            }\n          ],\n          \"graph_progress\": {\n            \"complete_through_block\": 9737601,\n            \"layers\": [\n              {\n                \"layer\": \"flows\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"dex_swaps\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"dex_pools\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"routed\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"aliases\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"bridged_to\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"subnet_swaps\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"key_swaps\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"gamma_funding\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"gamma_spending\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"gamma_transfers\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"subnet_members\",\n                \"position\": 9737519\n              },\n              {\n                \"layer\": \"subnet_owners\",\n                \"position\": 9737519\n              },\n              {\n                \"layer\": \"stake_locks\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"gamma_shares\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"emissions\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"miner_incentive\",\n                \"position\": 9737519\n              },\n              {\n                \"layer\": \"baskets\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"subnet_stakes\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"subnet_liquidity\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"delegations\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"subnet_payouts\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"alpha_burns\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"key_swap_steps\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"control\",\n                \"position\": 9737601\n              },\n              {\n                \"layer\": \"sandwiches\",\n                \"position\": 9731238\n              }\n            ],\n            \"families\": [\n              {\n                \"name\": \"money\",\n                \"complete_through_block\": 9737601,\n                \"blocks_behind_head\": null,\n                \"layers\": [\n                  \"flows\"\n                ],\n                \"link_types\": [\n                  \"FLOWED_TO\"\n                ],\n                \"link_levels\": {\n                  \"FLOWED_TO\": 2\n                }\n              },\n              {\n                \"name\": \"dex\",\n                \"complete_through_block\": 9737601,\n                \"blocks_behind_head\": null,\n                \"layers\": [\n                  \"dex_swaps\",\n                  \"dex_pools\",\n                  \"routed\"\n                ],\n                \"link_types\": [\n                  \"SWAPPED\",\n                  \"ROUTED_TO\"\n                ],\n                \"link_levels\": {\n                  \"ROUTED_TO\": 2,\n                  \"SWAPPED\": 1\n                }\n              },\n              {\n                \"name\": \"substrate\",\n                \"complete_through_block\": 9737519,\n                \"blocks_behind_head\": null,\n                \"layers\": [\n                  \"aliases\",\n                  \"bridged_to\",\n                  \"subnet_swaps\",\n                  \"key_swaps\",\n                  \"gamma_funding\",\n                  \"gamma_spending\",\n                  \"gamma_transfers\",\n                  \"subnet_members\",\n                  \"subnet_owners\",\n                  \"stake_locks\",\n                  \"gamma_shares\",\n                  \"emissions\",\n                  \"miner_incentive\",\n                  \"baskets\",\n                  \"subnet_stakes\",\n                  \"subnet_liquidity\",\n                  \"delegations\",\n                  \"subnet_payouts\",\n                  \"alpha_burns\",\n                  \"key_swap_steps\"\n                ],\n                \"link_types\": [\n                  \"ALIAS\",\n                  \"BRIDGED\",\n                  \"TRADED_ALPHA\",\n                  \"SWAPPED_KEY_TO\",\n                  \"FUNDED_CREDIT\",\n                  \"SPENT_CREDIT\",\n                  \"TRANSFERRED_CREDIT\",\n                  \"DEPOSITED_CREDIT\",\n                  \"WITHDREW_CREDIT\",\n                  \"MOVED_CREDIT\",\n                  \"OWNS_HOTKEY\",\n                  \"MINES_ON\",\n                  \"VALIDATES_ON\",\n                  \"OWNS_SUBNET\",\n                  \"LOCKED_ON\",\n                  \"GIVES_GAMMA_SHARE\",\n                  \"EMITTED_TO\",\n                  \"EARNED_INCENTIVE\",\n                  \"DEPOSITED_TO_BASKET\",\n                  \"CLAIMED_FROM_BASKET\",\n                  \"BASKET_HOLDS_ON\",\n                  \"REPLACED_SUBNET\",\n                  \"STAKED_TO\",\n                  \"UNSTAKED_FROM\",\n                  \"MOVED_STAKE_TO\",\n                  \"SWAPPED_STAKE_TO\",\n                  \"TRANSFERRED_STAKE_TO\",\n                  \"ADDED_SUBNET_LIQUIDITY\",\n                  \"REMOVED_SUBNET_LIQUIDITY\",\n                  \"PARENT_OF\",\n                  \"AUTO_STAKES_TO\",\n                  \"PAID_OUT\",\n                  \"BURNED_ALPHA\"\n                ],\n                \"link_levels\": {}\n              },\n              {\n                \"name\": \"control\",\n                \"complete_through_block\": 9731238,\n                \"blocks_behind_head\": null,\n                \"layers\": [\n                  \"control\",\n                  \"sandwiches\"\n                ],\n                \"link_types\": [\n                  \"CONTROLS\",\n                  \"PROXY_SIGNED_FOR\",\n                  \"PAID_FEE_FOR\",\n                  \"SANDWICHED\",\n                  \"TRADED_THROUGH\",\n                  \"CROSSED_POOL_TO\"\n                ],\n                \"link_levels\": {}\n              }\n            ]\n          },\n          \"auth_kinds\": [\n            \"classical\",\n            \"pq_ml_dsa\",\n            \"pq_slh_dsa\",\n            \"rotating\",\n            \"recovered\"\n          ]\n        }\n      ]\n    }\n  }\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.result.v1",
+      "tool": "meta_network_capabilities",
+      "hint": null,
+      "facts": {
+        "capabilities": {
+          "schema": "chain-insights.network-capabilities.v1",
+          "networks": [
+            {
+              "network": "robinhood",
+              "display_name": "Robinhood Chain",
+              "status": "live",
+              "tools": {
+                "graph_query": "available",
+                "graph_query_batch": "available"
+              },
+              "layers": {
+                "chain": {
+                  "enabled": true
+                },
+                "facts": {
+                  "enabled": true,
+                  "relationships": [
+                    "TRANSFER",
+                    "BRIDGE_CROSSING",
+                    "SWAP",
+                    "LIQUIDITY_ADD",
+                    "LIQUIDITY_REMOVE"
+                  ]
+                },
+                "risk": {
+                  "enabled": false
+                },
+                "topology": {
+                  "enabled": true
+                }
+              },
+              "chain_admission": {
+                "enabled": true,
+                "status": "ok",
+                "rules_version": "3",
+                "grammar": "chain-v1",
+                "lookups": [
+                  "Transaction",
+                  "Block",
+                  "Head",
+                  "Address"
+                ],
+                "ceiling_seconds": {
+                  "point": 3,
+                  "state_now": 5,
+                  "state_past": 10
+                },
+                "slots": 4,
+                "past_slots": 2,
+                "slots_per_caller": 2,
+                "calls_per_second_per_caller": 10,
+                "batch_max": 5,
+                "call_gas": 200000,
+                "head_ttl_ms": 1000,
+                "max_head_age_seconds": 60,
+                "at_block_min_depth": 256
+              },
+              "topology_admission": {
+                "rules_version": "1",
+                "shape_mode": "enforce",
+                "anchor_mode": "search",
+                "ceiling_seconds": {
+                  "probe": 5,
+                  "anchored": 20,
+                  "walk": 60,
+                  "search": 10
+                },
+                "slots": 4,
+                "slots_per_caller": 2,
+                "slot_wait_seconds": 2,
+                "heavy_permits": 2,
+                "max_hops_per_path": 5,
+                "max_hops_per_query": 8,
+                "max_limit": 5000,
+                "probe_max_limit": 100,
+                "max_query_bytes": 8192,
+                "requests_per_minute_per_ip": 30,
+                "requests_per_minute_per_wallet": 60,
+                "anchors": [
+                  "address",
+                  "address_list",
+                  "swapped_pair_key",
+                  "routed_pair_key"
+                ],
+                "catalog_calls": [
+                  "CALL db.labels()",
+                  "CALL db.relationshipTypes()",
+                  "CALL db.propertyKeys()",
+                  "CALL db.schema.visualization()",
+                  "SHOW INDEXES"
+                ],
+                "schema_reads": [
+                  "CALL db.labels()",
+                  "CALL db.relationshipTypes()",
+                  "CALL db.propertyKeys()",
+                  "CALL db.schema.visualization()",
+                  "SHOW INDEXES",
+                  "MATCH (a:Address) RETURN keys(a) AS keys LIMIT 20",
+                  "MATCH ()-[r:<TYPE>]->() RETURN keys(r) AS keys LIMIT 5"
+                ],
+                "schema_reads_note": "Schema reads are free of charge on every door: no x402 payment, no subscription allowance and no free daily units, and billable_units is 0. The request rate of the caller still counts them. <TYPE> is any link type, and a LIMIT may be lower.",
+                "search_max_behind": 100000
+              },
+              "default": true,
+              "coverage": {
+                "from_block": 4,
+                "to_block": 141536207,
+                "from_timestamp": "2026-04-30T18:08:59Z",
+                "to_timestamp": "2026-12-19T00:33:22Z",
+                "complete_through_block": 131562273
+              },
+              "freshness": {
+                "last_processed_at": "2026-12-19T00:33:22Z",
+                "max_data_age_seconds": 9,
+                "chain_head_block": 141536294,
+                "chain_head_age_seconds": 0,
+                "warehouse_blocks_behind_head": 9974021,
+                "graph_blocks_behind_head": 9974021
+              },
+              "lane_progress": [
+                {
+                  "lane": "core_transfers_source_head",
+                  "height": 141536207
+                },
+                {
+                  "lane": "core_transfers_internal_follow",
+                  "height": 141535971
+                },
+                {
+                  "lane": "core_dex_follow",
+                  "height": 131562273
+                },
+                {
+                  "lane": "core_bridge_follow",
+                  "height": 141535971
+                },
+                {
+                  "lane": "core_smart_account_follow",
+                  "height": 141535971
+                }
+              ],
+              "graph_progress": {
+                "complete_through_block": 131562273,
+                "layers": [
+                  {
+                    "layer": "flows",
+                    "position": 131827307
+                  },
+                  {
+                    "layer": "routed",
+                    "position": 131562273
+                  },
+                  {
+                    "layer": "operated_by",
+                    "position": 131827307
+                  },
+                  {
+                    "layer": "dex_swaps",
+                    "position": 131562273
+                  },
+                  {
+                    "layer": "dex_liquidity",
+                    "position": 131561993
+                  },
+                  {
+                    "layer": "bridged",
+                    "position": 141535971
+                  },
+                  {
+                    "layer": "approvals",
+                    "position": 141536207
+                  },
+                  {
+                    "layer": "sponsored",
+                    "position": 141535869
+                  },
+                  {
+                    "layer": "bundled",
+                    "position": 141535869
+                  },
+                  {
+                    "layer": "signers",
+                    "position": 141535971
+                  },
+                  {
+                    "layer": "owners",
+                    "position": 141535971
+                  },
+                  {
+                    "layer": "contracts",
+                    "position": 141535971
+                  },
+                  {
+                    "layer": "transfers_by_asset",
+                    "position": 131827307
+                  }
+                ],
+                "families": [
+                  {
+                    "name": "money",
+                    "complete_through_block": 131562273,
+                    "blocks_behind_head": 9974021,
+                    "layers": [
+                      "flows",
+                      "routed",
+                      "operated_by"
+                    ],
+                    "link_types": [
+                      "FLOWED_TO",
+                      "ROUTED_TO",
+                      "OPERATED_BY"
+                    ],
+                    "link_levels": {
+                      "FLOWED_TO": 2,
+                      "ROUTED_TO": 2
+                    }
+                  },
+                  {
+                    "name": "dex",
+                    "complete_through_block": 131561993,
+                    "blocks_behind_head": 9974301,
+                    "layers": [
+                      "dex_swaps",
+                      "dex_liquidity",
+                      "dex_pools"
+                    ],
+                    "link_types": [
+                      "SWAPPED",
+                      "ADDED_LIQUIDITY",
+                      "REMOVED_LIQUIDITY"
+                    ],
+                    "link_levels": {
+                      "ADDED_LIQUIDITY": 1,
+                      "REMOVED_LIQUIDITY": 1,
+                      "SWAPPED": 1
+                    }
+                  },
+                  {
+                    "name": "interactions",
+                    "complete_through_block": 141535971,
+                    "blocks_behind_head": 323,
+                    "layers": [
+                      "approvals",
+                      "bridged",
+                      "contracts",
+                      "authorization"
+                    ],
+                    "link_types": [
+                      "APPROVED",
+                      "BRIDGED",
+                      "DEPLOYED_CONTRACT",
+                      "SIGNED_AUTHORIZATION"
+                    ],
+                    "link_levels": {}
+                  },
+                  {
+                    "name": "smart_accounts",
+                    "complete_through_block": 141535869,
+                    "blocks_behind_head": 425,
+                    "layers": [
+                      "sponsored",
+                      "bundled",
+                      "signers",
+                      "owners"
+                    ],
+                    "link_types": [
+                      "SPONSORED",
+                      "BUNDLED",
+                      "SIGNED_FOR",
+                      "LINKED"
+                    ],
+                    "link_levels": {}
+                  },
+                  {
+                    "name": "annotations",
+                    "complete_through_block": null,
+                    "blocks_behind_head": null,
+                    "fresh": true,
+                    "layers": [
+                      "labels",
+                      "ml",
+                      "inferred",
+                      "kinds",
+                      "assets",
+                      "cex_sweeps",
+                      "blast_radius"
+                    ],
+                    "link_types": [
+                      "SWEPT"
+                    ],
+                    "link_levels": {}
+                  },
+                  {
+                    "name": "transfers",
+                    "complete_through_block": 131827307,
+                    "blocks_behind_head": 9708987,
+                    "layers": [
+                      "transfers_by_asset"
+                    ],
+                    "link_types": [
+                      "TRANSFERRED"
+                    ],
+                    "link_levels": {
+                      "TRANSFERRED": 1
+                    }
+                  }
+                ]
+              },
+              "auth_kinds": [
+                "classical",
+                "delegated",
+                "smart_account"
+              ]
+            },
+            {
+              "network": "bittensor",
+              "display_name": "bittensor",
+              "status": "live",
+              "tools": {
+                "graph_query": "available",
+                "graph_query_batch": "available"
+              },
+              "layers": {
+                "chain": {
+                  "enabled": true
+                },
+                "facts": {
+                  "enabled": true,
+                  "relationships": [
+                    "TRANSFER",
+                    "BRIDGE_CROSSING",
+                    "SWAP",
+                    "LIQUIDITY_ADD",
+                    "LIQUIDITY_REMOVE"
+                  ],
+                  "subnet_reads": [
+                    "summary",
+                    "trades",
+                    "wallets",
+                    "sandwiches"
+                  ]
+                },
+                "risk": {
+                  "enabled": false
+                },
+                "topology": {
+                  "enabled": true
+                }
+              },
+              "chain_admission": {
+                "native_accounts_configured": true,
+                "enabled": true,
+                "status": "degraded",
+                "status_reason": "head_unknown",
+                "rules_version": "3",
+                "grammar": "chain-v1",
+                "lookups": [
+                  "Transaction",
+                  "Block",
+                  "Head",
+                  "Address"
+                ],
+                "ceiling_seconds": {
+                  "point": 3,
+                  "state_now": 5,
+                  "state_past": 10
+                },
+                "slots": 4,
+                "past_slots": 2,
+                "slots_per_caller": 2,
+                "calls_per_second_per_caller": 10,
+                "batch_max": 5,
+                "call_gas": 200000,
+                "head_ttl_ms": 1000,
+                "max_head_age_seconds": 60,
+                "at_block_min_depth": 256
+              },
+              "topology_admission": {
+                "rules_version": "1",
+                "shape_mode": "enforce",
+                "anchor_mode": "search",
+                "ceiling_seconds": {
+                  "probe": 5,
+                  "anchored": 20,
+                  "walk": 60,
+                  "search": 10
+                },
+                "slots": 4,
+                "slots_per_caller": 2,
+                "slot_wait_seconds": 2,
+                "heavy_permits": 2,
+                "max_hops_per_path": 5,
+                "max_hops_per_query": 8,
+                "max_limit": 5000,
+                "probe_max_limit": 100,
+                "max_query_bytes": 8192,
+                "requests_per_minute_per_ip": 30,
+                "requests_per_minute_per_wallet": 60,
+                "anchors": [
+                  "address",
+                  "address_list",
+                  "swapped_pair_key",
+                  "routed_pair_key"
+                ],
+                "catalog_calls": [
+                  "CALL db.labels()",
+                  "CALL db.relationshipTypes()",
+                  "CALL db.propertyKeys()",
+                  "CALL db.schema.visualization()",
+                  "SHOW INDEXES"
+                ],
+                "schema_reads": [
+                  "CALL db.labels()",
+                  "CALL db.relationshipTypes()",
+                  "CALL db.propertyKeys()",
+                  "CALL db.schema.visualization()",
+                  "SHOW INDEXES",
+                  "MATCH (a:Address) RETURN keys(a) AS keys LIMIT 20",
+                  "MATCH ()-[r:<TYPE>]->() RETURN keys(r) AS keys LIMIT 5"
+                ],
+                "schema_reads_note": "Schema reads are free of charge on every door: no x402 payment, no subscription allowance and no free daily units, and billable_units is 0. The request rate of the caller still counts them. <TYPE> is any link type, and a LIMIT may be lower.",
+                "search_max_behind": 100000
+              },
+              "coverage": {
+                "from_block": 84,
+                "to_block": 9737601,
+                "from_timestamp": "2023-03-20T19:05:48Z",
+                "to_timestamp": "2026-12-16T21:13:00Z",
+                "complete_through_block": 9737601
+              },
+              "freshness": {
+                "last_processed_at": "2026-12-16T21:13:00Z",
+                "max_data_age_seconds": 184832
+              },
+              "lane_progress": [
+                {
+                  "lane": "core_transfers_source_head",
+                  "height": 9737601
+                }
+              ],
+              "graph_progress": {
+                "complete_through_block": 9737601,
+                "layers": [
+                  {
+                    "layer": "flows",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "dex_swaps",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "dex_pools",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "routed",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "aliases",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "bridged_to",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "subnet_swaps",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "key_swaps",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "gamma_funding",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "gamma_spending",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "gamma_transfers",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "subnet_members",
+                    "position": 9737519
+                  },
+                  {
+                    "layer": "subnet_owners",
+                    "position": 9737519
+                  },
+                  {
+                    "layer": "stake_locks",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "gamma_shares",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "emissions",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "miner_incentive",
+                    "position": 9737519
+                  },
+                  {
+                    "layer": "baskets",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "subnet_stakes",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "subnet_liquidity",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "delegations",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "subnet_payouts",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "alpha_burns",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "key_swap_steps",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "control",
+                    "position": 9737601
+                  },
+                  {
+                    "layer": "sandwiches",
+                    "position": 9731238
+                  }
+                ],
+                "families": [
+                  {
+                    "name": "money",
+                    "complete_through_block": 9737601,
+                    "blocks_behind_head": null,
+                    "layers": [
+                      "flows"
+                    ],
+                    "link_types": [
+                      "FLOWED_TO"
+                    ],
+                    "link_levels": {
+                      "FLOWED_TO": 2
+                    }
+                  },
+                  {
+                    "name": "dex",
+                    "complete_through_block": 9737601,
+                    "blocks_behind_head": null,
+                    "layers": [
+                      "dex_swaps",
+                      "dex_pools",
+                      "routed"
+                    ],
+                    "link_types": [
+                      "SWAPPED",
+                      "ROUTED_TO"
+                    ],
+                    "link_levels": {
+                      "ROUTED_TO": 2,
+                      "SWAPPED": 1
+                    }
+                  },
+                  {
+                    "name": "substrate",
+                    "complete_through_block": 9737519,
+                    "blocks_behind_head": null,
+                    "layers": [
+                      "aliases",
+                      "bridged_to",
+                      "subnet_swaps",
+                      "key_swaps",
+                      "gamma_funding",
+                      "gamma_spending",
+                      "gamma_transfers",
+                      "subnet_members",
+                      "subnet_owners",
+                      "stake_locks",
+                      "gamma_shares",
+                      "emissions",
+                      "miner_incentive",
+                      "baskets",
+                      "subnet_stakes",
+                      "subnet_liquidity",
+                      "delegations",
+                      "subnet_payouts",
+                      "alpha_burns",
+                      "key_swap_steps"
+                    ],
+                    "link_types": [
+                      "ALIAS",
+                      "BRIDGED",
+                      "TRADED_ALPHA",
+                      "SWAPPED_KEY_TO",
+                      "FUNDED_CREDIT",
+                      "SPENT_CREDIT",
+                      "TRANSFERRED_CREDIT",
+                      "DEPOSITED_CREDIT",
+                      "WITHDREW_CREDIT",
+                      "MOVED_CREDIT",
+                      "OWNS_HOTKEY",
+                      "MINES_ON",
+                      "VALIDATES_ON",
+                      "OWNS_SUBNET",
+                      "LOCKED_ON",
+                      "GIVES_GAMMA_SHARE",
+                      "EMITTED_TO",
+                      "EARNED_INCENTIVE",
+                      "DEPOSITED_TO_BASKET",
+                      "CLAIMED_FROM_BASKET",
+                      "BASKET_HOLDS_ON",
+                      "REPLACED_SUBNET",
+                      "STAKED_TO",
+                      "UNSTAKED_FROM",
+                      "MOVED_STAKE_TO",
+                      "SWAPPED_STAKE_TO",
+                      "TRANSFERRED_STAKE_TO",
+                      "ADDED_SUBNET_LIQUIDITY",
+                      "REMOVED_SUBNET_LIQUIDITY",
+                      "PARENT_OF",
+                      "AUTO_STAKES_TO",
+                      "PAID_OUT",
+                      "BURNED_ALPHA"
+                    ],
+                    "link_levels": {}
+                  },
+                  {
+                    "name": "control",
+                    "complete_through_block": 9731238,
+                    "blocks_behind_head": null,
+                    "layers": [
+                      "control",
+                      "sandwiches"
+                    ],
+                    "link_types": [
+                      "CONTROLS",
+                      "PROXY_SIGNED_FOR",
+                      "PAID_FEE_FOR",
+                      "SANDWICHED",
+                      "TRADED_THROUGH",
+                      "CROSSED_POOL_TO"
+                    ],
+                    "link_levels": {}
+                  }
+                ]
+              },
+              "auth_kinds": [
+                "classical",
+                "pq_ml_dsa",
+                "pq_slh_dsa",
+                "rotating",
+                "recovered"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "isError": false
+  }
+}

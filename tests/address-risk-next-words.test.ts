@@ -25,6 +25,7 @@ import {
 } from '../src/mcp/risk-word.js'
 import type { Member } from '../src/mcp/token-lookup.js'
 import { repoRoot } from './dex-registry.js'
+import { readV2 } from './helpers/v2-reply.js'
 
 // Cards as the staging graph served them on 2026-11-27, read with graph_query
 // (`properties(a)`), card_version 4: the card holds the next words (malicious,
@@ -328,8 +329,9 @@ describe('the handlers read the next dictionary', () => {
       }
     )
     expect(result.isError).toBe(false)
-    const structured = result.structuredContent as unknown as AmlAddressRiskResult
-    expect(structured.risk).toMatchObject({ word: 'critical', set_by: 'rules', unknown_words: [] })
+    const { body, detail } = readV2<Pick<AmlAddressRiskResult, 'risk'>>(result)
+    expect(body.word).toMatchObject({ scale: 'risk', value: 'critical', set_by: 'rules' })
+    expect(detail.risk).toMatchObject({ unknown_words: [] })
   })
 
   it('a token-risk party (the deployer of a fake token) reads its card by the same rule', () => {

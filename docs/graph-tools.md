@@ -793,7 +793,13 @@ A busy account can carry two more properties. Neither is a mark, a word in
 - `per_query_timeout_seconds` is a `graph_query_batch` argument only. It is
   optional and capped at `60` by default (`30` for `USE facts`). It can lower a
   limit. It cannot raise one. `graph_query` takes no timeout argument.
-- Returned rows live in `structuredContent.facts`.
+- Returned rows live in `body.rows` of the reply, `chain-insights.result.v2`
+  (docs/mcp-proxy.md, "The reply of every investigation tool"): at most
+  `CIA_RESULT_PAGE_ROWS` of them, with `body.columns` naming each column's
+  meaning as the server gives it. A longer result is kept on your machine:
+  `graph_query` with `cursor` set to `page.cursor` reads the next rows from it
+  at no cost, while a new query is paid. For a question about every row, ask
+  for a count or a sum.
 
 Agent installers ship one core skill and the protocol skills beside it:
 

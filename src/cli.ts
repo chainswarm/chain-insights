@@ -6,7 +6,18 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
 import { CIA_WORKFLOWS, formatCiaWorkflows } from './investigation/workflows.js'
-import { printMcpTextContent } from './mcp/print-result.js'
+import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
+
+/**
+ * Prints one tool reply for a person: an error as one line on stderr, a good
+ * answer as its facts; with `json`, the whole reply. True when the call failed.
+ */
+function printToolReply(result: McpTextResult, json?: boolean): boolean {
+  const printed = formatToolReply(result, { json })
+  if (printed.stream === 'stderr') console.error(printed.text)
+  else console.log(printed.text)
+  return printed.failed
+}
 import { registerSubscriptionCommands } from './subscription/cli.js'
 import { linkAfterWalletSaved, registerFreeKeyCommands } from './wallet/free-key-link.js'
 
@@ -106,6 +117,9 @@ async function withGraphMcpClient<T>(
   // one, so unattended scheduled CLI runs also write to the action log.
   const { installActionLogging } = await import('./mcp/action-log.js')
   installActionLogging(client)
+  // Every graph read of the CLI asks for column meanings, as the proxy's do (src/mcp/columns-meta.ts).
+  const { installColumnsMeta } = await import('./mcp/columns-meta.js')
+  installColumnsMeta(client as unknown as import('./mcp/columns-meta.js').ColumnsClient)
   try {
     return await fn(client, config)
   } catch (err) {
@@ -220,7 +234,7 @@ function lazyGraphSession(name: string) {
 async function runRiskToolCli(
   tool: 'aml_address_risk' | 'aml_token_risk',
   args: { network: unknown; address: unknown; surroundings?: unknown }
-): Promise<{ text: string; isError: boolean }> {
+): Promise<McpTextResult> {
   const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
   type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
@@ -243,7 +257,7 @@ async function runRiskToolCli(
     if (tool === 'aml_address_risk') {
       const { handleAmlAddressRisk } = await import('./mcp/address-risk.js')
       const result = await handleAmlAddressRisk(input, shared)
-      return { text: result.content[0]?.text ?? '', isError: result.isError }
+      return result
     }
     const { handleAmlTokenRisk } = await import('./mcp/token-risk.js')
     const { loadRegistry } = await import('./mcp/dex-registry.js')
@@ -251,7 +265,7 @@ async function runRiskToolCli(
       ...shared,
       loadDexRegistry: (network) => loadRegistry(network),
     })
-    return { text: result.content[0]?.text ?? '', isError: result.isError }
+    return result
   } finally {
     await session.close()
   }
@@ -266,7 +280,7 @@ async function runTransactionRiskCli(args: {
   tx_hash: unknown
   me?: unknown
   surroundings?: unknown
-}): Promise<{ text: string; isError: boolean }> {
+}): Promise<McpTextResult> {
   const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
   const { handleAmlTransactionRisk, warehouseThroughOf } = await import('./mcp/transaction-risk.js')
@@ -298,7 +312,7 @@ async function runTransactionRiskCli(args: {
         describeFailure: (err: unknown) => (err as Error).message,
       }
     )
-    return { text: result.content[0]?.text ?? '', isError: result.isError }
+    return result
   } finally {
     await session.close()
   }
@@ -320,9 +334,9 @@ function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: str
         'Your own address: received checks who paid you, sent checks who you paid; both sides when left out'
       )
       .option('--surroundings', 'Add the nodes and links behind each full answer')
-      .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
+      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
       .action(
-        async (opts: { txHash: string; network: string; me?: string; surroundings?: boolean }) => {
+        async (opts: { txHash: string; network: string; me?: string; surroundings?: boolean; json?: boolean }) => {
           try {
             const result = await runTransactionRiskCli({
               network: opts.network,
@@ -330,11 +344,7 @@ function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: str
               ...(opts.me === undefined ? {} : { me: opts.me }),
               ...(opts.surroundings ? { surroundings: true } : {}),
             })
-            if (result.isError) {
-              console.error(result.text)
-              process.exit(1)
-            }
-            console.log(result.text)
+            if (printToolReply(result, opts.json)) process.exit(1)
           } catch (err) {
             console.error((err as Error).message)
             process.exit(1)
@@ -344,7 +354,7 @@ function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: str
   )
 }
 
-async function runSubnetCli(args: Record<string, unknown>): Promise<void> {
+async function runSubnetCli(args: Record<string, unknown>, json?: boolean): Promise<void> {
   const { handleSubnetActivity } = await import('./mcp/subnet-activity.js')
   const session = lazyGraphSession('chain-insights-cli-trade-subnet-activity')
   try {
@@ -355,8 +365,7 @@ async function runSubnetCli(args: Record<string, unknown>): Promise<void> {
         (await session.client()).callTool({ name: 'network_capabilities', arguments: {} }),
       describeFailure: (err) => String(err),
     })
-    console.log(result.content[0]?.text)
-    if (result.isError) process.exitCode = 1
+    if (printToolReply(result, json)) process.exitCode = 1
   } finally {
     await session.close()
   }
@@ -367,7 +376,7 @@ async function runVolumeOriginCli(args: {
   network: unknown
   token: unknown
   as_of?: unknown
-}): Promise<{ text: string; isError: boolean }> {
+}): Promise<McpTextResult> {
   type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
   const session = lazyGraphSession('chain-insights-cli-trade-volume-origin')
   try {
@@ -387,7 +396,7 @@ async function runVolumeOriginCli(args: {
         describeFailure: (err: unknown) => (err as Error).message,
       }
     )
-    return { text: result.content[0]?.text ?? '', isError: result.isError }
+    return result
   } finally {
     await session.close()
   }
@@ -408,19 +417,15 @@ function addVolumeOriginWorkflowCommand(parent: Command, networksCommand: string
         `Network to query. Run \`${networksCommand}\` for supported networks.`
       )
       .option('--as-of <day>', 'Pin the 30 days that end on this UTC day, YYYY-MM-DD; the latest 30 days when left out')
-      .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
-      .action(async (opts: { token: string; network: string; asOf?: string }) => {
+      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
+      .action(async (opts: { token: string; network: string; asOf?: string; json?: boolean }) => {
         try {
           const result = await runVolumeOriginCli({
             network: opts.network,
             token: opts.token,
             ...(opts.asOf === undefined ? {} : { as_of: opts.asOf }),
           })
-          if (result.isError) {
-            console.error(result.text)
-            process.exit(1)
-          }
-          console.log(result.text)
+          if (printToolReply(result, opts.json)) process.exit(1)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -451,19 +456,15 @@ function addRiskWorkflowCommand(
         `Network to query. Run \`${networksCommand}\` for supported networks.`
       )
       .option('--surroundings', 'Add the nodes and links behind the answer')
-      .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
-      .action(async (opts: { address: string; network: string; surroundings?: boolean }) => {
+      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
+      .action(async (opts: { address: string; network: string; surroundings?: boolean; json?: boolean }) => {
         try {
           const result = await runRiskToolCli(tool, {
             network: opts.network,
             address: opts.address,
             ...(opts.surroundings ? { surroundings: true } : {}),
           })
-          if (result.isError) {
-            console.error(result.text)
-            process.exit(1)
-          }
-          console.log(result.text)
+          if (printToolReply(result, opts.json)) process.exit(1)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -536,9 +537,9 @@ workflowCommand.addCommand(
     .requiredOption('--subnet <subnet>', 'Subnet number or current name')
     .option('--hours <hours>', 'Length of window, 1 to 168 hours (default 24)', Number)
     .option('--end-timestamp <ms>', 'Exclusive end in epoch milliseconds', Number)
-    .option('--json', 'Print machine-readable JSON output (the answer is always JSON)')
-    .action(({network, subnet, hours, endTimestamp}) =>
-      runSubnetCli({network, subnet, hours, end_timestamp: endTimestamp}))
+    .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
+    .action(({network, subnet, hours, endTimestamp, json}) =>
+      runSubnetCli({network, subnet, hours, end_timestamp: endTimestamp}, json))
 )
 
 program
@@ -1399,8 +1400,7 @@ mcpCommand.addCommand(
               }
             )
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1418,8 +1418,7 @@ mcpCommand.addCommand(
               describeFailure: (err) => (err as Error).message,
             })
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1437,8 +1436,7 @@ mcpCommand.addCommand(
               }
             )
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1450,8 +1448,7 @@ mcpCommand.addCommand(
             { network: args['network'], name: args['name'], address: args['address'] },
             { loadExchangeRegistry: (network) => loadExchangeRegistry(network) }
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1471,8 +1468,7 @@ mcpCommand.addCommand(
               }
             )
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1492,8 +1488,7 @@ mcpCommand.addCommand(
               }
             )
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1518,12 +1513,11 @@ mcpCommand.addCommand(
               }
             )
           )
-          console.log(result.content[0]?.text ?? '')
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
-        if (tool === 'trade_subnet_activity') return runSubnetCli(args)
+        if (tool === 'trade_subnet_activity') return runSubnetCli(args, opts.json)
 
         if (tool === 'trade_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.
@@ -1532,8 +1526,7 @@ mcpCommand.addCommand(
             token: args['token'],
             ...(args['as_of'] === undefined ? {} : { as_of: String(args['as_of']) }),
           })
-          console.log(result.text)
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1548,8 +1541,7 @@ mcpCommand.addCommand(
               ? {}
               : { surroundings: String(surroundings).toLowerCase() === 'true' }),
           })
-          console.log(result.text)
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 
@@ -1563,8 +1555,7 @@ mcpCommand.addCommand(
               ? {}
               : { surroundings: String(surroundings).toLowerCase() === 'true' }),
           })
-          console.log(result.text)
-          if (result.isError) process.exitCode = 1
+          if (printToolReply(result, opts.json)) process.exitCode = 1
           return
         }
 

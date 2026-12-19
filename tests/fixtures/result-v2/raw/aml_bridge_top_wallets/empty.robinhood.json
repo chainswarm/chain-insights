@@ -1,0 +1,42 @@
+{
+  "tool": "aml_bridge_top_wallets",
+  "case": "empty",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "direction": "arrivals",
+    "endpoint": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.aml-bridge-top-wallets.v1\",\n  \"tool\": \"aml_bridge_top_wallets\",\n  \"network\": \"robinhood\",\n  \"direction\": \"arrivals\",\n  \"window\": {\n    \"from_height\": 135806556,\n    \"from_about_utc\": \"2026-12-12 00:00:00 UTC\",\n    \"from_day\": \"2026-12-12\",\n    \"to_day\": \"2026-12-19\",\n    \"days\": 7\n  },\n  \"picked\": {\n    \"endpoint\": \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\",\n    \"remote_network\": null,\n    \"picked_by\": \"caller\"\n  },\n  \"wallets\": [],\n  \"rows_read\": 0,\n  \"complete\": true,\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Say: no wallet received tokens from the bridge endpoint 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed in the window, from about 2026-12-12 00:00:00 UTC (block 135806556) through today so far. That is the answer for this window. Do not call again with other days or the other direction, and do not rank by hand.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.aml-bridge-top-wallets.v1",
+      "tool": "aml_bridge_top_wallets",
+      "network": "robinhood",
+      "direction": "arrivals",
+      "window": {
+        "from_height": 135806556,
+        "from_about_utc": "2026-12-12 00:00:00 UTC",
+        "from_day": "2026-12-12",
+        "to_day": "2026-12-19",
+        "days": 7
+      },
+      "picked": {
+        "endpoint": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed",
+        "remote_network": null,
+        "picked_by": "caller"
+      },
+      "wallets": [],
+      "rows_read": 0,
+      "complete": true,
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Say: no wallet received tokens from the bridge endpoint 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed in the window, from about 2026-12-12 00:00:00 UTC (block 135806556) through today so far. That is the answer for this window. Do not call again with other days or the other direction, and do not rank by hand."
+    },
+    "isError": false
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema": "chain-insights.answer-scope.v1",
+  "note": "Written by scripts/write-schemas.mjs from src/mcp/result/answer.ts. The Stop hook and the eval graders read it.",
+  "checked_tools": [
+    "graph_query",
+    "graph_query_batch",
+    "aml_address_risk",
+    "aml_token_risk",
+    "aml_transaction_risk",
+    "aml_exchange_deposit_check",
+    "aml_deployer_screen",
+    "trade_volume_origin",
+    "trade_smart_flow",
+    "trade_token_smart_money",
+    "trade_wallet_record",
+    "trade_subnet_activity",
+    "aml_top_counterparties",
+    "aml_bridge_top_wallets",
+    "dex_decode_transaction"
+  ],
+  "risk_tools": [
+    "aml_address_risk",
+    "aml_token_risk",
+    "aml_transaction_risk"
+  ],
+  "parts": [
+    "Summary",
+    "Verdict",
+    "Evidence",
+    "Limits",
+    "Next actions"
+  ],
+  "evidence_max": {
+    "env": "CIA_ANSWER_EVIDENCE_MAX",
+    "default": 10,
+    "min": 1,
+    "max": 10
+  },
+  "next_actions_max": 3,
+  "none_word": "None",
+  "pointer": "`(?:cia://result/[A-Za-z0-9_-]{16} rows? \\d+(?:(?: to |-)\\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction) rows? \\d+(?:(?: to |-)\\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])*)`",
+  "pointer_item_start": "^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+",
+  "heading_template": "^(?:#{1,6}[ \\t]+(?:\\*\\*)?|\\*\\*)({names})(?:(?<=^#[^\\n]*)(?:\\*\\*)?[ \\t]*(?:[.:]?[ \\t]*\\([^)\\n]*\\))?[ \\t]*(?:\\*\\*)?(?:[ \\t]*[.:]?[ \\t]*(?:\\*\\*)?[ \\t]*$|[ \\t]*:[ \\t]*(?=\\S)|[ \\t]+[—–-][ \\t]+(?=\\S))|(?<=^\\*\\*[^\\n]*)[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[.:]?[ \\t]*\\*\\*[ \\t]*[.:]?)",
+  "heading": "^(?:#{1,6}[ \\t]+(?:\\*\\*)?|\\*\\*)([sS][uU][mM][mM][aA][rR][yY]|[vV][eE][rR][dD][iI][cC][tT]|[eE][vV][iI][dD][eE][nN][cC][eE]|[lL][iI][mM][iI][tT][sS]|[nN][eE][xX][tT][ \\t]+[aA][cC][tT][iI][oO][nN][sS])(?:(?<=^#[^\\n]*)(?:\\*\\*)?[ \\t]*(?:[.:]?[ \\t]*\\([^)\\n]*\\))?[ \\t]*(?:\\*\\*)?(?:[ \\t]*[.:]?[ \\t]*(?:\\*\\*)?[ \\t]*$|[ \\t]*:[ \\t]*(?=\\S)|[ \\t]+[—–-][ \\t]+(?=\\S))|(?<=^\\*\\*[^\\n]*)[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[.:]?[ \\t]*\\*\\*[ \\t]*[.:]?)",
+  "evidence_heading": "^(?:#{1,6}[ \\t]+(?:\\*\\*)?|\\*\\*)([eE][vV][iI][dD][eE][nN][cC][eE])(?:(?<=^#[^\\n]*)(?:\\*\\*)?[ \\t]*(?:[.:]?[ \\t]*\\([^)\\n]*\\))?[ \\t]*(?:\\*\\*)?(?:[ \\t]*[.:]?[ \\t]*(?:\\*\\*)?[ \\t]*$|[ \\t]*:[ \\t]*(?=\\S)|[ \\t]+[—–-][ \\t]+(?=\\S))|(?<=^\\*\\*[^\\n]*)[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[.:]?[ \\t]*\\*\\*[ \\t]*[.:]?)",
+  "no_words": [
+    "none",
+    "unknown",
+    "unscored"
+  ],
+  "findings": {
+    "members": [
+      "body",
+      "members"
+    ],
+    "member_error": "error_detail",
+    "rows": [
+      "page",
+      "returned"
+    ]
+  }
+}
