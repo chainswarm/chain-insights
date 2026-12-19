@@ -7,9 +7,29 @@
 'use strict'
 const SCOPE = require('./answer-scope.json')
 
-// A part starts only at a heading line of the fixed set (scope.heading): a bold
-// line such as **Evidence notes** inside Limits opens nothing.
+/** A part's name in any letter case, its space any run of blanks: the same as answer.ts. */
+function caseless(name) {
+  return Array.from(String(name), (char) => (/[A-Za-z]/.test(char) ? `[${char.toLowerCase()}${char.toUpperCase()}]` : char === ' ' ? '[ \\t]+' : char)).join('')
+}
+
+/**
+ * The heading pattern of the given parts, built from the scope's one template
+ * (scope.heading_template, written from src/mcp/result/answer.ts): any
+ * heading level, bold inside or not, a note after the name, any letter case.
+ * A bold line such as **Evidence notes** opens nothing. The grader scripts
+ * build theirs here too. One capture group, the name as written.
+ */
+function headingOf(names) {
+  return SCOPE.heading_template.replace('{names}', names.map(caseless).join('|'))
+}
+
 const HEADING = new RegExp(SCOPE.heading, 'gm')
+
+/** The part a heading names, in the scope's own spelling. */
+function partNamed(written) {
+  const key = String(written).toLowerCase().replace(/\s+/g, ' ')
+  return SCOPE.parts.find((part) => part.toLowerCase() === key) || written
+}
 const BULLET = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S/
 const POINTER_AT_START = new RegExp(`${SCOPE.pointer_item_start}(${SCOPE.pointer})`)
 const MORE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*(?:\*\*)?and\s+[\d,.]+\s+more\b/i
@@ -19,7 +39,7 @@ const NONE_LINE = new RegExp(`^[\\s*.:-]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b`
 function partsOf(answer) {
   const text = String(answer)
   const found = []
-  for (const match of text.matchAll(HEADING)) found.push({ name: match[1], start: match.index, headingEnd: match.index + match[0].length })
+  for (const match of text.matchAll(HEADING)) found.push({ name: partNamed(match[1]), start: match.index, headingEnd: match.index + match[0].length })
   return found.map((part, index) => {
     const end = index + 1 < found.length ? found[index + 1].start : text.length
     return { name: part.name, text: text.slice(part.headingEnd, end) }
@@ -69,35 +89,42 @@ function unpointedEvidence(text) {
 /**
  * The pattern source of a field name as an answer may write it: any letter
  * case (`Rules_Word`), and each underscore bare or Markdown-escaped
- * (`rules\_word`). Needs no flag, so a grader can put it beside words that
- * keep their case. Not inside a longer name.
+ * (`rules\_word`). No boundary and no flag: a grader matches it inside a
+ * longer column name too (`to_malicious_claims`), as its plain words did, and
+ * beside words that keep their case.
  */
-function fieldNameSource(name) {
-  const body = Array.from(String(name), (char) => {
+function fieldNameBody(name) {
+  return Array.from(String(name), (char) => {
     if (char === '_') return '\\\\?_'
     if (/[A-Za-z]/.test(char)) return `[${char.toLowerCase()}${char.toUpperCase()}]`
     return char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   }).join('')
-  return `(?<![A-Za-z0-9_\\\\])${body}(?![A-Za-z0-9_])`
+}
+
+/** The hook's form of a field name: fieldNameBody, and never inside a longer name. */
+function fieldNameSource(name) {
+  return `(?<![A-Za-z0-9_\\\\])${fieldNameBody(name)}(?![A-Za-z0-9_])`
 }
 
 /**
  * The field names that stand in the answer's words: each name (one with an
- * underscore) found anywhere but in the pointer that starts an Evidence item.
- * Only the Evidence part, by its heading line, holds pointers.
+ * underscore) found in its prose. Never a finding:
+ *   - code: a fenced block or inline code, the pointer that starts an
+ *     Evidence item included (a query the user asked to see is code);
+ *   - the Next actions part, which names tools and their arguments;
+ *   - a name the user wrote in the turn's question (`question`), in any
+ *     spelling: the answer may say what the user asked about.
  */
-function fieldNamesOutsidePointers(answer, names) {
-  const text = String(answer)
-  const evidence = partsOf(text).filter((part) => part.name === 'Evidence')
-  let words = text
-  for (const part of evidence) {
-    const cleared = part.text.split('\n').map((line) => {
-      const pointer = BULLET.test(line) ? pointerOf(line) : null
-      return pointer === null ? line : line.replace(pointer, '')
-    }).join('\n')
-    words = words.replace(part.text, cleared)
-  }
-  return [...new Set(names)].filter((name) => String(name).includes('_') && new RegExp(fieldNameSource(name)).test(words))
+function fieldNamesInWords(answer, names, question) {
+  let words = String(answer)
+  for (const part of partsOf(words).filter((item) => item.name === 'Next actions')) words = words.replace(part.text, '\n')
+  words = words.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))/gm, '').replace(/`[^`\n]*`/g, '')
+  const asked = String(question || '')
+  return [...new Set(names)].filter((name) => {
+    if (!String(name).includes('_')) return false
+    const pattern = new RegExp(fieldNameSource(name))
+    return pattern.test(words) && !pattern.test(asked)
+  })
 }
 
-module.exports = { partsOf, contentOf, itemsOf, pointerOf, isMoreLine, isNone, unpointedEvidence, fieldNameSource, fieldNamesOutsidePointers }
+module.exports = { headingOf, partsOf, contentOf, itemsOf, pointerOf, isMoreLine, isNone, unpointedEvidence, fieldNameBody, fieldNameSource, fieldNamesInWords }

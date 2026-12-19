@@ -20,7 +20,8 @@
 // pointer guard (LITERAL_GRADERS): it matches every use of the token outside
 // such a pointer. A field name matches however the answer writes it: in any
 // letter case (Rules_Word) and with a Markdown-escaped underscore
-// (rules\_word), by the hook's own pattern (answer-parse.cjs fieldNameSource).
+// (rules\_word), by the hook's own spelling rule (answer-parse.cjs
+// fieldNameBody), and inside a longer column name (to_malicious_claims).
 // A part starts only at a heading line of the fixed set (scope.heading): a
 // bold line such as **Evidence notes** inside Limits opens no pointer place.
 
@@ -34,7 +35,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const EVALS_DIR = join('plugin', 'evals')
 const require = createRequire(import.meta.url)
 const SCOPE = require('../plugin/hooks/answer-scope.json')
-const { fieldNameSource } = require('../plugin/hooks/answer-parse.cjs')
+const { fieldNameBody } = require('../plugin/hooks/answer-parse.cjs')
 
 /** One criteria text per claim kind. A case names its kind by the grader's name. */
 export const JUDGE_GRADERS = [
@@ -125,7 +126,7 @@ export function outsidePointers(words) {
 export function fieldWords(words) {
   return String(words)
     .split('|')
-    .map((word) => (/^[A-Za-z0-9]*_[A-Za-z0-9_]*$/.test(word) ? fieldNameSource(word) : word))
+    .map((word) => (/^[A-Za-z0-9]*_[A-Za-z0-9_]*$/.test(word) ? fieldNameBody(word) : word))
     .join('|')
 }
 
@@ -154,10 +155,13 @@ export function wantedGrader(grader) {
   if (judge && grader.type === 'llm' && String(grader.criteria).startsWith(judge.criteria.slice(0, 60))) return { type: 'llm', name: grader.name, ...weight, criteria: judge.criteria }
   if (grader.type !== 'regex' || grader.match !== 'not_contains') return null
   // A literal grader: the variant is the one whose tokens its pattern holds.
-  // Known by its words as written before field names took every case, or as written now.
-  const literal = LITERAL_GRADERS.filter((entry) => entry.name === grader.name).find(
-    (entry) => String(grader.pattern).includes(entry.words) || String(grader.pattern).includes(fieldWords(entry.words))
-  )
+  // Known by its words: as the table writes them, as fieldWords writes them now, or, for a pattern an
+  // earlier rewrite wrote, by each of its words in fieldWords' form.
+  const pattern = String(grader.pattern)
+  const entries = LITERAL_GRADERS.filter((entry) => entry.name === grader.name)
+  const literal =
+    entries.find((entry) => pattern.includes(entry.words) || pattern.includes(fieldWords(entry.words))) ??
+    entries.find((entry) => entry.words.split('|').every((word) => pattern.includes(fieldWords(word))))
   if (!literal) return null
   return { type: 'regex', name: grader.name, ...weight, target: grader.target ?? 'last_message', flags: 'm', pattern: around(literal, outsidePointers(fieldWords(literal.words))), match: 'not_contains' }
 }

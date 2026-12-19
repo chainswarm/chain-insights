@@ -26,7 +26,7 @@
 // itself prints nothing and lets the answer through: it never loses an answer.
 'use strict'
 const fs = require('fs')
-const { evidenceMaxOf, formatChecksOn, formatProblems, lastTurnReplies } = require('./answer-format.cjs')
+const { evidenceMaxOf, formatChecksOn, formatProblems, lastQuestion, lastTurnReplies } = require('./answer-format.cjs')
 
 const SHORT_ADDRESS = /0x[0-9a-fA-F]{2,12}(\.\.\.|…)[0-9a-fA-F]{0,8}/
 const SENT_DOLLARS = /\b(sent|received|moved|transferred|paid|deposited|withdrew)\s+(about\s+|roughly\s+|~)?(\$\s?\d|\d[\d,\.]*\s*(USD|dollars)\b)/i
@@ -87,7 +87,8 @@ function main(env) {
       ? input.last_assistant_message
       : lastAnswer(String(input.transcript_path || ''))
   const calls = formatChecksOn(env) ? lastTurnReplies(String(input.transcript_path || '')) : []
-  const problems = [...answerProblems(answer), ...formatProblems(answer, calls, { evidenceMax: evidenceMaxOf(env) })]
+  const question = calls.length > 0 ? lastQuestion(String(input.transcript_path || '')) : ''
+  const problems = [...answerProblems(answer), ...formatProblems(answer, calls, { evidenceMax: evidenceMaxOf(env), question })]
   if (problems.length === 0) return
   process.stdout.write(
     JSON.stringify({

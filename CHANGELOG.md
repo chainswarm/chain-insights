@@ -37,10 +37,25 @@ All notable changes to Chain Insights are recorded here.
 - When the server explains only some columns, every other row key is still a
   column: meaning `unknown`, `source: rows`.
 - The plugin's answer check reads a field name however it is written:
-  `Rules_Word` and `rules\_word` are `rules_word`. Outside the pointer that
-  starts an Evidence item, a field name of the turn's replies is sent back
-  for plain words. A part starts only at a heading line of the five parts: a
-  bold line such as `**Evidence notes**` inside Limits opens no part.
+  `Rules_Word` and `rules\_word` are `rules_word`. A field name of the turn's
+  replies in the answer's words is sent back for plain words. Code (a fenced
+  block or inline code), the Next actions and a name the user wrote in the
+  question are not: the user may ask to see a query or a field.
+- The eval graders that refuse a field name read it the same way, and still
+  find it inside a longer column name such as `to_malicious_claims`.
+- A part of an answer starts at a heading of the five parts at any level,
+  bold or not, in any letter case, with a note after the name:
+  `## Evidence (2 items)`, `## **Evidence**`, `## Next Actions`. A bold line
+  such as `**Evidence notes**` inside Limits opens no part. The hook, the
+  hint's scope file and the eval graders share this one rule.
+- The `answer-structure` eval grader no longer counts a lone `:` or `.` after
+  a heading as the part's content.
+
+### Limits
+
+- A field name written with a hyphen, a zero-width space, a full-width
+  underscore or bold inside it gets past the answer check and the literal
+  graders. Only the judge grader reads those spellings.
 
 ## [0.114.6] - 2026-12-18
 

@@ -242,17 +242,37 @@ export function pointerPattern(): string {
 }
 
 /**
- * A heading line of the answer, run with the flag m: a Markdown heading that
- * holds one part's name and nothing else (`## Evidence`, `### Limits:`), or the
- * part's name in bold, closed right after it (`**Evidence**`, `**Summary.**`,
- * then text on the same line). Nothing else opens a part: a bold line such as
- * `**Evidence notes**` inside Limits is text of Limits. One capture group, the
- * part's name. `parts` defaults to every part of the scope.
+ * A heading line of the answer, run with the flag m. One rule for the hook,
+ * this file and both grader scripts, written into the scope file as a
+ * template (`{names}` stands for the part names) and built out for every part.
+ *
+ *   - A Markdown heading at any level, 1 to 6, that holds a part's name, bold
+ *     or not, and at most a note after it: `## Evidence`, `##### Limits:`,
+ *     `## **Evidence**`, `## Evidence (2 items)`, `## Evidence — 3 facts`,
+ *     `## Summary: the address`. The whole line is the heading.
+ *   - A part's name in bold, closed right after the name, a note in brackets
+ *     or a `.` or `:`: `**Evidence**`, `**Summary.** text`, `**Evidence (2
+ *     items).**`. Text after it on the line is the part's content.
+ *   - Any letter case: `## Next Actions`, `**EVIDENCE**`.
+ *
+ * Nothing else opens a part: a bold line such as `**Evidence notes**` inside
+ * Limits is text of Limits, and so is `## Evidence notes`. The pattern
+ * consumes the heading's own marks, so what follows is content. One capture
+ * group: the part's name as written.
  */
+export const HEADING_TEMPLATE =
+  '^(?:#{1,6}[ \\t]+(?:\\*\\*)?|\\*\\*)({names})' +
+  '(?:(?<=^#[^\\n]*)(?:\\*\\*)?[ \\t]*(?:[.:]?[ \\t]*\\([^)\\n]*\\)|:[^\\n]*|[ \\t]+[—–-][ \\t][^\\n]*|[.:])?[ \\t]*(?:\\*\\*)?[ \\t]*[.:]?[ \\t]*$' +
+  '|(?<=^\\*\\*[^\\n]*)[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[.:]?[ \\t]*\\*\\*[ \\t]*[.:]?)'
+
+/** A part's name in any letter case, its space any run of blanks. */
+function caseless(name: string): string {
+  return Array.from(name, (char) => (/[A-Za-z]/.test(char) ? `[${char.toLowerCase()}${char.toUpperCase()}]` : char === ' ' ? '[ \\t]+' : char)).join('')
+}
+
+/** The heading pattern of the given parts (every part by default): HEADING_TEMPLATE built out. */
 export function headingPattern(parts: readonly string[] = ANSWER_SCOPE_PARTS): string {
-  const names = `(?:${parts.join('|')})`
-  const end = '[ \\t]*[.:]?'
-  return `^(?:#{1,4}[ \\t]+(?=${names}${end}[ \\t]*$)|\\*\\*(?=${names}${end}\\*\\*))(${names})`
+  return HEADING_TEMPLATE.replace('{names}', parts.map(caseless).join('|'))
 }
 
 /** The start of an Evidence item: its bullet (a dash, a star, a plus or a number), then the pointer. */
@@ -330,6 +350,7 @@ export function answerScopeText(): string {
     none_word: NONE_WORD,
     pointer: pointerPattern(),
     pointer_item_start: POINTER_ITEM_START,
+    heading_template: HEADING_TEMPLATE,
     heading: headingPattern(),
     evidence_heading: headingPattern(['Evidence']),
     no_words: NO_WORDS,

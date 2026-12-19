@@ -33,6 +33,7 @@ import { parse } from 'yaml'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
 const hook = require('../plugin/hooks/answer-format.cjs')
+const answerParse = require('../plugin/hooks/answer-parse.cjs')
 
 export const SCOPE = hook.SCOPE
 export const CHECKED_TOOLS = SCOPE.checked_tools
@@ -40,27 +41,30 @@ export const MOCKS_DIR = join('plugin', 'evals', 'mocks', 'chain-insights')
 
 /**
  * A part starts only at a heading line of the fixed set, the hook's own rule
- * (scope.heading): `## Evidence` alone on its line, or `**Evidence**` /
- * `**Evidence.**` in bold. A bold line such as **Evidence notes** opens no part.
+ * built from the scope's one template (answer-parse.cjs headingOf): any
+ * heading level, bold inside or not, a note after the name (`## Evidence (2
+ * items)`), any letter case, or the name in bold (`**Evidence**`,
+ * `**Summary.**`). A bold line such as **Evidence notes** opens no part. The
+ * pattern consumes the heading's own marks: what follows is content.
  */
-const PARTS_GROUP = `(?:${SCOPE.parts.join('|')})`
 export function headingOf(name) {
-  return SCOPE.heading.split(PARTS_GROUP).join(`(?:${name})`)
+  return answerParse.headingOf([name])
 }
-const HEADING_END = '(?:[ \\t]*[.:])?(?:\\*\\*)?'
 const ANY_PART = SCOPE.heading.replace(/^\^/, '')
+/** Content: a line with a letter or a digit, never a lone `:` or `.`. */
+const CONTENT = '[^\\n]*[A-Za-z0-9][^\\n]*'
 /** A pointer, the hook's own form from the scope file: one backticked token. */
 const POINTER = `(?:${SCOPE.pointer})`
 
 /** A part's heading and something under it: on the heading's line, or on the next line that is no heading. */
 function partWithContent(name) {
-  return `${headingOf(name)}${HEADING_END}(?:[ \\t]*[^\\s*][^\\n]*|[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?!${ANY_PART})\\S[^\\n]*)`
+  return `${headingOf(name)}(?:${CONTENT}|[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?!${ANY_PART})${CONTENT})`
 }
 
 /** The Evidence heading and its first item: the pointer right after the bullet, or the word for none. */
 function evidenceWithPointer() {
   const item = `(?:${SCOPE.pointer_item_start}${POINTER}|[ \\t]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b)`
-  return `${headingOf('Evidence')}${HEADING_END}(?:[ \\t]*${SCOPE.none_word}\\b|[^\\n]*\\n(?:[ \\t]*\\n)*${item})`
+  return `${headingOf('Evidence')}(?:[ \\t]*${SCOPE.none_word}\\b|[^\\n]*\\n(?:[ \\t]*\\n)*${item})`
 }
 
 /** A whole number above `max`, as a pattern: more digits, or as many and larger. */

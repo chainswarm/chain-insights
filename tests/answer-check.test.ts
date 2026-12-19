@@ -21,13 +21,16 @@ type Call = { tool: string; reply: Reply | null }
 const require = createRequire(import.meta.url)
 const parse = require('../plugin/hooks/answer-parse.cjs') as {
   partsOf: (answer: string) => Array<{ name: string; text: string }>
+  headingOf: (names: string[]) => string
   fieldNameSource: (name: string) => string
 }
 const format = require('../plugin/hooks/answer-format.cjs') as {
+  SCOPE: { parts: string[]; heading: string; evidence_heading: string }
   CHECKED_TOOLS: string[]
   RISK_TOOLS: string[]
-  formatProblems: (answer: string, calls: Call[], options?: { evidenceMax?: number }) => string[]
+  formatProblems: (answer: string, calls: Call[], options?: { evidenceMax?: number; question?: string }) => string[]
   lastTurnReplies: (path: string) => Call[]
+  lastQuestion: (path: string) => string
   evidenceMaxOf: (env: Record<string, string | undefined>) => number
   reportsFindings: (reply: unknown) => boolean
   verdictOf: (tool: string, reply: unknown) => { word: string; set_by: string | null } | null
@@ -245,11 +248,53 @@ describe('field names: only inside an Evidence pointer, however they are written
     expect(format.formatProblems(withEvidence(item), calls).join(' ')).toContain(`field_name_in_words: ${field}`)
   })
 
-  it('a bold line such as **Evidence notes** inside Limits opens no part, so a pointer there is words', () => {
-    const limits = '- None of the parts was cut.\n\n**Evidence notes**\n- `aml_address_risk: counterparties_read` all read'
-    const text = withEvidence('- `aml_address_risk: risk.model_word` The model gave low (predicted).', limits)
-    expect(parse.partsOf(text).map((part) => part.name)).toEqual(['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'])
-    expect(format.formatProblems(text, calls).join(' ')).toContain('field_name_in_words: counterparties_read')
+  it('a bold line such as **Evidence notes** inside Limits opens no part, so a pointer there is words', async () => {
+    const pointerLike = withEvidence('- `aml_address_risk: risk.model_word` The model gave low (predicted).', '- None of the parts was cut.\n\n**Evidence notes**\n- `aml_address_risk: counterparties_read` all read')
+    expect(parse.partsOf(pointerLike).map((part) => part.name)).toEqual(['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'])
+    // The plain-language grader refuses the backticked name there; the hook leaves code to it.
+    const { LITERAL_GRADERS, fieldWords, outsidePointers } = await import('../scripts/claim-graders.mjs')
+    const plain = LITERAL_GRADERS.find((entry: { name: string }) => entry.name === 'plain-language') as { words: string }
+    expect(new RegExp(outsidePointers(fieldWords(plain.words)), 'm').test(pointerLike)).toBe(true)
+    const inWords = withEvidence('- `aml_address_risk: risk.model_word` The model gave low (predicted).', '- None of the parts was cut.\n\n**Evidence notes**\n- counterparties_read: all read')
+    expect(format.formatProblems(inWords, calls).join(' ')).toContain('field_name_in_words: counterparties_read')
+  })
+
+  describe('what the user asked for is no finding', () => {
+    const TX = v2('aml_transaction_risk', true, { body: { word: { scale: 'risk', value: 'low', set_by: 'rules' }, tx_hash: '0x1', block_height: 7, last_seen_timestamp: 1 } })
+    const txCalls = after(TX, 'aml_transaction_risk')
+    const full = (summary: string, next = 'None.') =>
+      `## Summary\n${summary}\n\n## Verdict\nlow, set by the rules\n\n## Evidence\n- \`aml_transaction_risk: body.word\` The rules gave low (proven).\n\n## Limits\nNone.\n\n## Next actions\n${next}`
+
+    it('passes a query the user asked to see, in a fenced code block', () => {
+      const text = full('Here is the query you asked for:\n\n```\nUSE chain MATCH (t:Transaction {tx_hash: $tx}) RETURN t.block_height\n```')
+      expect(format.formatProblems(text, txCalls)).toEqual([])
+    })
+
+    it('passes a field name in inline code', () => {
+      expect(format.formatProblems(full('The `tx_hash` and `block_height` you asked for are in the call.'), txCalls)).toEqual([])
+    })
+
+    it('passes a field the user asked about by name, in any spelling', () => {
+      const question = 'What does last_seen_timestamp say for this transaction?'
+      expect(format.formatProblems(full('Its last_seen_timestamp is 2026-12-01 10:00 UTC.'), txCalls, { question })).toEqual([])
+      expect(format.formatProblems(full('Its Last\\_Seen\\_Timestamp is 2026-12-01 10:00 UTC.'), txCalls, { question })).toEqual([])
+      // Without the question, the same answer is sent back.
+      expect(format.formatProblems(full('Its last_seen_timestamp is 2026-12-01 10:00 UTC.'), txCalls).join(' ')).toContain('field_name_in_words: last_seen_timestamp')
+    })
+
+    it('passes a next step that names an argument', () => {
+      expect(format.formatProblems(full('The transaction is low risk.', '- aml_transaction_risk with tx_hash 0x2 for the next payment'), txCalls)).toEqual([])
+    })
+
+    it('still sends back a field name in the Summary\'s words', () => {
+      expect(format.formatProblems(full('Its block_height is 7.'), txCalls).join(' ')).toContain('field_name_in_words: block_height')
+    })
+
+    it('reads the user\'s question of the last turn from the transcript', () => {
+      const path = transcript([{ name: `${MCP}aml_transaction_risk`, reply: TX }])
+      expect(format.lastQuestion(path)).toBe(`Who is ${ADDRESS}?`)
+      expect(format.lastQuestion('/nonexistent/transcript.jsonl')).toBe('')
+    })
   })
 
   it.each([
@@ -258,12 +303,29 @@ describe('field names: only inside an Evidence pointer, however they are written
     ['**Evidence**', 'Evidence'],
     ['**Summary.** One line.', 'Summary'],
     ['**Next actions**: None.', 'Next actions'],
+    ['## Evidence (2 items)', 'Evidence'],
+    ['## **Evidence**', 'Evidence'],
+    ['##### Evidence', 'Evidence'],
+    ['###### Limits', 'Limits'],
+    ['## Next Actions', 'Next actions'],
+    ['**EVIDENCE**', 'Evidence'],
+    ['## Summary: the address in one line', 'Summary'],
+    ['## Evidence — 3 facts', 'Evidence'],
+    ['**Evidence (2 items).**', 'Evidence'],
   ])('reads the heading line %s', (line, name) => {
     expect(parse.partsOf(`${line}\nx`).map((part) => part.name)).toEqual([name])
   })
 
-  it.each(['**Evidence notes**', '## Evidence notes', '**Summary of the trail**', '## Limits of this read'])('reads %s as no heading', (line) => {
+  it.each(['**Evidence notes**', '## Evidence notes', '**Summary of the trail**', '## Limits of this read', '####### Evidence', 'Evidence'])('reads %s as no heading', (line) => {
     expect(parse.partsOf(`${line}\nx`)).toEqual([])
+  })
+
+  it('one heading rule: the hook builds the scope\'s heading from its template, and both grader scripts read it', () => {
+    expect(parse.headingOf([...format.SCOPE.parts])).toBe(format.SCOPE.heading)
+    expect(parse.headingOf(['Evidence'])).toBe(format.SCOPE.evidence_heading)
+    const graders = readFileSync(join(root, 'scripts', 'claim-graders.mjs'), 'utf8') + readFileSync(join(root, 'scripts', 'structure-graders.mjs'), 'utf8')
+    // No script keeps a heading pattern of its own.
+    expect(graders).not.toMatch(/#\{1,\d\}/)
   })
 
   it('one pattern for a grader: any case and an escaped underscore, never inside a longer name', () => {

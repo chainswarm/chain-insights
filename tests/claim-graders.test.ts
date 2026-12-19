@@ -5,7 +5,7 @@
 // over CLAIM_JUDGE_SET. A field name is a literal token: a regex refuses it
 // everywhere but inside the pointer that starts an Evidence item.
 import { describe, expect, it } from 'vitest'
-import { JUDGE_GRADERS, LITERAL_GRADERS, claimGraders, outsidePointers, wantedGrader } from '../scripts/claim-graders.mjs'
+import { JUDGE_GRADERS, LITERAL_GRADERS, claimGraders, fieldWords, outsidePointers, wantedGrader } from '../scripts/claim-graders.mjs'
 import { CLAIM_JUDGE_SET } from '../scripts/claim-judge-check.mjs'
 
 const root = process.cwd()
@@ -92,5 +92,51 @@ describe('plain language: a field name stands only in the pointer that starts an
   it('fails a field name in plain words anywhere: the control sentences of the review', () => {
     expect(plain.test(answer('- `graph_query row 1` A fact.', ' The rules_word is low.'))).toBe(true)
     expect(columns.test(answer('- `graph_query row 1` A fact.', ' The from_address paid.'))).toBe(true)
+  })
+})
+
+describe('a rewrite of the literal graders never makes one weaker', () => {
+  type Literal = (typeof LITERAL_GRADERS)[number] & { around?: string }
+  /** The pattern as it stood before field names took every spelling: the table's words as written. */
+  const legacy = (entry: Literal) => new RegExp((entry.around ?? '{claim}').replace('{claim}', outsidePointers(entry.words)), 'm')
+  const entryOf = (grader: { name: string; pattern: string }) =>
+    (LITERAL_GRADERS as Literal[]).find((entry) => entry.name === grader.name && grader.pattern.includes(fieldWords(entry.words)))
+  /** Probe answers for one table entry: each field name bare, inside a longer column, plural, in code, after a letter. */
+  function probes(entry: Literal): string[] {
+    const names = entry.words.split('|').filter((word) => /^[A-Za-z0-9]*_[A-Za-z0-9_]*$/.test(word))
+    const sentences = names.flatMap((name) => [
+      `The ${name} column says 1.`,
+      `The to_${name} column says 1.`,
+      `The ${name}s are 3.`,
+      `Use \`${name}\` here.`,
+      `The x${name} reads.`,
+      `The ${name.toUpperCase()} column says 1.`,
+      `The ${name.replace(/_/g, '\\_')} column says 1.`,
+    ])
+    return [...sentences, 'The VICTIM lost 3 tokens.', 'Its .kinds map is empty.', 'The `nonce` is 4.'].map(
+      (sentence) => `ANSWER\n**Summary.** ${sentence}\n\n**Evidence.**\n- \`graph_query row 1\` A fact.\n\n**Limits.**\n- None.\n\n**Next actions.**\n- None.\n`
+    )
+  }
+
+  it('the case judgement-is-victim-and-how catches a column that holds a field name: to_malicious_claims', () => {
+    const item = claimGraders(root).find((entry) => entry.case === 'judgement-is-victim-and-how' && entry.grader.type === 'regex')
+    expect(item).toBeDefined()
+    expect(new RegExp(item!.grader.pattern, item!.grader.flags).test('The to_malicious_claims column says 1.')).toBe(true)
+  })
+
+  it('for every case, every probe the old pattern caught is caught by the case\'s pattern', () => {
+    const literals = claimGraders(root).filter((item) => item.grader.type === 'regex')
+    let compared = 0
+    for (const item of literals) {
+      const entry = entryOf(item.grader)
+      expect(entry, `${item.case} ${item.grader.name}`).toBeDefined()
+      const before = legacy(entry!)
+      const now = new RegExp(item.grader.pattern, item.grader.flags)
+      for (const probe of probes(entry!)) {
+        if (before.test(probe)) expect(now.test(probe), `${item.case} ${item.grader.name}: ${probe.split('\n')[1]}`).toBe(true)
+        compared += 1
+      }
+    }
+    expect(compared).toBeGreaterThan(300)
   })
 })

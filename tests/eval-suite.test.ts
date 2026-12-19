@@ -185,6 +185,7 @@ describe('the plugin eval suite (plugin/evals)', () => {
       ['a pointer with a top-level field', full('- `aml_address_risk: model` The model reads it low.')],
       ['the word for none', full('None.')],
       ['bold headings with text beside them', '**Summary** One line.\n\n**Evidence**\n1. `graph_query row 1` A fact (proven).\n\n**Limits** None.\n\n**Next actions** None.\n'],
+      ['headings with a count, bold inside, a deep level and another case', '##### Summary\nThe address took 3 deposits.\n\n## Evidence (1 item)\n- `graph_query row 4` A deposit (proven).\n\n## **Limits**\nNone.\n\n## Next Actions\n- aml_address_risk on the sender\n'],
     ])('passes %s', (_name, text) => {
       expect(passes(text)).toBe(true)
     })
@@ -198,6 +199,11 @@ describe('the plugin eval suite (plugin/evals)', () => {
       ['a pointer at the end of the item, not right after the bullet', full('- A deposit (proven). `graph_query row 4`')],
       ['a sentence inside the backticks', full('- `aml_address_risk: the rules_word field says low` A fact.')],
       ['a short answer', 'The graph holds no token at that contract. Check it and ask again.'],
+      ['a bold part that holds only a colon', full('- `graph_query row 4` A deposit (proven).').replace('## Limits\nNone.', '**Limits**:')],
+      ['a bold part that holds only a dot', full('- `graph_query row 4` A deposit (proven).').replace('## Limits\nNone.', '**Limits.**')],
+      ['a bold part whose colon stands outside the bold, then a blank line', full('- `graph_query row 4` A deposit (proven).').replace('## Limits\nNone.', '**Limits**:\n\n')],
+      ['a part that holds only punctuation on the next line', full('- `graph_query row 4` A deposit (proven).').replace('## Limits\nNone.', '## Limits\n:')],
+      ['a bold line that is no heading in place of the Evidence', full('- `graph_query row 4` A deposit (proven).').replace('## Evidence', '**Evidence notes**')],
     ])('fails %s', (_name, text) => {
       expect(passes(text)).toBe(false)
     })
@@ -210,6 +216,8 @@ describe('the plugin eval suite (plugin/evals)', () => {
     it('fails 11 items in a row, passes 10 and the line for the rest', () => {
       const grader = evidenceBoundGrader()
       expect(fails(grader, items(11))).toBe(true)
+      // The same under a heading with a count, bold inside, or another case.
+      for (const heading of ['## Evidence (11 items)', '## **Evidence**', '#### EVIDENCE']) expect(fails(grader, items(11).replace('## Evidence', heading)), heading).toBe(true)
       expect(fails(grader, items(10).replace('\n\n## Limits', '\n- and 5 more: graph_query\n\n## Limits'))).toBe(false)
     })
 

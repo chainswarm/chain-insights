@@ -13,7 +13,9 @@
 //     with a pointer in one of the written forms (scope.pointer), at most 3
 //     next actions.
 //   - A field name of the turn's replies stands only inside such a pointer,
-//     however it is written (rules\_word, Rules_Word).
+//     however it is written (rules\_word, Rules_Word). Code (a fenced block,
+//     inline code), the Next actions and a name the user wrote in the
+//     question are no finding: the server's rule says "unless the user asks".
 //   - A part starts only at a heading line of the fixed set (scope.heading).
 //
 // Pointers are not verified here: the hook cannot see the results the proxy
@@ -22,7 +24,7 @@
 'use strict'
 const fs = require('fs')
 const SCOPE = require('./answer-scope.json')
-const { partsOf, contentOf, itemsOf, isMoreLine, unpointedEvidence, fieldNamesOutsidePointers } = require('./answer-parse.cjs')
+const { partsOf, contentOf, itemsOf, isMoreLine, unpointedEvidence, fieldNamesInWords } = require('./answer-parse.cjs')
 
 const CHECKED_TOOLS = SCOPE.checked_tools
 const RISK_TOOLS = SCOPE.risk_tools
@@ -57,6 +59,35 @@ function isUserPrompt(entry) {
   const content = entry.message.content
   if (typeof content === 'string') return true
   return Array.isArray(content) && content.some((block) => block && block.type === 'text')
+}
+
+/** The text of a user prompt entry. */
+function promptText(entry) {
+  const content = entry.message.content
+  if (typeof content === 'string') return content
+  return content.filter((block) => block && block.type === 'text').map((block) => String(block.text)).join('\n')
+}
+
+/** The user's question of the last turn: the text of the last user prompt in the transcript, or ''. Never throws. */
+function lastQuestion(transcriptPath) {
+  let lines
+  try {
+    lines = fs.readFileSync(transcriptPath, 'utf8').split('\n')
+  } catch {
+    return ''
+  }
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i].trim()
+    if (!line) continue
+    let entry
+    try {
+      entry = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (isUserPrompt(entry)) return promptText(entry)
+  }
+  return ''
 }
 
 /** The result.v2 reply in a tool result's text, or null. */
@@ -231,7 +262,7 @@ function formatProblems(answer, calls, options) {
     }
   }
   // A field name stands only inside an Evidence pointer: escaped (rules\_word) or in any case (Rules_Word) it is the same name.
-  const named = fieldNamesOutsidePointers(answer, fieldNamesOf(checked.map((call) => call.reply)))
+  const named = fieldNamesInWords(answer, fieldNamesOf(checked.map((call) => call.reply)), options && options.question)
   if (named.length > 0) {
     problems.push(`field_name_in_words: ${named.join(', ')}. A field name stands only inside the pointer that starts an Evidence item; say what it means in plain words everywhere else.`)
   }
@@ -240,4 +271,4 @@ function formatProblems(answer, calls, options) {
   return problems
 }
 
-module.exports = { CHECKED_TOOLS, RISK_TOOLS, SCOPE, evidenceMaxOf, formatChecksOn, formatProblems, lastTurnReplies, chainInsightsTool, reportsFindings, verdictOf }
+module.exports = { CHECKED_TOOLS, RISK_TOOLS, SCOPE, evidenceMaxOf, formatChecksOn, formatProblems, lastQuestion, lastTurnReplies, chainInsightsTool, reportsFindings, verdictOf }
