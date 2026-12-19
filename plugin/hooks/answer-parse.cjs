@@ -35,11 +35,22 @@ const POINTER_AT_START = new RegExp(`${SCOPE.pointer_item_start}(${SCOPE.pointer
 const MORE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*(?:\*\*)?and\s+[\d,.]+\s+more\b/i
 const NONE_LINE = new RegExp(`^[\\s*.:-]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b`)
 
-/** The parts of an answer: each heading in order, with the text under it. */
+/** The spans [start, end) of every closed fenced block (``` or ~~~): its fence lines and what they hold. A fence that never closes is no block. */
+function closedFences(text) {
+  const spans = []
+  for (const match of String(text).matchAll(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm)) spans.push([match.index, match.index + match[0].length])
+  return spans
+}
+
+/** The parts of an answer: each heading in order, with the text under it. A heading inside a closed fenced block opens no part. */
 function partsOf(answer) {
   const text = String(answer)
+  const fences = closedFences(text)
   const found = []
-  for (const match of text.matchAll(HEADING)) found.push({ name: partNamed(match[1]), start: match.index, headingEnd: match.index + match[0].length })
+  for (const match of text.matchAll(HEADING)) {
+    if (fences.some(([start, end]) => match.index >= start && match.index < end)) continue
+    found.push({ name: partNamed(match[1]), start: match.index, headingEnd: match.index + match[0].length })
+  }
   return found.map((part, index) => {
     const end = index + 1 < found.length ? found[index + 1].start : text.length
     return { name: part.name, text: text.slice(part.headingEnd, end) }
@@ -108,23 +119,41 @@ function fieldNameSource(name) {
 
 /**
  * The field names that stand in the answer's words: each name (one with an
- * underscore) found in its prose. Never a finding:
- *   - code: a fenced block or inline code, the pointer that starts an
- *     Evidence item included (a query the user asked to see is code);
- *   - the Next actions part, which names tools and their arguments;
+ * underscore) found in its prose. Inline code is words, as the graders read
+ * it. Never a finding:
+ *   - the pointer that starts an Evidence item;
+ *   - a closed fenced block (a query the user asked to see); a fence that
+ *     never closes exempts nothing;
+ *   - under Next actions, an argument name of a call (`argumentNames`), never
+ *     a result field;
  *   - a name the user wrote in the turn's question (`question`), in any
  *     spelling: the answer may say what the user asked about.
  */
-function fieldNamesInWords(answer, names, question) {
-  let words = String(answer)
-  for (const part of partsOf(words).filter((item) => item.name === 'Next actions')) words = words.replace(part.text, '\n')
-  words = words.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))/gm, '').replace(/`[^`\n]*`/g, '')
-  const asked = String(question || '')
+function fieldNamesInWords(answer, names, options) {
+  const question = String((options && options.question) || '')
+  const argumentNames = new Set((options && options.argumentNames) || [])
+  const text = String(answer)
+  let words = text
+  for (const [start, end] of closedFences(text).reverse()) words = words.slice(0, start) + words.slice(end)
+  let next = ''
+  for (const part of partsOf(words)) {
+    if (part.name === 'Next actions') {
+      next += part.text
+      words = words.replace(part.text, '\n')
+    } else if (part.name === 'Evidence') {
+      const cleared = part.text.split('\n').map((line) => {
+        const pointer = BULLET.test(line) ? pointerOf(line) : null
+        return pointer === null ? line : line.replace(pointer, '')
+      }).join('\n')
+      words = words.replace(part.text, cleared)
+    }
+  }
   return [...new Set(names)].filter((name) => {
     if (!String(name).includes('_')) return false
     const pattern = new RegExp(fieldNameSource(name))
-    return pattern.test(words) && !pattern.test(asked)
+    if (pattern.test(question)) return false
+    return pattern.test(words) || (pattern.test(next) && !argumentNames.has(name))
   })
 }
 
-module.exports = { headingOf, partsOf, contentOf, itemsOf, pointerOf, isMoreLine, isNone, unpointedEvidence, fieldNameBody, fieldNameSource, fieldNamesInWords }
+module.exports = { closedFences, headingOf, partsOf, contentOf, itemsOf, pointerOf, isMoreLine, isNone, unpointedEvidence, fieldNameBody, fieldNameSource, fieldNamesInWords }

@@ -37,17 +37,20 @@ All notable changes to Chain Insights are recorded here.
 - When the server explains only some columns, every other row key is still a
   column: meaning `unknown`, `source: rows`.
 - The plugin's answer check reads a field name however it is written:
-  `Rules_Word` and `rules\_word` are `rules_word`. A field name of the turn's
-  replies in the answer's words is sent back for plain words. Code (a fenced
-  block or inline code), the Next actions and a name the user wrote in the
-  question are not: the user may ask to see a query or a field.
+  `Rules_Word` and `rules\_word` are `rules_word`, and inline code is words.
+  A field name of the turn's replies in the answer's words is sent back for
+  plain words. Not sent back: the pointer that starts an Evidence item, a
+  closed fenced block (a query the user asked to see), an argument name of a
+  call under Next actions, and a name the user wrote in the question.
 - The eval graders that refuse a field name read it the same way, and still
   find it inside a longer column name such as `to_malicious_claims`.
 - A part of an answer starts at a heading of the five parts at any level,
   bold or not, in any letter case, with a note after the name:
-  `## Evidence (2 items)`, `## **Evidence**`, `## Next Actions`. A bold line
-  such as `**Evidence notes**` inside Limits opens no part. The hook, the
-  hint's scope file and the eval graders share this one rule.
+  `## Evidence (2 items)`, `## **Evidence**`, `## Next Actions`. A note after
+  `:` or a dash is the part's content: `## Limits: None`. A bold line such
+  as `**Evidence notes**` inside Limits opens no part. The hook, the hint's
+  scope file and the eval graders share this one rule. The answer check also
+  skips a heading inside a closed fenced block; the graders do not.
 - The `answer-structure` eval grader no longer counts a lone `:` or `.` after
   a heading as the part's content.
 

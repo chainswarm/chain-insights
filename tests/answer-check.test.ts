@@ -17,10 +17,11 @@ import { keepGraphDraft, readGraphReply, settleGraphReply } from '../src/mcp/res
 import { fitRecording, rawRecordings } from './helpers/recorded-replies.js'
 
 type Reply = Record<string, unknown>
-type Call = { tool: string; reply: Reply | null }
+type Call = { tool: string; reply: Reply | null; arguments?: Record<string, unknown> }
 const require = createRequire(import.meta.url)
 const parse = require('../plugin/hooks/answer-parse.cjs') as {
   partsOf: (answer: string) => Array<{ name: string; text: string }>
+  contentOf: (text: string) => string
   headingOf: (names: string[]) => string
   fieldNameSource: (name: string) => string
 }
@@ -51,7 +52,7 @@ const RISK_HIGH = v2('aml_address_risk', true, { body: { word: { scale: 'risk', 
 const RISK_UNSCORED = v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'none', set_by: null } } })
 
 /** A transcript of one turn: the user's prompt, the calls with their replies, the answer. */
-function transcript(calls: Array<{ name: string; reply?: Reply | string }>, answer = 'x'): string {
+function transcript(calls: Array<{ name: string; reply?: Reply | string; input?: Record<string, unknown> }>, answer = 'x'): string {
   const path = join(mkdtempSync(join(tmpdir(), 'cia-format-')), 'session.jsonl')
   const lines: unknown[] = [
     { type: 'user', message: { content: [{ type: 'text', text: 'an earlier question' }] } },
@@ -59,7 +60,7 @@ function transcript(calls: Array<{ name: string; reply?: Reply | string }>, answ
     { type: 'user', message: { content: [{ type: 'text', text: `Who is ${ADDRESS}?` }] } },
   ]
   calls.forEach((call, index) => {
-    lines.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${index}`, name: call.name, input: {} }] } })
+    lines.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${index}`, name: call.name, input: call.input ?? {} }] } })
     const text = typeof call.reply === 'string' ? call.reply : JSON.stringify(call.reply ?? { words: 'a text' }, null, 2)
     lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${index}`, content: [{ type: 'text', text }] }] } })
   })
@@ -261,7 +262,8 @@ describe('field names: only inside an Evidence pointer, however they are written
 
   describe('what the user asked for is no finding', () => {
     const TX = v2('aml_transaction_risk', true, { body: { word: { scale: 'risk', value: 'low', set_by: 'rules' }, tx_hash: '0x1', block_height: 7, last_seen_timestamp: 1 } })
-    const txCalls = after(TX, 'aml_transaction_risk')
+    // The turn's call, with its arguments as the transcript holds them.
+    const txCalls: Call[] = [{ tool: 'aml_transaction_risk', reply: TX, arguments: { network: 'robinhood', tx_hash: '0x1' } }]
     const full = (summary: string, next = 'None.') =>
       `## Summary\n${summary}\n\n## Verdict\nlow, set by the rules\n\n## Evidence\n- \`aml_transaction_risk: body.word\` The rules gave low (proven).\n\n## Limits\nNone.\n\n## Next actions\n${next}`
 
@@ -270,8 +272,12 @@ describe('field names: only inside an Evidence pointer, however they are written
       expect(format.formatProblems(text, txCalls)).toEqual([])
     })
 
-    it('passes a field name in inline code', () => {
-      expect(format.formatProblems(full('The `tx_hash` and `block_height` you asked for are in the call.'), txCalls)).toEqual([])
+    it('sends back a field name in inline code: backticks are words, as the graders read them', () => {
+      expect(format.formatProblems(full('The `block_height` is 7.'), txCalls).join(' ')).toContain('field_name_in_words: block_height')
+    })
+
+    it('a fence that never closes exempts nothing after it', () => {
+      expect(format.formatProblems(full('Here is the query:\n\n```\nUSE chain MATCH (t) RETURN t\n\nIts block_height is 7.'), txCalls).join(' ')).toContain('field_name_in_words: block_height')
     })
 
     it('passes a field the user asked about by name, in any spelling', () => {
@@ -282,12 +288,21 @@ describe('field names: only inside an Evidence pointer, however they are written
       expect(format.formatProblems(full('Its last_seen_timestamp is 2026-12-01 10:00 UTC.'), txCalls).join(' ')).toContain('field_name_in_words: last_seen_timestamp')
     })
 
-    it('passes a next step that names an argument', () => {
+    it('passes a next step that names an argument of a call', () => {
       expect(format.formatProblems(full('The transaction is low risk.', '- aml_transaction_risk with tx_hash 0x2 for the next payment'), txCalls)).toEqual([])
+    })
+
+    it('sends back result fields under Next actions: only argument names are exempt there', () => {
+      expect(format.formatProblems(full('The transaction is low risk.', '- aml_transaction_risk with block_height=7, last_seen_timestamp=1'), txCalls).join(' ')).toContain('field_name_in_words: block_height, last_seen_timestamp')
     })
 
     it('still sends back a field name in the Summary\'s words', () => {
       expect(format.formatProblems(full('Its block_height is 7.'), txCalls).join(' ')).toContain('field_name_in_words: block_height')
+    })
+
+    it('reads the arguments of each call of the turn from the transcript', () => {
+      const path = transcript([{ name: `${MCP}aml_transaction_risk`, reply: TX, input: { network: 'robinhood', tx_hash: '0x1' } }])
+      expect(format.lastTurnReplies(path)[0]).toMatchObject({ tool: 'aml_transaction_risk', arguments: { tx_hash: '0x1' } })
     })
 
     it('reads the user\'s question of the last turn from the transcript', () => {
@@ -314,6 +329,30 @@ describe('field names: only inside an Evidence pointer, however they are written
     ['**Evidence (2 items).**', 'Evidence'],
   ])('reads the heading line %s', (line, name) => {
     expect(parse.partsOf(`${line}\nx`).map((part) => part.name)).toEqual([name])
+  })
+
+  it.each([
+    ['## Limits: None', 'Limits', 'None'],
+    ['## Summary: the address took 3 deposits', 'Summary', 'the address took 3 deposits'],
+    ['## Evidence — 3 facts', 'Evidence', '3 facts'],
+    ['## Evidence (2 items)', 'Evidence', ''],
+  ])('keeps the note after a heading as its content: %s', (line, name, content) => {
+    const parts = parse.partsOf(`${line}\n`)
+    expect(parts.map((part) => part.name)).toEqual([name])
+    expect(parse.contentOf(parts[0]!.text)).toBe(content)
+  })
+
+  it('a note after the heading is content: the hook and the structure grader both pass ## Limits: None', async () => {
+    const text = `## Summary: ${ADDRESS} took 3 deposits.\n\n## Evidence\n- \`graph_query row 1\` A deposit (proven).\n\n## Limits: None\n\n## Next actions: None`
+    expect(format.formatProblems(text, after(FOUND))).toEqual([])
+    const { answerStructureGrader } = await import('../scripts/structure-graders.mjs')
+    const grader = answerStructureGrader()
+    expect(new RegExp(grader.pattern, grader.flags).test(text)).toBe(true)
+  })
+
+  it('a heading line inside a closed fenced block opens no part', () => {
+    const text = '## Summary\nAn earlier answer, quoted:\n\n```\n## Evidence\n- old\n```\n\n## Limits\nNone.'
+    expect(parse.partsOf(text).map((part) => part.name)).toEqual(['Summary', 'Limits'])
   })
 
   it.each(['**Evidence notes**', '## Evidence notes', '**Summary of the trail**', '## Limits of this read', '####### Evidence', 'Evidence'])('reads %s as no heading', (line) => {
@@ -436,3 +475,27 @@ function nullLine(): string {
   writeFileSync(path, `${JSON.stringify({ type: 'user', message: { content: 'hello' } })}\nnull\n`)
   return path
 }
+
+describe('the hook and the literal graders agree on field names in an answer\'s words', () => {
+  const REPLY = v2('aml_address_risk', true, {
+    body: { word: { scale: 'risk', value: 'low', set_by: 'rules' }, risk: { rules_word: 'low', model_word: 'low' }, exposure: { counterparties_read: 3, with_risk: [] } },
+  })
+  const calls: Call[] = [{ tool: 'aml_address_risk', reply: REPLY, arguments: { network: 'robinhood', address: ADDRESS } }]
+  const answerWith = (summary: string, evidence = '- `aml_address_risk: risk.rules_word` The rules gave low (proven).', next = 'None.') =>
+    `## Summary\n${summary}\n\n## Verdict\nlow, set by the rules\n\n## Evidence\n${evidence}\n\n## Limits\nNone.\n\n## Next actions\n${next}`
+
+  it.each<[string, string, boolean]>([
+    ['the reviewer\'s probe: names in inline code', answerWith('The `rules_word` is low and the `model_word` is low.'), true],
+    ['a name in plain words', answerWith('The rules_word is low.'), true],
+    ['an escaped, capitalised name', answerWith('The Rules\\_Word is low.'), true],
+    ['a name in a fence that never closes', answerWith('Query:\n```\nMATCH (a) RETURN a.rules_word'), true],
+    ['result fields under Next actions', answerWith('The address is low risk.', undefined, '- aml_address_risk with rules_word=low, model_word=low'), true],
+    ['plain words only', answerWith('The rules and the model both read the address as low risk.'), false],
+    ['a name only in the pointer that starts an Evidence item', answerWith('The address is low risk.', '- `aml_address_risk: risk.model_word` The model gave low (predicted).'), false],
+  ])('%s', async (_name, text, refused) => {
+    const { LITERAL_GRADERS, fieldWords, outsidePointers } = await import('../scripts/claim-graders.mjs')
+    const plain = LITERAL_GRADERS.find((entry: { name: string }) => entry.name === 'plain-language') as { words: string }
+    expect(new RegExp(outsidePointers(fieldWords(plain.words)), 'm').test(text), 'grader').toBe(refused)
+    expect(format.formatProblems(text, calls).some((problem) => problem.startsWith('field_name_in_words')), 'hook').toBe(refused)
+  })
+})

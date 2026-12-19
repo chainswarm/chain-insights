@@ -13,9 +13,10 @@
 //     with a pointer in one of the written forms (scope.pointer), at most 3
 //     next actions.
 //   - A field name of the turn's replies stands only inside such a pointer,
-//     however it is written (rules\_word, Rules_Word). Code (a fenced block,
-//     inline code), the Next actions and a name the user wrote in the
-//     question are no finding: the server's rule says "unless the user asks".
+//     however it is written (rules\_word, Rules_Word); inline code is words.
+//     A closed fenced block, an argument name under Next actions and a name
+//     the user wrote in the question are no finding: the server's rule says
+//     "unless the user asks".
 //   - A part starts only at a heading line of the fixed set (scope.heading).
 //
 // Pointers are not verified here: the hook cannot see the results the proxy
@@ -135,7 +136,7 @@ function lastTurnReplies(transcriptPath) {
       if (entry.type === 'assistant' && block.type === 'tool_use') {
         const tool = chainInsightsTool(block.name)
         if (tool) {
-          const call = { tool, reply: null }
+          const call = { tool, reply: null, arguments: isObject(block.input) ? block.input : {} }
           calls.push(call)
           if (block.id) byId.set(block.id, call)
         }
@@ -210,6 +211,31 @@ function fieldNamesOf(replies) {
   return [...names]
 }
 
+/**
+ * The argument names of the turn: the keys of each call's arguments, and of
+ * every `arguments` object in the replies (a suggested next call). A next
+ * action may name these; a result field it may not.
+ */
+function argumentNamesOf(calls) {
+  const names = new Set()
+  const stack = []
+  for (const call of calls) {
+    if (isObject(call.arguments)) for (const key of Object.keys(call.arguments)) names.add(key)
+    if (isObject(call.reply)) stack.push(call.reply)
+  }
+  let seen = 0
+  while (stack.length > 0 && seen < 20000) {
+    const node = stack.pop()
+    seen += 1
+    for (const [key, child] of Object.entries(node)) {
+      if (key === 'arguments' && isObject(child)) for (const name of Object.keys(child)) names.add(name)
+      if (Array.isArray(child)) for (const item of child) if (isObject(item)) stack.push(item)
+      if (isObject(child)) stack.push(child)
+    }
+  }
+  return [...names]
+}
+
 function listItems(text) {
   return itemsOf(text).filter((line) => !isMoreLine(line)).length
 }
@@ -262,7 +288,10 @@ function formatProblems(answer, calls, options) {
     }
   }
   // A field name stands only inside an Evidence pointer: escaped (rules\_word) or in any case (Rules_Word) it is the same name.
-  const named = fieldNamesInWords(answer, fieldNamesOf(checked.map((call) => call.reply)), options && options.question)
+  const named = fieldNamesInWords(answer, fieldNamesOf(checked.map((call) => call.reply)), {
+    question: options && options.question,
+    argumentNames: argumentNamesOf(checked),
+  })
   if (named.length > 0) {
     problems.push(`field_name_in_words: ${named.join(', ')}. A field name stands only inside the pointer that starts an Evidence item; say what it means in plain words everywhere else.`)
   }

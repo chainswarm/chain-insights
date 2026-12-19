@@ -249,7 +249,8 @@ export function pointerPattern(): string {
  *   - A Markdown heading at any level, 1 to 6, that holds a part's name, bold
  *     or not, and at most a note after it: `## Evidence`, `##### Limits:`,
  *     `## **Evidence**`, `## Evidence (2 items)`, `## Evidence — 3 facts`,
- *     `## Summary: the address`. The whole line is the heading.
+ *     `## Summary: the address`. A count in brackets is part of the heading;
+ *     a note after `:` or a dash is the part's content (`## Limits: None`).
  *   - A part's name in bold, closed right after the name, a note in brackets
  *     or a `.` or `:`: `**Evidence**`, `**Summary.** text`, `**Evidence (2
  *     items).**`. Text after it on the line is the part's content.
@@ -262,7 +263,8 @@ export function pointerPattern(): string {
  */
 export const HEADING_TEMPLATE =
   '^(?:#{1,6}[ \\t]+(?:\\*\\*)?|\\*\\*)({names})' +
-  '(?:(?<=^#[^\\n]*)(?:\\*\\*)?[ \\t]*(?:[.:]?[ \\t]*\\([^)\\n]*\\)|:[^\\n]*|[ \\t]+[—–-][ \\t][^\\n]*|[.:])?[ \\t]*(?:\\*\\*)?[ \\t]*[.:]?[ \\t]*$' +
+  '(?:(?<=^#[^\\n]*)(?:\\*\\*)?[ \\t]*(?:[.:]?[ \\t]*\\([^)\\n]*\\))?[ \\t]*(?:\\*\\*)?' +
+  '(?:[ \\t]*[.:]?[ \\t]*(?:\\*\\*)?[ \\t]*$|[ \\t]*:[ \\t]*(?=\\S)|[ \\t]+[—–-][ \\t]+(?=\\S))' +
   '|(?<=^\\*\\*[^\\n]*)[ \\t]*(?:\\([^)\\n]*\\))?[ \\t]*[.:]?[ \\t]*\\*\\*[ \\t]*[.:]?)'
 
 /** A part's name in any letter case, its space any run of blanks. */
