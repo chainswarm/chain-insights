@@ -1,0 +1,19 @@
+{
+  "tool": "aml_transaction_risk",
+  "case": "not_found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "tx_hash": "0xabababababababababababababababababababababababababababababababab"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "The transaction risk read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"} This is not \"no risk\": send the same call again once."
+      }
+    ],
+    "isError": true
+  }
+}

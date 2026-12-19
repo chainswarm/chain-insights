@@ -1,0 +1,5 @@
+{
+  "tool": "meta_rules",
+  "case": "refusal",
+  "n_a": "the tool takes no arguments, so no argument can be refused"
+}

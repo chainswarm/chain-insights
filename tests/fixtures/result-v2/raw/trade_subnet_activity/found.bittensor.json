@@ -1,0 +1,20 @@
+{
+  "tool": "trade_subnet_activity",
+  "case": "found",
+  "network": "bittensor",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "bittensor",
+    "subnet": "SN90",
+    "hours": 24
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n"
+      }
+    ],
+    "isError": true
+  }
+}

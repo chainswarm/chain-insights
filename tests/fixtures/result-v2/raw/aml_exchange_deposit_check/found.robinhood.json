@@ -1,0 +1,19 @@
+{
+  "tool": "aml_exchange_deposit_check",
+  "case": "found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x4741be4f260d39f27c6b5ba53d43bdb8c3a93f7b"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "The exchange deposit read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"}\n This is not \"no deposit\": send the same check again once."
+      }
+    ],
+    "isError": true
+  }
+}

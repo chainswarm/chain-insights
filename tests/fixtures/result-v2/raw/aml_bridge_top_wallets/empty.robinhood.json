@@ -1,0 +1,21 @@
+{
+  "tool": "aml_bridge_top_wallets",
+  "case": "empty",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "direction": "arrivals",
+    "days": 1,
+    "remote_network": "no-such-chain"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_remote_network: remote_network is taken only with endpoint, to pick one remote chain of that endpoint."
+      }
+    ],
+    "isError": true
+  }
+}

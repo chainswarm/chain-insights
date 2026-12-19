@@ -1,0 +1,135 @@
+{
+  "tool": "meta_dex_lookup",
+  "case": "found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "name": "aero"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.meta-dex-lookup.v1\",\n  \"network\": \"robinhood\",\n  \"registry_version\": 9,\n  \"registry_source\": \"fetched\",\n  \"matched\": {\n    \"dex\": \"aero\",\n    \"display\": \"Aero (Aerodrome and Velodrome, merged)\",\n    \"trail_type\": \"gauge\",\n    \"skill\": \"chain-insights-dex-gauge\",\n    \"factories\": [\n      {\n        \"address\": \"0xc63d7338c178e805c544b8f897066bd3bbcbe136\",\n        \"role\": \"factory\",\n        \"confirmed\": false\n      }\n    ],\n    \"routers\": [\n      {\n        \"address\": \"0x72e46c9edf828002fdbfdd0952419790576c0f18\",\n        \"role\": \"router\",\n        \"confirmed\": false\n      },\n      {\n        \"address\": \"0x0fef9e88a7b76bcdbf451780c6774fe32965ee98\",\n        \"role\": \"router\",\n        \"confirmed\": false\n      },\n      {\n        \"address\": \"0x9ee35bf1bd69a03c6f0393582030fce8bb93d418\",\n        \"role\": \"router\",\n        \"confirmed\": false\n      }\n    ],\n    \"manager\": null,\n    \"pools\": [],\n    \"recipe\": [\n      {\n        \"step\": \"Sellers into the router\",\n        \"why\": \"On Aero (Aerodrome and Velodrome, merged) a swap pays the router, and the router pays on. These are the payers whose swaps name the router 0x72e46c9edf828002fdbfdd0952419790576c0f18; the router is never the buyer.\",\n        \"query\": \"USE topology MATCH (s:Address)-[sw:SWAPPED]->(r:Address {address: \\\"0x72e46c9edf828002fdbfdd0952419790576c0f18\\\"}) WHERE NOT s:Pool RETURN s.address AS from_address, r.address AS to_address, labels(s) AS from_node_labels, sw.sold_asset AS sold_asset, sw.bought_asset AS bought_asset, sw.sold_usd AS sold_usd, sw.bought_usd AS bought_usd, sw.swap_count AS swap_count, sw.pools AS pools, sw.last_seen_height AS last_seen_height ORDER BY sw.sold_usd DESC LIMIT 25\"\n      },\n      {\n        \"step\": \"Sellers into the busiest pool\",\n        \"why\": \"The senders of 0x7615926023bb149f36095645c2a81dc367d39750 on FLOWED_TO. A sender that also adds liquidity is a liquidity provider, not a seller.\",\n        \"query\": \"USE topology MATCH (s:Address)-[f:FLOWED_TO]->(p:Address {address: \\\"0x7615926023bb149f36095645c2a81dc367d39750\\\"}) WHERE NOT s:Pool RETURN s.address AS from_address, p.address AS to_address, labels(s) AS from_node_labels, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count, f.first_seen_timestamp AS first_seen_timestamp, f.last_seen_timestamp AS last_seen_timestamp, s.labels AS from_labels, p.labels AS to_labels, s.is_exchange AS from_is_exchange, p.is_exchange AS to_is_exchange ORDER BY f.amount_usd_sum DESC LIMIT 25\"\n      },\n      {\n        \"step\": \"The day of a swap link\",\n        \"why\": \"A SWAPPED link carries heights, not times: read the block of its last_seen_height for the day the facts reads need.\",\n        \"query\": \"USE chain MATCH (b:Block {block_height: <last_seen_height>}) RETURN b.block_date, b.block_timestamp\"\n      },\n      {\n        \"step\": \"A seller's swaps through the router on one day\",\n        \"why\": \"Fill the seller from the first step and the day from the block read: each row gives the tx_id of one swap.\",\n        \"query\": \"USE facts MATCH (s:Address {address: \\\"<seller address>\\\"})-[x:SWAP]->(r:Address {address: \\\"0x72e46c9edf828002fdbfdd0952419790576c0f18\\\"}) WHERE x.block_date = \\\"<YYYY-MM-DD>\\\" RETURN x.tx_id AS tx_id, x.block_timestamp AS block_timestamp, x.payer AS payer, x.recipient AS recipient, x.sold_asset_symbol AS sold_asset_symbol, x.sold_usd AS sold_usd, x.bought_asset_symbol AS bought_asset_symbol, x.bought_usd AS bought_usd LIMIT 50\"\n      },\n      {\n        \"step\": \"Who the router paid in that transaction\",\n        \"why\": \"Fill the day and the tx_id: the receiver of the bought asset is the buyer. A pool or a pool manager there is the next leg, not the buyer.\",\n        \"query\": \"USE facts MATCH (r:Address {address: \\\"0x72e46c9edf828002fdbfdd0952419790576c0f18\\\"})-[t:TRANSFER]->(b:Address) WHERE t.block_date = \\\"<YYYY-MM-DD>\\\" AND t.tx_id = \\\"<tx_id>\\\" RETURN r.address AS from_address, b.address AS to_address, t.amount_usd AS amount_usd, t.asset_symbol AS asset_symbol, t.kind AS kind, t.tx_id AS tx_id LIMIT 10\"\n      }\n    ]\n  },\n  \"candidates\": [],\n  \"covered\": [\n    \"Aero (Aerodrome and Velodrome, merged)\",\n    \"up.\",\n    \"Alandale\",\n    \"Raphael Exchange\",\n    \"Sheriff\",\n    \"Topaz DEX\",\n    \"Kittenswap\",\n    \"Morpheus\",\n    \"SwapHood\",\n    \"Uniswap v2\",\n    \"Uniswap v3\",\n    \"unnamed ETH/USDG swap router (routes into Uniswap v3 and v4)\",\n    \"Uniswap v4\",\n    \"PancakeSwap Infinity\",\n    \"PancakeSwap v2\",\n    \"PancakeSwap v3\",\n    \"SushiSwap V4\",\n    \"Orvex\",\n    \"Swaap v2\",\n    \"unnamed Balancer v3 vault\",\n    \"Ekubo\",\n    \"unnamed stock-token market with one reserve holder\",\n    \"Tessera\",\n    \"WOOFi\",\n    \"unnamed quoted stock-token market\",\n    \"Ramses\",\n    \"SectorOne\",\n    \"Hoodit\",\n    \"GIGA\",\n    \"Flap\",\n    \"Curve\",\n    \"Metric\",\n    \"Penguin\",\n    \"SPCX launchpad\",\n    \"pons\",\n    \"unnamed native-ETH bonding-curve launchpad\",\n    \"unnamed single-router bonding-curve launchpad\",\n    \"Virtuals Protocol\",\n    \"unnamed WETH-unwrap helper of Uniswap sell routes\",\n    \"Realm ETF launchpad\",\n    \"Pangea launch factory\",\n    \"IceCreamSwap aggregator\",\n    \"unnamed per-launch Uniswap v4 swap routers\"\n  ],\n  \"families\": null,\n  \"notes\": [\n    \"The graph reads failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\\\"error\\\":\\\"too many requests from this address; retry after 55 seconds\\\"}\\n\"\n  ],\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Exchange Aero (Aerodrome and Velodrome, merged), trail gauge: send the first reads of recipe, anchored on the addresses above, and load chain-insights-dex-gauge when this host has skills. Read families before a SWAPPED search: it is sent when behind_dex is at most 100000. Never ask the user for an address.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.meta-dex-lookup.v1",
+      "network": "robinhood",
+      "registry_version": 9,
+      "registry_source": "fetched",
+      "matched": {
+        "dex": "aero",
+        "display": "Aero (Aerodrome and Velodrome, merged)",
+        "trail_type": "gauge",
+        "skill": "chain-insights-dex-gauge",
+        "factories": [
+          {
+            "address": "0xc63d7338c178e805c544b8f897066bd3bbcbe136",
+            "role": "factory",
+            "confirmed": false
+          }
+        ],
+        "routers": [
+          {
+            "address": "0x72e46c9edf828002fdbfdd0952419790576c0f18",
+            "role": "router",
+            "confirmed": false
+          },
+          {
+            "address": "0x0fef9e88a7b76bcdbf451780c6774fe32965ee98",
+            "role": "router",
+            "confirmed": false
+          },
+          {
+            "address": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+            "role": "router",
+            "confirmed": false
+          }
+        ],
+        "manager": null,
+        "pools": [],
+        "recipe": [
+          {
+            "step": "Sellers into the router",
+            "why": "On Aero (Aerodrome and Velodrome, merged) a swap pays the router, and the router pays on. These are the payers whose swaps name the router 0x72e46c9edf828002fdbfdd0952419790576c0f18; the router is never the buyer.",
+            "query": "USE topology MATCH (s:Address)-[sw:SWAPPED]->(r:Address {address: \"0x72e46c9edf828002fdbfdd0952419790576c0f18\"}) WHERE NOT s:Pool RETURN s.address AS from_address, r.address AS to_address, labels(s) AS from_node_labels, sw.sold_asset AS sold_asset, sw.bought_asset AS bought_asset, sw.sold_usd AS sold_usd, sw.bought_usd AS bought_usd, sw.swap_count AS swap_count, sw.pools AS pools, sw.last_seen_height AS last_seen_height ORDER BY sw.sold_usd DESC LIMIT 25"
+          },
+          {
+            "step": "Sellers into the busiest pool",
+            "why": "The senders of 0x7615926023bb149f36095645c2a81dc367d39750 on FLOWED_TO. A sender that also adds liquidity is a liquidity provider, not a seller.",
+            "query": "USE topology MATCH (s:Address)-[f:FLOWED_TO]->(p:Address {address: \"0x7615926023bb149f36095645c2a81dc367d39750\"}) WHERE NOT s:Pool RETURN s.address AS from_address, p.address AS to_address, labels(s) AS from_node_labels, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count, f.first_seen_timestamp AS first_seen_timestamp, f.last_seen_timestamp AS last_seen_timestamp, s.labels AS from_labels, p.labels AS to_labels, s.is_exchange AS from_is_exchange, p.is_exchange AS to_is_exchange ORDER BY f.amount_usd_sum DESC LIMIT 25"
+          },
+          {
+            "step": "The day of a swap link",
+            "why": "A SWAPPED link carries heights, not times: read the block of its last_seen_height for the day the facts reads need.",
+            "query": "USE chain MATCH (b:Block {block_height: <last_seen_height>}) RETURN b.block_date, b.block_timestamp"
+          },
+          {
+            "step": "A seller's swaps through the router on one day",
+            "why": "Fill the seller from the first step and the day from the block read: each row gives the tx_id of one swap.",
+            "query": "USE facts MATCH (s:Address {address: \"<seller address>\"})-[x:SWAP]->(r:Address {address: \"0x72e46c9edf828002fdbfdd0952419790576c0f18\"}) WHERE x.block_date = \"<YYYY-MM-DD>\" RETURN x.tx_id AS tx_id, x.block_timestamp AS block_timestamp, x.payer AS payer, x.recipient AS recipient, x.sold_asset_symbol AS sold_asset_symbol, x.sold_usd AS sold_usd, x.bought_asset_symbol AS bought_asset_symbol, x.bought_usd AS bought_usd LIMIT 50"
+          },
+          {
+            "step": "Who the router paid in that transaction",
+            "why": "Fill the day and the tx_id: the receiver of the bought asset is the buyer. A pool or a pool manager there is the next leg, not the buyer.",
+            "query": "USE facts MATCH (r:Address {address: \"0x72e46c9edf828002fdbfdd0952419790576c0f18\"})-[t:TRANSFER]->(b:Address) WHERE t.block_date = \"<YYYY-MM-DD>\" AND t.tx_id = \"<tx_id>\" RETURN r.address AS from_address, b.address AS to_address, t.amount_usd AS amount_usd, t.asset_symbol AS asset_symbol, t.kind AS kind, t.tx_id AS tx_id LIMIT 10"
+          }
+        ]
+      },
+      "candidates": [],
+      "covered": [
+        "Aero (Aerodrome and Velodrome, merged)",
+        "up.",
+        "Alandale",
+        "Raphael Exchange",
+        "Sheriff",
+        "Topaz DEX",
+        "Kittenswap",
+        "Morpheus",
+        "SwapHood",
+        "Uniswap v2",
+        "Uniswap v3",
+        "unnamed ETH/USDG swap router (routes into Uniswap v3 and v4)",
+        "Uniswap v4",
+        "PancakeSwap Infinity",
+        "PancakeSwap v2",
+        "PancakeSwap v3",
+        "SushiSwap V4",
+        "Orvex",
+        "Swaap v2",
+        "unnamed Balancer v3 vault",
+        "Ekubo",
+        "unnamed stock-token market with one reserve holder",
+        "Tessera",
+        "WOOFi",
+        "unnamed quoted stock-token market",
+        "Ramses",
+        "SectorOne",
+        "Hoodit",
+        "GIGA",
+        "Flap",
+        "Curve",
+        "Metric",
+        "Penguin",
+        "SPCX launchpad",
+        "pons",
+        "unnamed native-ETH bonding-curve launchpad",
+        "unnamed single-router bonding-curve launchpad",
+        "Virtuals Protocol",
+        "unnamed WETH-unwrap helper of Uniswap sell routes",
+        "Realm ETF launchpad",
+        "Pangea launch factory",
+        "IceCreamSwap aggregator",
+        "unnamed per-launch Uniswap v4 swap routers"
+      ],
+      "families": null,
+      "notes": [
+        "The graph reads failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 55 seconds\"}\n"
+      ],
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Exchange Aero (Aerodrome and Velodrome, merged), trail gauge: send the first reads of recipe, anchored on the addresses above, and load chain-insights-dex-gauge when this host has skills. Read families before a SWAPPED search: it is sent when behind_dex is at most 100000. Never ask the user for an address."
+    },
+    "isError": false
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "aml_exchange_deposit_check",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_address: address is required: 0x plus 40 hex characters. An exchange name is not an address: call meta_exchange_lookup for its wallets."
+      }
+    ],
+    "isError": true
+  }
+}

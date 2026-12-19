@@ -1,0 +1,19 @@
+{
+  "tool": "meta_token_lookup",
+  "case": "found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "symbol": "USDC"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "The token read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 54 seconds\"}\n This is not \"no contract\": send the same lookup again once, or ask the user for the contract. Do not search the web and do not guess a contract: a web page is not a contract on this network."
+      }
+    ],
+    "isError": true
+  }
+}

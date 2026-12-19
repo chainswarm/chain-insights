@@ -1,0 +1,5 @@
+{
+  "tool": "meta_schema",
+  "case": "not_found",
+  "n_a": "the schema of a served network always exists; an unserved network is the refusal"
+}

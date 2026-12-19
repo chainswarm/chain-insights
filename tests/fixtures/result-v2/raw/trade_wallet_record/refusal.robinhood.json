@@ -1,0 +1,19 @@
+{
+  "tool": "trade_wallet_record",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "wallet": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_wallet: wallet is the 0x address, 42 characters, not \"0x12\"."
+      }
+    ],
+    "isError": true
+  }
+}

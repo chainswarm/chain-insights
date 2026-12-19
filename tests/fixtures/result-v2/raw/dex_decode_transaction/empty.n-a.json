@@ -1,0 +1,5 @@
+{
+  "tool": "dex_decode_transaction",
+  "case": "empty",
+  "n_a": "a found transaction is decoded or reports its outcome; a missing one is not_found"
+}

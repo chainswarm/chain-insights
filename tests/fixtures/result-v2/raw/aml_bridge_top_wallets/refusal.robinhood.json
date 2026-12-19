@@ -1,0 +1,19 @@
+{
+  "tool": "aml_bridge_top_wallets",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "direction": "sideways"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_direction: direction is \"arrivals\" (wallets that received from a bridge) or \"departures\" (wallets that sent out through a bridge), not \"sideways\"."
+      }
+    ],
+    "isError": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "meta_dex_lookup",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_address: address must be 0x plus 40 hex characters"
+      }
+    ],
+    "isError": true
+  }
+}

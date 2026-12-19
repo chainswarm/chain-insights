@@ -1,0 +1,5 @@
+{
+  "tool": "meta_schema",
+  "case": "empty",
+  "n_a": "a served network always has a schema"
+}

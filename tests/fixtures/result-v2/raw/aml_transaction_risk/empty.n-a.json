@@ -1,0 +1,5 @@
+{
+  "tool": "aml_transaction_risk",
+  "case": "empty",
+  "n_a": "a found transaction always moves something; a missing one is not_found"
+}

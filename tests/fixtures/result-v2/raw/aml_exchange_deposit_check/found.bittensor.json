@@ -1,0 +1,19 @@
+{
+  "tool": "aml_exchange_deposit_check",
+  "case": "found",
+  "network": "bittensor",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "bittensor",
+    "address": "5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "The exchange deposit read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n This is not \"no deposit\": send the same check again once."
+      }
+    ],
+    "isError": true
+  }
+}

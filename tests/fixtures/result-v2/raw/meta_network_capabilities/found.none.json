@@ -1,0 +1,16 @@
+{
+  "tool": "meta_network_capabilities",
+  "case": "found",
+  "network": null,
+  "recorded_on": "2026-12-19",
+  "arguments": {},
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Network capabilities failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 55 seconds\"}\n"
+      }
+    ],
+    "isError": true
+  }
+}

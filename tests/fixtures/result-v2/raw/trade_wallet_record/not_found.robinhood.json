@@ -1,0 +1,19 @@
+{
+  "tool": "trade_wallet_record",
+  "case": "not_found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "wallet": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "The wallet record read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n There is no answer, which is not \"no trades\": try again later."
+      }
+    ],
+    "isError": true
+  }
+}

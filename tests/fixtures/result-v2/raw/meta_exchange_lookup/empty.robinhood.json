@@ -1,0 +1,38 @@
+{
+  "tool": "meta_exchange_lookup",
+  "case": "empty",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "address": "0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.meta-exchange-lookup.v1\",\n  \"network\": \"robinhood\",\n  \"registry_version\": 1,\n  \"registry_source\": \"cached\",\n  \"recorded_on\": \"2026-11-09\",\n  \"matched\": null,\n  \"candidates\": [],\n  \"listed\": [\n    \"Bitget\",\n    \"Bitrue\",\n    \"Bitunix\",\n    \"BloFin\",\n    \"Bybit\",\n    \"Gate\",\n    \"Pionex\"\n  ],\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed is no wallet the exchange lookup lists for robinhood: the file lists only wallets proven on this chain. The graph marks deposits and hot wallets of every exchange: call aml_exchange_deposit_check {network: \\\"robinhood\\\", address: \\\"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\\\"} to read its exchange_role, its exchange and its SWEPT links.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.meta-exchange-lookup.v1",
+      "network": "robinhood",
+      "registry_version": 1,
+      "registry_source": "cached",
+      "recorded_on": "2026-11-09",
+      "matched": null,
+      "candidates": [],
+      "listed": [
+        "Bitget",
+        "Bitrue",
+        "Bitunix",
+        "BloFin",
+        "Bybit",
+        "Gate",
+        "Pionex"
+      ],
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed is no wallet the exchange lookup lists for robinhood: the file lists only wallets proven on this chain. The graph marks deposits and hot wallets of every exchange: call aml_exchange_deposit_check {network: \"robinhood\", address: \"0x5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed\"} to read its exchange_role, its exchange and its SWEPT links."
+    },
+    "isError": false
+  }
+}

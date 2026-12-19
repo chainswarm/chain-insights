@@ -1,0 +1,5 @@
+{
+  "tool": "meta_network_capabilities",
+  "case": "empty",
+  "n_a": "the endpoint always lists the networks it serves"
+}

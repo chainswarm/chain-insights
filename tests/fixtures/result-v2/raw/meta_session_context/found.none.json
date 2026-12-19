@@ -1,0 +1,22 @@
+{
+  "tool": "meta_session_context",
+  "case": "found",
+  "network": null,
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "question": "What does this address do?"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"shared\":false,\"setting\":\"off\",\"mining\":\"off\"}"
+      }
+    ],
+    "structuredContent": {
+      "shared": false,
+      "setting": "off",
+      "mining": "off"
+    }
+  }
+}

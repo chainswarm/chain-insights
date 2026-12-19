@@ -1,0 +1,19 @@
+{
+  "tool": "trade_smart_flow",
+  "case": "empty",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "day": "2026-05-01"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "The smart money read failed: MCP call failed: Streamable HTTP error: Error POSTing to endpoint: {\"error\":\"too many requests from this address; retry after 53 seconds\"}\n There is no answer, which is not \"no smart money\": try again later."
+      }
+    ],
+    "isError": true
+  }
+}

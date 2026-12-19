@@ -1,0 +1,5 @@
+{
+  "tool": "meta_rules",
+  "case": "empty",
+  "n_a": "the tool returns fixed text: never empty"
+}
