@@ -1,53 +1,355 @@
-// Each bound of the result.v2 schemas, from both sides: one value just inside
-// and one just outside. The table is complete: a test walks the schemas and
-// fails when a bound has no row, or a row names no bound.
+// Every rule of the result.v2 schemas, with a row each. The walker
+// (tests/helpers/schema-bounds.ts) visits every node; this test fails on a
+// node or a check of a kind the walker does not know, on a rule with no row,
+// on a row with no rule, and on an open part with no mark. Each row then
+// proves its rule from both sides.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as z from 'zod'
 import { describe, expect, it } from 'vitest'
-import { schemaBounds } from './helpers/schema-bounds.js'
+import { INVESTIGATION_TOOLS, TOOL_FAMILY } from '../src/mcp/result/core.js'
+import { RULE_KINDS, schemaRules, tolerantOf, type Rule } from './helpers/schema-bounds.js'
+import { NO_PAGE, sampleBody, sampleReply } from './helpers/result-samples.js'
 
+const root = join(import.meta.dirname, '..')
 const SHA = 'a'.repeat(64)
 const CURSOR = `c1.AbCdEfGhIjKlMnOp.200.${'0'.repeat(16)}`
+const ID16 = 'AbCdEfGhIjKlMnOp'
 
-/** `<schema>.<path>#<check>`: [a value just inside, a value just outside]. */
-const BOUNDS: Record<string, readonly [unknown, unknown]> = {
-  'NotReadSchema.part#min_length': ['r', ''],
-  'NotReadSchema.code#pattern': ['cut_by_server', 'Cut'],
-  'NotReadSchema.reason#min_length': ['r', ''],
-  'NextSchema.why#min_length': ['w', ''],
-  'PageSchema.returned#int': [2, 2.5],
-  'PageSchema.returned#min': [0, -1],
-  'PageSchema.total#int': [2, 2.5],
-  'PageSchema.total#min': [0, -1],
-  'PageSchema.cursor#pattern': [CURSOR, '15'],
-  'PageSchema.raw_sha256#pattern': [SHA, 'A'.repeat(64)],
-  'ErrorDetailSchema.code#pattern': ['invalid_argument', 'Invalid'],
-  'UsageSchema.billed_units#min': [0, -1],
-  'UsageSchema.elapsed_ms#min': [0, -0.5],
-  'ExchangeRoleWordSchema.value#min_length': ['d', ''],
-  'SubjectSchema.id#min_length': ['0', ''],
-  'TradeWindowSchema.from_block#int': [7, 7.5],
-  'TradeWindowSchema.from_block#min': [0, -1],
-  'TradeWindowSchema.to_block#int': [7, 7.5],
-  'TradeWindowSchema.to_block#min': [0, -1],
-  'SectionSchema.name#min_length': ['s', ''],
-  'coreShape.through_block#int': [4_180_233, 4_180_233.5],
-  'coreShape.through_block#min': [0, -1],
-  'coreShape.next#max_length': [[], Array(6).fill({ tool: 'graph_query', arguments: {}, why: 'w' })],
+type Row =
+  | { readonly kind: 'value'; readonly inside: unknown; readonly outside: unknown; readonly tolerant?: string }
+  | { readonly kind: 'type' }
+  | { readonly kind: 'strict' }
+  | { readonly kind: 'open'; readonly tolerant: string }
+  | { readonly kind: 'refine'; readonly accept: unknown; readonly refuse: unknown }
+  | { readonly kind: 'branches'; readonly samples: readonly unknown[] }
+  | { readonly kind: 'composite' }
+
+const value = (inside: unknown, outside: unknown, tolerant?: string): Row =>
+  tolerant === undefined ? { kind: 'value', inside, outside } : { kind: 'value', inside, outside, tolerant }
+const TYPE: Row = { kind: 'type' }
+const STRICT: Row = { kind: 'strict' }
+const COMPOSITE: Row = { kind: 'composite' }
+const open = (tolerant: string): Row => ({ kind: 'open', tolerant })
+const refine = (accept: unknown, refuse: unknown): Row => ({ kind: 'refine', accept, refuse })
+
+const FREE = 'tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key'
+const TOLERANCE = 'tests/server-tolerance.test.ts: '
+
+const page = (change: Record<string, unknown>) => ({ ...NO_PAGE, ...change })
+const column = { name: 'x', meaning: 'unknown', source: 'server' }
+const detail = { code: 'x', rule: '', class: 'unknown', fix: '', example: '' }
+const riskWord = { scale: 'risk', value: 'unknown', set_by: 'rules' }
+const reason = { plain: 'p', standing: 'unknown', code: null }
+
+/** The rules of the shared schemas, by id. */
+const ROWS: Record<string, Row> = {
+  'MeaningSchema#enum': value('address', 'percent', `${TOLERANCE}reads each known meaning as itself, and any other word as unknown with the server word`),
+  'ColumnSchema#loose': open(`${TOLERANCE}reads a server column with a new key and a new meaning`),
+  'ColumnSchema.name#string': TYPE,
+  'ColumnSchema.source#enum': value('cia', 'model'),
+  'ColumnSchema.server_word#optional': COMPOSITE,
+  'ColumnSchema.server_word#string': TYPE,
+  'ColumnSchema#refine:server_word only beside the meaning unknown': refine({ ...column, server_word: 'percent' }, { ...column, meaning: 'address', server_word: 'percent' }),
+  'NotReadSchema#strict': STRICT,
+  'NotReadSchema.part#string': TYPE,
+  'NotReadSchema.part#min_length': value('r', ''),
+  'NotReadSchema.code#string': TYPE,
+  'NotReadSchema.code#pattern': value('cut_by_server', 'Cut'),
+  'NotReadSchema.reason#string': TYPE,
+  'NotReadSchema.reason#min_length': value('r', ''),
+  'NotReadSchema.address#optional': COMPOSITE,
+  'NotReadSchema.address#string': TYPE,
+  'NextSchema#strict': STRICT,
+  'NextSchema.tool#enum': value('aml_address_risk', 'wallet_balance'),
+  'NextSchema.arguments#record': COMPOSITE,
+  'NextSchema.arguments{key}#string': TYPE,
+  'NextSchema.arguments{}#unknown': open(FREE),
+  'NextSchema.why#string': TYPE,
+  'NextSchema.why#min_length': value('w', ''),
+  'PageSchema#strict': STRICT,
+  'PageSchema.returned#number': TYPE,
+  'PageSchema.returned#int': value(2, 2.5),
+  'PageSchema.returned#min': value(0, -1),
+  'PageSchema.total#nullable': COMPOSITE,
+  'PageSchema.total#number': TYPE,
+  'PageSchema.total#int': value(2, 2.5),
+  'PageSchema.total#min': value(0, -1),
+  'PageSchema.truncated#boolean': TYPE,
+  'PageSchema.cursor#nullable': COMPOSITE,
+  'PageSchema.cursor#string': TYPE,
+  'PageSchema.cursor#pattern': value(CURSOR, '15'),
+  'PageSchema.handle#enum': value('resource', 'cloud'),
+  'PageSchema.data_url#nullable': COMPOSITE,
+  'PageSchema.data_url#string': TYPE,
+  'PageSchema.resource#nullable': COMPOSITE,
+  'PageSchema.resource#string': TYPE,
+  'PageSchema.stored#boolean': TYPE,
+  'PageSchema.raw#nullable': COMPOSITE,
+  'PageSchema.raw#string': TYPE,
+  'PageSchema.raw_sha256#nullable': COMPOSITE,
+  'PageSchema.raw_sha256#string': TYPE,
+  'PageSchema.raw_sha256#pattern': value(SHA, 'A'.repeat(64)),
+  'PageSchema#refine:data_url only with handle local': refine(
+    page({ handle: 'local', data_url: `http://127.0.0.1:1/api/result/${ID16}` }),
+    page({ handle: 'resource', data_url: `http://127.0.0.1:1/api/result/${ID16}` })
+  ),
+  'PageSchema#refine:nothing kept and no cursor with handle none': refine(page({}), page({ stored: true })),
+  'PageSchema#refine:raw and raw_sha256 together': refine(
+    page({ handle: 'local', raw: `cia://result/${ID16}/raw`, raw_sha256: SHA }),
+    page({ handle: 'local', raw: `cia://result/${ID16}/raw` })
+  ),
+  'ErrorDetailSchema#strict': STRICT,
+  'ErrorDetailSchema.code#string': TYPE,
+  'ErrorDetailSchema.code#pattern': value('invalid_argument', 'Invalid'),
+  'ErrorDetailSchema.rule#string': TYPE,
+  'ErrorDetailSchema.class#enum': value('capacity', 'throttled', `${TOLERANCE}reads an error class the same way`),
+  'ErrorDetailSchema.fix#string': TYPE,
+  'ErrorDetailSchema.example#string': TYPE,
+  'ErrorDetailSchema.server_word#optional': COMPOSITE,
+  'ErrorDetailSchema.server_word#string': TYPE,
+  'ErrorDetailSchema#refine:server_word only beside the class unknown': refine(
+    { ...detail, server_word: 'throttled' },
+    { ...detail, class: 'failed', server_word: 'throttled' }
+  ),
+  'RowSchema#record': COMPOSITE,
+  'RowSchema{key}#string': TYPE,
+  'RowSchema{}#unknown': open(FREE),
+  'DetailSchema#record': COMPOSITE,
+  'DetailSchema{key}#string': TYPE,
+  'DetailSchema{}#unknown': open(FREE),
+  'UsageSchema#strict': STRICT,
+  'UsageSchema.billed_units#nullable': COMPOSITE,
+  'UsageSchema.billed_units#number': TYPE,
+  'UsageSchema.billed_units#min': value(0, -1),
+  'UsageSchema.billed_by#nullable': COMPOSITE,
+  'UsageSchema.billed_by#string': TYPE,
+  'UsageSchema.elapsed_ms#nullable': COMPOSITE,
+  'UsageSchema.elapsed_ms#number': TYPE,
+  'UsageSchema.elapsed_ms#min': value(0, -0.5),
+  'QueryResultBodySchema#strict': STRICT,
+  'QueryResultBodySchema.columns#array': COMPOSITE,
+  'QueryResultBodySchema.columns_source#enum': value('none', 'cia'),
+  'QueryResultBodySchema.rows#array': COMPOSITE,
+  'QueryResultBodySchema.usage#nullable': COMPOSITE,
+  'QueryMemberSchema#strict': STRICT,
+  'QueryMemberSchema.id#string': TYPE,
+  'QueryMemberSchema.columns#array': COMPOSITE,
+  'QueryMemberSchema.columns_source#enum': value('server', 'cia'),
+  'QueryMemberSchema.rows#array': COMPOSITE,
+  'QueryMemberSchema.not_read#array': COMPOSITE,
+  'QueryMemberSchema.error_detail#nullable': COMPOSITE,
+  'QueryMemberSchema.usage#nullable': COMPOSITE,
+  'QueryBatchBodySchema#strict': STRICT,
+  'QueryBatchBodySchema.members#array': COMPOSITE,
+  'QueryBodySchema#union': { kind: 'branches', samples: [sampleBody('graph_query'), sampleBody('graph_query_batch')] },
+  'CatalogueSourceSchema#strict': STRICT,
+  'CatalogueSourceSchema.name#string': TYPE,
+  'CatalogueSourceSchema.version#nullable': COMPOSITE,
+  'CatalogueSourceSchema.version#string': TYPE,
+  'CatalogueSourceSchema.recorded_on#nullable': COMPOSITE,
+  'CatalogueSourceSchema.recorded_on#string': TYPE,
+  'CatalogueSourceSchema.cached#nullable': COMPOSITE,
+  'CatalogueSourceSchema.cached#boolean': TYPE,
+  'MetaCatalogueBodySchema#strict': STRICT,
+  'MetaCatalogueBodySchema.kind#literal': value('catalogue', 'text'),
+  'MetaCatalogueBodySchema.matched#boolean': TYPE,
+  'MetaCatalogueBodySchema.candidates#array': COMPOSITE,
+  'MetaTextBodySchema#strict': STRICT,
+  'MetaTextBodySchema.kind#literal': value('text', 'state'),
+  'MetaTextBodySchema.text#string': TYPE,
+  'MetaStateBodySchema#strict': STRICT,
+  'MetaStateBodySchema.kind#literal': value('state', 'catalogue'),
+  'MetaBodySchema#union': { kind: 'branches', samples: [sampleBody('meta_schema'), sampleBody('meta_rules'), sampleBody('meta_session_context')] },
+  'RiskWordSchema#strict': STRICT,
+  'RiskWordSchema.scale#literal': value('risk', 'exchange_role'),
+  'RiskWordSchema.value#enum': value('high', 'severe', `${TOLERANCE}reads a risk word the same way`),
+  'RiskWordSchema.set_by#enum': value('model', 'guess'),
+  'RiskWordSchema.server_word#optional': COMPOSITE,
+  'RiskWordSchema.server_word#string': TYPE,
+  'RiskWordSchema#refine:server_word only beside the value unknown': refine({ ...riskWord, server_word: 'severe' }, { ...riskWord, value: 'high', server_word: 'severe' }),
+  'ExchangeRoleWordSchema#strict': STRICT,
+  'ExchangeRoleWordSchema.scale#literal': value('exchange_role', 'risk'),
+  'ExchangeRoleWordSchema.value#string': TYPE,
+  'ExchangeRoleWordSchema.value#min_length': value('d', ''),
+  'ExchangeRoleWordSchema.set_by#enum': value('mark', 'guess'),
+  'WordSchema#union': {
+    kind: 'branches',
+    samples: [
+      { scale: 'risk', value: 'low', set_by: 'rules' },
+      { scale: 'exchange_role', value: 'deposit', set_by: 'mark' },
+    ],
+  },
+  'ReasonSchema#strict': STRICT,
+  'ReasonSchema.plain#string': TYPE,
+  'ReasonSchema.standing#enum': value(
+    'reported',
+    'rumoured',
+    'tests/result-recorded.test.ts: refuses a standing outside the list unless it is read: a new word becomes unknown with server_word'
+  ),
+  'ReasonSchema.code#nullable': COMPOSITE,
+  'ReasonSchema.code#string': TYPE,
+  'ReasonSchema.server_word#optional': COMPOSITE,
+  'ReasonSchema.server_word#string': TYPE,
+  'ReasonSchema#refine:server_word only beside the standing unknown': refine({ ...reason, server_word: 'rumoured' }, { ...reason, standing: 'proven', server_word: 'rumoured' }),
+  'SubjectSchema#strict': STRICT,
+  'SubjectSchema.kind#nullable': COMPOSITE,
+  'SubjectSchema.kind#enum': value('deployer', 'wallet'),
+  'SubjectSchema.id#string': TYPE,
+  'SubjectSchema.id#min_length': value('0', ''),
+  'JudgementBodySchema#strict': STRICT,
+  'JudgementBodySchema.word#nullable': COMPOSITE,
+  'JudgementBodySchema.reasons#array': COMPOSITE,
+  'JudgementBodySchema.exposure#nullable': COMPOSITE,
+  'TradeWindowSchema#strict': STRICT,
+  'TradeWindowSchema.from_day#nullable': COMPOSITE,
+  'TradeWindowSchema.from_day#string': TYPE,
+  'TradeWindowSchema.to_day#nullable': COMPOSITE,
+  'TradeWindowSchema.to_day#string': TYPE,
+  'TradeWindowSchema.from_block#nullable': COMPOSITE,
+  'TradeWindowSchema.from_block#number': TYPE,
+  'TradeWindowSchema.from_block#int': value(7, 7.5),
+  'TradeWindowSchema.from_block#min': value(0, -1),
+  'TradeWindowSchema.to_block#nullable': COMPOSITE,
+  'TradeWindowSchema.to_block#number': TYPE,
+  'TradeWindowSchema.to_block#int': value(7, 7.5),
+  'TradeWindowSchema.to_block#min': value(0, -1),
+  'SumsSchema#record': COMPOSITE,
+  'SumsSchema{key}#string': TYPE,
+  'SumsSchema{}#nullable': COMPOSITE,
+  'SumsSchema{}#number': TYPE,
+  'SectionSchema#strict': STRICT,
+  'SectionSchema.name#string': TYPE,
+  'SectionSchema.name#min_length': value('s', ''),
+  'SectionSchema.rows#array': COMPOSITE,
+  'TradeBodySchema#strict': STRICT,
+  'TradeBodySchema.window#nullable': COMPOSITE,
+  'TradeBodySchema.rows#array': COMPOSITE,
+  'TradeBodySchema.sections#array': COMPOSITE,
+  'coreShape.schema#literal': value('chain-insights.result.v2', 'chain-insights.result.v1'),
+  'coreShape.network#nullable': COMPOSITE,
+  'coreShape.network#string': TYPE,
+  'coreShape.found#nullable': COMPOSITE,
+  'coreShape.found#boolean': TYPE,
+  'coreShape.through_block#nullable': COMPOSITE,
+  'coreShape.through_block#number': TYPE,
+  'coreShape.through_block#int': value(4_180_233, 4_180_233.5),
+  'coreShape.through_block#min': value(0, -1),
+  'coreShape.not_read#array': COMPOSITE,
+  'coreShape.next#array': COMPOSITE,
+  'coreShape.next#max_length': value([], Array(6).fill({ tool: 'graph_query', arguments: {}, why: 'w' })),
+  'coreShape.hint#nullable': COMPOSITE,
+  'coreShape.hint#string': TYPE,
+  'coreShape.error_detail#nullable': COMPOSITE,
 }
 
-describe('every schema bound refuses the value just outside it', () => {
-  const bounds = schemaBounds()
+// The rules of each tool's own schema: the same five, one row each per tool.
+for (const tool of INVESTIGATION_TOOLS) {
+  const other = INVESTIGATION_TOOLS.find((name) => TOOL_FAMILY[name] !== TOOL_FAMILY[tool]) ?? 'graph_query'
+  const good = sampleReply(tool)
+  ROWS[`result.${tool}#strict`] = STRICT
+  ROWS[`result.${tool}.tool#literal`] = value(tool, other)
+  ROWS[`result.${tool}.family#literal`] = value(TOOL_FAMILY[tool], TOOL_FAMILY[other])
+  ROWS[`result.${tool}.body#nullable`] = COMPOSITE
+  ROWS[`result.${tool}#refine:refinement 1`] = refine(good, { ...good, body: null })
+}
 
-  it('has one row per bound the schemas hold, and no row for a bound they do not', () => {
-    const ids = bounds.map((bound) => bound.id)
-    console.log(`schema_bounds=${ids.length}`)
-    expect(ids.filter((id) => !(id in BOUNDS))).toEqual([])
-    expect(Object.keys(BOUNDS).filter((id) => !ids.includes(id))).toEqual([])
+/** One value of each type, and one of another type: the second must be refused. */
+const TYPE_SAMPLES: Record<string, readonly [unknown, unknown]> = {
+  string: ['x', 1],
+  number: [1, '1'],
+  boolean: [true, 'true'],
+}
+
+function testExists(named: string): boolean {
+  const [file, title] = named.split(': ', 2) as [string, string]
+  return existsSync(join(root, file)) && readFileSync(join(root, file), 'utf8').includes(title)
+}
+
+function hasUnrecognizedKey(node: z.ZodType): boolean {
+  const parsed = node.safeParse({ stray_key_of_the_test: 1 })
+  return !parsed.success && parsed.error.issues.some((issue) => issue.code === 'unrecognized_keys')
+}
+
+/** Proves one rule from both sides; returns why it fails, or null. */
+function prove(rule: Rule, row: Row): string | null {
+  const ok = (input: unknown): boolean => rule.node.safeParse(input).success
+  switch (row.kind) {
+    case 'type': {
+      const samples = TYPE_SAMPLES[rule.kind]
+      if (!samples) return `a type row on a ${rule.kind} rule`
+      // A bound on the same node may refuse the plain sample: the bound's own row proves the inside.
+      return !ok(samples[1]) ? null : 'the type takes another type'
+    }
+    case 'value':
+      if (row.tolerant !== rule.tolerant) return `tolerant ${String(rule.tolerant)}, row says ${String(row.tolerant)}`
+      return ok(row.inside) && !ok(row.outside) ? null : 'the value just outside passes, or the one inside fails'
+    case 'strict':
+      return rule.kind === 'strict' && hasUnrecognizedKey(rule.node) ? null : 'a stray key passes'
+    case 'open':
+      if (rule.tolerant !== row.tolerant) return `marked ${String(rule.tolerant)}, row says ${row.tolerant}`
+      if (!testExists(row.tolerant)) return `no test ${row.tolerant}`
+      if (rule.kind === 'loose') return hasUnrecognizedKey(rule.node) ? 'a loose object refuses a stray key' : null
+      return ok({ any: [1] }) && ok(null) ? null : 'an open part refuses a value'
+    case 'refine':
+      return rule.kind === 'refine' && ok(row.accept) && !ok(row.refuse) ? null : 'the refinement does not hold both sides'
+    case 'branches': {
+      const options = rule.options ?? []
+      if (options.length !== row.samples.length) return `${options.length} branches, ${row.samples.length} samples`
+      const miss = row.samples.findIndex((sample, index) => !ok(sample) || !options[index]!.safeParse(sample).success)
+      return miss < 0 ? null : `branch ${miss} is not reached by its sample`
+    }
+    case 'composite':
+      switch (rule.kind) {
+        case 'nullable':
+          return ok(null) ? null : 'null is refused'
+        case 'optional':
+          return ok(undefined) ? null : 'a missing value is refused'
+        case 'array':
+          return !ok('not a list') ? null : 'a text passes as a list'
+        case 'record':
+          return ok({}) && !ok(['x']) ? null : 'a list passes as a record'
+        default:
+          return `a composite row on a ${rule.kind} rule`
+      }
+  }
+}
+
+describe('every rule of the result schemas has a row, and each row proves its rule', () => {
+  const rules = schemaRules()
+
+  it('knows the kind of every node and check of every schema', () => {
+    const notKnown = rules.filter((rule) => rule.kind === 'not_known').map((rule) => `${rule.id}: ${rule.what ?? ''}`)
+    const counts = Object.fromEntries(RULE_KINDS.map((kind) => [kind, rules.filter((rule) => rule.kind === kind).length]))
+    console.log(`schema_rules=${rules.length} rows=${Object.keys(ROWS).length} kinds=${JSON.stringify(counts)}`)
+    expect(notKnown).toEqual([])
   })
 
-  it.each(Object.entries(BOUNDS))('%s', (id, [inside, outside]) => {
-    const bound = bounds.find((item) => item.id === id)
-    expect(bound, id).toBeDefined()
-    expect(bound!.node.safeParse(inside).success).toBe(true)
-    expect(bound!.node.safeParse(outside).success).toBe(false)
+  it('marks every open part in the source, and no closed part', () => {
+    const unmarked = rules.filter((rule) => (rule.kind === 'loose' || rule.kind === 'unknown') && rule.tolerant === undefined)
+    expect(unmarked.map((rule) => rule.id)).toEqual([])
+    const marks = rules.filter((rule) => rule.tolerant !== undefined).map((rule) => rule.id)
+    const rowsWithMark = Object.entries(ROWS)
+      .filter(([, row]) => (row.kind === 'open' || row.kind === 'value') && 'tolerant' in row && row.tolerant !== undefined)
+      .map(([id]) => id)
+    expect(marks.sort()).toEqual(rowsWithMark.sort())
+    expect(tolerantOf(z.string())).toBeUndefined()
+  })
+
+  it('has one row per rule, and no row for a rule the schemas do not hold', () => {
+    const ids = rules.map((rule) => rule.id)
+    expect(ids.filter((id) => !(id in ROWS))).toEqual([])
+    expect(Object.keys(ROWS).filter((id) => !ids.includes(id))).toEqual([])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('proves every rule from both sides', () => {
+    const failed = rules.flatMap((rule) => {
+      const row = ROWS[rule.id]
+      if (row === undefined) return []
+      const why = prove(rule, row)
+      return why === null ? [] : [`${rule.id}: ${why}`]
+    })
+    expect(failed).toEqual([])
   })
 })

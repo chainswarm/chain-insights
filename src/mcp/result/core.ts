@@ -93,6 +93,17 @@ export function isInvestigationTool(name: string): name is InvestigationTool {
 // ---------------------------------------------------------------------------
 // Tolerant readers of server words
 
+/**
+ * The mark of a part that is open by design: a value cia reads tolerantly from
+ * the server, or a free part that takes any key. It names the test that feeds
+ * the part an unknown word, so the schema rules test can tell an open part
+ * from a forgotten rule.
+ */
+export const tolerantBy = (test: string) => ({ tolerant: test })
+
+/** The test that puts any key in each free part. */
+export const FREE_PARTS_TEST = 'tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key'
+
 /** The 11 meanings of a graph column. */
 export const MEANINGS = [
   'address',
@@ -108,7 +119,9 @@ export const MEANINGS = [
   'unknown',
 ] as const
 export type Meaning = (typeof MEANINGS)[number]
-export const MeaningSchema = z.enum(MEANINGS)
+export const MeaningSchema = z
+  .enum(MEANINGS)
+  .meta(tolerantBy('tests/server-tolerance.test.ts: reads each known meaning as itself, and any other word as unknown with the server word'))
 
 /** The server's four error classes, and `unknown` for any other word. */
 export const ERROR_CLASSES = ['refused', 'killed', 'capacity', 'failed', 'unknown'] as const
@@ -177,6 +190,7 @@ export const ColumnSchema = z
     server_word: z.string().optional(),
   })
   .loose()
+  .meta(tolerantBy('tests/server-tolerance.test.ts: reads a server column with a new key and a new meaning'))
   .refine((column) => serverWordBesideUnknown(column, column.meaning === 'unknown'), {
     message: 'server_word only beside the meaning unknown',
     path: ['server_word'],
@@ -209,7 +223,7 @@ export const NEXT_MAX = 5
 export const NextSchema = z
   .object({
     tool: z.enum(INVESTIGATION_TOOLS),
-    arguments: z.record(z.string(), z.unknown()),
+    arguments: z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST))),
     why: z.string().min(1),
   })
   .strict()
@@ -255,7 +269,7 @@ export const ErrorDetailSchema = z
   .object({
     code,
     rule: z.string(),
-    class: z.enum(ERROR_CLASSES),
+    class: z.enum(ERROR_CLASSES).meta(tolerantBy('tests/server-tolerance.test.ts: reads an error class the same way')),
     fix: z.string(),
     example: z.string(),
     server_word: z.string().optional(),

@@ -75,7 +75,9 @@ describe('result.v2: one core, one body per tool family', () => {
     expect(accepts(tool, { ...sampleReply(tool), body: null })).toBe(false)
   })
 
-  it('keeps free parts free: rows, candidates, detail, exposure and state take any key', () => {
+  it('keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key', () => {
+    const next = { tool: 'aml_address_risk', arguments: { network: 'robinhood', anything: { deep: [1] } }, why: 'Read on.' }
+    expect(accepts('graph_query', { ...sampleReply('graph_query'), next: [next] })).toBe(true)
     expect(accepts('graph_query', withBody('graph_query', (body) => ({ ...body, rows: [{ anything: { deep: [1] } }] })))).toBe(true)
     expect(accepts('meta_dex_lookup', withBody('meta_dex_lookup', (body) => ({ ...body, candidates: [{ x: 1 }], detail: { y: 2 } })))).toBe(true)
     expect(accepts('aml_token_risk', withBody('aml_token_risk', (body) => ({ ...body, exposure: { z: 3 }, detail: { w: 4 } })))).toBe(true)

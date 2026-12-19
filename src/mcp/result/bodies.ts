@@ -15,6 +15,8 @@
 import * as z from 'zod'
 import { RISK_WORDS } from '../risk-word.js'
 import {
+  FREE_PARTS_TEST,
+  tolerantBy,
   ColumnSchema,
   ErrorDetailSchema,
   NotReadSchema,
@@ -23,11 +25,11 @@ import {
 } from './core.js'
 
 /** A free row: its keys are the query's or the tool's. */
-export const RowSchema = z.record(z.string(), z.unknown())
+export const RowSchema = z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST)))
 export type Row = z.infer<typeof RowSchema>
 
 /** The free part of a body: the tool's own keys. */
-export const DetailSchema = z.record(z.string(), z.unknown())
+export const DetailSchema = z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST)))
 export type Detail = z.infer<typeof DetailSchema>
 
 // ---------------------------------------------------------------------------
@@ -124,7 +126,7 @@ export const SET_BY = ['rules', 'model', 'both', 'mark', 'none'] as const
 export const RiskWordSchema = z
   .object({
     scale: z.literal('risk'),
-    value: z.enum(RISK_VALUES),
+    value: z.enum(RISK_VALUES).meta(tolerantBy('tests/server-tolerance.test.ts: reads a risk word the same way')),
     set_by: z.enum(SET_BY),
     server_word: z.string().optional(),
   })
@@ -162,7 +164,9 @@ export function readStanding(word: unknown): { standing: Standing; server_word?:
 export const ReasonSchema = z
   .object({
     plain: z.string(),
-    standing: z.enum(STANDINGS),
+    standing: z.enum(STANDINGS).meta(
+      tolerantBy('tests/result-recorded.test.ts: refuses a standing outside the list unless it is read: a new word becomes unknown with server_word')
+    ),
     code: z.string().nullable(),
     server_word: z.string().optional(),
   })

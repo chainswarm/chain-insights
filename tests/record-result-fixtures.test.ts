@@ -1,7 +1,7 @@
 // The recording rules of scripts/record-result-fixtures.mjs: what a recorded
 // file must hold to count for its case, which n/a stands, and how the script
 // waits. No endpoint is called here.
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -28,6 +28,7 @@ import {
   fileNameOf,
   keeps,
   naHolds,
+  newerThanBuild,
   outcomeName,
   readDeclaredArguments,
   readRecorded,
@@ -275,6 +276,24 @@ describe('record-result-fixtures: the coverage rule', () => {
     expect(fileNameOf({ kind: 'refusal', network: 'bittensor', args: {} })).toBe('refusal.bittensor.json')
     expect(fileNameOf({ kind: 'empty', n_a: 'no_arguments' })).toBe('empty.n-a.json')
     expect(fileNameOf({ kind: 'empty', none: 'why' })).toBeNull()
+  })
+})
+
+describe('record-result-fixtures: the build it calls', () => {
+  it('refuses to record when a source file is newer than the build, or no build exists', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'result-build-'))
+    dirs.push(dir)
+    mkdirSync(join(dir, 'src', 'mcp'), { recursive: true })
+    mkdirSync(join(dir, 'dist'))
+    writeFileSync(join(dir, 'src', 'mcp', 'dex-transaction.ts'), '')
+    expect(newerThanBuild(dir)).toBe(join('dist', 'mcp-proxy.cjs'))
+    writeFileSync(join(dir, 'dist', 'mcp-proxy.cjs'), '')
+    const old = new Date('2026-01-01T00:00:00Z')
+    utimesSync(join(dir, 'src', 'mcp', 'dex-transaction.ts'), old, old)
+    expect(newerThanBuild(dir)).toBeNull()
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(join(dir, 'src', 'mcp', 'dex-transaction.ts'), later, later)
+    expect(newerThanBuild(dir)).toBe(join('src', 'mcp', 'dex-transaction.ts'))
   })
 })
 

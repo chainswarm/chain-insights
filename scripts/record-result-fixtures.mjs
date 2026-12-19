@@ -36,7 +36,7 @@
 // it with a home folder that holds no wallet and no access key, so only the
 // free allowance is used.
 
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -517,6 +517,25 @@ function argumentValue(index) {
   return process.argv[index + 1] ?? ''
 }
 
+/** The build the recording calls: bin/mcp-proxy.cjs loads it. */
+export const BUILT_PROXY = join('dist', 'mcp-proxy.cjs')
+
+/**
+ * The first source file newer than the build, or null when the build is
+ * current. The recording judges and guards with the TypeScript source while
+ * the tool runs the build: a stale build could answer from other code.
+ */
+export function newerThanBuild(dir) {
+  const built = join(dir, BUILT_PROXY)
+  if (!existsSync(built)) return BUILT_PROXY
+  const builtAt = statSync(built).mtimeMs
+  const newer = readdirSync(join(dir, 'src'), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .find((file) => statSync(file).mtimeMs > builtAt)
+  return newer === undefined ? null : newer.slice(dir.length + 1)
+}
+
 /**
  * The decode a dex_decode_transaction call would make, without the call: the
  * transaction's source read once with the tool's own query, decoded with the
@@ -551,6 +570,12 @@ async function dexGuard(client, judge, args, kind) {
 }
 
 async function record() {
+  const stale = newerThanBuild(root)
+  if (stale !== null) {
+    console.log(`The build is older than ${stale}: run npm run build, then record again.`)
+    process.exitCode = 2
+    return
+  }
   const judge = await loadJudge()
   const onlyAt = process.argv.indexOf('--only')
   const only = onlyAt > 0 ? new Set(argumentValue(onlyAt).split(',')) : null
