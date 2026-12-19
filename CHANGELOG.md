@@ -4,6 +4,8 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-19
+
 ### Changed
 
 - Every investigation tool now replies in one format,
