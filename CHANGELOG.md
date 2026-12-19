@@ -4,6 +4,20 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The `chain-insights-cypher` skill header is valid YAML. Its description held
+  an unquoted colon, so an agent with a strict reader saw no description and
+  did not load the skill.
+
+### Changed
+
+- The `chain-insights-cypher` skill keeps three side sections in
+  `references/`: baskets, behaviour kinds and the picture columns. Its main
+  file drops from 103,838 to about 90,000 bytes, under the size where some
+  agents replace a skill by a short preview. `meta_rules` serves the same
+  text as before, with the three pages in place.
+
 ## [0.115.2] - 2026-12-19
 
 ### Added
