@@ -12,6 +12,14 @@
  */
 export const GRAPH_VIEW_ON = false
 
+/**
+ * The key of the browser link in a graph read's call result `_meta`, while the
+ * view is on and CIA_LOCAL_RESULTS=on: `http://127.0.0.1:<port>/view?view=<id>`.
+ * Never in the reply itself (its schema allows no key past the core), and
+ * never on a cursor read.
+ */
+export const VIEW_URL_META_KEY = 'chain-insights/view_url'
+
 /** Whether the graph reads offer the drawn view. A function, so a test can turn it on. */
 export function graphViewOn(): boolean {
   return GRAPH_VIEW_ON

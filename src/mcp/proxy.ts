@@ -4,7 +4,7 @@ import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result
 import { EVIDENCE_MAX_DEFAULT, withAnswerFormat, type AnswerFormatSettings } from './result/answer.js'
 import { registerResultResources } from './result/doors.js'
 import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
-import { graphViewOn } from './view-switch.js'
+import { VIEW_URL_META_KEY, graphViewOn } from './view-switch.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -2500,8 +2500,9 @@ export async function createProxy(): Promise<void> {
           const cursorRead = normalizedArgs.cursor !== undefined
           if (graphViewOn() && browser && outcome.kept && !reply.isError && !cursorRead) {
             // The stored answer is the one the host receives: the answer format's hint is put in first.
+            // The link rides in the call result's _meta, beside the server's own: never in the reply.
             const shaped = withAnswerFormat(reply, graphTool, resultSettings)
-            const linked = { ...shaped, content: [...shaped.content, { type: 'text' as const, text: `${BROWSER_VIEW_LINE} ${browser.viewUrl(outcome.kept.id)}` }] }
+            const linked = { ...shaped, _meta: { ...(shaped._meta ?? {}), [VIEW_URL_META_KEY]: browser.viewUrl(outcome.kept.id) } }
             browser.put({ toolName: graphTool, arguments: normalizedArgs, result: linked }, outcome.kept.id)
             return linked
           }
