@@ -40,9 +40,22 @@
   "none_word": "None",
   "pointer": "`(?:cia://result/[A-Za-z0-9_-]{16} rows? \\d+(?:(?: to |-)\\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction) rows? \\d+(?:(?: to |-)\\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])*)`",
   "pointer_item_start": "^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+",
+  "heading": "^(?:#{1,4}[ \\t]+(?=(?:Summary|Verdict|Evidence|Limits|Next actions)[ \\t]*[.:]?[ \\t]*$)|\\*\\*(?=(?:Summary|Verdict|Evidence|Limits|Next actions)[ \\t]*[.:]?\\*\\*))((?:Summary|Verdict|Evidence|Limits|Next actions))",
+  "evidence_heading": "^(?:#{1,4}[ \\t]+(?=(?:Evidence)[ \\t]*[.:]?[ \\t]*$)|\\*\\*(?=(?:Evidence)[ \\t]*[.:]?\\*\\*))((?:Evidence))",
   "no_words": [
     "none",
     "unknown",
     "unscored"
-  ]
+  ],
+  "findings": {
+    "members": [
+      "body",
+      "members"
+    ],
+    "member_error": "error_detail",
+    "rows": [
+      "page",
+      "returned"
+    ]
+  }
 }

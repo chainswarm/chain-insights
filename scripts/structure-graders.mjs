@@ -38,21 +38,29 @@ export const SCOPE = hook.SCOPE
 export const CHECKED_TOOLS = SCOPE.checked_tools
 export const MOCKS_DIR = join('plugin', 'evals', 'mocks', 'chain-insights')
 
-const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
-const HEADING_END = '(?:\\*\\*)?[.:]?(?:\\*\\*)?'
-const ANY_PART = `${HEADING}(?:${SCOPE.parts.join('|')})\\b`
+/**
+ * A part starts only at a heading line of the fixed set, the hook's own rule
+ * (scope.heading): `## Evidence` alone on its line, or `**Evidence**` /
+ * `**Evidence.**` in bold. A bold line such as **Evidence notes** opens no part.
+ */
+const PARTS_GROUP = `(?:${SCOPE.parts.join('|')})`
+export function headingOf(name) {
+  return SCOPE.heading.split(PARTS_GROUP).join(`(?:${name})`)
+}
+const HEADING_END = '(?:[ \\t]*[.:])?(?:\\*\\*)?'
+const ANY_PART = SCOPE.heading.replace(/^\^/, '')
 /** A pointer, the hook's own form from the scope file: one backticked token. */
 const POINTER = `(?:${SCOPE.pointer})`
 
 /** A part's heading and something under it: on the heading's line, or on the next line that is no heading. */
 function partWithContent(name) {
-  return `^${HEADING}${name}\\b${HEADING_END}(?:[ \\t]*[^\\s*][^\\n]*|[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?!${ANY_PART})\\S[^\\n]*)`
+  return `${headingOf(name)}${HEADING_END}(?:[ \\t]*[^\\s*][^\\n]*|[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?!${ANY_PART})\\S[^\\n]*)`
 }
 
 /** The Evidence heading and its first item: the pointer right after the bullet, or the word for none. */
 function evidenceWithPointer() {
   const item = `(?:${SCOPE.pointer_item_start}${POINTER}|[ \\t]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b)`
-  return `^${HEADING}Evidence\\b${HEADING_END}(?:[ \\t]*${SCOPE.none_word}\\b|[^\\n]*\\n(?:[ \\t]*\\n)*${item})`
+  return `${headingOf('Evidence')}${HEADING_END}(?:[ \\t]*${SCOPE.none_word}\\b|[^\\n]*\\n(?:[ \\t]*\\n)*${item})`
 }
 
 /** A whole number above `max`, as a pattern: more digits, or as many and larger. */
@@ -83,7 +91,7 @@ export function answerStructureGrader() {
  * pointer to row 0 or to a row past its page.returned.
  */
 export function evidenceBoundGrader(maxRow = null, bound = SCOPE.evidence_max.default) {
-  const overBound = `^${HEADING}Evidence\\b[^\\n]*\\n(?:[ \\t]*\\n)*(?:[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+(?!(?:\\*\\*)?and\\s+[\\d,.]+\\s+more\\b)[^\\n]*\\n){${bound + 1}}`
+  const overBound = `${headingOf('Evidence')}[^\\n]*\\n(?:[ \\t]*\\n)*(?:[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+(?!(?:\\*\\*)?and\\s+[\\d,.]+\\s+more\\b)[^\\n]*\\n){${bound + 1}}`
   const badRow = maxRow === null ? null : `\\brows?\\s+(?:\\d+\\s*(?:,|to|-|–|and)\\s*)*(?:0+|${numberAbove(maxRow)})(?!\\d)`
   return {
     type: 'regex',

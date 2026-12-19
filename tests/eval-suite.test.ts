@@ -34,7 +34,7 @@ import { META_SESSION_CONTEXT_DESCRIPTION } from '../src/mcp/session-context.js'
 const root = process.cwd()
 const evals = join(root, 'plugin', 'evals')
 
-const SKILL_TAGS = ['subnet', 'address-risk', 'aml-exchange', 'cypher', 'dex', 'transaction-risk', 'virtuals', 'volume-origin']
+const SKILL_TAGS = ['subnet', 'address-risk', 'aml-exchange', 'cypher', 'dex', 'token-risk', 'transaction-risk', 'virtuals', 'volume-origin']
 /** plan-only: writes the calls it would send. pasted-answer: the answer is in the prompt. tool-call: calls the tool. */
 const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 
@@ -134,8 +134,8 @@ describe('the plugin eval suite (plugin/evals)', () => {
     const bound = all.filter((item) => item.hasBound)
     console.log(`cases=${all.length} answer_structure=${structure.length} evidence_bound=${bound.length}`)
     expect(all.filter((item) => item.hasStructure !== item.structure || item.hasBound !== item.bound).map((item) => item.name)).toEqual([])
-    expect(structure).toHaveLength(40)
-    expect(bound).toHaveLength(66)
+    expect(structure).toHaveLength(42)
+    expect(bound).toHaveLength(69)
     // Every case with the full form also carries the bound; no plan, no meta-only case carries either.
     expect(structure.filter((item) => !item.hasBound)).toEqual([])
     expect(bound.filter((item) => tagsOfCaseText(item.text).includes('plan-only'))).toEqual([])
@@ -234,6 +234,20 @@ describe('the plugin eval suite (plugin/evals)', () => {
       expect(deposit.length).toBe(31)
       for (const item of deposit) expect(item.text, item.name).toMatch(/\\brows\?\\s\+/)
     })
+  })
+
+  it('the token-risk skill has a case for each outcome that holds, each pasting a valid result.v2 reply of aml_token_risk', () => {
+    const outcomes = ['word-and-reasons', 'unknown-contract', 'copied-name']
+    const names = cases.filter(({ text }) => tagsOfCaseText(text)[0] === 'token-risk').map(({ dir }) => dir).sort()
+    expect(names).toEqual(outcomes.map((outcome) => `token-risk-${outcome}`).sort())
+    for (const { dir, text } of cases.filter(({ dir }) => dir.startsWith('token-risk-'))) {
+      expect(text, dir).toContain('load the chain-insights-token-risk skill first')
+      const json = /The aml_token_risk answer:\n\s*(\{.*\})\n/.exec(text)?.[1]
+      expect(json, dir).toBeDefined()
+      expect(checkReply('aml_token_risk', JSON.parse(json!)), dir).toEqual({ ok: true })
+      // No account tool, no tool call: the answer is pasted.
+      expect(text, dir).toContain('allowed_tools: [Skill]')
+    }
   })
 
   it('every stand-in answers the reply the tool sends today: a valid result.v2 reply', () => {

@@ -16,7 +16,7 @@ describe('the cases carry the table', () => {
     const judges = graders.filter((item) => item.grader.type === 'llm')
     const literals = graders.filter((item) => item.grader.type === 'regex')
     console.log(`judge_graders=${judges.length} literal_graders=${literals.length}`)
-    expect(judges).toHaveLength(26)
+    expect(judges).toHaveLength(29)
     expect(literals).toHaveLength(16)
     for (const item of judges) {
       const entry = JUDGE_GRADERS.find((judge) => judge.name === item.grader.name)

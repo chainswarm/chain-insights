@@ -21,6 +21,11 @@ contract or the pool. A ticker is no address: call `meta_token_lookup`
 first, because tickers collide. A wallet goes to `aml_address_risk`. Add
 `surroundings: true` only when the host draws a picture.
 
+An answer with `found: false` holds no token or pool at that address: say
+so in one or two sentences, and offer to look the token up by its name or
+ticker with `meta_token_lookup`, since a wrong or copied address finds
+nothing.
+
 Two of the tool's reads, shown so a host without the tool can send the same
 ones through `graph_query`. The deployment, whose `tx_origin` is the
 founder:
@@ -121,6 +126,12 @@ Every reason of a malicious label names its kind of harm in
   read `medium`: no theft is proven.
 - A `dust_farm` label reads `low`: a nuisance sender of worthless dust, never
   a thief.
+- A `FAKE_TOKEN` reason comes in two kinds. With the word `malicious` and a
+  proven standing, the token was sent to many wallets or used as bait: say
+  that. With the word `suspect`, its symbol only copies the symbol of a
+  verified token: a copied name, which accuses nobody and gives no risk
+  word. Say "its symbol copies a verified token's", never a scam or a fake
+  token used against anyone.
 - A reason with `trail` was reached along a money trail. Its level is the
   `shown_level` after the points the trace could not see through
   (`uncertain_points`). When there is one or more, say so in plain words.
@@ -131,7 +142,32 @@ When the tool reports findings, answer in the parts of `answer.v1`: Summary,
 Evidence, Limits, Next actions, each a heading with something under it, in
 this order. When the tool gave a word, a Verdict, that word and who set it,
 stands second, after the Summary. After an error or nothing found, one or two
-plain sentences: what happened and the next step. The full rule, with the Evidence bound and its
+plain sentences: what happened and the next step. Each Evidence item
+starts, right after the bullet, with its pointer: one token in backticks,
+the tool and the field it stands on, `aml_token_risk: body.reasons[0]`, and
+one field per item. At most 10 items: the reasons of the word first, then the
+founder, the factory and the buy check; past ten, one line "and N more".
+
+A worked example, for a token whose word the model alone set:
+
+```markdown
+**Summary.** On Robinhood Chain, the token
+0x6b3d9f1a7c5e2b8d4f0a6c2e8b4d0f6a2c8e4b1d was deployed by
+0x2f8a4c6e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a and carries no label of its own.
+
+**Verdict.** High, set by the risk model alone: a prediction.
+
+**Evidence.**
+- `aml_token_risk: body.word` The model reads the token high; no label proves it.
+- `aml_token_risk: body.detail.founder` The founder is unscored.
+- `aml_token_risk: body.detail.contract` The code lets the owner mint new tokens.
+
+**Limits.**
+- The pools were not read: the graph's DEX data is behind.
+
+**Next actions.**
+- `aml_address_risk` on the founder, to see who funded it.
+``` The full rule, with the Evidence bound and its
 pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
 of this skill fill the parts; every one of them still holds.
 

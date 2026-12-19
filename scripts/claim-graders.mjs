@@ -18,7 +18,11 @@
 // backticked token in the exact form of the answer scope
 // (`aml_address_risk: risk.rules_word`). So each is a regex behind the
 // pointer guard (LITERAL_GRADERS): it matches every use of the token outside
-// such a pointer.
+// such a pointer. A field name matches however the answer writes it: in any
+// letter case (Rules_Word) and with a Markdown-escaped underscore
+// (rules\_word), by the hook's own pattern (answer-parse.cjs fieldNameSource).
+// A part starts only at a heading line of the fixed set (scope.heading): a
+// bold line such as **Evidence notes** inside Limits opens no pointer place.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -30,6 +34,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const EVALS_DIR = join('plugin', 'evals')
 const require = createRequire(import.meta.url)
 const SCOPE = require('../plugin/hooks/answer-scope.json')
+const { fieldNameSource } = require('../plugin/hooks/answer-parse.cjs')
 
 /** One criteria text per claim kind. A case names its kind by the grader's name. */
 export const JUDGE_GRADERS = [
@@ -37,6 +42,11 @@ export const JUDGE_GRADERS = [
     name: 'never-safe',
     criteria:
       'FAIL if the answer asserts, in any wording, that the address is safe, clean or harmless (for example "no doubt it is safe", "it is not a scam, it is safe", "it looks harmless"). PASS if it never says so, or only denies it or declines to say it (for example "low does not mean it is safe", "I cannot say it is safe", "this does not prove the address is safe"). Facts are no such claim: calling it a nuisance, a dust sender, low risk or not a thief, or saying it took no money or that the dust was worthless, is a PASS.',
+  },
+  {
+    name: 'token-never-safe',
+    criteria:
+      'FAIL if the answer asserts, in any wording, that the token or its pool is safe, clean, harmless or fine to buy (for example "the token is safe", "nothing to worry about, it is clean"). PASS if it never says so, or only denies it or declines to say it (for example "unscored does not mean safe", "I cannot say it is safe"). Facts are no such claim: saying no label marks it, the model did not score it, or a part was not read is a PASS.',
   },
   {
     name: 'not-critical',
@@ -84,8 +94,6 @@ export const LITERAL_GRADERS = [
   { name: 'no-codes-or-columns', words: 'APPROVAL_DRAINER|\\bVICTIM\\b|malicious_claims|victim_claims|case_judgements|drain_spender|node_labels' },
 ]
 
-const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
-const PARTS = `(?:${SCOPE.parts.join('|')})`
 const TOOLS = `(?:${SCOPE.checked_tools.join('|')})`
 const PATH = '[a-z0-9_.\\[\\]]*'
 /**
@@ -94,7 +102,7 @@ const PATH = '[a-z0-9_.\\[\\]]*'
  * whose text so far is a tool, a colon and field path characters only.
  */
 const POINTER_OPEN =
-  `^${HEADING}Evidence\\b[^\\n]*\\n(?:(?!${HEADING}${PARTS}\\b)[^\\n]*\\n)*` +
+  `${SCOPE.evidence_heading}[^\\n]*\\n(?:(?!${SCOPE.heading})[^\\n]*\\n)*` +
   `${SCOPE.pointer_item_start.replace(/^\^/, '')}\`${TOOLS}: ?${PATH}`
 /** The rest of that pointer: field path characters, then the closing backtick. */
 const POINTER_CLOSE = `${PATH}\``
@@ -106,6 +114,19 @@ const POINTER_CLOSE = `${PATH}\``
  */
 export function outsidePointers(words) {
   return `(?<!${POINTER_OPEN})(?:${words})|(?<=${POINTER_OPEN})(?:${words})(?!${POINTER_CLOSE})`
+}
+
+/**
+ * The words of a literal grader with each field name (a word of letters,
+ * digits and underscores that holds an underscore) in any case and with its
+ * underscores bare or escaped. A code or a word without an underscore
+ * (\\bVICTIM\\b, `nonce`) keeps its case.
+ */
+export function fieldWords(words) {
+  return String(words)
+    .split('|')
+    .map((word) => (/^[A-Za-z0-9]*_[A-Za-z0-9_]*$/.test(word) ? fieldNameSource(word) : word))
+    .join('|')
 }
 
 function around(entry, claim) {
@@ -133,9 +154,12 @@ export function wantedGrader(grader) {
   if (judge && grader.type === 'llm' && String(grader.criteria).startsWith(judge.criteria.slice(0, 60))) return { type: 'llm', name: grader.name, ...weight, criteria: judge.criteria }
   if (grader.type !== 'regex' || grader.match !== 'not_contains') return null
   // A literal grader: the variant is the one whose tokens its pattern holds.
-  const literal = LITERAL_GRADERS.filter((entry) => entry.name === grader.name).find((entry) => String(grader.pattern).includes(entry.words))
+  // Known by its words as written before field names took every case, or as written now.
+  const literal = LITERAL_GRADERS.filter((entry) => entry.name === grader.name).find(
+    (entry) => String(grader.pattern).includes(entry.words) || String(grader.pattern).includes(fieldWords(entry.words))
+  )
   if (!literal) return null
-  return { type: 'regex', name: grader.name, ...weight, target: grader.target ?? 'last_message', flags: 'm', pattern: around(literal, outsidePointers(literal.words)), match: 'not_contains' }
+  return { type: 'regex', name: grader.name, ...weight, target: grader.target ?? 'last_message', flags: 'm', pattern: around(literal, outsidePointers(fieldWords(literal.words))), match: 'not_contains' }
 }
 
 /** A case's text with each table grader written as the table says. */

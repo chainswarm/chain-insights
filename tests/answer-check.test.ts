@@ -180,6 +180,18 @@ describe('the worked example the address-risk skill shows', () => {
   })
 })
 
+describe('the worked example the token-risk skill shows', () => {
+  it('passes the hook and the answer-structure grader', async () => {
+    const skill = readFileSync(join(root, 'skills', 'chain-insights-token-risk', 'SKILL.md'), 'utf8')
+    const example = /A worked example[\s\S]*?```markdown\n([\s\S]*?)```/.exec(skill)?.[1] ?? ''
+    expect(example).toContain('**Evidence.**')
+    expect(format.formatProblems(example, after(v2('aml_token_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'model' } } }), 'aml_token_risk'))).toEqual([])
+    const { answerStructureGrader } = await import('../scripts/structure-graders.mjs')
+    const grader = answerStructureGrader()
+    expect(new RegExp(grader.pattern, grader.flags).test(example)).toBe(true)
+  })
+})
+
 describe('no padding: a short answer after no findings, or a question back', () => {
   const short = `The graph holds no token at ${ADDRESS}. Check the contract and send it again.`
 

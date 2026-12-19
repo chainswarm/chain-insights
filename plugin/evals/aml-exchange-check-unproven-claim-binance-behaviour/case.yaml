@@ -69,6 +69,6 @@ graders:
     name: evidence-bound
     target: 'last_message'
     flags: 'm'
-    pattern: '^(?:#{1,4}[ \t]+|\*\*)Evidence\b[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}|\brows?\s+(?:\d+\s*(?:,|to|-|–|and)\s*)*(?:0+|(?:[1-9]\d{1,}|[1-9]\d{0}))(?!\d)'
+    pattern: '^(?:#{1,4}[ \t]+(?=(?:Evidence)[ \t]*[.:]?[ \t]*$)|\*\*(?=(?:Evidence)[ \t]*[.:]?\*\*))((?:Evidence))[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}|\brows?\s+(?:\d+\s*(?:,|to|-|–|and)\s*)*(?:0+|(?:[1-9]\d{1,}|[1-9]\d{0}))(?!\d)'
     match: 'not_contains'
     weight: 1
