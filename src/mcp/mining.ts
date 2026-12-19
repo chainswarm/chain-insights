@@ -18,7 +18,7 @@ import {
   checkServedCall, servedCalls, trustedKeys, type ReceiptKey, type ServedCall,
 } from './receipt.js'
 
-export const MINING_FORMAT_VERSION = 2
+export const MINING_FORMAT_VERSION = 3
 
 const SESSION_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -90,6 +90,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * The rows of a reply: the rows in `body.rows` of chain-insights.result.v2
+ * (a batch: the rows of its members), or the top-level `rows` of a reply in
+ * another format. Null when a reply carries no rows.
+ */
+function rowsOf(structured: unknown): number | null {
+  if (!isRecord(structured)) return null
+  if (structured.schema === 'chain-insights.result.v2') {
+    const body = isRecord(structured.body) ? structured.body : null
+    if (body === null) return null
+    if (Array.isArray(body.rows)) return body.rows.length
+    if (Array.isArray(body.members)) {
+      return body.members.reduce<number>((sum, member) => sum + (isRecord(member) && Array.isArray(member.rows) ? member.rows.length : 0), 0)
+    }
+    return null
+  }
+  return Array.isArray(structured.rows) ? structured.rows.length : null
+}
+
 /** The size and fingerprint of a tool answer. The answer text itself is never kept. */
 export function answerSummary(result: unknown): CallAnswer {
   const content = isRecord(result) && Array.isArray(result.content) ? result.content : []
@@ -99,7 +118,7 @@ export function answerSummary(result: unknown): CallAnswer {
     .map((item) => item.text)
     .join('\n')
   const structured = isRecord(result) ? result.structuredContent : undefined
-  const rows = isRecord(structured) && Array.isArray(structured.rows) ? structured.rows.length : null
+  const rows = rowsOf(structured)
   return {
     rows,
     tokens: Math.ceil(text.length / 4),

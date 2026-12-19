@@ -116,23 +116,23 @@ describe('only the host graph reads pass through the wrap', () => {
     .filter((name) => name.endsWith('.ts'))
     .map((name) => ({ name, text: readFileSync(join(mcp, name), 'utf8') }))
 
-  it('the wrap of the graph reply is called once, in the handler of the remote graph tools', () => {
-    const calls = sources.flatMap(({ name, text }) => [...text.matchAll(/normalizeRemoteToolResult\(/g)].map(() => name))
-    // One definition and one call, both in the proxy.
-    expect(calls).toEqual(['proxy.ts', 'proxy.ts'])
+  it('the wrap of the graph reply is used once, in the handler of the host graph tools', () => {
+    const importers = sources.filter(({ text }) => /from '\.\/result\/graph-wrap\.js'/.test(text)).map(({ name }) => name)
+    expect(importers).toEqual(['proxy.ts'])
     const proxy = sources.find((source) => source.name === 'proxy.ts')?.text ?? ''
-    const call = proxy.indexOf('normalizeRemoteToolResult(tool.name')
-    const loop = proxy.lastIndexOf('for (const tool of tools ?? [])', call)
-    expect(call).toBeGreaterThan(0)
-    expect(loop).toBeGreaterThan(0)
-    expect(proxy.slice(loop, call)).not.toMatch(/registerTool\(/)
+    const calls = [...proxy.matchAll(/runGraphRead\(/g)]
+    expect(calls).toHaveLength(1)
+    const call = proxy.indexOf('runGraphRead({')
+    const branch = proxy.lastIndexOf("if (tool.name === 'graph_query' || tool.name === 'graph_query_batch')", call)
+    expect(branch).toBeGreaterThan(0)
+    expect(proxy.slice(branch, call)).not.toMatch(/registerTool\(/)
   })
 
   it('no tool file imports a wrap of the graph reply, and none reads a body of a graph answer', () => {
     for (const { name, text } of sources) {
       if (name === 'proxy.ts') continue
       expect(text, name).not.toMatch(/graph-wrap/)
-      expect(text, name).not.toMatch(/normalizeRemoteToolResult/)
+      expect(text, name).not.toMatch(/runGraphRead|settleGraphReply|normalizeRemoteToolResult/)
     }
   })
 
@@ -142,7 +142,7 @@ describe('only the host graph reads pass through the wrap', () => {
     expect(deps.length).toBeGreaterThanOrEqual(2)
     for (const dep of deps) {
       expect(dep).toMatch(/remoteClient\.callTool\(\{ name: 'graph_query(?:_batch)?'/)
-      expect(dep).not.toMatch(/normalizeRemoteToolResult|handler\(/)
+      expect(dep).not.toMatch(/runGraphRead|normalizeRemoteToolResult|handler\(/)
     }
   })
 })

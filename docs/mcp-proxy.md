@@ -193,7 +193,7 @@ The fingerprint, `tools_release` and `arguments` are enough to replay an
 answer later and compare it.
 
 ```json
-{"event":"header","format_version":2,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
+{"event":"header","format_version":3,"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","cia_version":"0.110.0","tools_release":"1.4.0","host":{"name":"claude-code","version":"2.1.0"},"at":"2026-12-12T10:00:00.000Z"}
 {"event":"turn","turn":1,"request":"Is this address an exchange deposit?","plan":"Check the deposit, then its sweeps","model":"claude","skills":["chain-insights-cypher"],"at":"2026-12-12T10:00:00.000Z"}
 {"event":"why","turn":1,"why":"Read the exchange role before any walk","at":"2026-12-12T10:00:01.000Z"}
 {"event":"call","turn":1,"tool":"aml_exchange_deposit_check","network":"robinhood","arguments":{"network":"robinhood","address":"0x0000000000000000000000000000000000000001"},"outcome":"ok","answer":{"rows":null,"tokens":212,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"},"duration_ms":412,"served":[{"tool":"graph_query","arguments":{"network":"robinhood","query":"USE topology MATCH (a:Address {address: \"0x0000000000000000000000000000000000000001\"}) RETURN a.exchange_role AS role"},"receipt":{"schema":"tool-receipt/v1","nonce":"000102030405060708090a0b0c0d0e0f","tool":"graph_query","arguments_sha256":"<64 hex>","answer_sha256":"<64 hex>","rows_sha256":"<64 hex>","wallet":"0x00000000000000000000000000000000000000aa","tools_release":"1.4.0","answered_at":1797090002,"charged":false,"key_id":"56475aa75463474c","signature":"<base64>"}}],"at":"2026-12-12T10:00:02.000Z"}
@@ -202,24 +202,27 @@ answer later and compare it.
 **The `--json` output.** `cia mining list --json` prints one object:
 
 ```json
-{"format_version":2,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","format_version":2,"started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
+{"format_version":3,"sessions":[{"session":"3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b","format_version":3,"started_at":"2026-12-12T10:00:00.000Z","turns":1,"calls":1,"networks":["robinhood"],"bytes":812,"path":"/home/you/.chain-insights/mining/3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b.jsonl"}]}
 ```
 
 Sessions are listed newest first. `path` is what `cia mining path <session>`
 prints for the same session, so a tool that lists the sessions never has to
 know the folder. Each session carries the `format_version` of its own file.
 `cia mining show <session> --json` prints
-`{"format_version":2,"session":"<id>","events":[...],"receipts":{...}}`: the
+`{"format_version":3,"session":"<id>","events":[...],"receipts":{...}}`: the
 lines of the file as objects, and the result of the receipt check
 (`checked`, `valid`, `total`, and `wallets`, the receipts counted by the
 wallet they name). `checked` is `false` and `valid` is `null` when the public
 keys could not be read.
 
-**The format version.** `format_version` is `2`. It is the number in the
+**The format version.** `format_version` is `3`. It is the number in the
 header line of a new file and at the top of both `--json` outputs. A change
 to a line or to a `--json` shape raises it. A reader should refuse a version
 it does not know.
 
+- Version 3 counts `answer.rows` from the rows of a `chain-insights.result.v2`
+  reply (`body.rows`, or the rows of the members of a batch): the rows in that
+  reply, not the rows of the whole result.
 - Version 2 adds `served` to every `call` line, `format_version` to each
   session of the list, and `receipts` to `cia mining show --json`.
 - A version 1 file is still listed and shown. Its calls have no `served`,

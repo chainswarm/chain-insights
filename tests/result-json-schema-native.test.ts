@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest'
 import { INVESTIGATION_TOOLS, NETWORKLESS_TOOLS, type InvestigationTool } from '../src/mcp/result/core.js'
 import { RESULT_SCHEMA_FILE } from '../src/mcp/result/json-schema.js'
 import { checkReply } from '../src/mcp/result/tools.js'
+import { keepGraphDraft, readGraphReply, settleGraphReply } from '../src/mcp/result/graph-wrap.js'
+import { ResultStore } from '../src/mcp/result/store.js'
 import { fitRecording, rawRecordings } from './helpers/recorded-replies.js'
 import { madeUpAddress, sampleErrorReply, sampleReply, type Json } from './helpers/result-samples.js'
 
@@ -149,5 +151,73 @@ describe('schemas/result.v2.json, read by a plain JSON Schema checker', () => {
   it('says in x-notes what x-tolerant means', () => {
     const notes = doc['x-notes'] as Record<string, string>
     expect(notes['x-tolerant']).toMatch(/accepts .* unknown value .* reports it as `unknown`.*writer .* only the listed words/)
+  })
+})
+
+describe('the graph replies the wrap builds, through both checkers', () => {
+  const key = Buffer.alloc(32, 4)
+  const serverReply = (query: Json) => {
+    const structured = { schema: 'chain-insights.result.v1', tool: 'graph_query', hint: null, facts: { query } }
+    return { content: [{ type: 'text', text: JSON.stringify(structured) }], structuredContent: structured }
+  }
+  const rows = (n: number) => Array.from({ length: n }, (_, index) => ({ n: index, last_seen_timestamp: 1_760_000_000_000 + index }))
+  const wrapped = (tool: 'graph_query' | 'graph_query_batch', reply: unknown, localResults: 'on' | 'resource' | 'off' = 'resource') => {
+    const store = localResults === 'off' ? null : new ResultStore({ maxEntries: 10, maxBytes: 134_217_728 })
+    const draft = readGraphReply(tool, { network: 'robinhood' }, reply)
+    return settleGraphReply(draft, keepGraphDraft(store, draft, 200), {
+      pageRows: 200,
+      localResults,
+      cursorKey: key,
+      dataUrl: localResults === 'on' ? (id) => `http://127.0.0.1:1/api/result/${id}` : null,
+    }).reply
+  }
+  const batch = {
+    content: [{ type: 'text', text: 'batch' }],
+    structuredContent: {
+      schema: 'chain-insights.result.v1',
+      tool: 'graph_query_batch',
+      facts: {
+        queries: [
+          { id: 'big', ok: true, results: rows(300), count: 300 },
+          { id: 'cut', ok: true, results: rows(2), count: 2, truncated: true },
+          { id: 'failed', ok: false, error: 'query_timeout: the read ran past 10 s' },
+        ],
+      },
+    },
+  }
+  const cases: Array<[string, InvestigationTool, Json]> = [
+    ['a good small reply', 'graph_query', wrapped('graph_query', serverReply({ results: rows(3), count: 3 }))],
+    ['a paged reply with its cursor, kept', 'graph_query', wrapped('graph_query', serverReply({ results: rows(500), count: 500 }))],
+    ['a paged reply with its local door', 'graph_query', wrapped('graph_query', serverReply({ results: rows(500), count: 500 }), 'on')],
+    ['a paged reply, nothing kept', 'graph_query', wrapped('graph_query', serverReply({ results: rows(500), count: 500 }), 'off')],
+    ['a reply the server cut', 'graph_query', wrapped('graph_query', serverReply({ results: rows(300), count: 300, truncated: true }))],
+    ['an error reply', 'graph_query', wrapped('graph_query', { isError: true, content: [{ type: 'text', text: 'family_behind: the money family is far behind' }] })],
+    ['a batch: a paged member, a cut member, a failed member', 'graph_query_batch', wrapped('graph_query_batch', batch)],
+  ]
+
+  it.each(cases)('accepts with both checkers: %s', (_name, tool, reply) => {
+    expect(verdicts(tool, reply)).toEqual({ zod: true, plain: true })
+  })
+
+  it('the cases hold what they name', () => {
+    const paged = cases[1]?.[2] as Json
+    expect((paged.page as Json).cursor).toEqual(expect.stringMatching(/^c1\./))
+    const cut = cases[4]?.[2] as Json
+    expect(cut).toMatchObject({ page: { total: null, cursor: null }, not_read: [{ code: 'cut_by_server' }] })
+  })
+
+  it.each([
+    ['a cursor with handle none', (reply: Json) => withPage(reply, { handle: 'none', resource: null, raw: null, raw_sha256: null, stored: false })],
+    ['a cursor that is no c1 cursor', (reply: Json) => withPage(reply, { cursor: 'next' })],
+    ['a member with a stray key', (reply: Json) => reply],
+  ] as const)('refuses with both checkers: %s', (name, change) => {
+    if (name === 'a member with a stray key') {
+      const reply = cases[6]?.[2] as Json
+      const body = reply.body as Json
+      const bad = { ...reply, body: { members: [{ ...((body.members as Json[])[0] as Json), stray: 1 }] } }
+      expect(verdicts('graph_query_batch', bad)).toEqual({ zod: false, plain: false })
+      return
+    }
+    expect(verdicts('graph_query', change(cases[1]?.[2] as Json))).toEqual({ zod: false, plain: false })
   })
 })

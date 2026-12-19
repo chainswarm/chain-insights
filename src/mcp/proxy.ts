@@ -1,6 +1,8 @@
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
-import { answered, failedWith, respond, textAnswer } from './result/decide.js'
+import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
+import { registerResultResources } from './result/doors.js'
+import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -504,8 +506,12 @@ export function knownPublicToolInputSchema(toolName: string): ToolInputShape | n
   switch (toolName) {
     case 'graph_query':
       return {
-        query: z.string().min(1).describe(`Read-only GQL/Cypher query. ${GRAPH_LAYERS_TEXT}`),
+        query: z.string().min(1).optional().describe(`Read-only GQL/Cypher query. ${GRAPH_LAYERS_TEXT} Leave it out only with cursor.`),
         network: NETWORK_SCHEMA,
+        cursor: z
+          .string()
+          .optional()
+          .describe('The page.cursor of an earlier reply: reads its next rows from this machine, at no cost, with no query sent. A question about every row is a count or a sum instead.'),
       }
     case 'graph_query_batch':
       return {
@@ -820,6 +826,8 @@ function validateKnownPublicToolArguments(
   if (!requiredArgs) return null
 
   for (const argName of requiredArgs) {
+    // A cursor read names a kept result: it sends no query.
+    if (toolName === 'graph_query' && argName === 'query' && typeof args.cursor === 'string') continue
     if (isBlankArgument(args[argName])) {
       return `Missing required argument: ${argName}`
     }
@@ -1154,6 +1162,12 @@ export async function createProxy(): Promise<void> {
   // The result settings are read once, before anything is served: a bad value stops the start with exit code 2.
   const { exitOnBadResultSettings } = await import('./result/settings.js')
   const resultSettings = exitOnBadResultSettings(process.env)
+  // The results kept on this machine (src/mcp/result/store.ts): none with CIA_LOCAL_RESULTS=off.
+  const { ResultStore } = await import('./result/store.js')
+  const resultStore =
+    resultSettings.local_results === 'off'
+      ? null
+      : new ResultStore({ maxEntries: resultSettings.store_max, maxBytes: resultSettings.store_max_bytes })
   const proxyMode = resolveMcpProxyMode()
   const workspaceArtifactsEnabled = proxyMode === 'workspace'
   const loadedConfig = await loadConfig()
@@ -2245,9 +2259,12 @@ export async function createProxy(): Promise<void> {
   // The browser window of a drawn answer (src/mcp/view-server.ts). Started on
   // the first drawn answer, once per process. The deferred copy above returns
   // before this point, so it never starts one.
+  // With CIA_LOCAL_RESULTS=resource or off no port is ever opened.
   let viewServerStart: Promise<ViewServer | null> | undefined
   const viewServer = (): Promise<ViewServer | null> => {
+    if (resultSettings.local_results !== 'on' || resultStore === null) return Promise.resolve(null)
     viewServerStart ??= startViewServer({
+      store: resultStore,
       html: readClaudeViewHtml,
       runTool: async (name, args) => {
         if (name === GRAPH_EXPAND_TOOL) return runGraphExpand(args)
@@ -2424,6 +2441,81 @@ export async function createProxy(): Promise<void> {
     // A tool only a view of the graph endpoint may call has no view here.
     if (isAppOnlyTool(tool)) continue
     const inputSchema = knownPublicToolInputSchema(tool.name) ?? z.object({}).passthrough()
+    if (tool.name === 'graph_query' || tool.name === 'graph_query_batch') {
+      const graphTool = tool.name
+      const graphHandler = async (args: unknown) => {
+        const normalizedArgs = withoutUtcProperties(graphTool, normalizeRemoteToolArguments(graphTool, args))
+        const failed = (text: string) => toolReplyOf(graphFailureReply(graphTool, normalizedArgs, text))
+        const validationError = validateKnownPublicToolArguments(graphTool, normalizedArgs)
+        if (validationError) return failed(validationError)
+        // The server never sees the cursor: a cursor is read from this machine, or refused.
+        const { cursor: _cursor, ...serverArgs } = normalizedArgs
+        const browser = await viewServer()
+        // The server's own _meta (billing) passes through, as for every remote tool.
+        let serverMeta: RemoteToolResult['_meta'] = undefined
+        try {
+          const outcome = await runGraphRead({
+            tool: graphTool,
+            arguments: normalizedArgs,
+            store: resultStore,
+            paging: {
+              pageRows: resultSettings.page_rows,
+              localResults: resultSettings.local_results,
+              cursorKey: resultSettings.cursor_key,
+              dataUrl: browser ? (id) => browser.dataUrl(id) : null,
+            },
+            call: async () => {
+              await ensureRemote()
+              if (!remoteConnected) {
+                throw new Error(
+                  `${remoteUnavailableMessage ?? `Chain Insights Graph is not connected at ${graphMcpEndpoint}`}. Restart the Chain Insights MCP proxy after the endpoint is reachable.`
+                )
+              }
+              const requestOptions = remoteToolRequestOptions(graphTool)
+              const callRemote = (requestArgs: Record<string, unknown>) =>
+                withRateLimitRetry(() =>
+                  requestOptions
+                    ? remoteClient.callTool({ name: graphTool, arguments: requestArgs }, undefined, requestOptions)
+                    : remoteClient.callTool({ name: graphTool, arguments: requestArgs })
+                )
+              // A batch's chain_busy members are resent by the proxy (src/mcp/batch-busy-retry.ts).
+              const answer =
+                graphTool === 'graph_query_batch'
+                  ? await withBusyMemberRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
+                  : await withBusyRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
+              serverMeta = sanitizeRemoteMeta((answer as RemoteToolResult)._meta)
+              return answer
+            },
+          })
+          const decided = toolReplyOf(outcome.decision)
+          const reply = serverMeta === undefined ? decided : { ...decided, _meta: serverMeta }
+          // A drawn answer gets its browser link, on the id its rows are kept under.
+          if (browser && outcome.kept && !reply.isError) {
+            const linked = { ...reply, content: [...reply.content, { type: 'text' as const, text: `${BROWSER_VIEW_LINE} ${browser.viewUrl(outcome.kept.id)}` }] }
+            browser.put({ toolName: graphTool, arguments: normalizedArgs, result: linked }, outcome.kept.id)
+            return linked
+          }
+          return reply
+        } catch (err) {
+          const limited = rateLimitedResult(graphTool, err)
+          const text = limited ? limited.content.map((block) => block.text).join(' ') : await paymentFailureText(graphTool, err)
+          return failed(text)
+        }
+      }
+      server.registerTool(
+        graphTool,
+        {
+          title: tool.title ?? KNOWN_PUBLIC_TOOL_TITLES[graphTool],
+          description: claudeFacingToolDescription(tool),
+          inputSchema,
+          outputSchema: graphTool === 'graph_query' ? TOOL_RESULT_SCHEMAS.graph_query : TOOL_RESULT_SCHEMAS.graph_query_batch,
+          ...(knownPublicToolAnnotations(graphTool) ? { annotations: knownPublicToolAnnotations(graphTool) } : {}),
+          ...(graphTool === 'graph_query' ? { _meta: VIEW_TOOL_META } : {}),
+        },
+        graphHandler
+      )
+      continue
+    }
     const handler = async (args: unknown) => {
       try {
         await ensureRemote()
@@ -2521,6 +2613,9 @@ export async function createProxy(): Promise<void> {
       ],
     })
   )
+
+  // The kept results, on the host's own session (cia://result/{id}, cia://result/{id}/raw).
+  if (resultStore !== null) registerResultResources(server, resultStore)
 
   // Connect to stdio transport — after this line, stdout belongs to MCP
   const transport = new StdioServerTransport()

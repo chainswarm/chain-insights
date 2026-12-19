@@ -81,6 +81,10 @@ export type TreeParts = Pick<Inventory, 'tools' | 'layer_groups'> & {
   skills: SkillText[]
   cases: EvalCase[]
   recorded: ReadonlyMap<ToolName, ReadonlySet<string>>
+  /** The tools the proxy registers with a declared output schema (`outputSchema: TOOL_RESULT_SCHEMAS.<tool>`). */
+  output_schemas: ReadonlySet<string>
+  /** The tools that have a tool family (`TOOL_FAMILY` of src/mcp/result/core.ts). */
+  families: ReadonlySet<string>
 }
 export type Proof = { case: CaseName; tool: ToolName; kind: ProofKind; families: Family[] }
 export type CoverageRow = Record<ProofKind | Family | 'proof' | 'named_only', number> & {
@@ -96,6 +100,8 @@ export const countsSchema = z.strictObject({
   account_tools_left_out: numberSchema,
   tools_without_proof: numberSchema,
   tools_without_skill: numberSchema,
+  tools_without_output_schema: numberSchema,
+  tools_without_family: numberSchema,
   cases_without_proof: numberSchema,
   cases_without_family: numberSchema,
 })
@@ -107,6 +113,8 @@ export type Coverage = {
   rows: CoverageRow[]
   tools_without_proof: ToolName[]
   tools_without_skill: ToolName[]
+  tools_without_output_schema: ToolName[]
+  tools_without_family: ToolName[]
   cases_without_proof: CaseName[]
   cases_without_family: CaseName[]
 }

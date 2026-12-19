@@ -40,7 +40,8 @@ export function count(
   inventory: Inventory,
   cases: EvalCase[],
   skills: SkillText[],
-  recorded: TreeParts['recorded']
+  recorded: TreeParts['recorded'],
+  declared: Pick<TreeParts, 'output_schemas' | 'families'> = { output_schemas: new Set(), families: new Set() }
 ): Coverage {
   const empty = new Set<string>()
   const rows: CoverageRow[] = inventory.tools.map((tool) => ({
@@ -81,6 +82,9 @@ export function count(
   }
   const tools_without_proof = rows.filter((row) => !row.proof).map((row) => row.tool)
   const tools_without_skill = rows.filter((row) => !row.skills.length).map((row) => row.tool)
+  // Every served tool replies chain-insights.result.v2: it declares its schema and belongs to a tool family.
+  const tools_without_output_schema = rows.filter((row) => !declared.output_schemas.has(row.tool)).map((row) => row.tool)
+  const tools_without_family = rows.filter((row) => !declared.families.has(row.tool)).map((row) => row.tool)
   const counts = {
     cases: cases.length,
     skills: skills.length,
@@ -88,6 +92,8 @@ export function count(
     account_tools_left_out: inventory.account_tools_left_out.length,
     tools_without_proof: tools_without_proof.length,
     tools_without_skill: tools_without_skill.length,
+    tools_without_output_schema: tools_without_output_schema.length,
+    tools_without_family: tools_without_family.length,
     cases_without_proof: cases_without_proof.length,
     cases_without_family: cases_without_family.length,
   }
@@ -98,6 +104,8 @@ export function count(
     rows,
     tools_without_proof,
     tools_without_skill,
+    tools_without_output_schema,
+    tools_without_family,
     cases_without_proof,
     cases_without_family,
   }

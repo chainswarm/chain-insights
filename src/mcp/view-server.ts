@@ -1,5 +1,6 @@
-import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { UNKNOWN_RESULT, rowsOf } from './result/doors.js'
+import { ResultStore, newResultId, type ViewEntry } from './result/store.js'
 
 /**
  * The Chain Insights view as a browser page on the user's own PC.
@@ -18,53 +19,27 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
  *                                 back to it (Claude Desktop's browser pane blocks
  *                                 requests to local hosts) still draws
  *   GET  /api/view/<id>           {"arguments": ..., "result": ...}, or 404
+ *   GET  /api/result/<id>         the rows of a kept result
+ *                                 (chain-insights.result-rows.v1), or 404 unknown result
  *   POST /api/tools/graph_expand  {"arguments": {...}} -> the CallToolResult
  *   POST /api/tools/meta_usage_status {"arguments": {}} -> the free credits left today
  *
- * The server binds to 127.0.0.1 only, refuses a Host header that does not
- * name it (DNS rebinding), and keeps at most 50 answers in memory.
+ * The server binds to 127.0.0.1 only and refuses a Host header that does not
+ * name it (DNS rebinding). The answers and the rows live in the proxy's one
+ * result store (src/mcp/result/store.ts), bounded by its settings.
  */
 
+/** The entries of a store made for the server alone, when the proxy passes none. */
 export const VIEW_STORE_LIMIT = 50
 export const VIEW_BODY_LIMIT_BYTES = 64 * 1024
 // The tools the page may call: the view's own click tool, and the free-credits read behind its meter.
 export const VIEW_PAGE_TOOLS = new Set(['graph_expand', 'meta_usage_status'])
 
-export interface ViewEntry {
-  toolName: string
-  arguments: unknown
-  result: unknown
-}
+export type { ViewEntry }
 
 /** A fresh answer id: 12 random bytes, URL-safe base64 (16 characters). */
 export function newViewId(): string {
-  return randomBytes(12).toString('base64url')
-}
-
-/** At most `limit` answers, the oldest evicted first. */
-export class ViewStore {
-  private readonly entries = new Map<string, ViewEntry>()
-
-  constructor(private readonly limit: number = VIEW_STORE_LIMIT) {}
-
-  put(entry: ViewEntry, id: string = newViewId()): string {
-    this.entries.delete(id)
-    this.entries.set(id, entry)
-    while (this.entries.size > this.limit) {
-      const oldest = this.entries.keys().next().value
-      if (oldest === undefined) break
-      this.entries.delete(oldest)
-    }
-    return id
-  }
-
-  get(id: string): ViewEntry | undefined {
-    return this.entries.get(id)
-  }
-
-  get size(): number {
-    return this.entries.size
-  }
+  return newResultId()
 }
 
 /** The attribute the page reads the written-in answer from; the view (chain-insights-ui browser.ts) names the same one. */
@@ -96,7 +71,8 @@ export interface ViewServerOptions {
   runTool: (name: string, args: Record<string, unknown>) => Promise<unknown>
   /** One structured log line per event; never throws. */
   log?: (event: string, fields: Record<string, unknown>) => void
-  limit?: number
+  /** The proxy's result store; a store of its own, of VIEW_STORE_LIMIT entries, when absent. */
+  store?: ResultStore
 }
 
 export interface ViewServer {
@@ -105,6 +81,8 @@ export interface ViewServer {
   put(entry: ViewEntry, id?: string): string
   /** The browser link of one answer. */
   viewUrl(id: string): string
+  /** The local door of a kept result's rows. */
+  dataUrl(id: string): string
   close(): Promise<void>
 }
 
@@ -165,7 +143,7 @@ function readBody(req: IncomingMessage, limit: number): Promise<string> {
  * not keep the process alive: the proxy ends when its host closes stdio.
  */
 export async function startViewServer(options: ViewServerOptions): Promise<ViewServer> {
-  const store = new ViewStore(options.limit ?? VIEW_STORE_LIMIT)
+  const store = options.store ?? new ResultStore({ maxEntries: VIEW_STORE_LIMIT, maxBytes: 134_217_728 })
   let port = 0
   const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`])
   const allowedOrigins = () => new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`])
@@ -182,14 +160,25 @@ export async function startViewServer(options: ViewServerOptions): Promise<ViewS
 
     if (method === 'GET' && pathname === '/view') {
       const id = url.searchParams.get('view') ?? ''
-      const entry = /^[A-Za-z0-9_-]+$/.test(id) ? store.get(id) : undefined
+      const entry = /^[A-Za-z0-9_-]+$/.test(id) ? store.get(id)?.view : undefined
       send(res, 200, 'text/html; charset=utf-8', entry ? pageWithEntry(options.html(), id, entry) : options.html())
+      return
+    }
+
+    const resultMatch = /^\/api\/result\/([A-Za-z0-9_-]+)$/.exec(pathname)
+    if (method === 'GET' && resultMatch) {
+      const rows = rowsOf(store, resultMatch[1] ?? '')
+      if (!rows.found) {
+        sendJson(res, 404, { error: UNKNOWN_RESULT })
+        return
+      }
+      send(res, 200, 'application/json; charset=utf-8', rows.json)
       return
     }
 
     const viewMatch = /^\/api\/view\/([A-Za-z0-9_-]+)$/.exec(pathname)
     if (method === 'GET' && viewMatch) {
-      const entry = store.get(viewMatch[1])
+      const entry = store.get(viewMatch[1] ?? '')?.view
       if (!entry) {
         sendJson(res, 404, { error: 'unknown view' })
         return
@@ -267,8 +256,12 @@ export async function startViewServer(options: ViewServerOptions): Promise<ViewS
 
   return {
     port,
-    put: (entry, id) => store.put(entry, id),
+    put: (entry, id = newResultId()) => {
+      store.attachView(id, entry)
+      return id
+    },
     viewUrl: (id) => `http://127.0.0.1:${port}/view?view=${encodeURIComponent(id)}`,
+    dataUrl: (id) => `http://127.0.0.1:${port}/api/result/${encodeURIComponent(id)}`,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve())

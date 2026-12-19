@@ -57,6 +57,23 @@ async function investigate({ report, call }: ReturnType<typeof session>) {
   return replies
 }
 
+describe('the rows of an answer', () => {
+  const v2 = (body: unknown) => ({ content: [{ type: 'text', text: 'x' }], structuredContent: { schema: 'chain-insights.result.v2', body } })
+
+  it('counts body.rows of a result.v2 reply, the rows of the members of a batch, and none of an error', () => {
+    expect(answerSummary(v2({ rows: [{}, {}, {}] })).rows).toBe(3)
+    expect(answerSummary(v2({ members: [{ rows: [{}] }, { rows: [{}, {}] }] })).rows).toBe(3)
+    expect(answerSummary(v2(null)).rows).toBeNull()
+    expect(answerSummary(v2({ kind: 'text', text: 'rules' })).rows).toBeNull()
+    // A top-level rows key of a result.v2 reply is no row of it.
+    expect(answerSummary({ structuredContent: { schema: 'chain-insights.result.v2', rows: [{}], body: { rows: [] } } }).rows).toBe(0)
+  })
+
+  it('raises the file format to 3 for the new count', () => {
+    expect(MINING_FORMAT_VERSION).toBe(3)
+  })
+})
+
 describe('mining mode', () => {
   it('writes nothing and drops turn and why while mining is off', async () => {
     const replies = await investigate(session())

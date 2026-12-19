@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { McpToolError, formatMcpTextContent, printMcpTextContent } from '../src/mcp/print-result.js'
+import { McpToolError, formatMcpTextContent, formatToolReply, printMcpTextContent } from '../src/mcp/print-result.js'
+import * as recorded from './helpers/recorded-replies.js'
 
 describe('printMcpTextContent', () => {
   afterEach(() => vi.restoreAllMocks())
@@ -253,5 +254,58 @@ describe('the shell path carries the twins the proxy writes (#509)', () => {
       { tool: 'graph_query_batch', json: true }
     )
     expect(log.mock.calls[0]?.[0]).toContain('"balance_eth": "0.0100037527477994"')
+  })
+})
+
+describe('a result.v2 reply for a person', () => {
+  const { fitRecording, rawRecordings } = recorded
+  const replyOf = (file: string) => {
+    const rec = rawRecordings().find((item) => item.file === file)
+    if (!rec) throw new Error(`no recording ${file}`)
+    const fitted = fitRecording(rec)
+    if (!fitted.ok) throw new Error(fitted.why)
+    return { content: [{ type: 'text', text: JSON.stringify(fitted.reply) }], structuredContent: fitted.reply, isError: fitted.reply.error_detail !== null }
+  }
+
+  it('prints an error as one line on stderr: the code, the argument, the cause and the fix', () => {
+    const printed = formatToolReply(replyOf('aml_address_risk/refusal.robinhood.json'))
+    expect(printed.stream).toBe('stderr')
+    expect(printed.failed).toBe(true)
+    expect(printed.text.split('\n')).toHaveLength(1)
+    expect(printed.text).toMatch(/^invalid_argument \(address\): address is required/)
+  })
+
+  it('prints the whole reply as JSON with --json, an error too', () => {
+    const error = formatToolReply(replyOf('aml_address_risk/refusal.robinhood.json'), { json: true })
+    expect(JSON.parse(error.text)).toMatchObject({ schema: 'chain-insights.result.v2', error_detail: { code: 'invalid_argument' } })
+    const good = formatToolReply(replyOf('trade_smart_flow/found.robinhood.json'), { json: true })
+    expect(good.stream).toBe('stdout')
+    expect(JSON.parse(good.text)).toMatchObject({ tool: 'trade_smart_flow' })
+  })
+
+  it.each([
+    ['aml_address_risk/found.robinhood.json', [/^Tool: aml_address_risk$/m, /^Network: robinhood$/m, /^Subject: address 0x[0-9a-f]{40}$/m, /^Word: \S+ \(risk, set by \S+\)$/m]],
+    ['trade_smart_flow/found.robinhood.json', [/^Tool: trade_smart_flow$/m, /^Rows:$/m, / \| /]],
+    ['meta_dex_lookup/found.robinhood.json', [/^Tool: meta_dex_lookup$/m, /^Matched: true$/m, /^Source: /m]],
+    ['graph_query/found.robinhood.json', [/^Tool: graph_query$/m, /^Results:$/m]],
+    ['graph_query_batch/found.robinhood.json', [/^Tool: graph_query_batch$/m, /^\[[^\]]+\]$/m]],
+  ] as const)('prints the facts of %s for a person, no JSON envelope', (file, patterns) => {
+    const printed = formatToolReply(replyOf(file))
+    expect(printed).toMatchObject({ stream: 'stdout', failed: false })
+    for (const pattern of patterns) expect(printed.text).toMatch(pattern)
+    expect(printed.text).not.toContain('"schema"')
+    expect(printed.text).not.toContain('chain-insights.result.v2')
+  })
+
+  it('prints a text tool as its text', () => {
+    const printed = formatToolReply({
+      content: [{ type: 'text', text: 'Rules.' }],
+      structuredContent: { schema: 'chain-insights.result.v2', tool: 'meta_rules', family: 'meta', network: null, found: null, not_read: [], next: [], page: {}, error_detail: null, body: { kind: 'text', text: 'Rules.' } },
+    })
+    expect(printed.text).toBe('Tool: meta_rules\nRules.')
+  })
+
+  it('prints a reply in another format as its text, as before', () => {
+    expect(formatToolReply({ content: [{ type: 'text', text: 'plain' }] })).toEqual({ stream: 'stdout', text: 'plain', failed: false })
   })
 })

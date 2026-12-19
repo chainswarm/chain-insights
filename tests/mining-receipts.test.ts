@@ -171,14 +171,14 @@ describe('receipts in mining mode', () => {
     noteServed('graph_query', vector.arguments, answer) // outside a tool call: kept nowhere
 
     const events = await readSession(parseSessionId(id))
-    expect(MINING_FORMAT_VERSION).toBe(2)
-    expect(events[0]).toMatchObject({ event: 'header', format_version: 2 })
+    expect(MINING_FORMAT_VERSION).toBe(3)
+    expect(events[0]).toMatchObject({ event: 'header', format_version: 3 })
     const calls = events.filter((event) => event.event === 'call')
     expect(calls.map((call) => call.served)).toEqual([
       [{ tool: 'graph_query', arguments: vector.arguments, receipt }],
       [{ tool: 'graph_query', arguments: { ...vector.arguments, network: 'base' }, receipt: null }],
     ])
-    expect((await listSessions())[0]).toMatchObject({ session: id, format_version: 2, calls: 2 })
+    expect((await listSessions())[0]).toMatchObject({ session: id, format_version: 3, calls: 2 })
 
     // One valid receipt of two served calls: a refused call has none.
     const checked = sessionReceipts(events, keys)
@@ -234,7 +234,7 @@ describe('receipts in mining mode', () => {
     await runCollectingServed(collected, async () => noteServed('graph_query', vector.arguments, wire))
     await recorder.call({ tool: 'graph_query', arguments: vector.arguments, outcome: 'ok', answer: null, durationMs: 1, served: collected })
     const events = await readSession(parseSessionId(id))
-    expect(events[0]).toMatchObject({ event: 'header', format_version: 2 })
+    expect(events[0]).toMatchObject({ event: 'header', format_version: MINING_FORMAT_VERSION })
     expect(events.find((event) => event.event === 'call')).toMatchObject({ served: [{ receipt: rowsReceipt }] })
     expect(sessionReceipts(events, keys)).toMatchObject({ valid: 1, total: 1 })
 

@@ -84,6 +84,20 @@ function servedTools(tree: string) {
     )
   return toolSchema.array().parse([...local, ...remote])
 }
+/** The tools the proxy registers with a declared output schema, read from its source. */
+function declaredOutputSchemas(tree: string): Set<string> {
+  const proxy = read(join(tree, 'src/mcp/proxy.ts'))
+  return new Set([...proxy.matchAll(/outputSchema:[^\n]*/g)].flatMap((match) => [...match[0].matchAll(/TOOL_RESULT_SCHEMAS\.(\w+)/g)].map((name) => name[1] ?? '')))
+}
+
+/** The tools that have a tool family: the keys of TOOL_FAMILY. A tree without the file has none. */
+function familyTools(tree: string): Set<string> {
+  const file = join(tree, 'src/mcp/result/core.ts')
+  if (!existsSync(file)) return new Set()
+  const table = /export const TOOL_FAMILY = \{([^}]*)\}/.exec(read(file))?.[1] ?? ''
+  return new Set([...table.matchAll(/^\s*(\w+):\s*'(?:query|meta|judgement|trade)'/gm)].map((match) => match[1] ?? ''))
+}
+
 function readCase(dir: string, name: string) {
   try {
     const text = read(join(dir, name, 'case.yaml'))
@@ -138,7 +152,15 @@ export async function readTree(tree: string): Promise<TreeParts> {
   }
   const file = join(tree, 'src/mcp/families.json')
   const groups = readInput(file, () => groupsSchema.parse(JSON.parse(read(file))))
-  return { tools, skills, cases, recorded, layer_groups: groups.families }
+  return {
+    tools,
+    skills,
+    cases,
+    recorded,
+    layer_groups: groups.families,
+    output_schemas: declaredOutputSchemas(tree),
+    families: familyTools(tree),
+  }
 }
 
 export function readTrackedFiles(tree: string, listFile: string | null): TrackedFile[] {

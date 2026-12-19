@@ -175,10 +175,11 @@ describe('CLI scaffold (FOUND-02)', () => {
       { encoding: 'utf8' }
     )
     expect(result.status).toBe(1)
-    // The tool's reply is result.v2: the error object names the code, the argument and the cause.
-    expect(result.stderr).toContain('"code": "invalid_argument"')
-    expect(result.stderr).toContain('"rule": "address"')
-    expect(result.stderr).toContain('address is required: 0x plus 40 hex characters.')
+    // An error is one line on stderr: the code, the argument it names, and the tool's own words.
+    expect(result.stderr.trim().split('\n')).toEqual([
+      'invalid_argument (address): address is required: 0x plus 40 hex characters. A name or a ticker is not an address: call meta_token_lookup or meta_exchange_lookup first.',
+    ])
+    expect(result.stdout).toBe('')
   })
 
   it('the transaction workflow takes a hash and an optional me, and refuses a malformed hash before any graph session', () => {
@@ -206,8 +207,16 @@ describe('CLI scaffold (FOUND-02)', () => {
       { encoding: 'utf8' }
     )
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('"rule": "tx_hash"')
-    expect(result.stderr).toContain('tx_hash is required: 0x plus 64 hex characters')
+    expect(result.stderr.trim().split('\n')).toHaveLength(1)
+    expect(result.stderr).toMatch(/^invalid_argument \(tx_hash\): tx_hash is required: 0x plus 64 hex characters/)
+    // With --json the whole reply, the error object in it.
+    const json = spawnSync(
+      'node',
+      ['--import', tsxLoader, srcCli, 'workflow', 'aml-transaction-risk', '--tx-hash', '0xabc', '--network', 'robinhood', '--json'],
+      { encoding: 'utf8' }
+    )
+    expect(json.status).toBe(1)
+    expect(JSON.parse(json.stderr)).toMatchObject({ schema: 'chain-insights.result.v2', body: null, error_detail: { code: 'invalid_argument', rule: 'tx_hash' } })
   })
 
   it('--help lists wallet subcommand', () => {
@@ -276,8 +285,8 @@ describe('CLI scaffold (FOUND-02)', () => {
     )
     expect(result.status).toBe(1)
     const output = `${result.stdout}\n${result.stderr}`
-    expect(output).toContain('"rule": "address"')
-    expect(output).toContain('address is required: 0x plus 40 hex characters.')
+    expect(result.stderr).toMatch(/^invalid_argument \(address\): address is required: 0x plus 40 hex characters\./)
+    expect(result.stderr.trim().split('\n')).toHaveLength(1)
     expect(output).not.toContain('is not exposed by Chain Insights')
   })
 
@@ -299,8 +308,8 @@ describe('CLI scaffold (FOUND-02)', () => {
     )
     expect(result.status).toBe(1)
     const output = `${result.stdout}\n${result.stderr}`
-    expect(output).toContain('"rule": "me"')
-    expect(output).toContain('me is your own address')
+    expect(result.stderr).toMatch(/^invalid_argument \(me\): me is your own address/)
+    expect(result.stderr.trim().split('\n')).toHaveLength(1)
     expect(output).not.toContain('is not exposed by Chain Insights')
   })
 

@@ -215,7 +215,7 @@ export function pageOf(returned: number, total: number | null, truncated: boolea
 }
 
 /** The network of the reply: the answer's own, else the call's argument; null for the tools that take none. */
-export function networkOf(tool: DedicatedTool, raw: Json | null, args: Json): string | null {
+export function networkOf(tool: InvestigationTool, raw: Json | null, args: Json): string | null {
   if ((NETWORKLESS_TOOLS as readonly string[]).includes(tool)) return null
   return text(raw?.network) ?? text(args.network)
 }
@@ -303,7 +303,7 @@ export type ReplyDecision =
     }
 
 /** The error reply of a tool: body null, the error object set. */
-export function errorReply(tool: DedicatedTool, args: Json, detail: ErrorDetail): Json {
+export function errorReply(tool: InvestigationTool, args: Json, detail: ErrorDetail): Json {
   return {
     ...replyOf(tool, {
       network: networkOf(tool, null, args),
@@ -327,7 +327,7 @@ function jsonText(reply: Json): string {
  * the error `output_invalid`, with the failing key paths and never a value.
  */
 export function settleReply(
-  tool: DedicatedTool,
+  tool: InvestigationTool,
   args: Json,
   reply: Json,
   unnamed: readonly string[],
@@ -339,7 +339,7 @@ export function settleReply(
   return { kind: 'replied', reply, isError, text: textBlock ?? jsonText(reply), unnamed }
 }
 
-function invalidDecision(tool: DedicatedTool, args: Json, paths: readonly string[]): ReplyDecision {
+function invalidDecision(tool: InvestigationTool, args: Json, paths: readonly string[]): ReplyDecision {
   const reply = errorReply(tool, args, outputInvalid(tool, paths))
   return { kind: 'output_invalid', reply, isError: true, text: jsonText(reply), paths }
 }

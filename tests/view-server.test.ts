@@ -10,12 +10,12 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import {
   EMBEDDED_VIEW_ATTR,
   VIEW_STORE_LIMIT,
-  ViewStore,
   newViewId,
   pageWithEntry,
   startViewServer,
   type ViewServer,
 } from '../src/mcp/view-server.js'
+import { ResultStore } from '../src/mcp/result/store.js'
 
 const VIEW_URL = /^http:\/\/127\.0\.0\.1:\d+\/view\?view=[A-Za-z0-9_-]+$/
 const HTML = '<!doctype html><html><head><title>v</title></head><body>view</body></html>'
@@ -183,15 +183,18 @@ describe('the view server', () => {
 })
 
 describe('the answer store', () => {
+  // The answers live in the proxy's one result store (src/mcp/result/store.ts).
   it(`keeps the newest ${VIEW_STORE_LIMIT} answers and evicts the oldest`, () => {
-    const store = new ViewStore()
-    const ids = Array.from({ length: VIEW_STORE_LIMIT + 1 }, (_, index) =>
-      store.put({ toolName: 'graph_query', arguments: { index }, result: {} })
-    )
+    const store = new ResultStore({ maxEntries: VIEW_STORE_LIMIT, maxBytes: 134_217_728 })
+    const ids = Array.from({ length: VIEW_STORE_LIMIT + 1 }, (_, index) => {
+      const id = newViewId()
+      store.attachView(id, { toolName: 'graph_query', arguments: { index }, result: {} })
+      return id
+    })
     expect(store.size).toBe(VIEW_STORE_LIMIT)
     expect(store.get(ids[0])).toBeUndefined()
-    expect(store.get(ids[1])?.arguments).toEqual({ index: 1 })
-    expect(store.get(ids.at(-1)!)?.arguments).toEqual({ index: VIEW_STORE_LIMIT })
+    expect(store.get(ids[1])?.view?.arguments).toEqual({ index: 1 })
+    expect(store.get(ids.at(-1)!)?.view?.arguments).toEqual({ index: VIEW_STORE_LIMIT })
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{16}$/)
   })
@@ -260,7 +263,7 @@ describe('the built proxy', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  it('gives a graph_query answer a view_url that opens the view and reads the answer back', async () => {
+  it('gives a graph_query answer a browser link that opens the view, and its kept rows behind page.data_url', async () => {
     child = spawn(process.execPath, [join(__dirname, '..', 'bin', 'mcp-proxy.cjs')], {
       env: {
         ...process.env,
@@ -322,10 +325,13 @@ describe('the built proxy', () => {
     })
     const answer = (await reply(1))?.result
     expect(answer, stderr).toBeDefined()
-    const viewUrl = answer.structuredContent.view_url as string
+    // The reply is result.v2, checked by the SDK on the wire; the link is its last text line.
+    expect(answer.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', tool: 'graph_query', error_detail: null })
+    const viewUrl = String(answer.content.at(-1).text).replace('Open the graph in a browser window: ', '')
     expect(viewUrl).toMatch(VIEW_URL)
-    expect(answer.content.at(-1).text).toBe(`Open the graph in a browser window: ${viewUrl}`)
     expect(stderr).toMatch(/view\.server\.started port=\d+/)
+    const rows = await fetch(answer.structuredContent.page.data_url as string)
+    expect(await rows.json()).toMatchObject({ schema: 'chain-insights.result-rows.v1', count: answer.structuredContent.body.rows.length })
 
     const page = await fetch(viewUrl)
     expect(page.status).toBe(200)

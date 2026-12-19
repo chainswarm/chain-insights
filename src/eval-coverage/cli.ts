@@ -70,7 +70,7 @@ export async function run(argv: string[], print: (line: string) => void): Promis
     }
     const parts = await readTree(tree)
     const inventory = buildInventory(parts)
-    const coverage = () => count(inventory, parts.cases, parts.skills, parts.recorded)
+    const coverage = () => count(inventory, parts.cases, parts.skills, parts.recorded, parts)
     if (check) {
       const result = compareCounts(check.value, coverage().counts)
       print(lineOf(result))
