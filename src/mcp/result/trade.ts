@@ -3,15 +3,15 @@
  * their sums, and named sections, built from each tool's own answer.
  *
  *   tool                      window            rows             sums / sections
- *   trade_volume_origin       from_utc, to_utc  mix              the numbers of totals
+ *   trade_evm_volume_origin       from_utc, to_utc  mix              the numbers of totals
  *   trade_smart_flow          day               rows
  *   trade_token_smart_money   day               rows
  *   trade_wallet_record       from_day, to_day  record           section round_trips
- *   trade_subnet_activity     start, end        none             sections summary, wallets,
+ *   trade_bittensor_subnet_activity     start, end        none             sections summary, wallets,
  *                                                                trades, sandwiches
  *   aml_top_counterparties    from_day, to_day  counterparties   candidates_read
  *   aml_bridge_top_wallets    from_day, to_day  wallets          rows_read
- *   dex_decode_transaction    none              movements        section swaps
+ *   dex_evm_decode_transaction    none              movements        section swaps
  *
  * A read-on value of a tool (`next_to_day`) is a `next` read with the same
  * tool, never a cursor. A cut list (`complete: false`, `day_cut`) sets
@@ -54,14 +54,14 @@ import {
 import { rawOutcome } from './raw-outcome.js'
 
 export type TradeTool =
-  | 'trade_volume_origin'
+  | 'trade_evm_volume_origin'
   | 'trade_smart_flow'
   | 'trade_token_smart_money'
   | 'trade_wallet_record'
-  | 'trade_subnet_activity'
+  | 'trade_bittensor_subnet_activity'
   | 'aml_top_counterparties'
   | 'aml_bridge_top_wallets'
-  | 'dex_decode_transaction'
+  | 'dex_evm_decode_transaction'
 
 function windowOf(fromDay: string | null, toDay: string | null, fromBlock: number | null = null): Json {
   return { from_day: fromDay, to_day: toDay, from_block: fromBlock, to_block: null }
@@ -74,7 +74,7 @@ function foundByContent(tool: DedicatedTool, structured: Json): boolean | null {
 }
 
 // ---------------------------------------------------------------------------
-// trade_volume_origin
+// trade_evm_volume_origin
 
 export const VOLUME_ORIGIN_PLACES = {
   schema: 'dropped',
@@ -136,7 +136,7 @@ const volumeOrigin: ToolBuilder = {
     const sums = totals ? Object.fromEntries(VOLUME_TOTALS_SUMS.filter((key) => key in totals).map((key) => [key, sumOf(totals[key])])) : {}
     const rows = records(raw.mix)
     return reply(
-      replyOf('trade_volume_origin', {
+      replyOf('trade_evm_volume_origin', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: foundByContent(ctx.tool, raw),
         through_block: null,
@@ -265,7 +265,7 @@ const walletRecord: ToolBuilder = {
 }
 
 // ---------------------------------------------------------------------------
-// trade_subnet_activity
+// trade_bittensor_subnet_activity
 
 /** The keys of the subnet answer (subnet-activity.ts activityResult), the four sections among them. */
 export const SUBNET_ACTIVITY_PLACES = {
@@ -309,7 +309,7 @@ const subnetActivity: ToolBuilder = {
     // A success names the registration it matched; an unknown subnet is a not-found text.
     if (!objectOf(raw.subnet)) throw new BuildRefused('subnet', 'a success with no subnet registration')
     return reply(
-      replyOf('trade_subnet_activity', {
+      replyOf('trade_bittensor_subnet_activity', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: true,
         through_block: known.length > 0 ? Math.min(...known) : null,
@@ -334,7 +334,7 @@ const subnetActivity: ToolBuilder = {
   },
   // "No active registration matched": the subnet is not there. A success with found false.
   notFound: (ctx: BuildContext) =>
-    replyOf('trade_subnet_activity', {
+    replyOf('trade_bittensor_subnet_activity', {
       network: networkOf(ctx.tool, null, ctx.arguments),
       found: false,
       through_block: null,
@@ -432,7 +432,7 @@ const bridgeTopWallets: ToolBuilder = {
 }
 
 // ---------------------------------------------------------------------------
-// dex_decode_transaction
+// dex_evm_decode_transaction
 
 export const DEX_DECODE_PLACES = {
   network: 'core',
@@ -458,7 +458,7 @@ const dexDecode: ToolBuilder = {
     const missing = raw.outcome === 'source_unavailable'
     const rows = records(raw.movements)
     return reply(
-      replyOf('dex_decode_transaction', {
+      replyOf('dex_evm_decode_transaction', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: !missing,
         through_block: null,
@@ -477,14 +477,14 @@ const dexDecode: ToolBuilder = {
 }
 
 export const TRADE_BUILDERS: Record<TradeTool, ToolBuilder> = {
-  trade_volume_origin: volumeOrigin,
+  trade_evm_volume_origin: volumeOrigin,
   trade_smart_flow: smartMoney,
   trade_token_smart_money: smartMoney,
   trade_wallet_record: walletRecord,
-  trade_subnet_activity: subnetActivity,
+  trade_bittensor_subnet_activity: subnetActivity,
   aml_top_counterparties: topCounterparties,
   aml_bridge_top_wallets: bridgeTopWallets,
-  dex_decode_transaction: dexDecode,
+  dex_evm_decode_transaction: dexDecode,
 }
 
 /** The reply of one call of a trade tool. Pure. */

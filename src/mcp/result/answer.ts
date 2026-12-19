@@ -3,7 +3,7 @@
  * same bounded parts, in this order.
  *
  *   Summary       1 or 2 lines: the subject in full and what was found
- *   Verdict       only after aml_address_risk, aml_token_risk or
+ *   Verdict       only after aml_address_risk, aml_evm_token_risk or
  *                 aml_transaction_risk: the tool's word and who set it
  *   Evidence      at most CIA_ANSWER_EVIDENCE_MAX items (10 by default), one
  *                 fact each, with its standing and a pointer to its row
@@ -53,7 +53,7 @@ export const ANSWER_PARTS = ['Summary', 'Evidence', 'Limits', 'Next actions'] as
 export const ANSWER_SCOPE_PARTS = ['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'] as const
 
 /** The tools whose answer has a Verdict: the tool's own word, never one the model chose. */
-export const RISK_TOOLS = ['aml_address_risk', 'aml_token_risk', 'aml_transaction_risk'] as const satisfies readonly InvestigationTool[]
+export const RISK_TOOLS = ['aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk'] as const satisfies readonly InvestigationTool[]
 
 /** The offered investigation tools that are not meta tools: an answer after one of them is checked. */
 export const CHECKED_TOOLS = OFFERED_INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] !== 'meta')
@@ -147,7 +147,7 @@ export function answerJsonSchemaText(): string {
     $id: ANSWER_SCHEMA,
     title: 'An answer of a Chain Insights investigation',
     description:
-      `An answer that reports findings: Summary, Verdict (only when aml_address_risk, aml_token_risk or aml_transaction_risk gave a word), Evidence (at most ${EVIDENCE_MAX_DEFAULT} items by default, each a fact with its standing and a pointer to its row; a deployment may lower the bound with ${EVIDENCE_MAX_ENV}), Limits and Next actions (at most ${NEXT_ACTIONS_MAX}). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash. After an error or nothing found, the answer is one or two plain sentences and has no parts.`,
+      `An answer that reports findings: Summary, Verdict (only when aml_address_risk, aml_evm_token_risk or aml_transaction_risk gave a word), Evidence (at most ${EVIDENCE_MAX_DEFAULT} items by default, each a fact with its standing and a pointer to its row; a deployment may lower the bound with ${EVIDENCE_MAX_ENV}), Limits and Next actions (at most ${NEXT_ACTIONS_MAX}). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash. After an error or nothing found, the answer is one or two plain sentences and has no parts.`,
     ...definition,
   }
   return `${JSON.stringify(sorted(document), null, 2)}\n`

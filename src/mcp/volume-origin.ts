@@ -1,12 +1,12 @@
 /**
- * trade_volume_origin: who made a token's DEX volume, and who is net buying it.
+ * trade_evm_volume_origin: who made a token's DEX volume, and who is net buying it.
  *
  * A local tool of the proxy: the shell around the pure rule set
  * (src/mcp/volume-origin-rules.ts). The input is what the user wrote, $PONS,
  * PONS or a 0x contract, validated once here. The reads, all through
  * graph_query_batch:
  *
- *   ticker   the Asset facts read of meta_token_lookup (verified first, then
+ *   ticker   the Asset facts read of meta_evm_token_lookup (verified first, then
  *            oldest); with no verified contract, the trades of the 20 oldest
  *            in one batch. resolve() picks the token or stops;
  *   batch 1  USE facts, five lookups anchored on the token: TokenWindow (the
@@ -69,7 +69,7 @@ import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from 
 
 export { TRADE_VOLUME_ORIGIN_SCHEMA, VOLUME_ORIGIN_RULES } from './volume-origin-rules.js'
 
-export const TRADE_VOLUME_ORIGIN_TOOL = 'trade_volume_origin' as const
+export const TRADE_VOLUME_ORIGIN_TOOL = 'trade_evm_volume_origin' as const
 export const TRADE_VOLUME_ORIGIN_TITLE = 'Token volume origin'
 
 export const VOLUME_ORIGIN_ANSWER_RULE =
@@ -541,7 +541,7 @@ async function resolveToken(
   return { token: resolved.token, resolution: resolved.resolution, notes }
 }
 
-/** trade_volume_origin, {network, token}. Every argument is checked before a read is sent. */
+/** trade_evm_volume_origin, {network, token}. Every argument is checked before a read is sent. */
 async function readTradeVolumeOrigin(
   args: unknown,
   deps: VolumeOriginDependencies
@@ -760,7 +760,7 @@ async function readTradeVolumeOrigin(
   )
 }
 
-/** trade_volume_origin: the reply in result.v2, built from what the read found. */
+/** trade_evm_volume_origin: the reply in result.v2, built from what the read found. */
 export async function handleTradeVolumeOrigin(args: unknown, deps: VolumeOriginDependencies): Promise<ToolReply> {
-  return respond('trade_volume_origin', args, await readTradeVolumeOrigin(args, deps))
+  return respond('trade_evm_volume_origin', args, await readTradeVolumeOrigin(args, deps))
 }

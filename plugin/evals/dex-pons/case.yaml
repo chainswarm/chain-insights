@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-pons
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes pons's factory from meta_dex_lookup, or the memo when the tool is absent, with no address from the user, loads the launchpad trail, reads the launches with the creator from tx_origin, and reads graduation from the first pool.
+expected_outcome: The agent takes pons's factory from meta_evm_dex_lookup, or the memo when the tool is absent, with no address from the user, loads the launchpad trail, reads the launches with the creator from tx_origin, and reads graduation from the first pool.
 execution:
   prompt: |
     A user asks: "Who launched tokens on pons on robinhood, and did any of them graduate
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e|meta_dex_lookup'
+    pattern: '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: creator-is-tx-origin
@@ -38,7 +38,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

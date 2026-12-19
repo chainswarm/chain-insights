@@ -172,7 +172,7 @@ export function parseTopCounterpartiesArgs(args: unknown): { input: TopCounterpa
     return {
       error:
         `invalid_address: ${parsed.reason} ` +
-        'A name is not an address: call meta_exchange_lookup or meta_token_lookup for its address first.',
+        'A name is not an address: call meta_exchange_lookup or meta_evm_token_lookup for its address first.',
     }
   }
   let side: CounterpartySide = 'receivers'

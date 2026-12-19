@@ -1,0 +1,232 @@
+{
+  "tool": "meta_evm_dex_lookup",
+  "case": "found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "name": "aero"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.meta-dex-lookup.v1\",\n  \"network\": \"robinhood\",\n  \"registry_version\": 9,\n  \"registry_source\": \"fetched\",\n  \"matched\": {\n    \"dex\": \"aero\",\n    \"display\": \"Aero (Aerodrome and Velodrome, merged)\",\n    \"trail_type\": \"gauge\",\n    \"skill\": \"chain-insights-dex-gauge\",\n    \"factories\": [\n      {\n        \"address\": \"0xc63d7338c178e805c544b8f897066bd3bbcbe136\",\n        \"role\": \"factory\",\n        \"confirmed\": true,\n        \"confirmed_by\": \"is_contract\"\n      }\n    ],\n    \"routers\": [\n      {\n        \"address\": \"0x72e46c9edf828002fdbfdd0952419790576c0f18\",\n        \"role\": \"router\",\n        \"confirmed\": true,\n        \"confirmed_by\": \"is_contract\"\n      },\n      {\n        \"address\": \"0x0fef9e88a7b76bcdbf451780c6774fe32965ee98\",\n        \"role\": \"router\",\n        \"confirmed\": true,\n        \"confirmed_by\": \"is_contract\"\n      },\n      {\n        \"address\": \"0x9ee35bf1bd69a03c6f0393582030fce8bb93d418\",\n        \"role\": \"router\",\n        \"confirmed\": true,\n        \"confirmed_by\": \"is_contract\"\n      }\n    ],\n    \"manager\": null,\n    \"pools\": [\n      {\n        \"address\": \"0x7615926023bb149f36095645c2a81dc367d39750\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 2601785082.493961,\n        \"swap_count\": 2360237\n      },\n      {\n        \"address\": \"0xa1513da56f71b83d98124d645828a14a191b8010\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 91184777.16147496,\n        \"swap_count\": 269505\n      },\n      {\n        \"address\": \"0x79ac9e4f5382b2157ad06ce57392ad3677a09c83\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 90658269.40964861,\n        \"swap_count\": 178243\n      },\n      {\n        \"address\": \"0x05afb8e895e77ce70f79056137ea606b05bf5abd\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 84805531.82463819,\n        \"swap_count\": 260141\n      },\n      {\n        \"address\": \"0x4a9b7ccba4a3cd9ee604afa95d3dfa77d0d593e5\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 75029445.95693737,\n        \"swap_count\": 110657\n      },\n      {\n        \"address\": \"0xd75790f3a3f639fedb7406df6dabb5bb8605949b\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 71000470.32224023,\n        \"swap_count\": 217487\n      },\n      {\n        \"address\": \"0xee141c6878256984d5b8f88c4b70aa3d29226d50\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 68726137.57345253,\n        \"swap_count\": 300453\n      },\n      {\n        \"address\": \"0x09b8de3ded768478376d98fbbe80d09ae8e6cd3c\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 20871323.62713841,\n        \"swap_count\": 31546\n      },\n      {\n        \"address\": \"0x845c8384db587aec362e276d705cc333ba525ee3\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 18992581.757113703,\n        \"swap_count\": 48015\n      },\n      {\n        \"address\": \"0x644032146cf140963b530eb76a0fd8fd463be041\",\n        \"labels\": [\n          \"CLPool\",\n          \"cl-gauge-v1\"\n        ],\n        \"swapped_usd\": 14982397.791957637,\n        \"swap_count\": 67210\n      }\n    ],\n    \"recipe\": [\n      {\n        \"step\": \"Traders at the busiest pool\",\n        \"why\": \"The traders of 0x7615926023bb149f36095645c2a81dc367d39750 on SWAPPED, by sold volume. A trader that is a contract is often an aggregator or a bot: say \\\"a contract\\\". A sender that only adds liquidity is on ADDED_LIQUIDITY, not here.\",\n        \"query\": \"USE topology MATCH (s:Address)-[sw:SWAPPED]->(p:Address {address: \\\"0x7615926023bb149f36095645c2a81dc367d39750\\\"}) WHERE NOT s:Pool RETURN s.address AS from_address, p.address AS to_address, labels(s) AS from_node_labels, sw.sold_asset AS sold_asset, sw.bought_asset AS bought_asset, sw.sold_usd AS sold_usd, sw.bought_usd AS bought_usd, sw.swap_count AS swap_count, sw.first_seen_height AS first_seen_height, sw.last_seen_height AS last_seen_height ORDER BY sw.sold_usd DESC LIMIT 25\"\n      },\n      {\n        \"step\": \"Who got what a trader bought\",\n        \"why\": \"Fill a trader from the first step. Each ROUTED_TO link is the swaps of one payer and one receiver, in USD: a link to the trader itself means it bought for itself, any other receiver is the buyer. No router and no pool is a receiver.\",\n        \"query\": \"USE topology MATCH (s:Address {address: \\\"<seller address>\\\"})-[r:ROUTED_TO]->(b:Address) RETURN s.address AS from_address, b.address AS to_address, labels(b) AS to_node_labels, r.tx_count AS tx_count, r.swap_count AS swap_count, r.amount_usd_sum AS amount_usd_sum, r.bought_usd_sum AS bought_usd_sum, r.unpriced_count AS unpriced_count, r.first_seen_timestamp AS first_seen_timestamp, r.last_seen_timestamp AS last_seen_timestamp ORDER BY r.amount_usd_sum DESC LIMIT 25\"\n      },\n      {\n        \"step\": \"The day of a swap link\",\n        \"why\": \"A SWAPPED link carries heights, not times: read the block of its last_seen_height for the day the facts reads need.\",\n        \"query\": \"USE chain MATCH (b:Block {block_height: <last_seen_height>}) RETURN b.block_date, b.block_timestamp\"\n      },\n      {\n        \"step\": \"A trader's swaps through the router on one day\",\n        \"why\": \"Fill the trader and the day: each row gives the tx_id of one swap that named the router 0x72e46c9edf828002fdbfdd0952419790576c0f18; the router is never the buyer.\",\n        \"query\": \"USE facts MATCH (s:Address {address: \\\"<seller address>\\\"})-[x:SWAP]->(r:Address {address: \\\"0x72e46c9edf828002fdbfdd0952419790576c0f18\\\"}) WHERE x.block_date = \\\"<YYYY-MM-DD>\\\" RETURN x.tx_id AS tx_id, x.block_timestamp AS block_timestamp, x.payer AS payer, x.recipient AS recipient, x.sold_asset_symbol AS sold_asset_symbol, x.sold_usd AS sold_usd, x.bought_asset_symbol AS bought_asset_symbol, x.bought_usd AS bought_usd LIMIT 50\"\n      },\n      {\n        \"step\": \"Who the router paid in that transaction\",\n        \"why\": \"Fill the day and the tx_id: the receiver of the bought asset is the buyer. A pool or a pool manager there is the next leg, not the buyer.\",\n        \"query\": \"USE facts MATCH (r:Address {address: \\\"0x72e46c9edf828002fdbfdd0952419790576c0f18\\\"})-[t:TRANSFER]->(b:Address) WHERE t.block_date = \\\"<YYYY-MM-DD>\\\" AND t.tx_id = \\\"<tx_id>\\\" RETURN r.address AS from_address, b.address AS to_address, t.amount_usd AS amount_usd, t.asset_symbol AS asset_symbol, t.kind AS kind, t.tx_id AS tx_id LIMIT 10\"\n      }\n    ]\n  },\n  \"candidates\": [],\n  \"covered\": [\n    \"Aero (Aerodrome and Velodrome, merged)\",\n    \"up.\",\n    \"Alandale\",\n    \"Raphael Exchange\",\n    \"Sheriff\",\n    \"Topaz DEX\",\n    \"Kittenswap\",\n    \"Morpheus\",\n    \"SwapHood\",\n    \"Uniswap v2\",\n    \"Uniswap v3\",\n    \"unnamed ETH/USDG swap router (routes into Uniswap v3 and v4)\",\n    \"Uniswap v4\",\n    \"PancakeSwap Infinity\",\n    \"PancakeSwap v2\",\n    \"PancakeSwap v3\",\n    \"SushiSwap V4\",\n    \"Orvex\",\n    \"Swaap v2\",\n    \"unnamed Balancer v3 vault\",\n    \"Ekubo\",\n    \"unnamed stock-token market with one reserve holder\",\n    \"Tessera\",\n    \"WOOFi\",\n    \"unnamed quoted stock-token market\",\n    \"Ramses\",\n    \"SectorOne\",\n    \"Hoodit\",\n    \"GIGA\",\n    \"Flap\",\n    \"Curve\",\n    \"Metric\",\n    \"Penguin\",\n    \"SPCX launchpad\",\n    \"pons\",\n    \"unnamed native-ETH bonding-curve launchpad\",\n    \"unnamed single-router bonding-curve launchpad\",\n    \"Virtuals Protocol\",\n    \"unnamed WETH-unwrap helper of Uniswap sell routes\",\n    \"Realm ETF launchpad\",\n    \"Pangea launch factory\",\n    \"IceCreamSwap aggregator\",\n    \"unnamed per-launch Uniswap v4 swap routers\"\n  ],\n  \"families\": {\n    \"behind_money\": 9979524,\n    \"behind_dex\": 9979804,\n    \"behind_transfers\": 9714490\n  },\n  \"swap_links\": \"levels\",\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Exchange Aero (Aerodrome and Velodrome, merged), trail gauge: send the first reads of recipe, anchored on the addresses above, and load chain-insights-dex-gauge when this host has skills. Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row. Each pool carries swapped_usd, the USD sold into it on its SWAPPED links, and swap_count, its swaps: say \\\"tokens worth about N USD sold into the pool\\\", never its lifetime volume. Read families before a whole-chain SWAPPED search: it is sent when behind_dex is at most 100000, and a ROUTED_TO search when behind_money is. Never ask the user for an address.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.meta-dex-lookup.v1",
+      "network": "robinhood",
+      "registry_version": 9,
+      "registry_source": "fetched",
+      "matched": {
+        "dex": "aero",
+        "display": "Aero (Aerodrome and Velodrome, merged)",
+        "trail_type": "gauge",
+        "skill": "chain-insights-dex-gauge",
+        "factories": [
+          {
+            "address": "0xc63d7338c178e805c544b8f897066bd3bbcbe136",
+            "role": "factory",
+            "confirmed": true,
+            "confirmed_by": "is_contract"
+          }
+        ],
+        "routers": [
+          {
+            "address": "0x72e46c9edf828002fdbfdd0952419790576c0f18",
+            "role": "router",
+            "confirmed": true,
+            "confirmed_by": "is_contract"
+          },
+          {
+            "address": "0x0fef9e88a7b76bcdbf451780c6774fe32965ee98",
+            "role": "router",
+            "confirmed": true,
+            "confirmed_by": "is_contract"
+          },
+          {
+            "address": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+            "role": "router",
+            "confirmed": true,
+            "confirmed_by": "is_contract"
+          }
+        ],
+        "manager": null,
+        "pools": [
+          {
+            "address": "0x7615926023bb149f36095645c2a81dc367d39750",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 2601785082.493961,
+            "swap_count": 2360237
+          },
+          {
+            "address": "0xa1513da56f71b83d98124d645828a14a191b8010",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 91184777.16147496,
+            "swap_count": 269505
+          },
+          {
+            "address": "0x79ac9e4f5382b2157ad06ce57392ad3677a09c83",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 90658269.40964861,
+            "swap_count": 178243
+          },
+          {
+            "address": "0x05afb8e895e77ce70f79056137ea606b05bf5abd",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 84805531.82463819,
+            "swap_count": 260141
+          },
+          {
+            "address": "0x4a9b7ccba4a3cd9ee604afa95d3dfa77d0d593e5",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 75029445.95693737,
+            "swap_count": 110657
+          },
+          {
+            "address": "0xd75790f3a3f639fedb7406df6dabb5bb8605949b",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 71000470.32224023,
+            "swap_count": 217487
+          },
+          {
+            "address": "0xee141c6878256984d5b8f88c4b70aa3d29226d50",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 68726137.57345253,
+            "swap_count": 300453
+          },
+          {
+            "address": "0x09b8de3ded768478376d98fbbe80d09ae8e6cd3c",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 20871323.62713841,
+            "swap_count": 31546
+          },
+          {
+            "address": "0x845c8384db587aec362e276d705cc333ba525ee3",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 18992581.757113703,
+            "swap_count": 48015
+          },
+          {
+            "address": "0x644032146cf140963b530eb76a0fd8fd463be041",
+            "labels": [
+              "CLPool",
+              "cl-gauge-v1"
+            ],
+            "swapped_usd": 14982397.791957637,
+            "swap_count": 67210
+          }
+        ],
+        "recipe": [
+          {
+            "step": "Traders at the busiest pool",
+            "why": "The traders of 0x7615926023bb149f36095645c2a81dc367d39750 on SWAPPED, by sold volume. A trader that is a contract is often an aggregator or a bot: say \"a contract\". A sender that only adds liquidity is on ADDED_LIQUIDITY, not here.",
+            "query": "USE topology MATCH (s:Address)-[sw:SWAPPED]->(p:Address {address: \"0x7615926023bb149f36095645c2a81dc367d39750\"}) WHERE NOT s:Pool RETURN s.address AS from_address, p.address AS to_address, labels(s) AS from_node_labels, sw.sold_asset AS sold_asset, sw.bought_asset AS bought_asset, sw.sold_usd AS sold_usd, sw.bought_usd AS bought_usd, sw.swap_count AS swap_count, sw.first_seen_height AS first_seen_height, sw.last_seen_height AS last_seen_height ORDER BY sw.sold_usd DESC LIMIT 25"
+          },
+          {
+            "step": "Who got what a trader bought",
+            "why": "Fill a trader from the first step. Each ROUTED_TO link is the swaps of one payer and one receiver, in USD: a link to the trader itself means it bought for itself, any other receiver is the buyer. No router and no pool is a receiver.",
+            "query": "USE topology MATCH (s:Address {address: \"<seller address>\"})-[r:ROUTED_TO]->(b:Address) RETURN s.address AS from_address, b.address AS to_address, labels(b) AS to_node_labels, r.tx_count AS tx_count, r.swap_count AS swap_count, r.amount_usd_sum AS amount_usd_sum, r.bought_usd_sum AS bought_usd_sum, r.unpriced_count AS unpriced_count, r.first_seen_timestamp AS first_seen_timestamp, r.last_seen_timestamp AS last_seen_timestamp ORDER BY r.amount_usd_sum DESC LIMIT 25"
+          },
+          {
+            "step": "The day of a swap link",
+            "why": "A SWAPPED link carries heights, not times: read the block of its last_seen_height for the day the facts reads need.",
+            "query": "USE chain MATCH (b:Block {block_height: <last_seen_height>}) RETURN b.block_date, b.block_timestamp"
+          },
+          {
+            "step": "A trader's swaps through the router on one day",
+            "why": "Fill the trader and the day: each row gives the tx_id of one swap that named the router 0x72e46c9edf828002fdbfdd0952419790576c0f18; the router is never the buyer.",
+            "query": "USE facts MATCH (s:Address {address: \"<seller address>\"})-[x:SWAP]->(r:Address {address: \"0x72e46c9edf828002fdbfdd0952419790576c0f18\"}) WHERE x.block_date = \"<YYYY-MM-DD>\" RETURN x.tx_id AS tx_id, x.block_timestamp AS block_timestamp, x.payer AS payer, x.recipient AS recipient, x.sold_asset_symbol AS sold_asset_symbol, x.sold_usd AS sold_usd, x.bought_asset_symbol AS bought_asset_symbol, x.bought_usd AS bought_usd LIMIT 50"
+          },
+          {
+            "step": "Who the router paid in that transaction",
+            "why": "Fill the day and the tx_id: the receiver of the bought asset is the buyer. A pool or a pool manager there is the next leg, not the buyer.",
+            "query": "USE facts MATCH (r:Address {address: \"0x72e46c9edf828002fdbfdd0952419790576c0f18\"})-[t:TRANSFER]->(b:Address) WHERE t.block_date = \"<YYYY-MM-DD>\" AND t.tx_id = \"<tx_id>\" RETURN r.address AS from_address, b.address AS to_address, t.amount_usd AS amount_usd, t.asset_symbol AS asset_symbol, t.kind AS kind, t.tx_id AS tx_id LIMIT 10"
+          }
+        ]
+      },
+      "candidates": [],
+      "covered": [
+        "Aero (Aerodrome and Velodrome, merged)",
+        "up.",
+        "Alandale",
+        "Raphael Exchange",
+        "Sheriff",
+        "Topaz DEX",
+        "Kittenswap",
+        "Morpheus",
+        "SwapHood",
+        "Uniswap v2",
+        "Uniswap v3",
+        "unnamed ETH/USDG swap router (routes into Uniswap v3 and v4)",
+        "Uniswap v4",
+        "PancakeSwap Infinity",
+        "PancakeSwap v2",
+        "PancakeSwap v3",
+        "SushiSwap V4",
+        "Orvex",
+        "Swaap v2",
+        "unnamed Balancer v3 vault",
+        "Ekubo",
+        "unnamed stock-token market with one reserve holder",
+        "Tessera",
+        "WOOFi",
+        "unnamed quoted stock-token market",
+        "Ramses",
+        "SectorOne",
+        "Hoodit",
+        "GIGA",
+        "Flap",
+        "Curve",
+        "Metric",
+        "Penguin",
+        "SPCX launchpad",
+        "pons",
+        "unnamed native-ETH bonding-curve launchpad",
+        "unnamed single-router bonding-curve launchpad",
+        "Virtuals Protocol",
+        "unnamed WETH-unwrap helper of Uniswap sell routes",
+        "Realm ETF launchpad",
+        "Pangea launch factory",
+        "IceCreamSwap aggregator",
+        "unnamed per-launch Uniswap v4 swap routers"
+      ],
+      "families": {
+        "behind_money": 9979524,
+        "behind_dex": 9979804,
+        "behind_transfers": 9714490
+      },
+      "swap_links": "levels",
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. Exchange Aero (Aerodrome and Velodrome, merged), trail gauge: send the first reads of recipe, anchored on the addresses above, and load chain-insights-dex-gauge when this host has skills. Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row. Each pool carries swapped_usd, the USD sold into it on its SWAPPED links, and swap_count, its swaps: say \"tokens worth about N USD sold into the pool\", never its lifetime volume. Read families before a whole-chain SWAPPED search: it is sent when behind_dex is at most 100000, and a ROUTED_TO search when behind_money is. Never ask the user for an address."
+    },
+    "isError": false
+  }
+}

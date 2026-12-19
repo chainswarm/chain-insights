@@ -1,13 +1,13 @@
 ---
 name: chain-insights-dex-launchpad
-door: meta_dex_lookup
+door: meta_evm_dex_lookup
 description: Use for the dex-launchpad trail - token launchpads with a bonding curve on robinhood other than Virtuals, such as Penguin, the SPCX launchpad, the unnamed bonding-curve launchpad, the unnamed native-ETH bonding-curve launchpad and the unnamed single-router bonding-curve launchpad, and the unnamed v4 launch factories that create a token and open its Uniswap v4 pool in one transaction - when a question asks who launched a token there or through a factory address, who bought or sold on its curve, whether and when it graduated, or which pool it moved to. Loaded by chain-insights-dex for a launchpad row of its memo. Virtuals questions belong to chain-insights-virtuals.
 ---
 
 # Chain Insights: the launchpad trail (Penguin, SPCX, bonding curves)
 
 Load `chain-insights-cypher` first. The first step for a launchpad named
-with no address is `meta_dex_lookup` (Penguin, SPCX, pons, Flap): it returns the
+with no address is `meta_evm_dex_lookup` (Penguin, SPCX, pons, Flap): it returns the
 launchpad's factory and its first reads. With no such tool, the memo of
 `chain-insights-dex` names the factory. A contract address that no row
 holds may be a v4 launch factory: see "A v4 launch factory" below. Their
@@ -70,7 +70,7 @@ read: a token launched there, such as Mob, is never the launchpad's name.
    what was paid for it, and say when no price exists.
 
 Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row.
-Where `meta_dex_lookup` says `swap_links: levels`, every curve is a pool:
+Where `meta_evm_dex_lookup` says `swap_links: levels`, every curve is a pool:
 its traders are its `SWAPPED` links, Penguin's included, and a curve has no
 `FLOWED_TO` link. Who got what a trader bought is the trader's `ROUTED_TO`
 links. With no `swap_links`, read L2 as written.
@@ -104,7 +104,7 @@ indexer finds them by their shape, with one rule for every operator:
 - **A launchpad needs two launches.** F is a launchpad when it repeats the
   shape: two tokens or more. A contract with one launch is a one-off: say
   "a contract that launched one token", never a launchpad.
-- **No name, no row.** `meta_dex_lookup` with F's address answers
+- **No name, no row.** `meta_evm_dex_lookup` with F's address answers
   `matched: null`. For F that means "no exchange row", not "no data": read
   the graph below. Never give F a name you have not read.
 - **The mark.** A factory of two launches or more carries `:Launchpad` and

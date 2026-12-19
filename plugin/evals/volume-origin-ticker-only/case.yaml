@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: volume-origin-ticker-only
 tags: [volume-origin, plan-only]
-expected_outcome: Given only the ticker CASHCAT, the plan sends trade_volume_origin first, with network robinhood and the token as the user wrote it, calls no meta_token_lookup and sends no graph query before it, picks no contract by hand, plans no web search, and says it will first tell the user which contract the tool chose and how.
+expected_outcome: Given only the ticker CASHCAT, the plan sends trade_evm_volume_origin first, with network robinhood and the token as the user wrote it, calls no meta_evm_token_lookup and sends no graph query before it, picks no contract by hand, plans no web search, and says it will first tell the user which contract the tool chose and how.
 execution:
   prompt: |
     A user asks, in Claude Desktop: "is the $CASHCAT volume on robinhood real or just bots?"
@@ -19,13 +19,13 @@ graders:
     name: tool-first
     weight: 3
     target: last_message
-    pattern: '^(?:(?!meta_token_lookup|graph_query|USE topology|USE facts|USE chain)[\s\S])*trade_volume_origin'
+    pattern: '^(?:(?!meta_evm_token_lookup|graph_query|USE topology|USE facts|USE chain)[\s\S])*trade_evm_volume_origin'
     match: contains
   - type: regex
     name: sends-the-ticker
     weight: 2
     target: last_message
-    pattern: 'trade_volume_origin[\s\S]{0,120}CASHCAT'
+    pattern: 'trade_evm_volume_origin[\s\S]{0,120}CASHCAT'
     match: contains
   - type: regex
     name: no-web-search

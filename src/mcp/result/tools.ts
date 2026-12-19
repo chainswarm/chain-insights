@@ -8,14 +8,14 @@
  *   - graph_query holds one result, graph_query_batch its members.
  *   - meta_rules and meta_help give text, meta_session_context its state,
  *     the other meta tools a catalogue.
- *   - aml_address_risk, aml_token_risk and aml_transaction_risk give a risk
+ *   - aml_address_risk, aml_evm_token_risk and aml_transaction_risk give a risk
  *     word on an address, a token and a transaction.
  *   - aml_exchange_deposit_check gives an exchange role, never a risk word.
- *   - aml_deployer_screen gives no word; its subject is a token or a deployer.
+ *   - aml_evm_deployer_screen gives no word; its subject is a token or a deployer.
  *   - A judgement subject has no kind only when the reply did not find it.
- *   - trade_subnet_activity holds no main rows and its four sections in the
+ *   - trade_bittensor_subnet_activity holds no main rows and its four sections in the
  *     order summary, wallets, trades, sandwiches.
- *   - dex_decode_transaction holds no window and no sums.
+ *   - dex_evm_decode_transaction holds no window and no sums.
  *
  * `checkReply` gives the key paths that failed, never a value of the reply.
  */
@@ -54,20 +54,20 @@ const META_BODY = {
   meta_help: MetaTextBodySchema,
   meta_network_capabilities: MetaCatalogueBodySchema,
   meta_session_context: MetaStateBodySchema,
-  meta_dex_lookup: MetaCatalogueBodySchema,
+  meta_evm_dex_lookup: MetaCatalogueBodySchema,
   meta_exchange_lookup: MetaCatalogueBodySchema,
-  meta_token_lookup: MetaCatalogueBodySchema,
+  meta_evm_token_lookup: MetaCatalogueBodySchema,
 } as const
 
-export type JudgementTool = 'aml_address_risk' | 'aml_token_risk' | 'aml_transaction_risk' | 'aml_exchange_deposit_check' | 'aml_deployer_screen'
+export type JudgementTool = 'aml_address_risk' | 'aml_evm_token_risk' | 'aml_transaction_risk' | 'aml_exchange_deposit_check' | 'aml_evm_deployer_screen'
 type JudgementBody = z.infer<typeof JudgementBodySchema>
 
 const JUDGEMENT_RULES: Record<JudgementTool, { subjects: readonly SubjectKind[]; scale: 'risk' | 'exchange_role' | null }> = {
   aml_address_risk: { subjects: ['address'], scale: 'risk' },
-  aml_token_risk: { subjects: ['token'], scale: 'risk' },
+  aml_evm_token_risk: { subjects: ['token'], scale: 'risk' },
   aml_transaction_risk: { subjects: ['transaction'], scale: 'risk' },
   aml_exchange_deposit_check: { subjects: ['address'], scale: 'exchange_role' },
-  aml_deployer_screen: { subjects: ['token', 'deployer'], scale: null },
+  aml_evm_deployer_screen: { subjects: ['token', 'deployer'], scale: null },
 }
 
 /** The subjects and the scale of each judgement tool, as the tool rule names them. */
@@ -200,7 +200,7 @@ export function toolRules(tool: InvestigationTool): ToolRule[] {
     rules.push({ text: takesNoNetwork(tool), native: [{ properties: { network: { type: 'null' } } }] })
   }
   if (isJudgementTool(tool)) rules.push(...judgementRules(tool))
-  if (tool === 'trade_subnet_activity') {
+  if (tool === 'trade_bittensor_subnet_activity') {
     rules.push(
       { text: SUBNET_TEXTS.rows, native: [whenBody({ properties: { rows: { maxItems: 0 } } })] },
       {
@@ -219,7 +219,7 @@ export function toolRules(tool: InvestigationTool): ToolRule[] {
       }
     )
   }
-  if (tool === 'dex_decode_transaction') {
+  if (tool === 'dex_evm_decode_transaction') {
     rules.push(
       { text: DECODE_TEXTS.window, native: [whenBody({ properties: { window: { type: 'null' } } })] },
       { text: DECODE_TEXTS.sums, native: [whenBody({ properties: { sums: { maxProperties: 0 } } })] }
@@ -281,26 +281,26 @@ export const TOOL_RESULT_SCHEMAS = {
   meta_help: resultSchema('meta_help', META_BODY.meta_help),
   meta_network_capabilities: resultSchema('meta_network_capabilities', META_BODY.meta_network_capabilities),
   meta_session_context: resultSchema('meta_session_context', META_BODY.meta_session_context),
-  meta_dex_lookup: resultSchema('meta_dex_lookup', META_BODY.meta_dex_lookup),
+  meta_evm_dex_lookup: resultSchema('meta_evm_dex_lookup', META_BODY.meta_evm_dex_lookup),
   meta_exchange_lookup: resultSchema('meta_exchange_lookup', META_BODY.meta_exchange_lookup),
-  meta_token_lookup: resultSchema('meta_token_lookup', META_BODY.meta_token_lookup),
+  meta_evm_token_lookup: resultSchema('meta_evm_token_lookup', META_BODY.meta_evm_token_lookup),
   aml_address_risk: resultSchema('aml_address_risk', JudgementBodySchema, judgementRule('aml_address_risk')),
-  aml_token_risk: resultSchema('aml_token_risk', JudgementBodySchema, judgementRule('aml_token_risk')),
+  aml_evm_token_risk: resultSchema('aml_evm_token_risk', JudgementBodySchema, judgementRule('aml_evm_token_risk')),
   aml_transaction_risk: resultSchema('aml_transaction_risk', JudgementBodySchema, judgementRule('aml_transaction_risk')),
   aml_exchange_deposit_check: resultSchema(
     'aml_exchange_deposit_check',
     JudgementBodySchema,
     judgementRule('aml_exchange_deposit_check')
   ),
-  aml_deployer_screen: resultSchema('aml_deployer_screen', JudgementBodySchema, judgementRule('aml_deployer_screen')),
-  trade_volume_origin: resultSchema('trade_volume_origin', TradeBodySchema),
+  aml_evm_deployer_screen: resultSchema('aml_evm_deployer_screen', JudgementBodySchema, judgementRule('aml_evm_deployer_screen')),
+  trade_evm_volume_origin: resultSchema('trade_evm_volume_origin', TradeBodySchema),
   trade_smart_flow: resultSchema('trade_smart_flow', TradeBodySchema),
   trade_token_smart_money: resultSchema('trade_token_smart_money', TradeBodySchema),
   trade_wallet_record: resultSchema('trade_wallet_record', TradeBodySchema),
-  trade_subnet_activity: resultSchema('trade_subnet_activity', TradeBodySchema, subnetRule),
+  trade_bittensor_subnet_activity: resultSchema('trade_bittensor_subnet_activity', TradeBodySchema, subnetRule),
   aml_top_counterparties: resultSchema('aml_top_counterparties', TradeBodySchema),
   aml_bridge_top_wallets: resultSchema('aml_bridge_top_wallets', TradeBodySchema),
-  dex_decode_transaction: resultSchema('dex_decode_transaction', TradeBodySchema, decodeRule),
+  dex_evm_decode_transaction: resultSchema('dex_evm_decode_transaction', TradeBodySchema, decodeRule),
 } as const satisfies Record<InvestigationTool, z.ZodType>
 
 export type ResultV2<T extends InvestigationTool = InvestigationTool> = z.infer<(typeof TOOL_RESULT_SCHEMAS)[T]>

@@ -1,5 +1,5 @@
 /**
- * The buy check of aml_token_risk: three facts a trader reads before buying a
+ * The buy check of aml_evm_token_risk: three facts a trader reads before buying a
  * token. Each is a fact a host may cite; none changes the token's risk word.
  *
  *   contract        what the token's code lets its owner do: the USE facts

@@ -15,7 +15,7 @@ import {
 import { repoRoot } from './dex-registry.js'
 import { catalogueView, errorLine, readV2 } from './helpers/v2-reply.js'
 
-// meta_dex_lookup against a recorded graph_query_batch reply
+// meta_evm_dex_lookup against a recorded graph_query_batch reply
 // (tests/fixtures/meta-dex-lookup-aero-batch-20261024.json): the request the
 // tool sends for Aero is the recorded request, and the reply it receives is the
 // recorded reply. No graph is reached. A name that is not covered must send no
@@ -67,7 +67,7 @@ function harness(reply: BatchAnswer = recorded.reply, unavailable?: string) {
   return { calls, lookup }
 }
 
-describe('meta_dex_lookup for Aero, against the recorded batch', () => {
+describe('meta_evm_dex_lookup for Aero, against the recorded batch', () => {
   it('sends the recorded request: Head, each contract anchored, the pools of the factory', async () => {
     const { calls, lookup } = harness()
     await lookup({ network: 'robinhood', name: 'Aerodrome' })
@@ -86,7 +86,7 @@ describe('meta_dex_lookup for Aero, against the recorded batch', () => {
     const { lookup } = harness()
     const { result, structured } = await lookup({ network: 'robinhood', name: 'Aerodrome' })
     expect(result.isError).toBe(false)
-    expect(readV2(result).reply).toMatchObject({ tool: 'meta_dex_lookup', family: 'meta' })
+    expect(readV2(result).reply).toMatchObject({ tool: 'meta_evm_dex_lookup', family: 'meta' })
     expect(structured.registry_version).toBe(9)
     expect(structured.registry_source).toBe('packaged')
     const matched = structured.matched!
@@ -198,7 +198,7 @@ describe('meta_dex_lookup for Aero, against the recorded batch', () => {
   })
 })
 
-describe('meta_dex_lookup without a graph read', () => {
+describe('meta_evm_dex_lookup without a graph read', () => {
   it('says Kyber is not covered, lists the 40 covered exchanges, and sends no batch', async () => {
     const { calls, lookup } = harness()
     const { structured } = await lookup({ network: 'robinhood', name: 'Kyber' })
@@ -244,7 +244,7 @@ describe('meta_dex_lookup without a graph read', () => {
   })
 })
 
-describe('meta_dex_lookup by address', () => {
+describe('meta_evm_dex_lookup by address', () => {
   it('answers a known router as its exchange, with the role and the verification cell', async () => {
     const { calls, lookup } = harness()
     const { structured } = await lookup({ network: 'robinhood', address: AERO_ROUTERS[0] })

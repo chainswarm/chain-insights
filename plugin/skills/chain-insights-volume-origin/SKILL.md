@@ -1,13 +1,13 @@
 ---
 name: chain-insights-volume-origin
-door: trade_volume_origin
+door: trade_evm_volume_origin
 description: Use for who made a token's trading volume (volume-origin) — a question that asks whether a token's volume is real or organic, about wash trading, bots, a pump, whales or net buying, or "is it real" about a token's trading.
 ---
 
 # Chain Insights: who made a token's volume
 
 For Bittensor subnet trading, whales or sandwich activity use
-`chain-insights-subnet` and `trade_subnet_activity` on `bittensor`.
+`chain-insights-subnet` and `trade_bittensor_subnet_activity` on `bittensor`.
 Resolve the current registration for each subnet number.
 
 
@@ -22,14 +22,14 @@ hold even when it cannot load:
 
 ## The one call
 
-Call `trade_volume_origin` with `network` and `token` as the user wrote it:
+Call `trade_evm_volume_origin` with `network` and `token` as the user wrote it:
 the ticker with or without its dollar sign, such as `PONS`, or the full
 contract. Add `as_of` (a UTC day, `YYYY-MM-DD`) only when the user asks
-about the 30 days that end on a past day. Do not call `meta_token_lookup` first. The tool picks the contract
+about the 30 days that end on a past day. Do not call `meta_evm_token_lookup` first. The tool picks the contract
 itself, because tickers collide and copies reuse a symbol.
 
 ```
-  question ──▶ trade_volume_origin (token as written)
+  question ──▶ trade_evm_volume_origin (token as written)
                     │
         ┌───────────┴────────────┐
    a volume                resolution.stopped
@@ -149,7 +149,7 @@ A behaviour kind describes automation, not risk. Say it in plain words.
 
 ## Check a claim: "whales bought +530K of PONS"
 
-1. Call `trade_volume_origin` with `PONS`.
+1. Call `trade_evm_volume_origin` with `PONS`.
 2. Read `net_flow.days` for the days the claim names. Add the `net_usd` of
    those days. Compare that sum with the claim.
 3. Read `net_flow.net_buyers`: who the biggest net buyers are, their net,
@@ -163,7 +163,7 @@ A behaviour kind describes automation, not risk. Say it in plain words.
 ## A second step, when asked
 
 For the founder, the factory and the pools of the token, call
-`aml_token_risk` with the contract this tool chose.
+`aml_evm_token_risk` with the contract this tool chose.
 
 ## Answer format
 

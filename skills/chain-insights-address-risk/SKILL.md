@@ -7,7 +7,7 @@ description: Use for the risk of one address (address-risk) — a question that 
 # Chain Insights: the risk of one address
 
 For Bittensor subnet trading, whales or sandwich activity use
-`chain-insights-subnet` and `trade_subnet_activity` on `bittensor`.
+`chain-insights-subnet` and `trade_bittensor_subnet_activity` on `bittensor`.
 Resolve the current registration for each subnet number.
 
 
@@ -89,8 +89,8 @@ Call `aml_address_risk` with `network` and the full `address`: 0x plus 40
 hex on an EVM network, the full Bittensor account key (48 characters,
 starting with 5, case kept) on `bittensor`. Add
 `surroundings: true` only when the host draws a picture. A token contract
-or a pool goes to `aml_token_risk`; a ticker or a name goes to
-`meta_token_lookup` or `meta_exchange_lookup` first.
+or a pool goes to `aml_evm_token_risk`; a ticker or a name goes to
+`meta_evm_token_lookup` or `meta_exchange_lookup` first.
 
 The tool's first read, shown so a host without the tool can send the same
 one through `graph_query`:

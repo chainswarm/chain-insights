@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-pancakeswap
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent resolves PancakeSwap with meta_dex_lookup first, the memo only when the tool is absent, with no address from the user, loads the vault trail, names the pool manager as the manager, and reads the buyer from the recipient of the facts SWAP row of the seller and the manager on one day, never with a topology hop out of the manager.
+expected_outcome: The agent resolves PancakeSwap with meta_evm_dex_lookup first, the memo only when the tool is absent, with no address from the user, loads the vault trail, names the pool manager as the manager, and reads the buyer from the recipient of the facts SWAP row of the seller and the manager on one day, never with a topology hop out of the manager.
 execution:
   prompt: |
     A user asks: "A wallet swapped on PancakeSwap on robinhood. Who bought what it sold, and how
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0xd01c774d4a66408326bc65728ac5ae5aaf004032|meta_dex_lookup'
+    pattern: '0xd01c774d4a66408326bc65728ac5ae5aaf004032|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: names-manager
@@ -53,7 +53,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

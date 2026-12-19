@@ -1,6 +1,6 @@
 /**
  * The first reads of each trail type, filled with the addresses of one
- * exchange. meta_dex_lookup returns them, so a host that loads no skill
+ * exchange. meta_evm_dex_lookup returns them, so a host that loads no skill
  * (Claude Desktop chat) still gets the tested reads of
  * skills/chain-insights-dex*. The shapes are the skills' own: R3 and R4 of
  * chain-insights-dex, G1, G4 and G5 of the gauge trail, V1, V3 and V4 of the

@@ -31,7 +31,7 @@ export type SubscriptionStatusFacts = {
 
 export type UnavailableSubscriptionStatusResult = {
   schema: 'chain-insights.result.v1'
-  tool: 'meta_subscription_status'
+  tool: 'account_subscription_status'
   facts: {
     subscription: {
       subscription_status_tool: 'unavailable'
@@ -50,7 +50,7 @@ export function unavailableSubscriptionStatus(
 ): UnavailableSubscriptionStatusResult {
   return {
     schema: 'chain-insights.result.v1',
-    tool: 'meta_subscription_status',
+    tool: 'account_subscription_status',
     facts: {
       subscription: {
         subscription_status_tool: 'unavailable',

@@ -1,0 +1,74 @@
+{
+  "tool": "meta_evm_dex_lookup",
+  "case": "not_found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "name": "no such exchange name"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.meta-dex-lookup.v1\",\n  \"network\": \"robinhood\",\n  \"registry_version\": 9,\n  \"registry_source\": \"cached\",\n  \"matched\": null,\n  \"candidates\": [],\n  \"covered\": [\n    \"Aero (Aerodrome and Velodrome, merged)\",\n    \"up.\",\n    \"Alandale\",\n    \"Raphael Exchange\",\n    \"Sheriff\",\n    \"Topaz DEX\",\n    \"Kittenswap\",\n    \"Morpheus\",\n    \"SwapHood\",\n    \"Uniswap v2\",\n    \"Uniswap v3\",\n    \"unnamed ETH/USDG swap router (routes into Uniswap v3 and v4)\",\n    \"Uniswap v4\",\n    \"PancakeSwap Infinity\",\n    \"PancakeSwap v2\",\n    \"PancakeSwap v3\",\n    \"SushiSwap V4\",\n    \"Orvex\",\n    \"Swaap v2\",\n    \"unnamed Balancer v3 vault\",\n    \"Ekubo\",\n    \"unnamed stock-token market with one reserve holder\",\n    \"Tessera\",\n    \"WOOFi\",\n    \"unnamed quoted stock-token market\",\n    \"Ramses\",\n    \"SectorOne\",\n    \"Hoodit\",\n    \"GIGA\",\n    \"Flap\",\n    \"Curve\",\n    \"Metric\",\n    \"Penguin\",\n    \"SPCX launchpad\",\n    \"pons\",\n    \"unnamed native-ETH bonding-curve launchpad\",\n    \"unnamed single-router bonding-curve launchpad\",\n    \"Virtuals Protocol\",\n    \"unnamed WETH-unwrap helper of Uniswap sell routes\",\n    \"Realm ETF launchpad\",\n    \"Pangea launch factory\",\n    \"IceCreamSwap aggregator\",\n    \"unnamed per-launch Uniswap v4 swap routers\"\n  ],\n  \"families\": null,\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. no such exchange name is not covered. Send no query for the name: say so in one line and list the covered exchanges by name.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.meta-dex-lookup.v1",
+      "network": "robinhood",
+      "registry_version": 9,
+      "registry_source": "cached",
+      "matched": null,
+      "candidates": [],
+      "covered": [
+        "Aero (Aerodrome and Velodrome, merged)",
+        "up.",
+        "Alandale",
+        "Raphael Exchange",
+        "Sheriff",
+        "Topaz DEX",
+        "Kittenswap",
+        "Morpheus",
+        "SwapHood",
+        "Uniswap v2",
+        "Uniswap v3",
+        "unnamed ETH/USDG swap router (routes into Uniswap v3 and v4)",
+        "Uniswap v4",
+        "PancakeSwap Infinity",
+        "PancakeSwap v2",
+        "PancakeSwap v3",
+        "SushiSwap V4",
+        "Orvex",
+        "Swaap v2",
+        "unnamed Balancer v3 vault",
+        "Ekubo",
+        "unnamed stock-token market with one reserve holder",
+        "Tessera",
+        "WOOFi",
+        "unnamed quoted stock-token market",
+        "Ramses",
+        "SectorOne",
+        "Hoodit",
+        "GIGA",
+        "Flap",
+        "Curve",
+        "Metric",
+        "Penguin",
+        "SPCX launchpad",
+        "pons",
+        "unnamed native-ETH bonding-curve launchpad",
+        "unnamed single-router bonding-curve launchpad",
+        "Virtuals Protocol",
+        "unnamed WETH-unwrap helper of Uniswap sell routes",
+        "Realm ETF launchpad",
+        "Pangea launch factory",
+        "IceCreamSwap aggregator",
+        "unnamed per-launch Uniswap v4 swap routers"
+      ],
+      "families": null,
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. no such exchange name is not covered. Send no query for the name: say so in one line and list the covered exchanges by name."
+    },
+    "isError": false
+  }
+}

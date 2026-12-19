@@ -8,7 +8,7 @@ import {
 } from '../src/mcp/dex-registry.js'
 import { readRegistry } from './dex-registry.js'
 
-// matchDex, the name rule of meta_dex_lookup, over the served registry copy:
+// matchDex, the name rule of meta_evm_dex_lookup, over the served registry copy:
 // normalise, exact on key, display and aliases, then within two letters of an
 // alias of four or more characters. One winner is matched, a tie is listed,
 // and no hit names every covered exchange. Pure logic: no file but the copy, no

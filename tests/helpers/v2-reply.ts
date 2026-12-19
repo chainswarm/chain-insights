@@ -141,7 +141,7 @@ export function tokenLookupView<T>(result: unknown): T {
   const { reply } = readV2(result)
   const page = isJson(reply.page) ? reply.page : {}
   const next = Array.isArray(reply.next) ? reply.next.filter(isJson) : []
-  const onward = next.find((read) => read.tool === 'meta_token_lookup')
+  const onward = next.find((read) => read.tool === 'meta_evm_token_lookup')
   return {
     ...catalogueView<Json>(result),
     match_count: page.total,

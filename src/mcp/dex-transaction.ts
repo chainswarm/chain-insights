@@ -3,7 +3,7 @@ import { toEventSelector } from 'viem'
 import * as z from 'zod'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const DEX_TRANSACTION_TOOL = 'dex_decode_transaction' as const
+export const DEX_TRANSACTION_TOOL = 'dex_evm_decode_transaction' as const
 export const DEX_TRANSACTION_DESCRIPTION =
   'Decode one pinned exchange transaction locally. Pass network and tx_hash, or a FlowGap next_read. Follow only a route_proven swap with matching source references. An unavailable source or unresolved payer ends that continuation.'
 
@@ -642,7 +642,7 @@ async function readDexTransaction(raw: unknown, call: ToolCall): Promise<ToolOut
 }
 
 /**
- * dex_decode_transaction: the reply in result.v2. A read that failed is an
+ * dex_evm_decode_transaction: the reply in result.v2. A read that failed is an
  * error with its cause; a transaction with no usable source is found false.
  */
 export async function handleDexDecodeTransaction(raw: unknown, call: ToolCall): Promise<ToolReply> {

@@ -162,11 +162,11 @@ describe('the answer format in every reply\'s hint', () => {
       const logger = { filePath: '', info: async () => {}, error: async () => {} }
       installToolLogging(server as never, logger as never, { call: async () => {} } as never, { answer_hint, evidence_max: 7 })
       // The recorded risk replies are all unscored: one is given the word high, as a scored address has.
-      const recorded = fitted.find((item) => item.tool === 'aml_token_risk' && reportsFindings(item.reply))!
+      const recorded = fitted.find((item) => item.tool === 'aml_evm_token_risk' && reportsFindings(item.reply))!
       const body = recorded.reply.body as { word: Record<string, unknown> }
       const reply = { ...recorded.reply, body: { ...body, word: { ...body.word, value: 'high', set_by: 'rules' } } }
-      expect(verdictOf('aml_token_risk', reply)).toEqual({ word: 'high', set_by: 'rules' })
-      ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_token_risk', {}, async () => asResult(reply))
+      expect(verdictOf('aml_evm_token_risk', reply)).toEqual({ word: 'high', set_by: 'rules' })
+      ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_evm_token_risk', {}, async () => asResult(reply))
       return (await handlers[0]!({}, {})) as { structuredContent: { hint: string | null } }
     }
     expect(String((await run('on')).structuredContent.hint)).toMatch(/Verdict .*at most 7 items/)

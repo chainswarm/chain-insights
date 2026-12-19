@@ -1,6 +1,6 @@
 ---
 name: chain-insights-token-risk
-door: aml_token_risk
+door: aml_evm_token_risk
 description: Use for the risk of one token or one pool (token-risk) — a question that asks whether a token, a pool or a coin launched on Virtuals is risky, who founded or deployed it, who funded the founder, or who adds and removes its liquidity.
 ---
 
@@ -16,14 +16,14 @@ hold even when it cannot load:
 
 ## The one call
 
-Call `aml_token_risk` with `network` and the full address of the token
-contract or the pool. A ticker is no address: call `meta_token_lookup`
+Call `aml_evm_token_risk` with `network` and the full address of the token
+contract or the pool. A ticker is no address: call `meta_evm_token_lookup`
 first, because tickers collide. A wallet goes to `aml_address_risk`. Add
 `surroundings: true` only when the host draws a picture.
 
 An answer with `found: false` holds no token or pool at that address: say
 so in one or two sentences, and offer to look the token up by its name or
-ticker with `meta_token_lookup`, since a wrong or copied address finds
+ticker with `meta_evm_token_lookup`, since a wrong or copied address finds
 nothing.
 
 Two of the tool's reads, shown so a host without the tool can send the same
@@ -144,7 +144,7 @@ this order. When the tool gave a word, a Verdict, that word and who set it,
 stands second, after the Summary. After an error or nothing found, one or two
 plain sentences: what happened and the next step. Each Evidence item
 starts, right after the bullet, with its pointer: one token in backticks,
-the tool and the field it stands on, `aml_token_risk: body.reasons[0]`, and
+the tool and the field it stands on, `aml_evm_token_risk: body.reasons[0]`, and
 one field per item. At most 10 items: the reasons of the word first, then the
 founder, the factory and the buy check; past ten, one line "and N more".
 
@@ -158,9 +158,9 @@ A worked example, for a token whose word the model alone set:
 **Verdict.** High, set by the risk model alone: a prediction.
 
 **Evidence.**
-- `aml_token_risk: body.word` The model reads the token high; no label proves it.
-- `aml_token_risk: body.detail.founder` The founder is unscored.
-- `aml_token_risk: body.detail.contract` The code lets the owner mint new tokens.
+- `aml_evm_token_risk: body.word` The model reads the token high; no label proves it.
+- `aml_evm_token_risk: body.detail.founder` The founder is unscored.
+- `aml_evm_token_risk: body.detail.contract` The code lets the owner mint new tokens.
 
 **Limits.**
 - The pools were not read: the graph's DEX data is behind.

@@ -47,10 +47,10 @@ function withPage(reply: Json, change: Json): Json {
 
 /** One bad reply per rule, each refused by zod: the plain checker must refuse it too. */
 function badReplies(): Array<[string, InvestigationTool, Json]> {
-  const deployer = sampleReply('aml_deployer_screen')
+  const deployer = sampleReply('aml_evm_deployer_screen')
   const address = sampleReply('aml_address_risk')
-  const subnet = sampleReply('trade_subnet_activity')
-  const decode = sampleReply('dex_decode_transaction')
+  const subnet = sampleReply('trade_bittensor_subnet_activity')
+  const decode = sampleReply('dex_evm_decode_transaction')
   const query = sampleReply('graph_query')
   const sha = 'a'.repeat(64)
   return [
@@ -58,20 +58,20 @@ function badReplies(): Array<[string, InvestigationTool, Json]> {
     ['neither error nor body', 'aml_address_risk', { ...address, body: null }],
     ...NETWORKLESS_TOOLS.map((tool): [string, InvestigationTool, Json] => [`${tool} with a network`, tool, { ...sampleReply(tool), network: 'robinhood' }]),
     ['address risk on a token', 'aml_address_risk', withBody(address, (body) => ({ ...body, subject: { kind: 'token', id: madeUpAddress(1) } }))],
-    ['no subject kind beside found true', 'aml_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: null, id: madeUpAddress(1) } }))],
-    ['deployer screen on an address', 'aml_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: 'address', id: madeUpAddress(1) } }))],
-    ['a word on the deployer screen', 'aml_deployer_screen', withBody(deployer, (body) => ({ ...body, word: { scale: 'risk', value: 'low', set_by: 'rules' } }))],
+    ['no subject kind beside found true', 'aml_evm_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: null, id: madeUpAddress(1) } }))],
+    ['deployer screen on an address', 'aml_evm_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: 'address', id: madeUpAddress(1) } }))],
+    ['a word on the deployer screen', 'aml_evm_deployer_screen', withBody(deployer, (body) => ({ ...body, word: { scale: 'risk', value: 'low', set_by: 'rules' } }))],
     ['an exchange role on the address risk', 'aml_address_risk', withBody(address, (body) => ({ ...body, word: { scale: 'exchange_role', value: 'deposit', set_by: 'mark' } }))],
     [
       'a risk word on the deposit check',
       'aml_exchange_deposit_check',
       withBody(sampleReply('aml_exchange_deposit_check'), (body) => ({ ...body, word: { scale: 'risk', value: 'low', set_by: 'rules' } })),
     ],
-    ['subnet rows outside its sections', 'trade_subnet_activity', withBody(subnet, (body) => ({ ...body, rows: [{ a: 1 }] }))],
-    ['subnet sections out of order', 'trade_subnet_activity', withBody(subnet, (body) => ({ ...body, sections: [...(body.sections as Json[])].reverse() }))],
-    ['subnet with three sections', 'trade_subnet_activity', withBody(subnet, (body) => ({ ...body, sections: (body.sections as Json[]).slice(0, 3) }))],
-    ['a window on one transaction', 'dex_decode_transaction', withBody(decode, (body) => ({ ...body, window: { from_day: null, to_day: null, from_block: 1, to_block: 1 } }))],
-    ['sums on one transaction', 'dex_decode_transaction', withBody(decode, (body) => ({ ...body, sums: { swaps: 1 } }))],
+    ['subnet rows outside its sections', 'trade_bittensor_subnet_activity', withBody(subnet, (body) => ({ ...body, rows: [{ a: 1 }] }))],
+    ['subnet sections out of order', 'trade_bittensor_subnet_activity', withBody(subnet, (body) => ({ ...body, sections: [...(body.sections as Json[])].reverse() }))],
+    ['subnet with three sections', 'trade_bittensor_subnet_activity', withBody(subnet, (body) => ({ ...body, sections: (body.sections as Json[]).slice(0, 3) }))],
+    ['a window on one transaction', 'dex_evm_decode_transaction', withBody(decode, (body) => ({ ...body, window: { from_day: null, to_day: null, from_block: 1, to_block: 1 } }))],
+    ['sums on one transaction', 'dex_evm_decode_transaction', withBody(decode, (body) => ({ ...body, sums: { swaps: 1 } }))],
     ['a data_url without handle local', 'graph_query', withPage(query, { handle: 'resource', data_url: 'http://127.0.0.1:1/api/result/x' })],
     ['something kept with handle none', 'graph_query', withPage(query, { handle: 'none', stored: true })],
     ['a resource with handle none', 'graph_query', withPage(query, { handle: 'none', resource: 'cia://result/x' })],
@@ -94,11 +94,11 @@ function badReplies(): Array<[string, InvestigationTool, Json]> {
 
 /** Good replies that sit at the edge of each rule: zod accepts them, the plain checker must too. */
 function edgeReplies(): Array<[string, InvestigationTool, Json]> {
-  const deployer = sampleReply('aml_deployer_screen')
+  const deployer = sampleReply('aml_evm_deployer_screen')
   const query = sampleReply('graph_query')
   return [
-    ['no subject kind beside found false', 'aml_deployer_screen', withBody({ ...deployer, found: false }, (body) => ({ ...body, subject: { kind: null, id: madeUpAddress(1) } }))],
-    ['a deployer subject', 'aml_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: 'deployer', id: madeUpAddress(1) } }))],
+    ['no subject kind beside found false', 'aml_evm_deployer_screen', withBody({ ...deployer, found: false }, (body) => ({ ...body, subject: { kind: null, id: madeUpAddress(1) } }))],
+    ['a deployer subject', 'aml_evm_deployer_screen', withBody(deployer, (body) => ({ ...body, subject: { kind: 'deployer', id: madeUpAddress(1) } }))],
     ['no word on the address risk', 'aml_address_risk', withBody(sampleReply('aml_address_risk'), (body) => ({ ...body, word: null }))],
     ['a kept raw reply', 'graph_query', withPage(query, { handle: 'resource', stored: true, resource: 'cia://result/x', raw: 'cia://result/x/raw', raw_sha256: 'b'.repeat(64) })],
     [

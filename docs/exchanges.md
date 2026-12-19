@@ -13,7 +13,7 @@ An exchange (DEX) reaches every host through one served file and one tool.
   `node scripts/pin-dex-registry.mjs --check registry/robinhood.md` on every
   pull request, and `tests/dex-registry.test.ts` runs it too. Bump
   `Registry version:` in every row change.
-- The proxy tool `meta_dex_lookup` (`src/mcp/dex-tool.ts`) reads the served
+- The proxy tool `meta_evm_dex_lookup` (`src/mcp/dex-tool.ts`) reads the served
   copy from `main` over `raw.githubusercontent.com`, cached one hour, with the
   packaged copy as the offline fallback. A row merged on `main` reaches every
   running proxy within the hour, with no release.
@@ -23,7 +23,7 @@ An exchange (DEX) reaches every host through one served file and one tool.
 - `node scripts/render-dex-registry.mjs` renders the exchange memo between
   `<!-- dex-registry:start -->` and `<!-- dex-registry:end -->` in the
   `chain-insights-dex` and `chain-insights-virtuals` skills. The memo is for a
-  host with no `meta_dex_lookup` tool. `tests/dex-registry.test.ts` runs its
+  host with no `meta_evm_dex_lookup` tool. `tests/dex-registry.test.ts` runs its
   `--check`.
 - `tests/dex-coverage.test.ts` holds every adapter to three things: an
   exchange row, a trail-type skill, and a name-only eval. The trail skills are
@@ -59,7 +59,7 @@ served file per network and two tools.
   `node scripts/pin-exchange-registry.mjs <registry/<network>.json> --write`;
   `tests/exchange-registry.test.ts` holds every file to the rules.
 - `meta_exchange_lookup` (`src/mcp/exchange-tool.ts`) reads the file like
-  `meta_dex_lookup` reads the DEX registry: from `main`, cached one hour, the
+  `meta_evm_dex_lookup` reads the DEX registry: from `main`, cached one hour, the
   packaged copy offline. It sends no graph read.
 - `aml_exchange_deposit_check` (`src/mcp/exchange-deposit-check.ts`) reads one
   address's `exchange_role` and its `SWEPT` links on the graph, anchored on the

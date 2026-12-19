@@ -22,7 +22,7 @@ import { ResultStore, newResultId, type ViewEntry } from './result/store.js'
  *   GET  /api/result/<id>         the rows of a kept result
  *                                 (chain-insights.result-rows.v1), or 404 unknown result
  *   POST /api/tools/graph_expand  {"arguments": {...}} -> the CallToolResult
- *   POST /api/tools/meta_usage_status {"arguments": {}} -> the free credits left today
+ *   POST /api/tools/account_usage_status {"arguments": {}} -> the free credits left today
  *
  * The server binds to 127.0.0.1 only and refuses a Host header that does not
  * name it (DNS rebinding). The answers and the rows live in the proxy's one
@@ -33,7 +33,7 @@ import { ResultStore, newResultId, type ViewEntry } from './result/store.js'
 export const VIEW_STORE_LIMIT = 50
 export const VIEW_BODY_LIMIT_BYTES = 64 * 1024
 // The tools the page may call: the view's own click tool, and the free-credits read behind its meter.
-export const VIEW_PAGE_TOOLS = new Set(['graph_expand', 'meta_usage_status'])
+export const VIEW_PAGE_TOOLS = new Set(['graph_expand', 'account_usage_status'])
 
 export type { ViewEntry }
 

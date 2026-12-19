@@ -28,24 +28,24 @@ import { madeUpHash } from './helpers/result-samples.js'
 import { readV2 } from './helpers/v2-reply.js'
 
 const TRADE_TOOLS: TradeTool[] = [
-  'trade_volume_origin',
+  'trade_evm_volume_origin',
   'trade_smart_flow',
   'trade_token_smart_money',
   'trade_wallet_record',
-  'trade_subnet_activity',
+  'trade_bittensor_subnet_activity',
   'aml_top_counterparties',
   'aml_bridge_top_wallets',
-  'dex_decode_transaction',
+  'dex_evm_decode_transaction',
 ]
 const PLACES: Record<TradeTool, Readonly<Record<string, string>>> = {
-  trade_volume_origin: VOLUME_ORIGIN_PLACES,
+  trade_evm_volume_origin: VOLUME_ORIGIN_PLACES,
   trade_smart_flow: SMART_MONEY_PLACES,
   trade_token_smart_money: SMART_MONEY_PLACES,
   trade_wallet_record: WALLET_RECORD_PLACES,
-  trade_subnet_activity: SUBNET_ACTIVITY_PLACES,
+  trade_bittensor_subnet_activity: SUBNET_ACTIVITY_PLACES,
   aml_top_counterparties: TOP_COUNTERPARTIES_PLACES,
   aml_bridge_top_wallets: BRIDGE_TOP_WALLETS_PLACES,
-  dex_decode_transaction: DEX_DECODE_PLACES,
+  dex_evm_decode_transaction: DEX_DECODE_PLACES,
 }
 const recordings = rawRecordings().filter((rec) => (TRADE_TOOLS as string[]).includes(rec.tool))
 
@@ -133,25 +133,25 @@ describe('trade tools: the loose fits', () => {
     expect(body(reply).sums).toMatchObject({ rows_read: expect.any(Number) })
   })
 
-  it('trade_subnet_activity: no main rows, the four sections in order, a may-be-cut list as a part not read', () => {
-    const reply = replyOf('trade_subnet_activity/found.bittensor.json', (structured) => ({ ...structured, possibly_truncated: ['trades'] }))
+  it('trade_bittensor_subnet_activity: no main rows, the four sections in order, a may-be-cut list as a part not read', () => {
+    const reply = replyOf('trade_bittensor_subnet_activity/found.bittensor.json', (structured) => ({ ...structured, possibly_truncated: ['trades'] }))
     expect(body(reply).rows).toEqual([])
     expect((body(reply).sections as Json[]).map((section) => section.name)).toEqual(['summary', 'wallets', 'trades', 'sandwiches'])
     expect(reply.not_read).toContainEqual({ part: 'trades', code: 'may_be_cut', reason: 'The list may be cut.' })
     expect(reply.through_block).toEqual(expect.any(Number))
   })
 
-  it('trade_subnet_activity: a 23:00 to 00:00 window and the height of each family read back exactly from detail', () => {
-    const rec = recordings.find((item) => item.file === 'trade_subnet_activity/empty.bittensor.json')
+  it('trade_bittensor_subnet_activity: a 23:00 to 00:00 window and the height of each family read back exactly from detail', () => {
+    const rec = recordings.find((item) => item.file === 'trade_bittensor_subnet_activity/empty.bittensor.json')
     const raw = rec?.reply.structuredContent as Json
-    const reply = replyOf('trade_subnet_activity/empty.bittensor.json')
+    const reply = replyOf('trade_bittensor_subnet_activity/empty.bittensor.json')
     const detail = body(reply).detail as Json
     expect(detail.window).toEqual(raw.window)
     expect(detail.window).toMatchObject({ start_timestamp_utc: '2025-04-30 23:00:00 UTC', end_timestamp_utc: '2025-05-01 00:00:00 UTC' })
     expect(detail.topology_through_block).toEqual(raw.topology_through_block)
   })
 
-  it('trade_subnet_activity: "No active registration matched" is a subject not found, never an error', async () => {
+  it('trade_bittensor_subnet_activity: "No active registration matched" is a subject not found, never an error', async () => {
     const result = await handleSubnetActivity(
       { network: 'bittensor', subnet: 'no such subnet name' },
       {
@@ -173,8 +173,8 @@ describe('trade tools: the loose fits', () => {
     ])
   })
 
-  it('dex_decode_transaction: no window, no sums, the movements as rows and a swaps section', () => {
-    const reply = replyOf('dex_decode_transaction/found.robinhood.json')
+  it('dex_evm_decode_transaction: no window, no sums, the movements as rows and a swaps section', () => {
+    const reply = replyOf('dex_evm_decode_transaction/found.robinhood.json')
     expect(reply.found).toBe(true)
     expect(body(reply)).toMatchObject({ window: null, sums: {} })
     expect((body(reply).sections as Json[]).map((section) => section.name)).toEqual(['swaps'])
@@ -203,16 +203,16 @@ describe('trade tools: the loose fits', () => {
     expect(TRADE_WALLET_RECORD_DESCRIPTION).toContain('the answer\'s next reads')
   })
 
-  it('trade_volume_origin: the numbers of totals are sums, its text in detail; no token settled is found false', () => {
-    const reply = replyOf('trade_volume_origin/found.robinhood.json')
+  it('trade_evm_volume_origin: the numbers of totals are sums, its text in detail; no token settled is found false', () => {
+    const reply = replyOf('trade_evm_volume_origin/found.robinhood.json')
     expect(body(reply).sums).toMatchObject({ swaps: expect.any(Number) })
     expect(Object.values(body(reply).sums as Json).every((value) => value === null || typeof value === 'number')).toBe(true)
     expect((body(reply).detail as Json).totals_source).toEqual(expect.any(String))
-    expect(replyOf('trade_volume_origin/not_found.robinhood.json').found).toBe(false)
+    expect(replyOf('trade_evm_volume_origin/not_found.robinhood.json').found).toBe(false)
   })
 })
 
-describe('dex_decode_transaction: a failed read is an error with its cause; a missing source is found false', () => {
+describe('dex_evm_decode_transaction: a failed read is an error with its cause; a missing source is found false', () => {
   const args = { network: 'robinhood', tx_hash: madeUpHash(5) }
 
   it('a source read that times out is the error timeout', async () => {
@@ -260,7 +260,7 @@ describe('dex_decode_transaction: a failed read is an error with its cause; a mi
 
   it('an answer that says only source_unavailable is found false, never an error', () => {
     const decision = decideTradeReply({
-      tool: 'dex_decode_transaction',
+      tool: 'dex_evm_decode_transaction',
       arguments: args,
       outcome: answered({ network: 'robinhood', tx_hash: args.tx_hash, block_hash: null, decoder: 'd', version: '1', outcome: 'source_unavailable', movements: [], swaps: [] }),
     })

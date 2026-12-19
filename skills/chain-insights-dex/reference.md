@@ -1,6 +1,6 @@
 # Exchange queries (Robinhood Chain)
 
-The first step for a named exchange is the `meta_dex_lookup` tool: it
+The first step for a named exchange is the `meta_evm_dex_lookup` tool: it
 returns the exchange's addresses and fills these reads in. Change only the
 values: an address from the tool, from the memo in [SKILL.md](SKILL.md) or
 from a row you read, a day, a block. Every address stays in full. Send related reads in one `graph_query_batch`.
@@ -27,7 +27,7 @@ up. has two factories: two members of one batch.
 
 ### R3L. Pools of an exchange, by one factory (lane with the levels)
 
-Where `meta_dex_lookup` says `swap_links: levels`, a pool has no
+Where `meta_evm_dex_lookup` says `swap_links: levels`, a pool has no
 `total_volume_usd`, so R3 returns no rows. Sum the pool's `SWAPPED` links:
 `swapped_usd` is the USD sold into the pool, `swap_count` its swaps. Merge the
 members into one ranking by `swapped_usd`.
@@ -80,7 +80,7 @@ MATCH (b:Block {block_height: 95254047}) RETURN b.block_date, b.block_timestamp
 
 ## On a lane with the levels
 
-`meta_dex_lookup` answers with `swap_links: levels` on a lane whose `money`
+`meta_evm_dex_lookup` answers with `swap_links: levels` on a lane whose `money`
 family lists `ROUTED_TO`. There R3 is R3L, and R4 and R5 are these two
 reads: a pool has no `FLOWED_TO` senders to rank.
 

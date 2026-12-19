@@ -16,7 +16,7 @@ import { normaliseName } from '../src/mcp/dex-registry.js'
 import { readAdapters, readRegistry, repoRoot, TRAIL_TYPES } from './dex-registry.js'
 
 // The exchange registry: registry/robinhood.md is the reviewed table, and
-// registry/robinhood.json its served copy, which the proxy tool meta_dex_lookup
+// registry/robinhood.json its served copy, which the proxy tool meta_evm_dex_lookup
 // fetches and the skill memo renders from. This T1 test keeps the table and the
 // copy equal (the pin check CI runs), keeps the copy honest, and keeps the memo
 // the skills carry equal to the copy. Every row is read against the staging
@@ -121,7 +121,7 @@ describe('the served copy', () => {
   })
 
   it('lets two exchanges share a written name only where a user means both: Balancer', () => {
-    // A shared name makes meta_dex_lookup list both instead of guessing one.
+    // A shared name makes meta_evm_dex_lookup list both instead of guessing one.
     // Any other shared name is a typo in the table.
     const owners = new Map<string, Set<string>>()
     for (const row of registry.rows) {

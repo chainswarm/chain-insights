@@ -9,14 +9,14 @@ import {
   unavailableSubscriptionStatus,
 } from '../src/mcp/subscription-status.js'
 
-describe('meta_subscription_status result shapes', () => {
+describe('account_subscription_status result shapes', () => {
   it('unavailable result keeps the chain-insights.result.v1 schema discipline', () => {
     const result = unavailableSubscriptionStatus(
       'http://127.0.0.1:8012/mcp',
       'The graph backend exposes primitive graph tools but no subscription_status tool.'
     )
     expect(result.schema).toBe('chain-insights.result.v1')
-    expect(result.tool).toBe('meta_subscription_status')
+    expect(result.tool).toBe('account_subscription_status')
     expect(result.facts.subscription.subscription_status_tool).toBe('unavailable')
     expect(result.facts.subscription.reason).toContain('subscription_status')
     expect(result.facts.backend).toEqual({ endpoint: 'http://127.0.0.1:8012/mcp' })
@@ -27,7 +27,7 @@ describe('meta_subscription_status result shapes', () => {
     const text = subscriptionStatusText(
       unavailableSubscriptionStatus('http://127.0.0.1:8012/mcp', 'endpoint down')
     )
-    expect(text).toContain('"tool": "meta_subscription_status"')
+    expect(text).toContain('"tool": "account_subscription_status"')
     expect(text).toContain('"subscription_status_tool": "unavailable"')
   })
 
@@ -116,7 +116,7 @@ describe('subscription status tool result parsing', () => {
     const older = { wallet: WALLET, window_end: '2026-10-30T12:00:00Z', allowance_usd: 5, consumed_usd: 1.25, tier: 16 }
     const cases = [
       { result: serverDocument(older) },
-      { result: { structuredContent: { tool: 'meta_subscription_status', facts: { subscription: older } } } },
+      { result: { structuredContent: { tool: 'account_subscription_status', facts: { subscription: older } } } },
       { result: { content: [{ type: 'text', text: JSON.stringify(older) }] } },
     ]
     for (const { result } of cases) {

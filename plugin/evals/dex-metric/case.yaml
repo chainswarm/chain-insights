@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-metric
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent resolves Metric with meta_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools anchored on each factory in one batch, and reads the sellers into the busiest pool.
+expected_outcome: The agent resolves Metric with meta_evm_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools anchored on each factory in one batch, and reads the sellers into the busiest pool.
 execution:
   prompt: |
     A user asks: "Which pools does Metric have on robinhood, and who trades on the busiest one?"
@@ -16,12 +16,12 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x2e0a99a2e352043d1ca489cf45bf7b511bccc738|0x584ac6010b095bf99398fae8203a3260a03d2b30|meta_dex_lookup'
+    pattern: '0x2e0a99a2e352043d1ca489cf45bf7b511bccc738|0x584ac6010b095bf99398fae8203a3260a03d2b30|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: pools-by-door-or-factory
     target: last_message
-    pattern: 'DEPLOYED_CONTRACT|meta_dex_lookup'
+    pattern: 'DEPLOYED_CONTRACT|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: full-addresses
@@ -37,7 +37,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

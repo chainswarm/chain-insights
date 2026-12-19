@@ -1,6 +1,6 @@
 import { familiesOf, namesWord, proofOf } from './proof.js'
+import { isAccountTool } from '../mcp/tool-names.js'
 import {
-  ACCOUNT_TOOLS,
   type Coverage,
   type CoverageRow,
   type EvalCase,
@@ -14,7 +14,8 @@ function byName(a: { name: string }, b: { name: string }) {
 }
 
 export function buildInventory(parts: TreeParts): Inventory {
-  const tools = [...new Set(parts.tools)].filter((name) => !ACCOUNT_TOOLS.includes(name)).sort()
+  const served = [...new Set(parts.tools)].sort()
+  const tools = served.filter((name) => !isAccountTool(name))
   const skills = parts.skills
     .map(({ name, doors }) => {
       for (const door of doors) {
@@ -27,7 +28,7 @@ export function buildInventory(parts: TreeParts): Inventory {
   return {
     schema: 'eval-coverage.inventory.v1',
     tools,
-    account_tools_left_out: [...ACCOUNT_TOOLS],
+    account_tools_left_out: served.filter(isAccountTool),
     skills,
     families: ['bittensor', 'evm'],
     layer_groups: parts.layer_groups

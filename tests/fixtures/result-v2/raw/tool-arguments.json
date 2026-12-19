@@ -27,7 +27,7 @@
       ],
       "additional_properties": null
     },
-    "aml_deployer_screen": {
+    "aml_evm_deployer_screen": {
       "properties": [
         "network",
         "address"
@@ -49,7 +49,7 @@
       ],
       "additional_properties": null
     },
-    "aml_token_risk": {
+    "aml_evm_token_risk": {
       "properties": [
         "network",
         "address",
@@ -88,7 +88,7 @@
       ],
       "additional_properties": null
     },
-    "dex_decode_transaction": {
+    "dex_evm_decode_transaction": {
       "properties": [
         "network",
         "tx_hash",
@@ -121,7 +121,7 @@
       ],
       "additional_properties": null
     },
-    "meta_dex_lookup": {
+    "meta_evm_dex_lookup": {
       "properties": [
         "network",
         "name",
@@ -183,7 +183,7 @@
       "required": [],
       "additional_properties": null
     },
-    "meta_token_lookup": {
+    "meta_evm_token_lookup": {
       "properties": [
         "network",
         "symbol",
@@ -207,7 +207,7 @@
       ],
       "additional_properties": null
     },
-    "trade_subnet_activity": {
+    "trade_bittensor_subnet_activity": {
       "properties": [
         "network",
         "subnet",
@@ -233,7 +233,7 @@
       ],
       "additional_properties": null
     },
-    "trade_volume_origin": {
+    "trade_evm_volume_origin": {
       "properties": [
         "network",
         "token",

@@ -138,7 +138,7 @@ describe('the view server', () => {
     expect(runTool).toHaveBeenCalledWith('graph_expand', { network: 'robinhood', address: '0x1' })
     expect(JSON.parse(ran.body).structuredContent.schema).toBe('chain-insights.flows.v1')
 
-    for (const name of ['graph_query', 'graph_query_batch', 'wallet_topup']) {
+    for (const name of ['graph_query', 'graph_query_batch', 'account_wallet_topup']) {
       const refused = await raw(server.port, 'POST', `/api/tools/${name}`, json, body)
       expect(refused.status, name).toBe(404)
     }
@@ -147,11 +147,11 @@ describe('the view server', () => {
     expect(runTool).toHaveBeenCalledTimes(1)
   })
 
-  it('runs meta_usage_status for the page: the free-credits meter behind the drawing', async () => {
+  it('runs account_usage_status for the page: the free-credits meter behind the drawing', async () => {
     const json = { 'content-type': 'application/json' }
-    const ran = await raw(server.port, 'POST', '/api/tools/meta_usage_status', json, JSON.stringify({ arguments: {} }))
+    const ran = await raw(server.port, 'POST', '/api/tools/account_usage_status', json, JSON.stringify({ arguments: {} }))
     expect(ran.status).toBe(200)
-    expect(runTool).toHaveBeenCalledWith('meta_usage_status', {})
+    expect(runTool).toHaveBeenCalledWith('account_usage_status', {})
     expect(runTool).toHaveBeenCalledTimes(1)
   })
 

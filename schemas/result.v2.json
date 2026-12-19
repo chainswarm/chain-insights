@@ -344,19 +344,19 @@
             "meta_help",
             "meta_network_capabilities",
             "meta_session_context",
-            "meta_dex_lookup",
+            "meta_evm_dex_lookup",
             "meta_exchange_lookup",
-            "meta_token_lookup",
+            "meta_evm_token_lookup",
             "aml_address_risk",
-            "aml_token_risk",
+            "aml_evm_token_risk",
             "aml_transaction_risk",
             "aml_exchange_deposit_check",
-            "aml_deployer_screen",
-            "trade_volume_origin",
-            "trade_subnet_activity",
+            "aml_evm_deployer_screen",
+            "trade_evm_volume_origin",
+            "trade_bittensor_subnet_activity",
             "aml_top_counterparties",
             "aml_bridge_top_wallets",
-            "dex_decode_transaction"
+            "dex_evm_decode_transaction"
           ],
           "type": "string"
         },
@@ -1351,7 +1351,7 @@
       ],
       "type": "object"
     },
-    "aml_deployer_screen": {
+    "aml_evm_deployer_screen": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -1527,7 +1527,213 @@
           ]
         },
         "tool": {
-          "const": "aml_deployer_screen",
+          "const": "aml_evm_deployer_screen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object"
+    },
+    "aml_evm_token_risk": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "token",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "word": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "properties": {
+                          "scale": {
+                            "const": "risk"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgementBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "judgement",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_evm_token_risk",
           "type": "string"
         }
       },
@@ -1734,212 +1940,6 @@
         },
         "tool": {
           "const": "aml_exchange_deposit_check",
-          "type": "string"
-        }
-      },
-      "required": [
-        "schema",
-        "network",
-        "found",
-        "through_block",
-        "not_read",
-        "next",
-        "page",
-        "hint",
-        "error_detail",
-        "tool",
-        "family",
-        "body"
-      ],
-      "type": "object"
-    },
-    "aml_token_risk": {
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "else": {
-            "properties": {
-              "error_detail": {
-                "type": "null"
-              }
-            }
-          },
-          "if": {
-            "properties": {
-              "body": {
-                "type": "null"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "error_detail": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "body": {
-                "type": "object"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "body": {
-                "properties": {
-                  "subject": {
-                    "properties": {
-                      "kind": {
-                        "enum": [
-                          "token",
-                          null
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "body": {
-                "properties": {
-                  "subject": {
-                    "properties": {
-                      "kind": {
-                        "type": "null"
-                      }
-                    }
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "found": {
-                "const": false
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "body": {
-                "type": "object"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "body": {
-                "properties": {
-                  "word": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "properties": {
-                          "scale": {
-                            "const": "risk"
-                          }
-                        }
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        }
-      ],
-      "properties": {
-        "body": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/JudgementBody"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "error_detail": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ErrorDetail"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "family": {
-          "const": "judgement",
-          "type": "string"
-        },
-        "found": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "hint": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "network": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "next": {
-          "items": {
-            "$ref": "#/$defs/Next"
-          },
-          "maxItems": 5,
-          "type": "array"
-        },
-        "not_read": {
-          "items": {
-            "$ref": "#/$defs/NotRead"
-          },
-          "type": "array"
-        },
-        "page": {
-          "$ref": "#/$defs/Page"
-        },
-        "schema": {
-          "const": "chain-insights.result.v2",
-          "type": "string"
-        },
-        "through_block": {
-          "anyOf": [
-            {
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tool": {
-          "const": "aml_token_risk",
           "type": "string"
         }
       },
@@ -2365,7 +2365,7 @@
       ],
       "type": "object"
     },
-    "dex_decode_transaction": {
+    "dex_evm_decode_transaction": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -2508,7 +2508,7 @@
           ]
         },
         "tool": {
-          "const": "dex_decode_transaction",
+          "const": "dex_evm_decode_transaction",
           "type": "string"
         }
       },
@@ -2774,7 +2774,7 @@
       ],
       "type": "object"
     },
-    "meta_dex_lookup": {
+    "meta_evm_dex_lookup": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -2877,7 +2877,130 @@
           ]
         },
         "tool": {
-          "const": "meta_dex_lookup",
+          "const": "meta_evm_dex_lookup",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object"
+    },
+    "meta_evm_token_lookup": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetaCatalogueBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "meta",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "meta_evm_token_lookup",
           "type": "string"
         }
       },
@@ -3663,130 +3786,7 @@
       ],
       "type": "object"
     },
-    "meta_token_lookup": {
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "else": {
-            "properties": {
-              "error_detail": {
-                "type": "null"
-              }
-            }
-          },
-          "if": {
-            "properties": {
-              "body": {
-                "type": "null"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "error_detail": {
-                "type": "object"
-              }
-            }
-          }
-        }
-      ],
-      "properties": {
-        "body": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/MetaCatalogueBody"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "error_detail": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ErrorDetail"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "family": {
-          "const": "meta",
-          "type": "string"
-        },
-        "found": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "hint": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "network": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "next": {
-          "items": {
-            "$ref": "#/$defs/Next"
-          },
-          "maxItems": 5,
-          "type": "array"
-        },
-        "not_read": {
-          "items": {
-            "$ref": "#/$defs/NotRead"
-          },
-          "type": "array"
-        },
-        "page": {
-          "$ref": "#/$defs/Page"
-        },
-        "schema": {
-          "const": "chain-insights.result.v2",
-          "type": "string"
-        },
-        "through_block": {
-          "anyOf": [
-            {
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tool": {
-          "const": "meta_token_lookup",
-          "type": "string"
-        }
-      },
-      "required": [
-        "schema",
-        "network",
-        "found",
-        "through_block",
-        "not_read",
-        "next",
-        "page",
-        "hint",
-        "error_detail",
-        "tool",
-        "family",
-        "body"
-      ],
-      "type": "object"
-    },
-    "trade_subnet_activity": {
+    "trade_bittensor_subnet_activity": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -3960,7 +3960,7 @@
           ]
         },
         "tool": {
-          "const": "trade_subnet_activity",
+          "const": "trade_bittensor_subnet_activity",
           "type": "string"
         }
       },
@@ -3980,7 +3980,7 @@
       ],
       "type": "object"
     },
-    "trade_volume_origin": {
+    "trade_evm_volume_origin": {
       "additionalProperties": false,
       "allOf": [
         {
@@ -4083,7 +4083,7 @@
           ]
         },
         "tool": {
-          "const": "trade_volume_origin",
+          "const": "trade_evm_volume_origin",
           "type": "string"
         }
       },

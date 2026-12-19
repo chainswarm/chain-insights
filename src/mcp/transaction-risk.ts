@@ -125,7 +125,7 @@ export const AML_TRANSACTION_RISK_ARGS = ['network', 'tx_hash', 'me', 'surroundi
 export const PLAIN_PARTY_LIMIT = 20
 /** Under this many USD moved in the transaction, all of a party's rows are dust. Same floor as aml_address_risk. */
 export const DUST_FLOOR_USD = EXPOSURE_FLOOR_USD
-/** Addresses per screen read. Same as the list read of trade_volume_origin. */
+/** Addresses per screen read. Same as the list read of trade_evm_volume_origin. */
 export const SCREEN_LIST_LIMIT = ADDRESS_LIST_LIMIT
 /** The rows of one facts read by hash. */
 export const FACTS_ROW_LIMIT = 200

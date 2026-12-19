@@ -1,0 +1,33 @@
+{
+  "tool": "meta_evm_token_lookup",
+  "case": "not_found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "symbol": "ZZQQXX"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.meta-token-lookup.v2\",\n  \"network\": \"robinhood\",\n  \"query\": \"ZZQQXX\",\n  \"matched_on\": null,\n  \"candidates\": [],\n  \"truncated\": false,\n  \"match_count\": 0,\n  \"offset\": 0,\n  \"next_offset\": null,\n  \"creators_read\": 0,\n  \"first_seen_after_verified\": null,\n  \"hint\": \"Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \\\"tokens worth about N USD\\\", never \\\"sent N USD\\\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. No contract on robinhood carries the symbol or the name \\\"ZZQQXX\\\". Say so in one line. Do not search the web and do not guess a contract: a web page is not a contract on this network. Ask the user for the contract if they have one.\"\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.meta-token-lookup.v2",
+      "network": "robinhood",
+      "query": "ZZQQXX",
+      "matched_on": null,
+      "candidates": [],
+      "truncated": false,
+      "match_count": 0,
+      "offset": 0,
+      "next_offset": null,
+      "creators_read": 0,
+      "first_seen_after_verified": null,
+      "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. No contract on robinhood carries the symbol or the name \"ZZQQXX\". Say so in one line. Do not search the web and do not guess a contract: a web page is not a contract on this network. Ask the user for the contract if they have one."
+    },
+    "isError": false
+  }
+}

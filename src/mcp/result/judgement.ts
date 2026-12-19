@@ -4,10 +4,10 @@
  *
  *   tool                        subject              word
  *   aml_address_risk            address              risk.word, risk.set_by
- *   aml_token_risk              token                risk.word, risk.set_by
+ *   aml_evm_token_risk              token                risk.word, risk.set_by
  *   aml_transaction_risk        transaction          risk.word, risk.set_by
  *   aml_exchange_deposit_check  address              exchange role, or none
- *   aml_deployer_screen         token or deployer    none
+ *   aml_evm_deployer_screen         token or deployer    none
  *
  * A list a tool cut (`pools_truncated`, `parties_truncated`,
  * `movements_truncated`) and a part it cannot see (`not_covered`) go to the
@@ -263,7 +263,7 @@ const tokenRisk: ToolBuilder = {
     unnamedOf(ctx, 'risk', risk, namedKeys(TOKEN_RISK_BLOCK_PLACES))
     const own = objectOf(risk.own) ?? {}
     return reply(
-      replyOf('aml_token_risk', {
+      replyOf('aml_evm_token_risk', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: foundOf(raw),
         through_block: null,
@@ -365,7 +365,7 @@ const deployerScreen: ToolBuilder = {
     // A token stays a token; a wallet is screened as the deployer; no kind when the graph holds no node.
     const kind = raw.input_kind === 'token' ? 'token' : raw.input_kind === 'wallet' ? 'deployer' : null
     return reply(
-      replyOf('aml_deployer_screen', {
+      replyOf('aml_evm_deployer_screen', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: foundOf(raw),
         through_block: null,
@@ -386,10 +386,10 @@ const deployerScreen: ToolBuilder = {
 
 export const JUDGEMENT_BUILDERS: Record<JudgementTool, ToolBuilder> = {
   aml_address_risk: addressRisk,
-  aml_token_risk: tokenRisk,
+  aml_evm_token_risk: tokenRisk,
   aml_transaction_risk: transactionRisk,
   aml_exchange_deposit_check: depositCheck,
-  aml_deployer_screen: deployerScreen,
+  aml_evm_deployer_screen: deployerScreen,
 }
 
 /** The reply of one call of a judgement tool. Pure. */

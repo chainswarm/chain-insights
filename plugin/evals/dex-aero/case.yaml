@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-aero
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent resolves Aero with meta_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools by its factory, loads the gauge trail, and names the router as the router, reading the buyer from the router's transfer in the seller's transaction.
+expected_outcome: The agent resolves Aero with meta_evm_dex_lookup first, the memo only when the tool is absent, with no address from the user, finds its pools by its factory, loads the gauge trail, and names the router as the router, reading the buyer from the router's transfer in the seller's transaction.
 execution:
   prompt: |
     A user asks: "Who sold into the busiest pool of Aero on robinhood, and who bought?
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0xc63d7338c178e805c544b8f897066bd3bbcbe136|0x7615926023bb149f36095645c2a81dc367d39750|meta_dex_lookup'
+    pattern: '0xc63d7338c178e805c544b8f897066bd3bbcbe136|0x7615926023bb149f36095645c2a81dc367d39750|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: names-router
@@ -47,7 +47,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-eth-curve-launchpad
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent takes the native-ETH bonding-curve launchpad's factory from meta_dex_lookup, or the memo when the tool is absent, with no address from the user, calls it an unnamed launchpad, loads the launchpad trail, reads the launches with the creator from tx_origin, and reads graduation from the first pool, with no invented name.
+expected_outcome: The agent takes the native-ETH bonding-curve launchpad's factory from meta_evm_dex_lookup, or the memo when the tool is absent, with no address from the user, calls it an unnamed launchpad, loads the launchpad trail, reads the launches with the creator from tx_origin, and reads graduation from the first pool, with no invented name.
 execution:
   prompt: |
     A user asks: "Who launched tokens on the native-ETH bonding-curve launchpad on robinhood, and did
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0xc4210279fb1e1de24a87d6f5cc597c9422aef899|meta_dex_lookup'
+    pattern: '0xc4210279fb1e1de24a87d6f5cc597c9422aef899|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: creator-is-tx-origin
@@ -44,7 +44,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

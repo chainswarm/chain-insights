@@ -1,0 +1,19 @@
+{
+  "tool": "trade_evm_volume_origin",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "token": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_address: 0x12 is not a full contract: 0x plus 40 hex characters. Ask the user for the whole address, or pass the ticker."
+      }
+    ],
+    "isError": true
+  }
+}

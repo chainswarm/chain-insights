@@ -11,7 +11,7 @@
     "content": [
       {
         "type": "text",
-        "text": "invalid_token: token is the 0x contract address, 42 characters, not \"0x12\". For a ticker, call meta_token_lookup first."
+        "text": "invalid_token: token is the 0x contract address, 42 characters, not \"0x12\". For a ticker, call meta_evm_token_lookup first."
       }
     ],
     "isError": true

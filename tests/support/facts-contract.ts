@@ -7,7 +7,7 @@ import { markdownFiles, read, runtimeSkill, servedGraphHints } from './schema-te
 // states them: an address pair (from and to, in the arrow's direction) with
 // one day, or one transaction hash. One relationship, no ORDER BY. Two reads
 // have one node and no relationship: one Contract by its address, and the
-// Asset read by symbol or name that `meta_token_lookup` sends.
+// Asset read by symbol or name that `meta_evm_token_lookup` sends.
 //
 // This is a reader's model of those limits, built to check the text and the
 // queries this package ships. The graph server is the authority: it refuses a

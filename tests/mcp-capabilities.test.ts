@@ -305,9 +305,9 @@ describe('MCP network capabilities', () => {
     expect(output).toContain('graph_query, graph_query_batch')
     expect(output).not.toContain('aml_address_risk')
     expect(output).not.toContain('meta_network_capabilities')
-    expect(output).not.toContain('meta_usage_status')
+    expect(output).not.toContain('account_usage_status')
     expect(output).not.toContain('meta_help')
-    expect(output).not.toContain('wallet_balance')
+    expect(output).not.toContain('account_wallet_balance')
     expect(output).not.toContain('aml_trace')
     expect(output.split('\n')[0]).toBe(
       'Network'.padEnd(14) + '  ' + 'Dataset'.padEnd(38) + '  ' + 'Chain Insights tools'.padEnd(64)

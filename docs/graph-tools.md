@@ -26,10 +26,10 @@ each network's remote tools.
 Use `cia mcp call` for low-level GraphRAG calls and custom read-only queries.
 
 The Chain Insights MCP proxy adds the local tools `meta_network_capabilities`,
-`meta_schema`, `meta_dex_lookup`, `meta_token_lookup`, `aml_deployer_screen`,
-`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_token_risk`, `aml_transaction_risk`, `trade_volume_origin`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `meta_rules`, `meta_help`, `meta_usage_status`,
-`meta_subscription_status`, `wallet_balance`, `wallet_topup` and
-`subscription_topup`. `aml_deployer_screen` screens who is behind a token or a
+`meta_schema`, `meta_evm_dex_lookup`, `meta_evm_token_lookup`, `aml_evm_deployer_screen`,
+`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_evm_token_risk`, `aml_transaction_risk`, `trade_evm_volume_origin`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `meta_rules`, `meta_help`, `account_usage_status`,
+`account_subscription_status`, `account_wallet_balance`, `account_wallet_topup` and
+`account_subscription_topup`. `aml_evm_deployer_screen` screens who is behind a token or a
 wallet from two anchored topology reads: the launcher, its first funder and
 what kind of wallet that is, their labels and the first inbound bridge
 deposit. On a lane with the three link levels the first funder may have paid
@@ -62,7 +62,7 @@ the account proves it owns its address (`auth_kind`, with `auth_scheme` and
 `auth_all`), where the chain holds the fact: a classical key, a delegate, a
 smart account, or a post-quantum key. A kind is a fact, never a risk, and it
 never changes the word; `meta_network_capabilities` lists the kinds each
-network serves in `auth_kinds`. `aml_token_risk` screens
+network serves in `auth_kinds`. `aml_evm_token_risk` screens
 one token or pool on the same rule: its founder, factory, first funders and
 pools, each party with its own word, and the token's word the highest of the
 token, its founder and its pools. A token answer adds three facts that never
@@ -74,7 +74,7 @@ it, the side `me` picks (received: who paid; sent: who was paid), the
 transaction word with the party that raised it, and the malicious,
 sanctioned, mixer and pattern touches; a model score of a contract never
 raises the word. Before a payment is sent, the check is `aml_address_risk`
-on the recipient. `trade_volume_origin` takes a ticker or a
+on the recipient. `trade_evm_volume_origin` takes a ticker or a
 contract and says who made the token's last 30 days of trading volume, by
 wallet kind, with growth, net buying per day and wallet, and the tail of
 every smaller wallet. `aml_top_counterparties` ranks the biggest receivers
@@ -83,7 +83,7 @@ which totals are exact and which are an upper bound. `aml_bridge_top_wallets`
 ranks the wallets that received the most from a bridge, or sent the most out
 through one, over the last 1 to 30 days, by bridge crossings; with no bridge
 named it picks the busiest. On hosted
-backends, `meta_usage_status` can reflect remote quota telemetry. On
+backends, `account_usage_status` can reflect remote quota telemetry. On
 backends without a quota tool, Chain Insights returns a local unmetered
 primitive-backend status instead.
 
@@ -98,7 +98,7 @@ Bittensor can reuse a subnet number.
 cia workflow trade-subnet-activity --network bittensor --subnet SN90 --hours 24
 ```
 
-The MCP tool `trade_subnet_activity` accepts this input:
+The MCP tool `trade_bittensor_subnet_activity` accepts this input:
 
 ```json
 {"network":"bittensor","subnet":"KubeTEE","hours":24}
@@ -162,7 +162,7 @@ A lane whose `money` family in `meta_network_capabilities` lists no `ROUTED_TO` 
 A pool has no level 2 link. Asked about a pool, say it is a pool and offer its traders and its liquidity providers from level 1, never an empty trace.
 A guarded walk or route writes `FLOWED_TO|ROUTED_TO` on a lane whose `money` family lists `ROUTED_TO`, and `FLOWED_TO|SWAPPED` on the graph of before; nothing else in it changes.
 On a lane whose `money` family lists `ROUTED_TO`, the actor exposure read over one `LINKED` hop walks `FLOWED_TO|ROUTED_TO` and returns `r.amount_usd_sum` and `r.tx_count`, which both links carry, in place of `FLOWED_TO|SWAPPED` and `coalesce(r.amount_usd_sum, r.bought_usd)`.
-The proxy reads the shape per lane: `meta_dex_lookup` answers with
+The proxy reads the shape per lane: `meta_evm_dex_lookup` answers with
 `swap_links: levels` and builds its first reads on `SWAPPED` into the pool and
 `ROUTED_TO`, and `meta_schema` adds the level sentences above to its notes. On
 the graph of before both answer as before.
@@ -170,7 +170,7 @@ the graph of before both answer as before.
 On a lane with the levels a pool, a pool manager or a bonding curve has no
 address totals (`tx_total_count`, `total_volume_usd` and the rest): its
 transactions are not on `FLOWED_TO`. Its trade is the sum of its `SWAPPED`
-links. `meta_dex_lookup` ranks the pools of an exchange that way, and each
+links. `meta_evm_dex_lookup` ranks the pools of an exchange that way, and each
 pool row carries `swapped_usd` (the USD sold into the pool) and `swap_count`
 in place of `total_volume_usd` and `tx_total_count`.
 
@@ -654,7 +654,7 @@ carries no claim, only its case.
 
 A card of `card_version` below 4 carries older marks. The graph served today
 holds none of them, so never ask by them. The tools (`aml_address_risk`,
-`aml_token_risk`, `aml_deployer_screen` and the flows view) still read both
+`aml_evm_token_risk`, `aml_evm_deployer_screen` and the flows view) still read both
 cards.
 
 | Older mark      | Flag            | List                | Values                                     |
@@ -758,13 +758,13 @@ A busy account can carry two more properties. Neither is a mark, a word in
   are the transfers its link counts, up to the height the link was built to.
   `kind` is a column and a filter. Add `t.kind = "internal"` to the pair and the
   day to read only the internal rows.
-- Use `meta_usage_status` through Chain Insights before public hosted reads
+- Use `account_usage_status` through Chain Insights before public hosted reads
   when you need the caller's remaining free-tier allowance.
 - Free `graph_query` and `graph_query_batch` calls require a signature.
   `cia` signs them automatically. All installations share 250,000 units per day. Each installation can use up to 1,250 units or
   2,500 with context sharing. Users and agents on the same public IP
   share 25,000 units a day. Daily limits reset at midnight UTC.
-  Check `meta_usage_status` for the [limits](../README.md#free-tier).
+  Check `account_usage_status` for the [limits](../README.md#free-tier).
   In `facts.usage.free_tier`, `global_units_remaining` shows the shared
   balance. `global_full` is false or names the limit reached
   (`units`, `calls` or `slots`). Schema reads (`meta_schema`) stay free.
@@ -817,7 +817,7 @@ Agent installers ship one core skill and the protocol skills beside it:
 Check public-free usage:
 
 ```bash
-cia mcp call meta_usage_status
+cia mcp call account_usage_status
 ```
 
 Example single query:

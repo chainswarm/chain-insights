@@ -15,7 +15,7 @@
 //                                                else name the file on stderr
 //                                                and exit 1
 //
-// The memo is what a host with no meta_dex_lookup tool reads. The tool reads the
+// The memo is what a host with no meta_evm_dex_lookup tool reads. The tool reads the
 // same file over the network, so a skill never holds a hand-typed exchange
 // table: a new exchange, factory or router is a registry row, a new pin and a
 // fresh render. tests/dex-registry.test.ts runs the check.

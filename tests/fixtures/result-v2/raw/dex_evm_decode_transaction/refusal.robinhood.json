@@ -1,0 +1,19 @@
+{
+  "tool": "dex_evm_decode_transaction",
+  "case": "refusal",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "tx_hash": "0x12"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool dex_evm_decode_transaction: Invalid string: must match pattern /^0x[0-9a-f]{64}$/i at tx_hash"
+      }
+    ],
+    "isError": true
+  }
+}

@@ -100,7 +100,7 @@ describe('the Base top-up page and view stay as they were', () => {
     expect(generateArtifactHtml(WALLET, 'http://localhost:4500')).toMatchSnapshot()
   })
 
-  it('the wallet_topup answer is unchanged', async () => {
+  it('the account_wallet_topup answer is unchanged', async () => {
     const { topupToolResult } = await import('../src/wallet/mcp-proxy/topup-server.js')
     expect(topupToolResult(WALLET)).toMatchSnapshot()
     expect(topupToolResult(null)).toMatchSnapshot()

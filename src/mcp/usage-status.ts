@@ -1,6 +1,6 @@
 export type UsageStatusResult = {
   schema: 'chain-insights.result.v1'
-  tool: 'meta_usage_status'
+  tool: 'account_usage_status'
   facts: {
     usage: {
       mode: 'primitive_graph_backend'
@@ -18,7 +18,7 @@ export type UsageStatusResult = {
 export function primitiveBackendUsageStatus(endpoint: string): UsageStatusResult {
   return {
     schema: 'chain-insights.result.v1',
-    tool: 'meta_usage_status',
+    tool: 'account_usage_status',
     facts: {
       usage: {
         mode: 'primitive_graph_backend',

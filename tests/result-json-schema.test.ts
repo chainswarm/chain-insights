@@ -31,7 +31,7 @@ describe('schemas/result.v2.json', () => {
       // Every rule of the tool, each part of its native form, stands in allOf.
       expect(doc.$defs[tool]!.allOf).toEqual(toolRules(tool).flatMap((rule) => rule.native))
     }
-    expect(toolRuleTexts('aml_token_risk')).toContain('aml_token_risk judges a token; a subject with no kind only beside found false')
+    expect(toolRuleTexts('aml_evm_token_risk')).toContain('aml_evm_token_risk judges a token; a subject with no kind only beside found false')
     expect(doc.$defs.Page!.allOf).toHaveLength(3)
   })
 

@@ -18,7 +18,7 @@ import {
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
 import { errorLine, errorWords, readV2, tokenLookupView } from './helpers/v2-reply.js'
 
-// meta_token_lookup against a fake graph transport at the proxy boundary: the
+// meta_evm_token_lookup against a fake graph transport at the proxy boundary: the
 // graph_query calls the tool sends are recorded, and the
 // replies are the envelopes the graph endpoint sends. No graph is reached.
 //
@@ -162,7 +162,7 @@ function pageOf(total: number, offset: number): Row[] {
   )
 }
 
-describe('meta_token_lookup for TCITY', () => {
+describe('meta_evm_token_lookup for TCITY', () => {
   it('sends one facts Asset read by symbol, then one creator read', async () => {
     const { factsCalls, creatorCalls, batchCalls, lookup } = harness({ creators: TCITY_CREATORS })
     await lookup({ network: 'robinhood', symbol: 'TCITY' })
@@ -189,7 +189,7 @@ describe('meta_token_lookup for TCITY', () => {
       symbol: 'TCITY',
     })
     expect(result.isError).toBe(false)
-    expect(readV2(result).reply).toMatchObject({ tool: 'meta_token_lookup', family: 'meta' })
+    expect(readV2(result).reply).toMatchObject({ tool: 'meta_evm_token_lookup', family: 'meta' })
     expect(structured.network).toBe('robinhood')
     expect(structured.query).toBe('TCITY')
     expect(structured.matched_on).toBe('symbol')
@@ -222,7 +222,7 @@ describe('meta_token_lookup for TCITY', () => {
     expect(structured.hint).toContain('Tickers collide: never treat the first row as the token.')
     expect(structured.hint).toContain('2 of them were first seen after the verified contract')
     expect(structured.hint).not.toContain('creators were not read')
-    expect(structured.hint).not.toContain('Call meta_token_lookup again')
+    expect(structured.hint).not.toContain('Call meta_evm_token_lookup again')
     // The text the host reads is the structured answer, every address in full.
     expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
     expect(result.content[0]!.text).not.toMatch(/0x[0-9a-f]*(…|\.\.\.)/)
@@ -269,7 +269,7 @@ describe('meta_token_lookup for TCITY', () => {
     expect(structured.hint).toContain('103 contracts on robinhood carry "CIA".')
     expect(structured.hint).toContain('candidates lists 15 of them, from number 1')
     expect(structured.hint).toContain('The list is a part: the count is 103, never the number of rows.')
-    expect(structured.hint).toContain('Call meta_token_lookup again with offset 15 to read the next ones')
+    expect(structured.hint).toContain('Call meta_evm_token_lookup again with offset 15 to read the next ones')
     expect(structured.hint).toContain(
       'creator and factory are read for the first 10 candidates only.'
     )
@@ -377,7 +377,7 @@ describe('meta_token_lookup for TCITY', () => {
   })
 })
 
-describe('meta_token_lookup when a read fails', () => {
+describe('meta_evm_token_lookup when a read fails', () => {
   it('keeps the candidates with empty creators when the creator read throws', async () => {
     const { result, structured } = await harness({
       creatorRead: new Error('socket hang up'),
@@ -468,7 +468,7 @@ describe('meta_token_lookup when a read fails', () => {
   })
 })
 
-describe('meta_token_lookup arguments', () => {
+describe('meta_evm_token_lookup arguments', () => {
   it.each([
     [{ network: 'robinhood' }, /^invalid_argument\(symbol\): symbol is required/],
     [{ network: 'robinhood', symbol: '   ' }, /^invalid_argument\(symbol\): symbol is required/],
@@ -526,15 +526,15 @@ describe('meta_token_lookup arguments', () => {
   })
 })
 
-describe('meta_token_lookup is a door every host reads', () => {
+describe('meta_evm_token_lookup is a door every host reads', () => {
   it('is a local tool of the proxy with the description design.md lists', () => {
-    expect(LOCAL_TOOL_NAMES.has('meta_token_lookup')).toBe(true)
-    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_token_lookup']).toBe(DESIGN_DESCRIPTION)
+    expect(LOCAL_TOOL_NAMES.has('meta_evm_token_lookup')).toBe(true)
+    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_evm_token_lookup']).toBe(DESIGN_DESCRIPTION)
   })
 
   it('the graph_query description sends a named token to the door', () => {
     expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['graph_query']).toContain(
-      'A question that names a token by its ticker or name and gives no contract starts with meta_token_lookup'
+      'A question that names a token by its ticker or name and gives no contract starts with meta_evm_token_lookup'
     )
   })
 })

@@ -56,7 +56,7 @@ function transcript(calls: Array<{ name: string; reply?: Reply | string; input?:
   const path = join(mkdtempSync(join(tmpdir(), 'cia-format-')), 'session.jsonl')
   const lines: unknown[] = [
     { type: 'user', message: { content: [{ type: 'text', text: 'an earlier question' }] } },
-    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'old', name: `${MCP}aml_token_risk`, input: {} }] } },
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'old', name: `${MCP}aml_evm_token_risk`, input: {} }] } },
     { type: 'user', message: { content: [{ type: 'text', text: `Who is ${ADDRESS}?` }] } },
   ]
   calls.forEach((call, index) => {
@@ -190,7 +190,7 @@ describe('the worked example the address-risk skill shows', () => {
 })
 
 describe.each([
-  ['chain-insights-token-risk', 'aml_token_risk', 'high'],
+  ['chain-insights-token-risk', 'aml_evm_token_risk', 'high'],
   ['chain-insights-transaction-risk', 'aml_transaction_risk', 'low'],
 ])('the worked example the %s skill shows', (name, tool, word) => {
   it('passes the hook and the answer-structure grader, its pointers naming the tool', async () => {

@@ -11,7 +11,7 @@
     "content": [
       {
         "type": "text",
-        "text": "invalid_address: address is required: 0x plus 40 hex characters. A name is not an address: call meta_exchange_lookup or meta_token_lookup for its address first."
+        "text": "invalid_address: address is required: 0x plus 40 hex characters. A name is not an address: call meta_exchange_lookup or meta_evm_token_lookup for its address first."
       }
     ],
     "isError": true

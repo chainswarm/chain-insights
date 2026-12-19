@@ -30,7 +30,7 @@ RETURN t.address AS pool, t.labels AS labels, r.tx_id AS tx_id, r.block_timestam
 ORDER BY r.block_timestamp DESC LIMIT 25
 ```
 
-Where `meta_dex_lookup` says `swap_links: levels`, a starting pool has no
+Where `meta_evm_dex_lookup` says `swap_links: levels`, a starting pool has no
 address totals: its `senders`, `tx_count` and `volume_usd` are empty. A2
 still lists the agents. Read the trade of their pools with A2L.
 
@@ -85,7 +85,7 @@ RETURN c.total_in_usd AS in_usd, c.total_out_usd AS out_usd, c.net_flow_usd AS k
 Then its biggest receivers: the newest-links read of `chain-insights-cypher`,
 sorted by `f.amount_usd_sum DESC`.
 
-Where `meta_dex_lookup` says `swap_links: levels`, these totals count funds
+Where `meta_evm_dex_lookup` says `swap_links: levels`, these totals count funds
 between addresses (`FLOWED_TO`) only, not swaps. Add the wallet's swaps from
 A5L: `amount_usd_sum` is what it gave, `bought_usd_sum` what it got. A link to
 the wallet itself kept the bought asset. The assets are on its `SWAPPED` links
@@ -157,7 +157,7 @@ RETURN p.address AS pool, p.labels AS labels, p.degree_in AS senders, p.degree_o
        p.first_activity_timestamp AS first_active, p.last_activity_timestamp AS last_active LIMIT 25
 ```
 
-Where `meta_dex_lookup` says `swap_links: levels`, a pool has no address
+Where `meta_evm_dex_lookup` says `swap_links: levels`, a pool has no address
 totals, so B3 returns its address and labels only. Read B3L there.
 
 ### B3L. A pool's life (lane with the levels)

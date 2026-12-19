@@ -18,7 +18,7 @@ import type { GraphAnswer } from '../src/mcp/token-lookup.js'
 import { PUBLIC_MCP_TOOL_ALLOWED_ARGS } from '../src/mcp/tool-visibility.js'
 import { errorWords, judgementView, readV2 } from './helpers/v2-reply.js'
 
-// aml_deployer_screen against a fake graph transport at the proxy boundary. The
+// aml_evm_deployer_screen against a fake graph transport at the proxy boundary. The
 // member answers are the structuredContent the graph answered on 2026-11-06 for
 // the same two reads, recorded in tests/fixtures/deployer-screen-graph.json. No
 // graph is reached.
@@ -68,7 +68,7 @@ function harness(reply: GraphAnswer | Error, unavailable?: string) {
   return { calls, screen }
 }
 
-describe('aml_deployer_screen reads', () => {
+describe('aml_evm_deployer_screen reads', () => {
   it('sends one batch with the members token and wallet, the recorded reads with the address lowercased', async () => {
     const address = addressOf('token_direct_wallet_funder')
     const { calls, screen } = harness(batchAnswer(rowsOf('token_direct_wallet_funder'), []))
@@ -110,7 +110,7 @@ describe('aml_deployer_screen reads', () => {
   })
 })
 
-describe('aml_deployer_screen answers from the recorded graph', () => {
+describe('aml_evm_deployer_screen answers from the recorded graph', () => {
   it('a token created directly, funded by a plain wallet that paid two addresses', async () => {
     const address = addressOf('token_direct_wallet_funder')
     const { screen } = harness(batchAnswer(rowsOf('token_direct_wallet_funder'), []))
@@ -322,7 +322,7 @@ describe('aml_deployer_screen answers from the recorded graph', () => {
   })
 })
 
-describe('aml_deployer_screen when a read fails', () => {
+describe('aml_evm_deployer_screen when a read fails', () => {
   const address = addressOf('wallet_bridged_in')
 
   it('a failed token read is an error, never a fallback to the wallet read', async () => {
@@ -374,7 +374,7 @@ describe('the funder kind', () => {
   })
 })
 
-describe('aml_deployer_screen is a local tool every host reads', () => {
+describe('aml_evm_deployer_screen is a local tool every host reads', () => {
   it('is registered locally with its description and its arguments', () => {
     expect(LOCAL_TOOL_NAMES.has(AML_DEPLOYER_SCREEN_TOOL)).toBe(true)
     expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS[AML_DEPLOYER_SCREEN_TOOL]).toEqual([...AML_DEPLOYER_SCREEN_ARGS])

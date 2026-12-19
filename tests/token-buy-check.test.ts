@@ -24,7 +24,7 @@ import {
 import { repoRoot } from './dex-registry.js'
 import { judgementView } from './helpers/v2-reply.js'
 
-// The buy check of aml_token_risk: what the code lets the owner do, whether
+// The buy check of aml_evm_token_risk: what the code lets the owner do, whether
 // the first liquidity adder took it back out after trading began, and the top
 // holders. Facts only: none changes the word. No graph is reached.
 
@@ -128,7 +128,7 @@ async function call(given: Record<string, Answer>) {
   return { structured: judgementView<AmlTokenRiskResult>(result, 'address'), sent }
 }
 
-describe('aml_token_risk: the buy check', () => {
+describe('aml_evm_token_risk: the buy check', () => {
   it('a classified token with pools and holders: owner powers, the liquidity pull per pool, the top holders', async () => {
     const { structured, sent } = await call(answers())
     expect(structured.contract).toEqual({ capabilities: ['owner_mint', 'blacklist'], observed: ['owner_minted'], classified: true })

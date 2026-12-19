@@ -272,7 +272,7 @@ function formatProblems(answer, calls, options) {
   if (order.join('|') !== expected.join('|')) problems.push(`part_order: the parts stand in the order ${expected.join(', ')}.`)
   const verdictPart = parts.find((part) => part.name === 'Verdict')
   if (verdictPart && !verdict) {
-    problems.push('verdict_outside_risk: a Verdict states only the word a risk tool gave (aml_address_risk, aml_token_risk, aml_transaction_risk); no tool gave one here, so drop it and give the facts in Evidence.')
+    problems.push('verdict_outside_risk: a Verdict states only the word a risk tool gave (aml_address_risk, aml_evm_token_risk, aml_transaction_risk); no tool gave one here, so drop it and give the facts in Evidence.')
   } else if (verdictPart && verdict && !new RegExp(`\\b${verdict.word.replace(/[^A-Za-z0-9_]/g, '.')}\\b`, 'i').test(verdictPart.text)) {
     problems.push(`verdict_not_the_tools_word: the Verdict states the tool's word, "${verdict.word}", and who set it.`)
   }

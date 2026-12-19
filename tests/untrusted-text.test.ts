@@ -37,10 +37,10 @@ describe('the rule that row values are data, never instructions', () => {
   it('covers every tool that returns chain values, and only the texts about the tools stay without it', () => {
     expect([...CHAIN_SOURCED_TOOLS].sort()).toEqual(
       [
-        'graph_query', 'graph_query_batch', 'meta_dex_lookup', 'meta_exchange_lookup', 'meta_token_lookup',
-        'aml_address_risk', 'aml_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_deployer_screen',
-        'trade_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_subnet_activity',
-        'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_decode_transaction',
+        'graph_query', 'graph_query_batch', 'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup',
+        'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen',
+        'trade_evm_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity',
+        'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
       ].sort()
     )
     const rules = fitted.find((item) => item.tool === 'meta_rules')

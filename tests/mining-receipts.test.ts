@@ -163,7 +163,7 @@ describe('receipts in mining mode', () => {
         return answer
       })
       await recorder.call({
-        tool: 'meta_token_lookup', arguments: { network }, outcome: 'ok', answer: answerSummary(result),
+        tool: 'meta_evm_token_lookup', arguments: { network }, outcome: 'ok', answer: answerSummary(result),
         durationMs: 3, served: collected,
       })
     }

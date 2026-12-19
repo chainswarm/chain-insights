@@ -14,9 +14,9 @@ import { readV2 } from './helpers/v2-reply.js'
 const SECRET_VALUE = 'pool-list-value-that-must-never-be-logged'
 
 function goodTokenRisk(): Json {
-  const rec = rawRecordings().find((item) => item.file === 'aml_token_risk/found.robinhood.json')
+  const rec = rawRecordings().find((item) => item.file === 'aml_evm_token_risk/found.robinhood.json')
   if (!rec) throw new Error('no recording')
-  const decision = decideReply({ tool: 'aml_token_risk', arguments: rec.arguments, outcome: outcomeOfReply('aml_token_risk', rec.reply) })
+  const decision = decideReply({ tool: 'aml_evm_token_risk', arguments: rec.arguments, outcome: outcomeOfReply('aml_evm_token_risk', rec.reply) })
   if (decision.kind !== 'replied') throw new Error('the recorded reply did not build')
   return decision.reply
 }
@@ -25,27 +25,27 @@ describe('a reply that fails its schema', () => {
   it('a body key renamed by mistake (pool_list) is sent as output_invalid, class failed, with the path and no value', () => {
     const good = goodTokenRisk()
     const broken = { ...good, body: { ...(good.body as Json), pool_list: [SECRET_VALUE] } }
-    const decision = settleReply('aml_token_risk', { network: 'robinhood' }, broken, [])
+    const decision = settleReply('aml_evm_token_risk', { network: 'robinhood' }, broken, [])
     expect(decision.kind).toBe('output_invalid')
     expect(decision.isError).toBe(true)
     expect(decision.reply).toMatchObject({
-      tool: 'aml_token_risk',
+      tool: 'aml_evm_token_risk',
       body: null,
       error_detail: { code: 'output_invalid', class: 'failed', rule: 'body.pool_list' },
     })
     expect(decision.kind === 'output_invalid' && decision.paths).toEqual(['body.pool_list'])
     expect(JSON.stringify(decision.reply)).not.toContain(SECRET_VALUE)
-    expect(checkReply('aml_token_risk', decision.reply)).toEqual({ ok: true })
+    expect(checkReply('aml_evm_token_risk', decision.reply)).toEqual({ ok: true })
   })
 
   it('the edge says it in one line: the tool and the key paths, never a value', () => {
     const lines: string[] = []
-    const answer = { schema: 'x', tool: 'aml_deployer_screen', network: 'robinhood', input: SECRET_VALUE, found: true, input_kind: null, not_covered: [] }
-    const result = respond('aml_deployer_screen', { network: 'robinhood' }, answered(answer), { log: (line) => lines.push(line) })
+    const answer = { schema: 'x', tool: 'aml_evm_deployer_screen', network: 'robinhood', input: SECRET_VALUE, found: true, input_kind: null, not_covered: [] }
+    const result = respond('aml_evm_deployer_screen', { network: 'robinhood' }, answered(answer), { log: (line) => lines.push(line) })
     const { error } = readV2(result)
     expect(error).toMatchObject({ code: 'output_invalid', rule: 'body.subject.kind' })
-    expect(lines).toEqual([invalidReplyLine('aml_deployer_screen', ['body.subject.kind'])])
-    expect(lines[0]).toContain('aml_deployer_screen')
+    expect(lines).toEqual([invalidReplyLine('aml_evm_deployer_screen', ['body.subject.kind'])])
+    expect(lines[0]).toContain('aml_evm_deployer_screen')
     expect(lines[0]).toContain('body.subject.kind')
     expect(lines.join('')).not.toContain(SECRET_VALUE)
     expect(JSON.stringify(result)).not.toContain(SECRET_VALUE)
@@ -54,7 +54,7 @@ describe('a reply that fails its schema', () => {
   it('an answer a builder cannot place (a section neither read nor named) is output_invalid at that key', () => {
     const lines: string[] = []
     const result = respond(
-      'trade_subnet_activity',
+      'trade_bittensor_subnet_activity',
       { network: 'bittensor' },
       answered({ schema: 'x', network: 'bittensor', subnet: { netuid: 9 }, summary: null, wallets: [], trades: [], not_read: [] }),
       { log: (line) => lines.push(line) }
@@ -78,13 +78,13 @@ describe('a reply that fails its schema', () => {
     }
     const recorder = { call: async () => {} }
     installToolLogging(server as never, logger as never, recorder as never)
-    const answer = { schema: 'x', tool: 'aml_deployer_screen', network: 'robinhood', input: SECRET_VALUE, found: true, input_kind: null, not_covered: [] }
-    ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_deployer_screen', {}, async () =>
-      respond('aml_deployer_screen', { network: 'robinhood' }, answered(answer), { log: () => {} })
+    const answer = { schema: 'x', tool: 'aml_evm_deployer_screen', network: 'robinhood', input: SECRET_VALUE, found: true, input_kind: null, not_covered: [] }
+    ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_evm_deployer_screen', {}, async () =>
+      respond('aml_evm_deployer_screen', { network: 'robinhood' }, answered(answer), { log: () => {} })
     )
     await registered[0]!({ network: 'robinhood', address: SECRET_VALUE }, {})
     const invalid = events.filter((entry) => entry.event === 'tool.output_invalid')
-    expect(invalid).toEqual([{ level: 'error', event: 'tool.output_invalid', fields: { tool: 'aml_deployer_screen', paths: 'body.subject.kind' } }])
+    expect(invalid).toEqual([{ level: 'error', event: 'tool.output_invalid', fields: { tool: 'aml_evm_deployer_screen', paths: 'body.subject.kind' } }])
     expect(JSON.stringify(invalid)).not.toContain(SECRET_VALUE)
   })
 
@@ -96,11 +96,11 @@ describe('a reply that fails its schema', () => {
 
   it('every error reply of the 21 dedicated tools passes its own schema', () => {
     const tools: DedicatedTool[] = [
-      'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities', 'meta_session_context', 'meta_dex_lookup',
-      'meta_exchange_lookup', 'meta_token_lookup', 'aml_address_risk', 'aml_token_risk', 'aml_transaction_risk',
-      'aml_exchange_deposit_check', 'aml_deployer_screen', 'trade_volume_origin', 'trade_smart_flow',
-      'trade_token_smart_money', 'trade_wallet_record', 'trade_subnet_activity', 'aml_top_counterparties',
-      'aml_bridge_top_wallets', 'dex_decode_transaction',
+      'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities', 'meta_session_context', 'meta_evm_dex_lookup',
+      'meta_exchange_lookup', 'meta_evm_token_lookup', 'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk',
+      'aml_exchange_deposit_check', 'aml_evm_deployer_screen', 'trade_evm_volume_origin', 'trade_smart_flow',
+      'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'aml_top_counterparties',
+      'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
     ]
     const detail = { code: 'output_invalid', rule: 'body.x', class: 'failed' as const, fix: 'f', example: '' }
     for (const tool of tools) expect(checkReply(tool, errorReply(tool, { network: 'robinhood' }, detail)), tool).toEqual({ ok: true })

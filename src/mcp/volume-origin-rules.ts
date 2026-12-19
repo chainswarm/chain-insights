@@ -1,5 +1,5 @@
 /**
- * The rule set of trade_volume_origin, `volume-origin@v1`: pure and synchronous.
+ * The rule set of trade_evm_volume_origin, `volume-origin@v1`: pure and synchronous.
  *
  * Two functions and their types, no read, no clock:
  *

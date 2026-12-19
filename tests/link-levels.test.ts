@@ -40,7 +40,7 @@ import { catalogueView } from './helpers/v2-reply.js'
 //            holds the whole route, with its pools.
 //
 // The proxy reads the shape per lane from meta_network_capabilities. On the
-// graph of before, every read meta_dex_lookup builds is the one of
+// graph of before, every read meta_evm_dex_lookup builds is the one of
 // chain-insights 0.81.0, byte for byte: tests/fixtures/dex-reads-0.81.0.json
 // was written from src/mcp/dex-recipes.ts and src/mcp/dex-tool.ts at 0.81.0,
 // before the first edit of this change, for every row of the registry of the
@@ -177,7 +177,7 @@ describe('on the graph of before, every read is the one of 0.81.0, byte for byte
     })
   }
 
-  it('meta_dex_lookup with no shape, a route lane or a shape read that fails keeps 0.81.0', async () => {
+  it('meta_evm_dex_lookup with no shape, a route lane or a shape read that fails keeps 0.81.0', async () => {
     const before = snapshot.cases.find((c) => c.entry.dex === 'aero')!
     const none = await lookup('Aero')
     const route = await lookup('Aero', async () => 'route')
@@ -237,7 +237,7 @@ describe('on a lane with the levels', () => {
     )
   })
 
-  it('meta_dex_lookup follows the lane: levels recipe, swap_links and the level rule in the hint', async () => {
+  it('meta_evm_dex_lookup follows the lane: levels recipe, swap_links and the level rule in the hint', async () => {
     const result = await lookup('Aero', async () => 'levels')
     const entry = document.rows.find((row) => row.dex === 'aero')!
     expect(result.swap_links).toBe('levels')
@@ -331,7 +331,7 @@ describe('the pools of an exchange, on each shape', () => {
     for (const query of queries) expect(query).not.toContain('total_volume_usd')
   })
 
-  it('meta_dex_lookup on a lane with the levels: sends the SWAPPED read and ranks by what was sold into each pool', async () => {
+  it('meta_evm_dex_lookup on a lane with the levels: sends the SWAPPED read and ranks by what was sold into each pool', async () => {
     const sent: Array<Array<{ id: string; query: string }>> = []
     const rows = [
       { from_address: AERO_FACTORY, to_address: '0x05afb8e895e77ce70f79056137ea606b05bf5abd', to_labels: ['cl-gauge-v1'], swapped_usd: 70836627, swap_count: 148306 },
@@ -372,7 +372,7 @@ describe('the pools of an exchange, on each shape', () => {
     )
   })
 
-  it('meta_dex_lookup on the graph of before: a pool row is the address totals, as in 0.81.0', async () => {
+  it('meta_evm_dex_lookup on the graph of before: a pool row is the address totals, as in 0.81.0', async () => {
     const result = await handleMetaDexLookup(
       { network: 'robinhood', name: 'Aero' },
       {

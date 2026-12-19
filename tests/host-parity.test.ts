@@ -37,7 +37,7 @@ import { readRegistry, repoRoot } from './dex-registry.js'
 // matrix is in docs/mcp-proxy.md.
 //
 // The level rule (money is read on three levels) lives in the descriptions of
-// graph_query and meta_dex_lookup, and every skill that teaches the levels
+// graph_query and meta_evm_dex_lookup, and every skill that teaches the levels
 // repeats it word for word. A skill that holds the rule while a description
 // misses it is red: a rule in a skill only does not exist for Desktop chat.
 
@@ -118,9 +118,9 @@ export function hostParityProblems(root: string = repoRoot): string[] {
       continue
     }
     if (name === 'chain-insights-subnet') {
-      const door = 'trade_subnet_activity'
+      const door = 'trade_bittensor_subnet_activity'
       if (doors.length !== 1 || doors[0] !== door || !LOCAL_TOOL_NAMES.has(door) ||
-          !text.replace(/^---\n[\s\S]*?\n---\n/, '').includes('`trade_subnet_activity`')) {
+          !text.replace(/^---\n[\s\S]*?\n---\n/, '').includes('`trade_bittensor_subnet_activity`')) {
         problems.push(`${path}: use the local ${door} tool`)
       }
       for (const word of ['bittensor', 'subnet', 'tao', 'alpha']) {
@@ -160,7 +160,7 @@ export function hostParityProblems(root: string = repoRoot): string[] {
 }
 
 /** The tools whose description carries the level rule. */
-export const LEVEL_RULE_DOORS = ['graph_query', 'meta_dex_lookup'] as const
+export const LEVEL_RULE_DOORS = ['graph_query', 'meta_evm_dex_lookup'] as const
 
 /** The skills that teach the levels, core skill included. */
 export const LEVEL_SKILLS = [
@@ -265,9 +265,9 @@ describe('host parity', () => {
   it('each risk skill opens on its one risk tool, and the tool carries the judgement rule', () => {
     const doors: Record<(typeof SCREEN_SKILLS)[number], string> = {
       'chain-insights-address-risk': 'aml_address_risk',
-      'chain-insights-token-risk': 'aml_token_risk',
+      'chain-insights-token-risk': 'aml_evm_token_risk',
       'chain-insights-transaction-risk': 'aml_transaction_risk',
-      'chain-insights-volume-origin': 'trade_volume_origin',
+      'chain-insights-volume-origin': 'trade_evm_volume_origin',
     }
     for (const name of SCREEN_SKILLS) {
       const text = readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8')
@@ -279,14 +279,14 @@ describe('host parity', () => {
     }
   })
 
-  it('the exchange skills and Virtuals open on meta_dex_lookup', () => {
+  it('the exchange skills and Virtuals open on meta_evm_dex_lookup', () => {
     for (const name of protocolSkills(repoRoot).filter(
       (skill) => skill !== 'chain-insights-subnet' && skill !== 'chain-insights-aml-exchange' && !(SCREEN_SKILLS as readonly string[]).includes(skill)
     )) {
       expect(
         frontMatter(readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8'))['door'],
         name
-      ).toBe('meta_dex_lookup')
+      ).toBe('meta_evm_dex_lookup')
     }
   })
 
@@ -323,22 +323,22 @@ describe('host parity', () => {
 
   it('the graph_query description points a named exchange at the door', () => {
     expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['graph_query']).toContain(
-      'A question that names an exchange and no address starts with meta_dex_lookup, never with a scan of :Protocol, :Pool or labels.'
+      'A question that names an exchange and no address starts with meta_evm_dex_lookup, never with a scan of :Protocol, :Pool or labels.'
     )
   })
 
-  it('a token named by its ticker has a door every host reads: meta_token_lookup', () => {
+  it('a token named by its ticker has a door every host reads: meta_evm_token_lookup', () => {
     // The core skill is exempt from the protocol-skill door rule, so this door
     // is held here: a local tool, a description that carries the collision
     // rule, the graph_query description pointing at it, and the skill row.
-    expect(LOCAL_TOOL_NAMES.has('meta_token_lookup')).toBe(true)
-    const description = KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_token_lookup'] ?? ''
+    expect(LOCAL_TOOL_NAMES.has('meta_evm_token_lookup')).toBe(true)
+    const description = KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_evm_token_lookup'] ?? ''
     expect(description).toContain('Tickers collide: never treat the first row as the token.')
     expect(description).toContain('do not search the web')
-    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['graph_query']).toContain('starts with meta_token_lookup')
+    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS['graph_query']).toContain('starts with meta_evm_token_lookup')
     const skill = readFileSync(join(repoRoot, 'skills', CORE_SKILL, 'SKILL.md'), 'utf8')
     expect(skill).toContain(
-      '| The user names a token by its ticker or name, no contract    | none       | Call `meta_token_lookup {network, symbol}` first; several candidates are clones, name them and ask |'
+      '| The user names a token by its ticker or name, no contract    | none       | Call `meta_evm_token_lookup {network, symbol}` first; several candidates are clones, name them and ask |'
     )
   })
 
@@ -381,10 +381,10 @@ describe('host parity', () => {
     )
   })
 
-  it('the level rule is in the descriptions of graph_query and meta_dex_lookup, and in the six skills', () => {
+  it('the level rule is in the descriptions of graph_query and meta_evm_dex_lookup, and in the six skills', () => {
     for (const door of LEVEL_RULE_DOORS)
       expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS[door], door).toContain(LEVEL_RULE)
-    expect(LOCAL_TOOL_NAMES.has('meta_dex_lookup')).toBe(true)
+    expect(LOCAL_TOOL_NAMES.has('meta_evm_dex_lookup')).toBe(true)
     expect(levelRuleProblems()).toEqual([])
   })
 
@@ -394,7 +394,7 @@ describe('host parity', () => {
     expect(problems).toContain('the description of graph_query misses the level rule')
     // The pool sentence is served by graph_query only: without it, it is in a skill only.
     expect(problems).toContain(
-      'skills/chain-insights-cypher/SKILL.md: "A pool has no level 2 link." is in a skill only, in neither graph_query nor meta_dex_lookup'
+      'skills/chain-insights-cypher/SKILL.md: "A pool has no level 2 link." is in a skill only, in neither graph_query nor meta_evm_dex_lookup'
     )
   })
 
@@ -404,7 +404,7 @@ describe('host parity', () => {
     const path = join(dir, 'skills/chain-insights-dex/reference.md')
     writeFileSync(path, `${readFileSync(path, 'utf8')}\nA vault is a level 1 hub.\n`)
     expect(levelRuleProblems(dir)).toEqual([
-      'skills/chain-insights-dex/reference.md: "A vault is a level 1 hub." is in a skill only, in neither graph_query nor meta_dex_lookup',
+      'skills/chain-insights-dex/reference.md: "A vault is a level 1 hub." is in a skill only, in neither graph_query nor meta_evm_dex_lookup',
     ])
   })
 

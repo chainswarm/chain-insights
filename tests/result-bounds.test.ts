@@ -66,7 +66,7 @@ const ROWS: Record<string, Row> = {
   'NotReadSchema.blocks_behind#int': value(9975422, 2.5),
   'NotReadSchema.blocks_behind#min': value(0, -1),
   'NextSchema#strict': STRICT,
-  'NextSchema.tool#enum': value('aml_address_risk', 'wallet_balance'),
+  'NextSchema.tool#enum': value('aml_address_risk', 'account_wallet_balance'),
   'NextSchema.arguments#record': COMPOSITE,
   'NextSchema.arguments{key}#string': TYPE,
   'NextSchema.arguments{}#unknown': open(FREE),
@@ -255,10 +255,10 @@ const ROWS: Record<string, Row> = {
  */
 const TOOLS_23 = [
   'graph_query', 'graph_query_batch', 'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities',
-  'meta_session_context', 'meta_dex_lookup', 'meta_exchange_lookup', 'meta_token_lookup', 'aml_address_risk',
-  'aml_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_deployer_screen', 'trade_volume_origin',
-  'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_subnet_activity', 'aml_top_counterparties',
-  'aml_bridge_top_wallets', 'dex_decode_transaction',
+  'meta_session_context', 'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup', 'aml_address_risk',
+  'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen', 'trade_evm_volume_origin',
+  'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'aml_top_counterparties',
+  'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
 ]
 /** The 20 tools a reply's next read may name: the 23 without the three not offered yet. */
 const TOOLS_OFFERED_20 = TOOLS_23.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'].includes(tool))
@@ -313,7 +313,7 @@ for (const tool of NOT_OFFERED_TOOLS) {
   ROWS[`${at}#array`] = COMPOSITE
   ROWS[`${at}#max_length`] = ROWS['coreShape.next#max_length']!
   ROWS[`${at}[]#strict`] = STRICT
-  ROWS[`${at}[].tool#enum`] = value('trade_wallet_record', 'wallet_balance')
+  ROWS[`${at}[].tool#enum`] = value('trade_wallet_record', 'account_wallet_balance')
   ROWS[`${at}[].arguments#record`] = COMPOSITE
   ROWS[`${at}[].arguments{key}#string`] = TYPE
   ROWS[`${at}[].arguments{}#unknown`] = open(FREE)
@@ -439,10 +439,10 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
   // Written out here, not read from tools.ts: a tool rule widened in the source fails below.
   const JUDGES: Record<string, { subjects: readonly string[]; scale: 'risk' | 'exchange_role' | null }> = {
     aml_address_risk: { subjects: ['address'], scale: 'risk' },
-    aml_token_risk: { subjects: ['token'], scale: 'risk' },
+    aml_evm_token_risk: { subjects: ['token'], scale: 'risk' },
     aml_transaction_risk: { subjects: ['transaction'], scale: 'risk' },
     aml_exchange_deposit_check: { subjects: ['address'], scale: 'exchange_role' },
-    aml_deployer_screen: { subjects: ['token', 'deployer'], scale: null },
+    aml_evm_deployer_screen: { subjects: ['token', 'deployer'], scale: null },
   }
   const KINDS = ['address', 'token', 'transaction', 'deployer'] as const
   const WORDS = {

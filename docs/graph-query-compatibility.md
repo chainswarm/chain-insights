@@ -18,7 +18,7 @@ from the query. The `chain-insights-cypher` skill holds the table, and
 ## Subnet event reads
 
 On `bittensor`, check the advertised subnet reads. Use the registration
-returned by `trade_subnet_activity`. This example reads one day:
+returned by `trade_bittensor_subnet_activity`. This example reads one day:
 
 ```cypher
 USE facts MATCH (s:Subnet {address: "subnet:90@8618670"})

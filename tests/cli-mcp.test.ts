@@ -43,7 +43,7 @@ vi.mock('../src/wallet/index.js', () => ({
   setWalletPrivateKey: mockSetWalletPrivateKey,
 }))
 
-// Mock wallet tools (meta_subscription_status resolves the local wallet address)
+// Mock wallet tools (account_subscription_status resolves the local wallet address)
 const mockGetWalletAccount = vi.fn()
 vi.mock('../src/wallet/tools.js', () => ({
   getWalletAccount: mockGetWalletAccount,
@@ -159,7 +159,7 @@ async function runMcpCallAction(
       fetch: paymentFetch,
     })
   )
-  if (tool === 'meta_usage_status') {
+  if (tool === 'account_usage_status') {
     try {
       const result = await client.callTool({ name: 'usage_status', arguments: {} })
       printMcpTextContent(
@@ -175,7 +175,7 @@ async function runMcpCallAction(
     await client.close()
     return
   }
-  if (tool === 'meta_subscription_status') {
+  if (tool === 'account_subscription_status') {
     try {
       const { subscriptionStatusArguments, subscriptionStatusNeedsWallet } =
         await import('../src/mcp/subscription-status.js')
@@ -531,7 +531,7 @@ describe('CLI mcp subcommand (MCP-02)', () => {
     )
   })
 
-  it('mcp call sends meta_usage_status through the upstream usage_status primitive', async () => {
+  it('mcp call sends account_usage_status through the upstream usage_status primitive', async () => {
     mockLoadConfig.mockResolvedValue({
       graphMcpEndpoint: 'https://mcp.example.test/',
     })
@@ -542,7 +542,7 @@ describe('CLI mcp subcommand (MCP-02)', () => {
     })
     mockClientClose.mockResolvedValue(undefined)
 
-    await runMcpCallAction('meta_usage_status', [])
+    await runMcpCallAction('account_usage_status', [])
 
     expect(mockCreateConfiguredGraphMcpFetch).toHaveBeenCalledOnce()
     expect(mockClientCallTool).toHaveBeenCalledWith({
@@ -563,14 +563,14 @@ describe('CLI mcp subcommand (MCP-02)', () => {
     mockClientCallTool.mockRejectedValue(new Error('MCP error -32602: unknown tool "usage_status"'))
     mockClientClose.mockResolvedValue(undefined)
 
-    await runMcpCallAction('meta_usage_status', [])
+    await runMcpCallAction('account_usage_status', [])
 
     expect(mockClientCallTool).toHaveBeenCalledWith({
       name: 'usage_status',
       arguments: {},
     })
     const text = String(consoleLogSpy.mock.calls.at(-1)?.[0] ?? '')
-    expect(text).toContain('"tool": "meta_usage_status"')
+    expect(text).toContain('"tool": "account_usage_status"')
     expect(text).toContain('"mode": "primitive_graph_backend"')
     expect(text).toContain('"usage_status_tool": "unavailable"')
   })
@@ -582,7 +582,7 @@ describe('CLI mcp subcommand (MCP-02)', () => {
       inputSchema: { type: 'object', properties: { wallet: { type: 'string' } }, required: ['wallet'] },
       want: { wallet: '0x0000000000000000000000000000000000000042' },
     },
-  ])('mcp call sends meta_subscription_status when the server $server', async ({ inputSchema, want }) => {
+  ])('mcp call sends account_subscription_status when the server $server', async ({ inputSchema, want }) => {
     mockLoadConfig.mockResolvedValue({
       graphMcpEndpoint: 'https://mcp.example.test/',
     })
@@ -598,7 +598,7 @@ describe('CLI mcp subcommand (MCP-02)', () => {
     })
     mockClientClose.mockResolvedValue(undefined)
 
-    await runMcpCallAction('meta_subscription_status', [])
+    await runMcpCallAction('account_subscription_status', [])
 
     expect(mockClientCallTool).toHaveBeenCalledWith({
       name: 'subscription_status',
@@ -623,10 +623,10 @@ describe('CLI mcp subcommand (MCP-02)', () => {
     )
     mockClientClose.mockResolvedValue(undefined)
 
-    await runMcpCallAction('meta_subscription_status', [])
+    await runMcpCallAction('account_subscription_status', [])
 
     const text = String(consoleLogSpy.mock.calls.at(-1)?.[0] ?? '')
-    expect(text).toContain('"tool": "meta_subscription_status"')
+    expect(text).toContain('"tool": "account_subscription_status"')
     expect(text).toContain('"subscription_status_tool": "unavailable"')
   })
 
@@ -635,7 +635,7 @@ describe('CLI mcp subcommand (MCP-02)', () => {
       'process.exit(1)'
     )
     expect(consoleErrorSpy).toHaveBeenCalledWith(
-      "MCP tool 'subscription_status' is not exposed by Chain Insights. Use meta_subscription_status instead."
+      "MCP tool 'subscription_status' is not exposed by Chain Insights. Use account_subscription_status instead."
     )
     expect(mockClientCallTool).not.toHaveBeenCalled()
   })
@@ -671,9 +671,9 @@ describe('CLI mcp subcommand (MCP-02)', () => {
     ],
     [
       'usage_status',
-      "MCP tool 'usage_status' is not exposed by Chain Insights. Use meta_usage_status instead.",
+      "MCP tool 'usage_status' is not exposed by Chain Insights. Use account_usage_status instead.",
     ],
-    ['balance', "MCP tool 'balance' is not exposed by Chain Insights. Use wallet_balance instead."],
+    ['balance', "MCP tool 'balance' is not exposed by Chain Insights. Use account_wallet_balance instead."],
     ['help', "MCP tool 'help' is not exposed by Chain Insights. Use meta_help instead."],
     ['address_risk', "MCP tool 'address_risk' is not exposed by Chain Insights."],
   ])('mcp call rejects hidden tool %s before remote passthrough', async (tool, message) => {

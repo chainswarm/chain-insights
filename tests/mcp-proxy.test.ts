@@ -56,7 +56,7 @@ vi.mock('../src/wallet/tools.js', () => ({
   }),
   getWalletBalanceResult: vi.fn().mockResolvedValue({
     schema: 'chain-insights.result.v1',
-    tool: 'wallet_balance',
+    tool: 'account_wallet_balance',
     hint: null,
     facts: {
       wallet: {
@@ -99,7 +99,7 @@ vi.mock('../src/wallet/topup-server.js', () => ({
   generateArtifactHtml: vi.fn().mockReturnValue('<html>copied topup component</html>'),
 }))
 
-// The Robinhood Chain balance reads of subscription_topup: no node in a push test.
+// The Robinhood Chain balance reads of account_subscription_topup: no node in a push test.
 vi.mock('../src/wallet/robinhood.js', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   getCiaBalance: vi.fn().mockResolvedValue('1200.5'),
@@ -419,10 +419,10 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       connect: ReturnType<typeof vi.fn>
     }
     const toolNames = serverInstance.registerTool.mock.calls.map((entry) => entry[0])
-    expect(toolNames).toContain('wallet_balance')
+    expect(toolNames).toContain('account_wallet_balance')
     expect(toolNames).toContain('meta_help')
     expect(toolNames).toContain('meta_network_capabilities')
-    expect(toolNames).toContain('meta_usage_status')
+    expect(toolNames).toContain('account_usage_status')
     expect(toolNames).toContain('graph_query')
     expect(toolNames).not.toContain(retiredName('aml_trace_victim', '_funds'))
     expect(toolNames).not.toContain(retiredName('aml_trace_suspect', '_funds'))
@@ -468,7 +468,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(serverInstance.connect).toHaveBeenCalled()
     // Shared tools must register in stateless mode too.
     expect(toolNames).toContain('meta_network_capabilities')
-    expect(toolNames).toContain('meta_usage_status')
+    expect(toolNames).toContain('account_usage_status')
     expect(toolNames).toContain('meta_help')
     expect(toolNames).toContain('graph_query')
     // A local tool of the proxy, registered once, in stateless mode too.
@@ -477,7 +477,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(toolNames).not.toContain(retiredName('aml_trace_victim', '_funds'))
     expect(toolNames).not.toContain(retiredName('aml_trace_suspect', '_funds'))
     expect(toolNames).not.toContain(retiredName('aml_trace_deposit', '_sources'))
-    expect(toolNames).toContain('wallet_balance')
+    expect(toolNames).toContain('account_wallet_balance')
   })
 
   it('starts local Chain Insights tools when paid Chain Insights Graph fetch setup needs wallet configuration', async () => {
@@ -502,10 +502,10 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
     const toolNames = serverInstance.registerTool.mock.calls.map((entry) => entry[0])
 
-    expect(toolNames).toContain('wallet_balance')
+    expect(toolNames).toContain('account_wallet_balance')
     expect(toolNames).toContain('meta_help')
     expect(toolNames).toContain('meta_network_capabilities')
-    expect(toolNames).toContain('meta_usage_status')
+    expect(toolNames).toContain('account_usage_status')
     expect(serverInstance.connect).toHaveBeenCalled()
   })
 
@@ -564,7 +564,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(instructions).not.toContain('(:Neuron)-[:MINES|:VALIDATES]->(:Subnet')
     expect(instructions).not.toContain('(:Address)-[:HOTKEY_OF|:COLDKEY_OF]->(:Neuron)')
     expect(instructions).toContain('network=bittensor')
-    expect(instructions).toContain('trade_subnet_activity')
+    expect(instructions).toContain('trade_bittensor_subnet_activity')
     expect(instructions).toContain('Never fetch external market data')
     expect(instructions).toContain('Pool trace rule, for every trace')
     expect(instructions).toContain(
@@ -1037,7 +1037,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     })
     await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' })
     await findToolHandler(serverInstance, 'graph_query_batch')({ network: 'robinhood', queries: [{ id: 'q1', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' }] })
-    await findToolHandler(serverInstance, 'meta_token_lookup')({ network: 'robinhood', symbol: 'USDG' })
+    await findToolHandler(serverInstance, 'meta_evm_token_lookup')({ network: 'robinhood', symbol: 'USDG' })
     // The view's click read too.
     await findToolHandler(serverInstance, 'graph_expand')({ network: 'robinhood', from: '0xc4a21f9d6485fc5893dd4a491b320a83daf4da1d', to: '0x7e3702e9dfaa847f9829a258f1e26fa431160662', day: '2026-07-10' })
     const graphCalls = clientInstance.callTool.mock.calls.filter(([params]) => ['graph_query', 'graph_query_batch'].includes((params as { name: string }).name))
@@ -1375,7 +1375,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(callTool).toHaveBeenCalled()
   })
 
-  it('registers a local wallet_balance tool backed by the encrypted payment wallet', async () => {
+  it('registers a local account_wallet_balance tool backed by the encrypted payment wallet', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce(null)
 
@@ -1387,8 +1387,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const config = findToolConfig(serverInstance, 'wallet_balance')
-    const handler = findToolHandler(serverInstance, 'wallet_balance')
+    const config = findToolConfig(serverInstance, 'account_wallet_balance')
+    const handler = findToolHandler(serverInstance, 'account_wallet_balance')
     const result = await handler({})
 
     expect(config.title).toBe('Wallet Balance')
@@ -1398,7 +1398,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.content[0].text).not.toContain('Network: Base')
     expect(result.structuredContent).toMatchObject({
       schema: 'chain-insights.result.v1',
-      tool: 'wallet_balance',
+      tool: 'account_wallet_balance',
       facts: {
         wallet: {
           address: '0x0000000000000000000000000000000000000001',
@@ -1412,7 +1412,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     })
   })
 
-  it('names the proxy view on meta_usage_status and meta_subscription_status', async () => {
+  it('names the proxy view on account_usage_status and account_subscription_status', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'usage_status', description: 'Usage status' },
@@ -1427,7 +1427,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    for (const name of ['meta_usage_status', 'meta_subscription_status']) {
+    for (const name of ['account_usage_status', 'account_subscription_status']) {
       expect(findToolConfig(serverInstance, name)._meta).toEqual({
         ui: { resourceUri: 'ui://chain-insights/view' },
         'ui/resourceUri': 'ui://chain-insights/view',
@@ -1435,7 +1435,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
   })
 
-  it('registers meta_usage_status with canonical visible text', async () => {
+  it('registers account_usage_status with canonical visible text', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'usage_status', description: 'Usage status' },
@@ -1466,12 +1466,12 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const handler = findToolHandler(serverInstance, 'meta_usage_status')
+    const handler = findToolHandler(serverInstance, 'account_usage_status')
     const result = await handler({})
 
     expect(clientInstance.callTool).toHaveBeenCalledWith({ name: 'usage_status', arguments: {} })
-    expect(result.structuredContent.tool).toBe('meta_usage_status')
-    expect(result.content[0].text).toContain('"tool": "meta_usage_status"')
+    expect(result.structuredContent.tool).toBe('account_usage_status')
+    expect(result.content[0].text).toContain('"tool": "account_usage_status"')
     expect(result.content[0].text).not.toContain('"tool":"usage_status"')
   })
 
@@ -1495,7 +1495,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const handler = findToolHandler(serverInstance, 'meta_usage_status')
+    const handler = findToolHandler(serverInstance, 'account_usage_status')
     const result = await handler({})
 
     expect(clientInstance.callTool).not.toHaveBeenCalledWith({
@@ -1505,7 +1505,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.isError).not.toBe(true)
     expect(result.structuredContent).toMatchObject({
       schema: 'chain-insights.result.v1',
-      tool: 'meta_usage_status',
+      tool: 'account_usage_status',
       facts: {
         usage: {
           mode: 'primitive_graph_backend',
@@ -1516,7 +1516,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.content[0].text).toContain('"usage_status_tool": "unavailable"')
   })
 
-  it('registers meta_subscription_status as a local tool and hides the raw remote name', async () => {
+  it('registers account_subscription_status as a local tool and hides the raw remote name', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'subscription_status', description: 'Subscription status' },
@@ -1531,18 +1531,18 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       registerTool: ReturnType<typeof vi.fn>
     }
     const toolNames = serverInstance.registerTool.mock.calls.map((entry) => entry[0])
-    expect(toolNames).toContain('meta_subscription_status')
+    expect(toolNames).toContain('account_subscription_status')
     expect(toolNames).not.toContain('subscription_status')
   })
 
   it.each([
     {
-      server: 'meta_subscription_status sends no wallet argument when the server reads the proof',
+      server: 'account_subscription_status sends no wallet argument when the server reads the proof',
       inputSchema: { type: 'object', properties: { wallet: { type: 'string' } } },
       want: {},
     },
     {
-      server: 'meta_subscription_status sends the local wallet only while the server schema requires it',
+      server: 'account_subscription_status sends the local wallet only while the server schema requires it',
       inputSchema: { type: 'object', properties: { wallet: { type: 'string' } }, required: ['wallet'] },
       want: { wallet: '0x0000000000000000000000000000000000000001' },
     },
@@ -1584,7 +1584,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const handler = findToolHandler(serverInstance, 'meta_subscription_status')
+    const handler = findToolHandler(serverInstance, 'account_subscription_status')
     const result = await handler({})
 
     expect(clientInstance.callTool).toHaveBeenCalledWith({
@@ -1592,19 +1592,19 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       arguments: want,
     })
     expect(result.isError).toBe(false)
-    expect(result.structuredContent.tool).toBe('meta_subscription_status')
-    expect(result.content[0].text).toContain('"tool": "meta_subscription_status"')
+    expect(result.structuredContent.tool).toBe('account_subscription_status')
+    expect(result.content[0].text).toContain('"tool": "account_subscription_status"')
     expect(result.content[0].text).toContain('"window_end": "2026-11-01T00:00:00Z"')
   })
 
-  it('meta_subscription_status takes no arguments', async () => {
+  it('account_subscription_status takes no arguments', async () => {
     const { createProxy } = await import('../src/mcp/proxy.js')
     const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
     await createProxy()
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const config = findToolConfig(serverInstance, 'meta_subscription_status')
+    const config = findToolConfig(serverInstance, 'account_subscription_status')
     const schema = config.inputSchema as z.ZodType
     expect(schema.safeParse({}).success).toBe(true)
     expect(schema.safeParse({ wallet: '0x0000000000000000000000000000000000000001' }).success).toBe(false)
@@ -1630,21 +1630,21 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const result = await findToolHandler(serverInstance, 'meta_subscription_status')({})
+    const result = await findToolHandler(serverInstance, 'account_subscription_status')({})
     expect(result.content[0].text).toContain('wallet proof required')
     expect(result.content[0].text).toContain('cia wallet create')
   })
 
-  it('subscription_topup returns the local wallet on Robinhood Chain and no sink address', async () => {
+  it('account_subscription_topup returns the local wallet on Robinhood Chain and no sink address', async () => {
     const { createProxy } = await import('../src/mcp/proxy.js')
     const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
     await createProxy()
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const result = await findToolHandler(serverInstance, 'subscription_topup')({})
+    const result = await findToolHandler(serverInstance, 'account_subscription_topup')({})
     expect(result.isError).toBe(false)
-    expect(result.structuredContent.tool).toBe('subscription_topup')
+    expect(result.structuredContent.tool).toBe('account_subscription_topup')
     expect(result.structuredContent.facts.topup).toEqual({
       wallet_address: '0x0000000000000000000000000000000000000001',
       network: 'Robinhood Chain',
@@ -1662,14 +1662,14 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(JSON.stringify(result).toLowerCase()).not.toContain('0x67a8c068cc762e371706ea6c399178171f92810d')
   })
 
-  it('subscription_topup takes no arguments and is read-only', async () => {
+  it('account_subscription_topup takes no arguments and is read-only', async () => {
     const { createProxy } = await import('../src/mcp/proxy.js')
     const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
     await createProxy()
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const config = findToolConfig(serverInstance, 'subscription_topup')
+    const config = findToolConfig(serverInstance, 'account_subscription_topup')
     expect(config.inputSchema).toBeUndefined()
     expect(config.annotations).toEqual({
       readOnlyHint: true,
@@ -1680,7 +1680,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(config.description).toContain('Takes no arguments')
   })
 
-  it('subscription_topup with no wallet says run cia wallet create', async () => {
+  it('account_subscription_topup with no wallet says run cia wallet create', async () => {
     const { isWalletConfigured } = await import('../src/wallet/index.js')
     vi.mocked(isWalletConfigured).mockResolvedValueOnce(false)
     const { createProxy } = await import('../src/mcp/proxy.js')
@@ -1689,7 +1689,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const result = await findToolHandler(serverInstance, 'subscription_topup')({})
+    const result = await findToolHandler(serverInstance, 'account_subscription_topup')({})
     expect(result.structuredContent.facts).toEqual({ wallet_configured: false, topup: null })
     expect(result.content[0].text).toContain('Run `cia wallet create`')
   })
@@ -1711,7 +1711,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       registerTool: ReturnType<typeof vi.fn>
     }
     const names = serverInstance.registerTool.mock.calls.map((entry) => entry[0] as string)
-    expect(names).toContain('subscription_topup')
+    expect(names).toContain('account_subscription_topup')
     expect(names.filter((name) => /buy|deposit/.test(name) && !READ_ONLY_CHECKS.has(name))).toEqual([])
   })
 
@@ -1735,7 +1735,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const handler = findToolHandler(serverInstance, 'meta_subscription_status')
+    const handler = findToolHandler(serverInstance, 'account_subscription_status')
     const result = await handler({})
 
     expect(clientInstance.callTool).not.toHaveBeenCalledWith({
@@ -1745,7 +1745,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.isError).not.toBe(true)
     expect(result.structuredContent).toMatchObject({
       schema: 'chain-insights.result.v1',
-      tool: 'meta_subscription_status',
+      tool: 'account_subscription_status',
       facts: {
         subscription: {
           subscription_status_tool: 'unavailable',
@@ -1776,13 +1776,13 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const handler = findToolHandler(serverInstance, 'meta_subscription_status')
+    const handler = findToolHandler(serverInstance, 'account_subscription_status')
     const result = await handler({})
 
     expect(result.isError).not.toBe(true)
     expect(result.structuredContent).toMatchObject({
       schema: 'chain-insights.result.v1',
-      tool: 'meta_subscription_status',
+      tool: 'account_subscription_status',
       facts: {
         subscription: {
           subscription_status_tool: 'unavailable',
@@ -1814,13 +1814,13 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const serverInstance = vi.mocked(McpServer).mock.results[0]?.value as {
       registerTool: ReturnType<typeof vi.fn>
     }
-    const handler = findToolHandler(serverInstance, 'meta_subscription_status')
+    const handler = findToolHandler(serverInstance, 'account_subscription_status')
     const result = await handler({})
 
     expect(result.isError).not.toBe(true)
     expect(result.structuredContent).toMatchObject({
       schema: 'chain-insights.result.v1',
-      tool: 'meta_subscription_status',
+      tool: 'account_subscription_status',
       facts: {
         subscription: {
           subscription_status_tool: 'unavailable',
@@ -2003,9 +2003,9 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
     expect(toolNames).toContain('graph_query')
     expect(toolNames).toContain('graph_query_batch')
-    expect(toolNames).toContain('wallet_balance')
+    expect(toolNames).toContain('account_wallet_balance')
     expect(toolNames).toContain('meta_network_capabilities')
-    expect(toolNames).toContain('meta_usage_status')
+    expect(toolNames).toContain('account_usage_status')
     expect(toolNames).toContain('meta_help')
     expect(toolNames).not.toContain('balance')
     expect(toolNames).not.toContain('network_capabilities')
@@ -2144,6 +2144,80 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
   }
 
+  it('an old tool name over tools/call answers with its new name and never reaches the server', async () => {
+    const { RENAMED_TOOLS } = await import('../src/mcp/tool-names.js')
+    const { unknownMcpToolMessage } = await import('../src/mcp/tool-visibility.js')
+    const renamed = Object.entries(RENAMED_TOOLS)
+    expect(renamed.length).toBeGreaterThan(0)
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    // The graph endpoint lists every old name too: none of them may pass through.
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+      ...renamed.map(([old]) => ({ name: old, description: old })),
+    ])
+    const callTool = vi.fn()
+    const remote = remoteDouble(callTool)
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    vi.mocked(Client).mockImplementationOnce(function () {
+      return remote.client
+    } as never)
+    const actual = await vi.importActual<typeof import('@modelcontextprotocol/sdk/server/mcp.js')>(
+      '@modelcontextprotocol/sdk/server/mcp.js'
+    )
+    let real: InstanceType<typeof actual.McpServer> | undefined
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    vi.mocked(McpServer).mockImplementationOnce(function (
+      ...args: ConstructorParameters<typeof actual.McpServer>
+    ) {
+      real = new actual.McpServer(...args)
+      real.connect = vi.fn().mockResolvedValue(undefined)
+      return real
+    } as never)
+
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    await createProxy()
+
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+    const { Client: RealClient } = await vi.importActual<typeof import('@modelcontextprotocol/sdk/client/index.js')>(
+      '@modelcontextprotocol/sdk/client/index.js'
+    )
+    const [hostSide, proxySide] = InMemoryTransport.createLinkedPair()
+    await real!.server.connect(proxySide)
+    const host = new RealClient({ name: 'host', version: '1' })
+    await host.connect(hostSide)
+
+    const listed = (await host.listTools()).tools.map((tool) => tool.name)
+    for (const [old, now] of renamed) {
+      expect(listed, old).not.toContain(old)
+      expect(listed, now).toContain(now)
+      const answer = (await host.callTool({ name: old, arguments: {} })) as {
+        isError?: boolean
+        content: Array<{ type: string; text?: string }>
+      }
+      expect(answer.isError, old).toBe(true)
+      expect(answer.content).toEqual([{ type: 'text', text: unknownMcpToolMessage(old) }])
+      expect(answer.content[0]?.text).toContain(`renamed to \`${now}\``)
+    }
+    const never = (await host.callTool({ name: 'no_such_tool', arguments: {} })) as {
+      isError?: boolean
+      content: Array<{ type: string; text?: string }>
+    }
+    expect(never.isError).toBe(true)
+    expect(never.content).toEqual([{ type: 'text', text: unknownMcpToolMessage('no_such_tool') }])
+    expect(never.content[0]?.text).not.toContain('renamed')
+    // A tool not offered yet answers exactly as a name that was never a tool, its name aside.
+    const notOffered = (await host.callTool({ name: 'trade_smart_flow', arguments: {} })) as {
+      isError?: boolean
+      content: Array<{ type: string; text?: string }>
+    }
+    expect(notOffered).toEqual({ isError: true, content: [{ type: 'text', text: unknownMcpToolMessage('trade_smart_flow') }] })
+    expect(JSON.stringify(notOffered).replaceAll('trade_smart_flow', 'no_such_tool')).toBe(JSON.stringify(never))
+    const sent = callTool.mock.calls.map(([request]) => (request as { name?: string }).name)
+    for (const name of [...Object.keys(RENAMED_TOOLS), 'trade_smart_flow']) expect(sent, name).not.toContain(name)
+    await host.close()
+  })
+
   it('serves the views itself: tools/list and resources/read on the wire match the design, with no remote resource call', async () => {
     // The view as it will draw result.v2 (src/mcp/view-switch.ts on).
     viewSwitch.on = true
@@ -2223,7 +2297,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       ui: { resourceUri: 'ui://chain-insights/view' },
       'ui/resourceUri': 'ui://chain-insights/view',
     })
-    for (const name of ['graph_query', 'meta_usage_status', 'meta_subscription_status']) {
+    for (const name of ['graph_query', 'account_usage_status', 'account_subscription_status']) {
       const tool = tools.get(name)!
       expect(JSON.stringify(tool._meta), `${name} _meta`).toBe(drawsMeta)
       expect((tool.annotations as Record<string, unknown>).readOnlyHint).toBe(true)
@@ -2591,8 +2665,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const tools = (await request(2, 'tools/list', {})).tools as Array<{ name: string; description?: string }>
     const names = tools.map((tool) => tool.name)
     expect(names).toContain('graph_query')
-    expect(names).toContain('trade_volume_origin')
-    expect(names).toContain('trade_subnet_activity')
+    expect(names).toContain('trade_evm_volume_origin')
+    expect(names).toContain('trade_bittensor_subnet_activity')
     for (const name of NOT_OFFERED_TOOLS) expect(names, name).not.toContain(name)
     // Nowhere in the answer either: no description, no input schema, no next-tool list of an output schema.
     for (const name of NOT_OFFERED_TOOLS) expect(JSON.stringify(tools), name).not.toContain(name)
@@ -2602,7 +2676,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const unknown = JSON.stringify(
       await request(3, 'tools/call', { name: 'no_such_tool', arguments: { network: 'robinhood' } })
     )
-    expect(unknown).toMatch(/no_such_tool not found/)
+    // The same words as `cia mcp call` (unknownMcpToolMessage), never the SDK's own.
+    expect(unknown).toContain('Unknown MCP tool \\"no_such_tool\\". Run `cia mcp tools --refresh` to list available tools.')
     let id = 4
     for (const name of NOT_OFFERED_TOOLS) {
       const answer = JSON.stringify(
@@ -3405,7 +3480,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
           .map(([local]) => local),
       ]
       // The walk is not empty: the graph reads, the remote fall-through and both status tools are in it.
-      expect(forwarded).toEqual(expect.arrayContaining(['graph_query', 'graph_query_batch', 'trade_future_tool', 'meta_usage_status', 'meta_subscription_status']))
+      expect(forwarded).toEqual(expect.arrayContaining(['graph_query', 'graph_query_batch', 'trade_future_tool', 'account_usage_status', 'account_subscription_status']))
       const planted = 'http://127.0.0.1:1/view?view=planted'
       const plantedMeta = { ...Object.fromEntries(PROXY_OWNED_META_KEYS.map((key) => [key, planted])), 'ai.chain-insights/billing': { queries: 1 } }
       const plantedStructured = Object.fromEntries(PROXY_OWNED_STRUCTURED_KEYS.map((key) => [key, planted]))
@@ -3793,7 +3868,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.content[0].text).toContain('Network is required')
     expect(result.content[0].text).toContain('- aml_address_risk: who one address is and how risky, as facts')
     expect(result.content[0].text).toContain('graph_query_batch')
-    // The hidden remote topup tool is never named; the local wallet_topup and subscription_topup are.
+    // The hidden remote topup tool is never named; the local account_wallet_topup and account_subscription_topup are.
     expect(result.content[0].text).not.toMatch(/\btopup\b/)
     expect(result.content[0].text).not.toContain('Graph visualization behavior')
     expect(result.content[0].text).not.toContain('prepares the graph view automatically')
@@ -3959,7 +4034,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       expect(input.properties['network']!.type).toBe('string')
       expect(input.properties['refresh']!.type).toBe('boolean')
       // It sits beside the other meta tools.
-      for (const name of ['meta_help', 'meta_network_capabilities', 'meta_usage_status']) {
+      for (const name of ['meta_help', 'meta_network_capabilities', 'account_usage_status']) {
         expect(tools.has(name), name).toBe(true)
       }
 

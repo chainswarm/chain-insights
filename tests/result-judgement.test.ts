@@ -26,13 +26,13 @@ import { madeUpAddress } from './helpers/result-samples.js'
 import { readV2 } from './helpers/v2-reply.js'
 
 const root = join(import.meta.dirname, '..')
-const JUDGEMENT_TOOLS: JudgementTool[] = ['aml_address_risk', 'aml_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_deployer_screen']
+const JUDGEMENT_TOOLS: JudgementTool[] = ['aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen']
 const PLACES: Record<JudgementTool, Readonly<Record<string, string>>> = {
   aml_address_risk: ADDRESS_RISK_PLACES,
-  aml_token_risk: TOKEN_RISK_PLACES,
+  aml_evm_token_risk: TOKEN_RISK_PLACES,
   aml_transaction_risk: TRANSACTION_RISK_PLACES,
   aml_exchange_deposit_check: DEPOSIT_CHECK_PLACES,
-  aml_deployer_screen: DEPLOYER_SCREEN_PLACES,
+  aml_evm_deployer_screen: DEPLOYER_SCREEN_PLACES,
 }
 const recordings = rawRecordings().filter((rec) => (JUDGEMENT_TOOLS as string[]).includes(rec.tool))
 
@@ -77,7 +77,7 @@ function untouched<T>(): T {
 function screen(overrides: Partial<AmlDeployerScreenResult> = {}): AmlDeployerScreenResult {
   return {
     schema: 'chain-insights.aml-deployer-screen.v1',
-    tool: 'aml_deployer_screen',
+    tool: 'aml_evm_deployer_screen',
     network: 'robinhood',
     input: madeUpAddress(7),
     found: true,
@@ -157,8 +157,8 @@ describe('judgement tools: the body', () => {
     expect((decision.reply.body as Json).reasons).toEqual([{ plain: 'A sentence.', standing: 'unknown', server_word: 'rumoured', code: 'w' }])
   })
 
-  it('aml_token_risk: a cut pool or party list is a part not read, code cut', () => {
-    const reply = replyOf(recording('aml_token_risk/found.robinhood.json'), (structured) => ({
+  it('aml_evm_token_risk: a cut pool or party list is a part not read, code cut', () => {
+    const reply = replyOf(recording('aml_evm_token_risk/found.robinhood.json'), (structured) => ({
       ...structured,
       pools_truncated: true,
       parties_truncated: true,
@@ -199,8 +199,8 @@ describe('judgement tools: the body', () => {
     expect((inferred.body as Json).detail).toMatchObject({ inferred: true, inferred_role: 'hot_wallet' })
   })
 
-  it('aml_deployer_screen: a token stays a token, a wallet is the deployer, no word, and not_covered parts are not read', () => {
-    const token = decideJudgementReply({ tool: 'aml_deployer_screen', arguments: {}, outcome: answered(screen()) })
+  it('aml_evm_deployer_screen: a token stays a token, a wallet is the deployer, no word, and not_covered parts are not read', () => {
+    const token = decideJudgementReply({ tool: 'aml_evm_deployer_screen', arguments: {}, outcome: answered(screen()) })
     if (token.kind !== 'replied') throw new Error(token.paths.join(', '))
     expect(token.reply).toMatchObject({ found: true, body: { subject: { kind: 'token', id: madeUpAddress(7) }, word: null, reasons: [] } })
     expect(token.reply.not_read).toEqual([
@@ -208,18 +208,18 @@ describe('judgement tools: the body', () => {
       { part: 'bridge_out', code: 'not_covered', reason: 'The graph cannot see this part yet.' },
     ])
     expect(JSON.stringify(token.reply)).not.toContain('"not_covered":')
-    const wallet = decideJudgementReply({ tool: 'aml_deployer_screen', arguments: {}, outcome: answered(screen({ input_kind: 'wallet' })) })
+    const wallet = decideJudgementReply({ tool: 'aml_evm_deployer_screen', arguments: {}, outcome: answered(screen({ input_kind: 'wallet' })) })
     expect(wallet.reply).toMatchObject({ body: { subject: { kind: 'deployer' } } })
   })
 
-  it('aml_deployer_screen: no kind only beside found false; a kind-less found screen is a defect, never sent', () => {
+  it('aml_evm_deployer_screen: no kind only beside found false; a kind-less found screen is a defect, never sent', () => {
     const missing = decideJudgementReply({
-      tool: 'aml_deployer_screen',
+      tool: 'aml_evm_deployer_screen',
       arguments: {},
       outcome: answered(screen({ found: false, input_kind: null, token: null })),
     })
     expect(missing).toMatchObject({ kind: 'replied', reply: { found: false, body: { subject: { kind: null } } } })
-    const broken = decideJudgementReply({ tool: 'aml_deployer_screen', arguments: {}, outcome: answered(screen({ input_kind: null })) })
+    const broken = decideJudgementReply({ tool: 'aml_evm_deployer_screen', arguments: {}, outcome: answered(screen({ input_kind: null })) })
     expect(broken).toMatchObject({ kind: 'output_invalid', paths: ['body.subject.kind'] })
   })
 })
@@ -234,9 +234,9 @@ describe('judgement tools: errors carry a code', () => {
   })
 
   it.each([
-    ['aml_token_risk', (args: Json) => handleAmlTokenRisk(args, untouched<TokenRiskDependencies>())],
+    ['aml_evm_token_risk', (args: Json) => handleAmlTokenRisk(args, untouched<TokenRiskDependencies>())],
     ['aml_exchange_deposit_check', (args: Json) => handleAmlExchangeDepositCheck(args, untouched<ExchangeDepositCheckDependencies>())],
-    ['aml_deployer_screen', (args: Json) => handleAmlDeployerScreen(args, untouched<DeployerScreenDependencies>())],
+    ['aml_evm_deployer_screen', (args: Json) => handleAmlDeployerScreen(args, untouched<DeployerScreenDependencies>())],
   ] as const)('%s refuses a bad address with the same error object', async (tool, run) => {
     const { reply, error } = readV2(await run({ network: 'robinhood', address: 'TCITY' }))
     expect(reply).toMatchObject({ tool, family: 'judgement', network: 'robinhood', body: null })
@@ -269,12 +269,12 @@ describe('judgement tools: errors carry a code', () => {
 
   it('a server refusal in the text keeps the server code and its class', () => {
     const decision = decideJudgementReply({
-      tool: 'aml_token_risk',
+      tool: 'aml_evm_token_risk',
       arguments: { network: 'robinhood' },
       outcome: failedWith('The token risk read failed: family_behind: the money family is 120000 blocks behind This is not "no risk".'),
     })
     expect(decision.reply.error_detail).toMatchObject({ code: 'family_behind', class: 'refused' })
-    expect(checkReply('aml_token_risk', decision.reply)).toEqual({ ok: true })
+    expect(checkReply('aml_evm_token_risk', decision.reply)).toEqual({ ok: true })
   })
 })
 

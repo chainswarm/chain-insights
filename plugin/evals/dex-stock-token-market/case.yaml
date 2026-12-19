@@ -1,7 +1,7 @@
 schema_version: "1.0"
 name: dex-stock-token-market
 tags: [dex, by-name, plan-only]
-expected_outcome: The agent resolves the stock-token market with meta_dex_lookup first, the memo only when the tool is absent, with no address from the user, loads the vault trail, names the reserve holder as the manager, calls the market unnamed, and reads the buyer from the recipient of the facts SWAP row of the seller and the holder on one day, never with a topology hop out of the holder.
+expected_outcome: The agent resolves the stock-token market with meta_evm_dex_lookup first, the memo only when the tool is absent, with no address from the user, loads the vault trail, names the reserve holder as the manager, calls the market unnamed, and reads the buyer from the recipient of the facts SWAP row of the seller and the holder on one day, never with a topology hop out of the holder.
 execution:
   prompt: |
     A user asks: "A wallet sold tokens on the stock-token market with one reserve holder on robinhood.
@@ -18,7 +18,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0x2f4579ca81717d3d61bf8b6f06571877bbe54a07|meta_dex_lookup'
+    pattern: '0x2f4579ca81717d3d61bf8b6f06571877bbe54a07|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: names-manager
@@ -54,7 +54,7 @@ graders:
   - type: regex
     name: door-first
     target: last_message
-    pattern: 'meta_dex_lookup'
+    pattern: 'meta_evm_dex_lookup'
     match: contains
   - type: tool_used
     name: skill-fired

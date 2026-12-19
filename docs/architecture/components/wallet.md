@@ -20,7 +20,7 @@ Manages encrypted EVM private key storage for x402 micropayments on Chain Insigh
 
 - **~/.chain-insights/wallet.json:** Encrypted wallet file (AES-256-GCM, 0o600 permissions)
 - **x402 payment operations:** Base Mainnet USDC transactions (approve, transfer) via viem
-- **MCP tool responses:** wallet_balance result (address, network, token, amount)
+- **MCP tool responses:** account_wallet_balance result (address, network, token, amount)
 
 ## Flow
 
@@ -75,7 +75,7 @@ cia wallet topup
 # → Displays QR code and address for USDC deposit on Base
 
 # Wallet balance (MCP tool)
-{"name": "wallet_balance", "arguments": {}}
+{"name": "account_wallet_balance", "arguments": {}}
 # → Decrypts wallet, calls wallet on Base, returns address, network, token, amount
 ```
 

@@ -79,8 +79,8 @@ describe('result.v2: one core, one body per tool family', () => {
     const next = { tool: 'aml_address_risk', arguments: { network: 'robinhood', anything: { deep: [1] } }, why: 'Read on.' }
     expect(accepts('graph_query', { ...sampleReply('graph_query'), next: [next] })).toBe(true)
     expect(accepts('graph_query', withBody('graph_query', (body) => ({ ...body, rows: [{ anything: { deep: [1] } }] })))).toBe(true)
-    expect(accepts('meta_dex_lookup', withBody('meta_dex_lookup', (body) => ({ ...body, candidates: [{ x: 1 }], detail: { y: 2 } })))).toBe(true)
-    expect(accepts('aml_token_risk', withBody('aml_token_risk', (body) => ({ ...body, exposure: { z: 3 }, detail: { w: 4 } })))).toBe(true)
+    expect(accepts('meta_evm_dex_lookup', withBody('meta_evm_dex_lookup', (body) => ({ ...body, candidates: [{ x: 1 }], detail: { y: 2 } })))).toBe(true)
+    expect(accepts('aml_evm_token_risk', withBody('aml_evm_token_risk', (body) => ({ ...body, exposure: { z: 3 }, detail: { w: 4 } })))).toBe(true)
     expect(accepts('meta_session_context', withBody('meta_session_context', () => ({ kind: 'state', state: { any: true } })))).toBe(true)
   })
 
@@ -92,7 +92,7 @@ describe('result.v2: one core, one body per tool family', () => {
     expect(strayIn('trade_smart_flow', (b) => ({ ...b, window: { from_day: null, to_day: null, from_block: null, to_block: null, x: 1 } }))).toBe(false)
     expect(strayIn('trade_wallet_record', (b) => ({ ...b, sections: [{ name: 'round_trips', rows: [], sums: {}, x: 1 }] }))).toBe(false)
     expect(strayIn('graph_query_batch', (b) => ({ members: [{ ...(b.members as Json[])[0], x: 1 }] }))).toBe(false)
-    expect(strayIn('meta_token_lookup', (b) => ({ ...b, source: { name: 'n', version: null, recorded_on: null, cached: null, x: 1 } }))).toBe(false)
+    expect(strayIn('meta_evm_token_lookup', (b) => ({ ...b, source: { name: 'n', version: null, recorded_on: null, cached: null, x: 1 } }))).toBe(false)
     expect(accepts('graph_query', { ...sampleReply('graph_query'), page: { ...NO_PAGE, x: 1 } })).toBe(false)
   })
 
@@ -117,7 +117,7 @@ describe('result.v2: one core, one body per tool family', () => {
     const next = { tool: 'aml_address_risk', arguments: { network: 'robinhood' }, why: 'Read the risk of the receiver.' }
     expect(accepts('graph_query', { ...sampleReply('graph_query'), next: Array(5).fill(next) })).toBe(true)
     expect(accepts('graph_query', { ...sampleReply('graph_query'), next: Array(6).fill(next) })).toBe(false)
-    expect(accepts('graph_query', { ...sampleReply('graph_query'), next: [{ ...next, tool: 'wallet_balance' }] })).toBe(false)
+    expect(accepts('graph_query', { ...sampleReply('graph_query'), next: [{ ...next, tool: 'account_wallet_balance' }] })).toBe(false)
     expect(accepts('graph_query', { ...sampleReply('graph_query'), not_read: [{ part: 'rows', code: 'Cut', reason: 'r' }] })).toBe(false)
   })
 
@@ -131,21 +131,21 @@ describe('result.v2: one core, one body per tool family', () => {
     // A ranked list of partners is trade rows, with no word.
     expect(accepts('aml_top_counterparties', withBody('aml_top_counterparties', (b) => ({ ...b, word: null })))).toBe(false)
     // The deployer screen gives no word, and its subject is a token or a deployer.
-    expect(accepts('aml_deployer_screen', withBody('aml_deployer_screen', (b) => ({ ...b, word: { scale: 'risk', value: 'low', set_by: 'rules' } })))).toBe(false)
-    expect(accepts('aml_deployer_screen', withBody('aml_deployer_screen', (b) => ({ ...b, subject: { kind: 'token', id: madeUpAddress(1) } })))).toBe(true)
-    expect(accepts('aml_deployer_screen', withBody('aml_deployer_screen', (b) => ({ ...b, subject: { kind: 'address', id: madeUpAddress(1) } })))).toBe(false)
+    expect(accepts('aml_evm_deployer_screen', withBody('aml_evm_deployer_screen', (b) => ({ ...b, word: { scale: 'risk', value: 'low', set_by: 'rules' } })))).toBe(false)
+    expect(accepts('aml_evm_deployer_screen', withBody('aml_evm_deployer_screen', (b) => ({ ...b, subject: { kind: 'token', id: madeUpAddress(1) } })))).toBe(true)
+    expect(accepts('aml_evm_deployer_screen', withBody('aml_evm_deployer_screen', (b) => ({ ...b, subject: { kind: 'address', id: madeUpAddress(1) } })))).toBe(false)
     // The deposit check gives a role, never a risk word.
     expect(accepts('aml_exchange_deposit_check', withBody('aml_exchange_deposit_check', (b) => ({ ...b, word: { scale: 'risk', value: 'low', set_by: 'rules' } })))).toBe(false)
     // The three risk tools give a risk word on their own subject.
     expect(accepts('aml_address_risk', withBody('aml_address_risk', (b) => ({ ...b, word: { scale: 'exchange_role', value: 'deposit', set_by: 'mark' } })))).toBe(false)
     expect(accepts('aml_transaction_risk', withBody('aml_transaction_risk', (b) => ({ ...b, subject: { kind: 'address', id: madeUpAddress(1) } })))).toBe(false)
     // The subnet read: no main rows, four sections in their fixed order.
-    expect(accepts('trade_subnet_activity', withBody('trade_subnet_activity', (b) => ({ ...b, rows: [{ x: 1 }] })))).toBe(false)
-    expect(accepts('trade_subnet_activity', withBody('trade_subnet_activity', (b) => ({ ...b, sections: [...(b.sections as Json[])].reverse() })))).toBe(false)
-    expect(accepts('trade_subnet_activity', withBody('trade_subnet_activity', (b) => ({ ...b, sections: (b.sections as Json[]).slice(1) })))).toBe(false)
+    expect(accepts('trade_bittensor_subnet_activity', withBody('trade_bittensor_subnet_activity', (b) => ({ ...b, rows: [{ x: 1 }] })))).toBe(false)
+    expect(accepts('trade_bittensor_subnet_activity', withBody('trade_bittensor_subnet_activity', (b) => ({ ...b, sections: [...(b.sections as Json[])].reverse() })))).toBe(false)
+    expect(accepts('trade_bittensor_subnet_activity', withBody('trade_bittensor_subnet_activity', (b) => ({ ...b, sections: (b.sections as Json[]).slice(1) })))).toBe(false)
     // One decoded transaction: no window, no sums.
-    expect(accepts('dex_decode_transaction', withBody('dex_decode_transaction', (b) => ({ ...b, window: { from_day: null, to_day: null, from_block: 1, to_block: 1 } })))).toBe(false)
-    expect(accepts('dex_decode_transaction', withBody('dex_decode_transaction', (b) => ({ ...b, sums: { usd: 1 } })))).toBe(false)
+    expect(accepts('dex_evm_decode_transaction', withBody('dex_evm_decode_transaction', (b) => ({ ...b, window: { from_day: null, to_day: null, from_block: 1, to_block: 1 } })))).toBe(false)
+    expect(accepts('dex_evm_decode_transaction', withBody('dex_evm_decode_transaction', (b) => ({ ...b, sums: { usd: 1 } })))).toBe(false)
     // The text tools give text, the session tool its state.
     expect(accepts('meta_rules', withBody('meta_rules', () => sampleBody('meta_session_context')))).toBe(false)
     expect(accepts('meta_session_context', withBody('meta_session_context', () => sampleBody('meta_rules')))).toBe(false)

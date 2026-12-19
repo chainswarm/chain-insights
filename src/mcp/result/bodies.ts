@@ -217,7 +217,7 @@ export const TradeWindowSchema = z
 
 /**
  * Totals of the rows: numbers, or null for a total not known. A text beside a
- * total (trade_volume_origin's `totals.source`) goes to `detail`.
+ * total (trade_evm_volume_origin's `totals.source`) goes to `detail`.
  */
 export const SumsSchema = z.record(z.string(), z.number().nullable())
 
@@ -240,5 +240,5 @@ export const TradeBodySchema = z
   .strict()
 export type TradeBody = z.infer<typeof TradeBodySchema>
 
-/** The four parts of `trade_subnet_activity`, always in this order. */
+/** The four parts of `trade_bittensor_subnet_activity`, always in this order. */
 export const SUBNET_SECTIONS = ['summary', 'wallets', 'trades', 'sandwiches'] as const

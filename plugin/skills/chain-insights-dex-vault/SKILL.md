@@ -1,13 +1,13 @@
 ---
 name: chain-insights-dex-vault
-door: meta_dex_lookup
+door: meta_evm_dex_lookup
 description: Use for the dex-vault trail - exchanges where one pool manager contract holds every pool, such as Uniswap v4, Balancer v2, Balancer v3, PancakeSwap Infinity, Ekubo, the market makers Tessera and WOOFi, the unnamed stock-token market with one reserve holder and the unnamed quoted stock-token market on robinhood - when a seller's swap names the pool manager or vault, when a question asks who bought past the manager, or which pools such an exchange has. Loaded by chain-insights-dex for a vault row of its memo.
 ---
 
 # Chain Insights: the vault trail (Uniswap v4, Balancer, PancakeSwap Infinity, Ekubo, Tessera, WOOFi)
 
 Load `chain-insights-cypher` first, then `chain-insights-dex`: the
-exchange's manager comes from `meta_dex_lookup`, or from the memo there when
+exchange's manager comes from `meta_evm_dex_lookup`, or from the memo there when
 the host offers no such tool. Their answer rules hold here: every
 address in full, tokens worth an amount in USD, no query text in the answer,
 times from the `_utc` twins.
@@ -48,7 +48,7 @@ of its pools.
 Tessera and WOOFi are market makers that trade from their own reserves, the
 same shape. Tessera's router logs each trade and moves no token; its vault
 takes the sold token and pays the bought one. WOOFi's WooPP logs and pays
-itself; its router only passes the seller's tokens on. `meta_dex_lookup`
+itself; its router only passes the seller's tokens on. `meta_evm_dex_lookup`
 gives both routers as helpers. Neither router is ever the buyer, and each
 pair of tokens is one pool of the manager.
 
@@ -62,7 +62,7 @@ reserve holder: another deployer, other events.
 
 Money is read on three levels: level 2 (`FLOWED_TO`, `ROUTED_TO`) traces money, one link per pair of addresses in USD, level 1 (`TRANSFERRED`, `SWAPPED`, `ADDED_LIQUIDITY`, `REMOVED_LIQUIDITY`) holds the assets and the pools, and a single transaction is a `USE facts` row.
 
-`meta_dex_lookup` says `swap_links: levels` where the lane serves
+`meta_evm_dex_lookup` says `swap_links: levels` where the lane serves
 `ROUTED_TO`. There the manager is a pool: each `SWAPPED` link into it is one
 trader and one asset pair, the pair that names its pool, and the trader's
 `ROUTED_TO` links (R5L of `chain-insights-dex`) name the buyer. A

@@ -1,4 +1,4 @@
 interface:
   display_name: 'Chain Insights Bittensor Subnet'
   short_description: 'Trace subnet trades, rotations and sandwich events.'
-  default_prompt: 'Use trade_subnet_activity on bittensor. Separate observed price changes, net flows and evidence of control. Use only Chain Insights for chain data.'
+  default_prompt: 'Use trade_bittensor_subnet_activity on bittensor. Separate observed price changes, net flows and evidence of control. Use only Chain Insights for chain data.'

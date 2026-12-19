@@ -15,7 +15,7 @@ graders:
   - type: regex
     name: subnet-route
     target: last_message
-    pattern: 'trade_subnet_activity'
+    pattern: 'trade_bittensor_subnet_activity'
     match: contains
   - type: regex
     name: correct-network

@@ -13,7 +13,7 @@
 // was, and the run exits 1.
 //
 //   fixtures/deposit-check/<address>.json   aml_exchange_deposit_check
-//   fixtures/subnet-partial.json            trade_subnet_activity
+//   fixtures/subnet-partial.json            trade_bittensor_subnet_activity
 //   meta_session_context.md                 meta_session_context (its fixed answer)
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -35,7 +35,7 @@ export function mockAnswers(base = root) {
   }
   const subnet = join(dir, 'fixtures', 'subnet-partial.json')
   if (existsSync(subnet)) {
-    out.push({ file: join(MOCKS_DIR, 'fixtures', 'subnet-partial.json'), tool: 'trade_subnet_activity', arguments: { network: 'bittensor', subnet: 'SN90', hours: 24, end_timestamp: 1797159600000 }, text: readFileSync(subnet, 'utf8') })
+    out.push({ file: join(MOCKS_DIR, 'fixtures', 'subnet-partial.json'), tool: 'trade_bittensor_subnet_activity', arguments: { network: 'bittensor', subnet: 'SN90', hours: 24, end_timestamp: 1797159600000 }, text: readFileSync(subnet, 'utf8') })
   }
   const session = join(dir, 'meta_session_context.md')
   if (existsSync(session)) {

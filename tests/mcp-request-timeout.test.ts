@@ -21,7 +21,7 @@ describe('graphToolRequestOptions', () => {
     }
   )
 
-  it.each(['aml_address_risk', 'meta_usage_status', 'wallet_balance', 'wallet-risk', ''])(
+  it.each(['aml_address_risk', 'account_usage_status', 'account_wallet_balance', 'wallet-risk', ''])(
     'leaves %j at the SDK default',
     (tool) => {
       expect(graphToolRequestOptions(tool)).toBeUndefined()

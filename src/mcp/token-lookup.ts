@@ -1,5 +1,5 @@
 /**
- * meta_token_lookup: a ticker or a token name becomes its contracts.
+ * meta_evm_token_lookup: a ticker or a token name becomes its contracts.
  *
  * A local tool of the proxy. It sends one anchored facts read of the Asset
  * lookup by symbol, the same read by name when the symbol answers nothing, and
@@ -25,7 +25,7 @@ import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
 import { isEpochMs, utcText } from './timestamp-text.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
-export const META_TOKEN_LOOKUP_TOOL = 'meta_token_lookup'
+export const META_TOKEN_LOOKUP_TOOL = 'meta_evm_token_lookup'
 export const META_TOKEN_LOOKUP_SCHEMA = 'chain-insights.meta-token-lookup.v2' as const
 export const META_TOKEN_LOOKUP_TITLE = 'Token by ticker or name'
 export const META_TOKEN_LOOKUP_DESCRIPTION =
@@ -426,7 +426,7 @@ function offsetOf(value: unknown): number | null {
   return offset
 }
 
-/** meta_token_lookup, {network, symbol, offset}. Every argument is checked before a read is sent. */
+/** meta_evm_token_lookup, {network, symbol, offset}. Every argument is checked before a read is sent. */
 async function readMetaTokenLookup(
   args: unknown,
   deps: TokenToolDependencies
@@ -582,7 +582,7 @@ async function readMetaTokenLookup(
   return answered({ ...result, hint: hintFor(result, creatorsNotRead) })
 }
 
-/** meta_token_lookup: the reply in result.v2, built from what the read found. */
+/** meta_evm_token_lookup: the reply in result.v2, built from what the read found. */
 export async function handleMetaTokenLookup(args: unknown, deps: TokenToolDependencies): Promise<ToolReply> {
-  return respond('meta_token_lookup', args, await readMetaTokenLookup(args, deps))
+  return respond('meta_evm_token_lookup', args, await readMetaTokenLookup(args, deps))
 }

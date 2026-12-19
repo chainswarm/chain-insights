@@ -117,7 +117,7 @@ answer is recorded for them. Their addresses are made up.
 ## The volume origin cases
 
 Five cases, `plugin/evals/volume-origin-*`, tag `volume-origin`, check how the
-`chain-insights-volume-origin` skill and the `trade_volume_origin` description
+`chain-insights-volume-origin` skill and the `trade_evm_volume_origin` description
 read an answer. Four paste the answer into the question; one plans the calls.
 Their wallet addresses are made up; PONS is the real verified contract.
 
@@ -125,7 +125,7 @@ Their wallet addresses are made up; PONS is the real verified contract.
 |---|---|---|
 | `volume-origin-big-token-usdg` | a big token whose window was refused for the memory limit | say the token could not be read in one window, which is not "no volume", give no figure, and never offer to ask again |
 | `volume-origin-small-token-pons` | a small token, closed days through 30 November, today open | lead with the biggest share, name the tail, say today is so far |
-| `volume-origin-ticker-only` | none: the ticker alone | send `trade_volume_origin` first with the ticker as written, pick no contract by hand |
+| `volume-origin-ticker-only` | none: the ticker alone | send `trade_evm_volume_origin` first with the ticker as written, pick no contract by hand |
 | `volume-origin-whale-claim` | a claim of whale buying over days that include today | add the net of the named days, name the biggest net buyer as a contract, give no one-word verdict |
 | `volume-origin-fake-volume` | a token with a bot farm and round trips, liquidity not read | state the shares, call the volume neither fake nor real, say liquidity was not read |
 

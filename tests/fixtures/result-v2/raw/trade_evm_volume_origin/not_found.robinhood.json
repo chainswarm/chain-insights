@@ -1,0 +1,44 @@
+{
+  "tool": "trade_evm_volume_origin",
+  "case": "not_found",
+  "network": "robinhood",
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "robinhood",
+    "token": "ZZQQXX"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.trade-volume-origin.v1\",\n  \"network\": \"robinhood\",\n  \"token\": null,\n  \"resolution\": {\n    \"input\": \"ZZQQXX\",\n    \"contracts_with_symbol\": 0,\n    \"copy_of_verified\": false,\n    \"verification_source\": null,\n    \"others\": [],\n    \"stopped\": \"no_contract\",\n    \"candidates\": [],\n    \"resolved_by\": null,\n    \"symbol\": \"ZZQQXX\"\n  },\n  \"rules\": \"volume-origin@v1\",\n  \"window\": null,\n  \"mix\": [],\n  \"growth\": null,\n  \"concentration\": null,\n  \"liquidity\": null,\n  \"net_flow\": null,\n  \"totals\": null,\n  \"not_read\": []\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.trade-volume-origin.v1",
+      "network": "robinhood",
+      "token": null,
+      "resolution": {
+        "input": "ZZQQXX",
+        "contracts_with_symbol": 0,
+        "copy_of_verified": false,
+        "verification_source": null,
+        "others": [],
+        "stopped": "no_contract",
+        "candidates": [],
+        "resolved_by": null,
+        "symbol": "ZZQQXX"
+      },
+      "rules": "volume-origin@v1",
+      "window": null,
+      "mix": [],
+      "growth": null,
+      "concentration": null,
+      "liquidity": null,
+      "net_flow": null,
+      "totals": null,
+      "not_read": []
+    },
+    "isError": false
+  }
+}

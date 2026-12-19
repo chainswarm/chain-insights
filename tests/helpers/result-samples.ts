@@ -129,31 +129,31 @@ export function sampleBody(tool: InvestigationTool): Json {
       return { kind: 'state', state: { shared: false, setting: 'off', mining: 'off' } }
     case 'meta_schema':
     case 'meta_network_capabilities':
-    case 'meta_dex_lookup':
+    case 'meta_evm_dex_lookup':
     case 'meta_exchange_lookup':
-    case 'meta_token_lookup':
+    case 'meta_evm_token_lookup':
       return catalogue()
     case 'aml_address_risk':
       return judgement('address', riskWord)
-    case 'aml_token_risk':
+    case 'aml_evm_token_risk':
       return judgement('token', riskWord)
     case 'aml_transaction_risk':
       return judgement('transaction', riskWord)
     case 'aml_exchange_deposit_check':
       return judgement('address', { scale: 'exchange_role', value: 'deposit', set_by: 'mark' })
-    case 'aml_deployer_screen':
+    case 'aml_evm_deployer_screen':
       return judgement('deployer', null)
-    case 'trade_subnet_activity':
+    case 'trade_bittensor_subnet_activity':
       return trade({
         rows: [],
         sums: {},
         sections: ['summary', 'wallets', 'trades', 'sandwiches'].map((name) => ({ name, rows: [], sums: {} })),
       })
-    case 'dex_decode_transaction':
+    case 'dex_evm_decode_transaction':
       return trade({ window: null, sums: {}, sections: [{ name: 'swaps', rows: [], sums: {} }] })
     case 'trade_wallet_record':
       return trade({ sections: [{ name: 'round_trips', rows: [], sums: {} }] })
-    case 'trade_volume_origin':
+    case 'trade_evm_volume_origin':
     case 'trade_smart_flow':
     case 'trade_token_smart_money':
     case 'aml_top_counterparties':

@@ -3,7 +3,7 @@
 **One reviewed table per network names every decentralized exchange and its
 factory, manager and router contracts.** A user names an exchange (Aero,
 Uniswap), not a factory address. This folder is the one home of name to
-addresses. The proxy tool `meta_dex_lookup` serves it to every host.
+addresses. The proxy tool `meta_evm_dex_lookup` serves it to every host.
 
 ```mermaid
 flowchart LR
@@ -11,7 +11,7 @@ flowchart LR
     PIN["scripts/pin-dex-registry.mjs<br/>md to json, --check in CI"]
     JSON["registry/robinhood.json<br/>the served copy"]
     RAW["raw.githubusercontent.com<br/>main branch"]
-    PROXY["meta_dex_lookup<br/>cached 1 hour, packaged copy offline"]
+    PROXY["meta_evm_dex_lookup<br/>cached 1 hour, packaged copy offline"]
     MEMO["scripts/render-dex-registry.mjs<br/>the memo tables of the exchange skills"]
     MD --> PIN --> JSON
     JSON --> RAW --> PROXY

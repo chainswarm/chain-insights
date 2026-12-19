@@ -217,7 +217,7 @@ describe('a Bittensor key on each tool path', () => {
     expect(queries[0]!.query).toContain(`(a:Address {address: "${ALICE}"})`)
   })
 
-  it('aml_deployer_screen sends the key as written', async () => {
+  it('aml_evm_deployer_screen sends the key as written', async () => {
     const sent: Batch[] = []
     await handleAmlDeployerScreen(
       { network: 'bittensor', address: ALICE },
