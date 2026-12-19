@@ -24,7 +24,8 @@ const view = readFileSync(join(repoRoot, 'src/mcp/apps/claude-view.html'), 'utf8
 const routing = JSON.parse(read('tests/fixtures/layer-routing.json')) as {
   entries: { id: string; query: string; source: string }[]
 }
-const skill = read('skills/chain-insights-cypher/SKILL.md')
+const skill =
+  read('skills/chain-insights-cypher/SKILL.md') + read('skills/chain-insights-cypher/references/pictures.md')
 
 describe('the graph row columns', () => {
   it('are every one read by the bundled view', () => {

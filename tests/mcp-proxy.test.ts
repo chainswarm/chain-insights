@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -2430,15 +2430,20 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(help.content[0].text).not.toContain('graph_expand')
     expect(help.content[0].text).toContain('from_address')
 
-    // meta_rules serves the packaged skill, without its front matter, so a host
-    // that loads no local skill (Claude Desktop chat) gets the same rules.
-    const skill = await readFile(
-      join(import.meta.dirname, '..', 'skills', 'chain-insights-cypher', 'SKILL.md'),
-      'utf8'
-    )
+    // meta_rules serves the packaged skill, without its front matter and with
+    // every reference page put back, so a host that loads no local skill
+    // (Claude Desktop chat) gets the whole rules at once.
+    const skillDir = join(import.meta.dirname, '..', 'skills', 'chain-insights-cypher')
+    const skill = await readFile(join(skillDir, 'SKILL.md'), 'utf8')
     const body = skill.slice(skill.indexOf('\n---', 3) + 4).trim()
     const rules = await findToolHandler(serverInstance, 'meta_rules')({})
-    expect(rules.content[0].text.trim()).toBe(body)
+    const served = rules.content[0].text.trim()
+    expect(served.slice(0, 2000)).toBe(body.slice(0, 2000))
+    expect(served).not.toContain('](references/')
+    for (const page of readdirSync(join(skillDir, 'references'))) {
+      const text = await readFile(join(skillDir, 'references', page), 'utf8')
+      expect(served, page).toContain(text.trim())
+    }
     expect(rules.isError).toBe(false)
   })
 

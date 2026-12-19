@@ -440,28 +440,12 @@
    "expect": "admit",
    "rule": null,
    "code": null,
-   "query": "USE topology MATCH (a:Address {address: \"0x844e7f539ec3e90391b35843001e8624bef6eb83\"}) RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels LIMIT 1",
-   "source": "skills/chain-insights-cypher/SKILL.md"
-  },
-  {
-   "id": "skill-cypher-6",
-   "expect": "admit",
-   "rule": null,
-   "code": null,
-   "query": "USE topology MATCH (f:Address {address: \"0xe78b036bd6da158cd61a3dac3f67e18f62ecddfd\"})-[d:DEPLOYED_CONTRACT]->(p:Address {address: \"0x844e7f539ec3e90391b35843001e8624bef6eb83\"}) RETURN p.address AS address, d.block_height AS block_height, d.tx_id AS tx_id LIMIT 1",
-   "source": "skills/chain-insights-cypher/SKILL.md"
-  },
-  {
-   "id": "skill-cypher-7",
-   "expect": "admit",
-   "rule": null,
-   "code": null,
    "query": "USE topology MATCH (a:Malicious) WHERE \"FAKE_TOKEN\" IN a.malicious_claims RETURN a.address AS address, a.malicious_claims AS malicious_claims, a.case_judgements AS case_judgements, a.labels AS labels LIMIT 25",
    "source": "skills/chain-insights-cypher/SKILL.md",
    "anchor_mode": "search"
   },
   {
-   "id": "skill-cypher-8",
+   "id": "skill-cypher-6",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -470,7 +454,7 @@
    "anchor_mode": "search"
   },
   {
-   "id": "skill-cypher-9",
+   "id": "skill-cypher-7",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -479,7 +463,7 @@
    "anchor_mode": "search"
   },
   {
-   "id": "skill-cypher-10",
+   "id": "skill-cypher-8",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -487,7 +471,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-11",
+   "id": "skill-cypher-9",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -495,7 +479,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-12",
+   "id": "skill-cypher-10",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -503,31 +487,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-13",
-   "expect": "admit",
-   "rule": null,
-   "code": null,
-   "query": "USE topology MATCH (a:Address {address: \"0x1111111111111111111111111111111111111111\"}) RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels, a.behaviour_kind AS behaviour_kind, a.behaviour_group AS behaviour_group, a.malicious_claims AS malicious_claims, a.case_judgements AS case_judgements LIMIT 1",
-   "source": "skills/chain-insights-cypher/SKILL.md"
-  },
-  {
-   "id": "skill-cypher-14",
-   "expect": "admit",
-   "rule": null,
-   "code": null,
-   "query": "USE topology MATCH (p:Address {address: \"0x2222222222222222222222222222222222222222\"}) RETURN p.address AS address, labels(p) AS node_labels, p.labels AS labels, p.is_exchange AS is_exchange, p.degree_out AS receivers LIMIT 1",
-   "source": "skills/chain-insights-cypher/SKILL.md"
-  },
-  {
-   "id": "skill-cypher-15",
-   "expect": "admit",
-   "rule": null,
-   "code": null,
-   "query": "USE topology MATCH (p:Address {address: \"0x2222222222222222222222222222222222222222\"})-[f:FLOWED_TO]->(b:Address) WHERE NOT p:Pool AND b.behaviour_group = \"DEX_TRADER_BOT:0x2222222222222222222222222222222222222222\" RETURN p.address AS from_address, b.address AS to_address, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count, f.first_seen_timestamp AS first_seen_timestamp, f.last_seen_timestamp AS last_seen_timestamp, p.labels AS from_labels, b.labels AS to_labels, p.is_exchange AS from_is_exchange, b.is_exchange AS to_is_exchange ORDER BY f.first_seen_timestamp LIMIT 25",
-   "source": "skills/chain-insights-cypher/SKILL.md"
-  },
-  {
-   "id": "skill-cypher-16",
+   "id": "skill-cypher-11",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -535,7 +495,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-17",
+   "id": "skill-cypher-12",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -543,7 +503,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-18",
+   "id": "skill-cypher-13",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -551,7 +511,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-19",
+   "id": "skill-cypher-14",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -559,7 +519,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-20",
+   "id": "skill-cypher-15",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -567,7 +527,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-21",
+   "id": "skill-cypher-16",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -575,7 +535,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-22",
+   "id": "skill-cypher-17",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -583,7 +543,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-23",
+   "id": "skill-cypher-18",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -591,7 +551,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-24",
+   "id": "skill-cypher-19",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -599,7 +559,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-25",
+   "id": "skill-cypher-20",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -607,7 +567,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-26",
+   "id": "skill-cypher-21",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -615,7 +575,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-27",
+   "id": "skill-cypher-22",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -623,7 +583,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-28",
+   "id": "skill-cypher-23",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -631,7 +591,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-29",
+   "id": "skill-cypher-24",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -639,7 +599,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-30",
+   "id": "skill-cypher-25",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -647,7 +607,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-31",
+   "id": "skill-cypher-26",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -655,7 +615,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-32",
+   "id": "skill-cypher-27",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -663,7 +623,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-33",
+   "id": "skill-cypher-28",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -671,7 +631,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-34",
+   "id": "skill-cypher-29",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -680,7 +640,7 @@
    "anchor_mode": "search"
   },
   {
-   "id": "skill-cypher-35",
+   "id": "skill-cypher-30",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -688,7 +648,7 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-36",
+   "id": "skill-cypher-31",
    "expect": "admit",
    "rule": null,
    "code": null,
@@ -696,12 +656,52 @@
    "source": "skills/chain-insights-cypher/SKILL.md"
   },
   {
-   "id": "skill-cypher-37",
+   "id": "skill-cypher-32",
    "expect": "admit",
    "rule": null,
    "code": null,
    "query": "USE topology MATCH (a:Address {address: \"0x9f73873740c799d74741ad2d15cee7fb33572e4a\"})-[f:FLOWED_TO]->(b:Address) WHERE NOT a:Pool AND f.first_seen_timestamp <= 1790812799000 AND f.last_seen_timestamp >= 1788220800000 RETURN a.address AS from_address, b.address AS to_address, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count, f.first_seen_timestamp AS first_seen_timestamp, f.last_seen_timestamp AS last_seen_timestamp, a.labels AS from_labels, b.labels AS to_labels, a.is_exchange AS from_is_exchange, b.is_exchange AS to_is_exchange ORDER BY f.last_seen_timestamp DESC LIMIT 50",
    "source": "skills/chain-insights-cypher/SKILL.md"
+  },
+  {
+   "id": "skill-cypher-baskets-1",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (a:Address {address: \"0x844e7f539ec3e90391b35843001e8624bef6eb83\"}) RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels LIMIT 1",
+   "source": "skills/chain-insights-cypher/references/baskets.md"
+  },
+  {
+   "id": "skill-cypher-baskets-2",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (f:Address {address: \"0xe78b036bd6da158cd61a3dac3f67e18f62ecddfd\"})-[d:DEPLOYED_CONTRACT]->(p:Address {address: \"0x844e7f539ec3e90391b35843001e8624bef6eb83\"}) RETURN p.address AS address, d.block_height AS block_height, d.tx_id AS tx_id LIMIT 1",
+   "source": "skills/chain-insights-cypher/references/baskets.md"
+  },
+  {
+   "id": "skill-cypher-behaviour-kinds-1",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (a:Address {address: \"0x1111111111111111111111111111111111111111\"}) RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels, a.behaviour_kind AS behaviour_kind, a.behaviour_group AS behaviour_group, a.malicious_claims AS malicious_claims, a.case_judgements AS case_judgements LIMIT 1",
+   "source": "skills/chain-insights-cypher/references/behaviour-kinds.md"
+  },
+  {
+   "id": "skill-cypher-behaviour-kinds-2",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (p:Address {address: \"0x2222222222222222222222222222222222222222\"}) RETURN p.address AS address, labels(p) AS node_labels, p.labels AS labels, p.is_exchange AS is_exchange, p.degree_out AS receivers LIMIT 1",
+   "source": "skills/chain-insights-cypher/references/behaviour-kinds.md"
+  },
+  {
+   "id": "skill-cypher-behaviour-kinds-3",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (p:Address {address: \"0x2222222222222222222222222222222222222222\"})-[f:FLOWED_TO]->(b:Address) WHERE NOT p:Pool AND b.behaviour_group = \"DEX_TRADER_BOT:0x2222222222222222222222222222222222222222\" RETURN p.address AS from_address, b.address AS to_address, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count, f.first_seen_timestamp AS first_seen_timestamp, f.last_seen_timestamp AS last_seen_timestamp, p.labels AS from_labels, b.labels AS to_labels, p.is_exchange AS from_is_exchange, b.is_exchange AS to_is_exchange ORDER BY f.first_seen_timestamp LIMIT 25",
+   "source": "skills/chain-insights-cypher/references/behaviour-kinds.md"
   },
   {
    "id": "skill-address-risk-1",
