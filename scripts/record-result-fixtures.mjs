@@ -69,6 +69,12 @@ export const TOOLS = [
 export const CASE_KINDS = ['found', 'not_found', 'empty', 'refusal']
 export const SUBNET_SECTION_KINDS = ['section_summary', 'section_wallets', 'section_trades', 'section_sandwiches']
 export const NO_COLUMNS_KIND = 'no_columns'
+/**
+ * The tool's own refusal, as against the SDK's input check of the declared
+ * arguments. Every tool needs one, kept in a `refusal` or a `refusal_own` file,
+ * or an n/a that holds.
+ */
+export const OWN_REFUSAL_KIND = 'refusal_own'
 
 /** The arguments that name a subject a reply can miss. */
 export const SUBJECT_ARGUMENTS = ['address', 'token', 'wallet', 'tx_hash', 'name', 'symbol', 'subnet', 'endpoint', 'deployer']
@@ -81,8 +87,8 @@ const SECTION_WORDS = /section|part|include|summary|wallets|trades|sandwich/i
  */
 export const N_A_REASONS = {
   no_arguments: {
-    kinds: ['not_found', 'empty'],
-    text: 'the tool declares no argument: every call is the same call, so no call can miss a subject or ask for less',
+    kinds: ['not_found', 'empty', OWN_REFUSAL_KIND],
+    text: 'the tool declares no argument: every call is the same call, so no call can miss a subject, ask for less, or be refused by the tool itself',
     holds: (declared) => declared.properties.length === 0,
   },
   no_subject_argument: {
@@ -117,12 +123,21 @@ const KNOWN_COLDKEY = '5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE'
 // Made up, so that nothing on the chain holds them.
 const UNUSED_ADDRESS = `0x${'5eed'.repeat(10)}`
 const UNUSED_TX = `0x${'ab'.repeat(32)}`
+// Mined transactions of the public eval cases (plugin/evals) and of the deployer screen fixture
+// (tests/fixtures/deployer-screen-graph.json), tried in turn for a decode that moves nothing.
+const EMPTY_TX_TRIES = [
+  '0x45bc4c937e1af56bd01968443430968e0b296fbc0e717dd06e9e49f0758854d8',
+  '0x13ddda52775dde9ff1479ed02c891068d4cb4c0d4a3ae966ee09d897c4dad904',
+  '0x40bad2e94e5b0f906b7ebda876f58dcae58116cfaa243eee0f68f7b1f9700426',
+  '0x97f555661706efb480b83b904bb3872023889f5e5e3d68a0460901b8a22b6070',
+  '0x3279adac6d07baa91e240b5b04d99f26ae61ae5d818c1d30219b977a4e93ecb2',
+]
 const BAD_ADDRESS = '0x12'
 const HEAD_QUERY = 'USE chain MATCH (h:Head) RETURN h.behind_money, h.behind_dex, h.behind_transfers'
 const nodeQuery = (address) => `USE topology MATCH (a:Address {address: '${address}'}) RETURN a.address AS address, labels(a) AS roles LIMIT 1`
 const EMPTY_QUERY = `USE topology MATCH (a:Address {address: '${UNUSED_ADDRESS}'})-[f:FLOWED_TO]->(b:Address) RETURN b.address AS address LIMIT 5`
 
-const call = (kind, network, args) => ({ kind, network, args })
+const call = (kind, network, args, extra = {}) => ({ kind, network, args, ...extra })
 const na = (kind, because) => ({ kind, n_a: because })
 /** A case no call can make today, with why: the check lists it as missing. */
 const none = (kind, why) => ({ kind, none: why })
@@ -162,21 +177,25 @@ export const RECORD_PLAN = {
       call('found', EVM, { network: EVM }),
       call('found', TAO, { network: TAO }),
       na('not_found', 'no_subject_argument'),
-      none('empty', 'a served network always has a schema, and a network the server does not serve is refused invalid_network'),
+      // An empty schema exists only as a failed read: the tool then writes what it could not read in
+      // `notes` and returns the document with every list empty (recorded once, on 2026-12-19, under a
+      // rate limit). A network the server does not serve is refused network_not_served.
+      none('empty', 'a served network always has labels; an all-empty document is a read that failed, and an unserved network is refused'),
       call('refusal', EVM, { network: EVM, refresh: 'yes' }),
+      call(OWN_REFUSAL_KIND, null, { network: 'Not A Network!' }),
     ],
   },
   meta_rules: {
     networks: [],
-    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 })],
+    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 }), na(OWN_REFUSAL_KIND, 'no_arguments')],
   },
   meta_help: {
     networks: [],
-    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 })],
+    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 }), na(OWN_REFUSAL_KIND, 'no_arguments')],
   },
   meta_network_capabilities: {
     networks: [],
-    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 })],
+    cases: [call('found', null, {}), na('not_found', 'no_arguments'), na('empty', 'no_arguments'), call('refusal', null, { stray: 1 }), na(OWN_REFUSAL_KIND, 'no_arguments')],
   },
   meta_session_context: {
     networks: [],
@@ -185,6 +204,8 @@ export const RECORD_PLAN = {
       na('not_found', 'no_subject_argument'),
       none('empty', 'the reply is the state of the settings: it holds no list that could be empty'),
       call('refusal', null, { question: 'q'.repeat(2001) }),
+      // Neither a question nor a why: the tool refuses before it reads a setting, and sends nothing.
+      call(OWN_REFUSAL_KIND, null, {}),
     ],
   },
   meta_dex_lookup: {
@@ -212,6 +233,8 @@ export const RECORD_PLAN = {
       call('not_found', EVM, { network: EVM, symbol: 'ZZQQXX' }),
       call('empty', EVM, { network: EVM, symbol: 'USDC', offset: 100000 }),
       call('refusal', EVM, { network: EVM, symbol: 'USDC', offset: -1 }),
+      // A double quote in a symbol: refused before any read.
+      call(OWN_REFUSAL_KIND, EVM, { network: EVM, symbol: 'US"DC' }),
     ],
   },
   aml_address_risk: {
@@ -304,6 +327,8 @@ export const RECORD_PLAN = {
       call('not_found', TAO, { network: TAO, subnet: 'no such subnet name' }),
       call('empty', TAO, { network: TAO, subnet: 'SN90', hours: 1, end_timestamp: 1_746_057_600_000 }),
       call('refusal', TAO, { network: TAO, subnet: 'SN90', hours: 1000 }),
+      // A subnet number past 65535: refused before any read.
+      call(OWN_REFUSAL_KIND, TAO, { network: TAO, subnet: 'SN70000' }),
       ...SUBNET_SECTION_KINDS.map((kind) => na(kind, 'no_section_argument')),
     ],
   },
@@ -329,13 +354,16 @@ export const RECORD_PLAN = {
   dex_decode_transaction: {
     networks: [EVM],
     cases: [
-      none(
-        'found',
-        'a decoded swap makes the tool send dex_candidate_report, a write, and the recording sends none; the public transfer of the fixtures has no source on staging'
-      ),
-      call('not_found', EVM, { network: EVM, tx_hash: UNUSED_TX }),
-      none('empty', 'a found transaction is decoded or reports its outcome; a missing one is not_found'),
+      // The tool sends dex_candidate_report (a write) only for a sale or curve-buy event of the
+      // receipt (dex-transaction.ts `candidates`). The guard reads the transaction's source first,
+      // decodes it with the tool's own decodeDexSource, and calls the tool only when that gives no
+      // candidate and the case's movements: so no call of the recording can write.
+      call('found', EVM, { network: EVM, tx_hash: KNOWN_TRANSFER_TX }, { guard: 'no_dex_report' }),
+      none('not_found', 'the tool answers source_unavailable for a transaction it cannot read, whatever the cause: it has no not-found'),
+      call('empty', EVM, { network: EVM, tx_hash: EMPTY_TX_TRIES[0] }, { guard: 'no_dex_report', tries: EMPTY_TX_TRIES }),
       call('refusal', EVM, { network: EVM, tx_hash: '0x12' }),
+      // No tx_hash: the tool's own check refuses before any read.
+      call(OWN_REFUSAL_KIND, EVM, { network: EVM }),
     ],
   },
 }
@@ -362,7 +390,16 @@ export function entryOfFile(name) {
  */
 export function keeps(kind, outcome, noColumns = false) {
   if (kind === NO_COLUMNS_KIND) return (outcome === 'found' || outcome === 'empty') && noColumns
+  // A refusal file takes either refusal; a refusal_own file only the tool's own.
+  if (kind === 'refusal') return outcome === 'refusal' || outcome === OWN_REFUSAL_KIND
   return outcome === kind
+}
+
+/** The name of a verdict as the check counts it: `refusal` (the SDK), `refusal_own`, `failed_<code>`, or the case. */
+export function outcomeName(verdict) {
+  if (verdict.case === 'failed') return `failed_${verdict.code}`
+  if (verdict.case === 'refusal') return verdict.by === 'sdk' ? 'refusal' : OWN_REFUSAL_KIND
+  return verdict.case
 }
 
 /** Whether an n/a file stands: a known reason, for a kind it covers, that holds on the declared arguments. */
@@ -391,9 +428,12 @@ export function coverageOf(recorded, declaredArguments, plan = RECORD_PLAN, tool
     const served = plan[tool]?.networks ?? []
     const networks = new Set(kept.map((entry) => entry.network).filter((network) => network))
     const count = (kind) => kept.filter((entry) => entry.kind === kind).length
-    const covered = (kind) => count(kind) > 0 || naGood.some((entry) => entry.kind === kind)
+    const ownRefusals = kept.filter((entry) => entry.outcome === OWN_REFUSAL_KIND).length
+    const covered = (kind) =>
+      (kind === OWN_REFUSAL_KIND ? ownRefusals > 0 : count(kind) > 0) || naGood.some((entry) => entry.kind === kind)
     const kinds = [
       ...CASE_KINDS,
+      OWN_REFUSAL_KIND,
       ...(tool === 'trade_subnet_activity' ? SUBNET_SECTION_KINDS : []),
       ...(tool === 'graph_query' ? [NO_COLUMNS_KIND] : []),
     ]
@@ -404,6 +444,7 @@ export function coverageOf(recorded, declaredArguments, plan = RECORD_PLAN, tool
     const parts = [
       `networks=${networks.size}`,
       ...CASE_KINDS.map((kind) => `${kind}=${count(kind)}`),
+      `${OWN_REFUSAL_KIND}=${ownRefusals}`,
       ...(tool === 'trade_subnet_activity'
         ? [`sections=${SUBNET_SECTION_KINDS.filter((kind) => count(kind) > 0).length}`]
         : []),
@@ -425,7 +466,8 @@ export async function loadJudge() {
   const { register } = await import('tsx/esm/api')
   register()
   const { rawOutcome, lacksColumns } = await import(pathToFileURL(join(root, 'src', 'mcp', 'result', 'raw-outcome.ts')).href)
-  return { rawOutcome, lacksColumns }
+  const { decodeDexSource } = await import(pathToFileURL(join(root, 'src', 'mcp', 'dex-transaction.ts')).href)
+  return { rawOutcome, lacksColumns, decodeDexSource }
 }
 
 /** Judges one recorded file: its entry with the outcome of its content. */
@@ -436,7 +478,7 @@ export function judgeFile(tool, name, body, judge) {
   const verdict = judge.rawOutcome(tool, body?.reply)
   return {
     ...entry,
-    outcome: verdict.case === 'failed' ? `failed_${verdict.code}` : verdict.case,
+    outcome: outcomeName(verdict),
     noColumns: tool === 'graph_query' && judge.lacksColumns(body?.reply),
   }
 }
@@ -473,6 +515,39 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 function argumentValue(index) {
   return process.argv[index + 1] ?? ''
+}
+
+/**
+ * The decode a dex_decode_transaction call would make, without the call: the
+ * transaction's source read once with the tool's own query, decoded with the
+ * tool's own decodeDexSource. `ok` only when the decode names no candidate
+ * (so the tool sends no dex_candidate_report) and gives the case's movements.
+ */
+export function dexGuardVerdict(judge, request, source, kind) {
+  let decoded
+  try {
+    decoded = judge.decodeDexSource(request, source)
+  } catch (error) {
+    return { ok: false, why: `the source does not decode: ${error.message}` }
+  }
+  const { result, candidates } = decoded
+  if (candidates.length > 0) return { ok: false, why: `${candidates.length} report candidates: the call would write` }
+  if (result.outcome === 'source_unavailable') return { ok: false, why: 'the decode is source_unavailable' }
+  const moves = result.movements.length + result.swaps.length
+  if (kind === 'found' && moves === 0) return { ok: false, why: 'it moves nothing: not a found' }
+  if (kind === 'empty' && moves > 0) return { ok: false, why: `${moves} movements: not empty` }
+  return { ok: true, why: `no report candidate, ${moves} movements` }
+}
+
+async function dexGuard(client, judge, args, kind) {
+  await sleep(PAUSE_MS)
+  const query = `USE chain MATCH (t:Transaction {tx_id: "${args.tx_hash}"}) RETURN t.dex_source AS source`
+  const answer = await client.callTool({ name: 'graph_query', arguments: { network: args.network, query } }, undefined, { timeout: 300_000 })
+  const verdict = judge.rawOutcome('graph_query', answer)
+  if (verdict.case === 'failed') return { ok: false, stop: STOP_CODES.has(verdict.code), why: `the source read failed: ${verdict.code}` }
+  const rows = answer.structuredContent?.facts?.query?.results ?? []
+  if (rows.length !== 1) return { ok: false, why: `${rows.length} source rows` }
+  return dexGuardVerdict(judge, { network: args.network, tx_hash: args.tx_hash, expected_block_hash: undefined }, rows[0].source, kind)
 }
 
 async function record() {
@@ -536,11 +611,32 @@ async function record() {
           continue
         }
         if (existsSync(file)) continue
+        let args = entry.args
+        if (entry.guard === 'no_dex_report') {
+          args = null
+          for (const tried of entry.tries ?? [entry.args.tx_hash]) {
+            const candidate = { ...entry.args, tx_hash: tried }
+            const guard = await dexGuard(client, judge, candidate, entry.kind)
+            console.log(`guard ${tool} ${entry.kind} ${tried}: ${guard.why}`)
+            if (guard.stop) {
+              process.exitCode = 3
+              return
+            }
+            if (guard.ok) {
+              args = candidate
+              break
+            }
+          }
+          if (args === null) {
+            console.log(`NOT RECORDED ${tool} ${entry.kind}: no transaction passed the guard`)
+            continue
+          }
+        }
         let verdict = null
         let reply = null
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
           await sleep(PAUSE_MS)
-          reply = await client.callTool({ name: tool, arguments: entry.args }, undefined, { timeout: 300_000 })
+          reply = await client.callTool({ name: tool, arguments: args }, undefined, { timeout: 300_000 })
           verdict = judge.rawOutcome(tool, reply)
           if (verdict.case !== 'failed') break
           if (STOP_CODES.has(verdict.code)) {
@@ -555,15 +651,15 @@ async function record() {
           await sleep(wait)
         }
         const noColumns = tool === 'graph_query' && judge.lacksColumns(reply)
-        if (keeps(entry.kind, verdict.case, noColumns)) {
-          const body = { tool, case: entry.kind, network: entry.network, recorded_on: recordedOn, arguments: entry.args, reply }
+        if (keeps(entry.kind, outcomeName(verdict), noColumns)) {
+          const body = { tool, case: entry.kind, network: entry.network, recorded_on: recordedOn, arguments: args, reply }
           writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`)
           console.log(`recorded ${tool} ${entry.kind} ${entry.network ?? ''}: ${verdict.why}`.trim())
         } else {
-          console.log(`NOT RECORDED ${tool} ${entry.kind}: the content is ${verdict.case}${verdict.code ? ` ${verdict.code}` : ''}: ${verdict.why}`)
+          console.log(`NOT RECORDED ${tool} ${entry.kind}: the content is ${outcomeName(verdict)}: ${verdict.why}`)
           if (rejectedDir) {
             mkdirSync(rejectedDir, { recursive: true })
-            writeFileSync(join(rejectedDir, `${tool}.${name}`), `${JSON.stringify({ tool, case: entry.kind, arguments: entry.args, verdict, reply }, null, 2)}\n`)
+            writeFileSync(join(rejectedDir, `${tool}.${name}`), `${JSON.stringify({ tool, case: entry.kind, arguments: args, verdict, reply }, null, 2)}\n`)
           }
         }
       }

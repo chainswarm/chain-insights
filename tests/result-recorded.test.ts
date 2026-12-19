@@ -66,9 +66,12 @@ describe('the recorded raw replies, through the schemas (a smoke check of the fi
     const read = recordings.length
     const fit = [...perTool.values()].reduce((sum, counts) => sum + counts.fitted, 0)
     console.log(`raw_recordings=${read} fitted=${fit} waiting_for_builder=${waiting.length} tools_read=${perTool.size}`)
+    for (const line of waiting) console.log(`not fitted: ${line}`)
     expect(perTool.size).toBe(INVESTIGATION_TOOLS.length)
     expect(fitRefused).toEqual([])
     expect(refused).toEqual([])
+    // Only a reply whose body the wave-2 builder alone can make stays unfitted.
+    expect(waiting.filter((line) => !line.includes('a not-found text'))).toEqual([])
   })
 
   it('reads no recording whose content is a rate limit', () => {
@@ -185,5 +188,25 @@ describe('the subnet sections', () => {
     const { wallets: _wallets, ...withoutWallets } = rec.reply.structuredContent as Json
     const result = fitRecording({ ...rec, reply: { ...rec.reply, structuredContent: withoutWallets } })
     expect(result).toEqual({ ok: false, why: expect.stringContaining('section wallets') })
+  })
+})
+
+describe('real shapes the schemas did not name: the window days and the matched registry entry', () => {
+  it('keeps window.days of the counterparty read in detail; the strict window refuses it', () => {
+    const reply = fitted('aml_top_counterparties/found.bittensor.json')
+    const body = reply.body as Json
+    expect((body.detail as Json).window_days).toBe(7)
+    expect(checkReply('aml_top_counterparties', reply)).toEqual({ ok: true })
+    expect(accepts('aml_top_counterparties', withBody(reply, (b) => ({ ...b, window: { ...(b.window as Json), days: 7 } })))).toBe(false)
+  })
+
+  it('says matched true and keeps the matched entry in detail; an object in matched is refused', () => {
+    const reply = fitted('meta_dex_lookup/found.robinhood.json')
+    const body = reply.body as Json
+    expect(body.matched).toBe(true)
+    expect((body.detail as Json).match).toMatchObject({ dex: 'aero' })
+    expect(checkReply('meta_dex_lookup', reply)).toEqual({ ok: true })
+    expect(accepts('meta_dex_lookup', withBody(reply, (b) => ({ ...b, matched: (b.detail as Json).match })))).toBe(false)
+    expect(fitted('meta_dex_lookup/not_found.robinhood.json')).toMatchObject({ found: false, body: { matched: false } })
   })
 })

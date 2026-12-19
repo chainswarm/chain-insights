@@ -67,6 +67,18 @@ describe('readToolText: each text to its code, whatever wraps it', () => {
     expect(CATCH_ALL).not.toContain(reading.pattern)
   })
 
+  it('reads 429 as a rate limit only as an HTTP status, never as a bare number', () => {
+    expect(codeOf('The smart money read failed: the head is 429 blocks behind')).toBe('upstream_failed')
+    expect(codeOf('MCP call failed: Streamable HTTP error: Error POSTing to endpoint (HTTP 429): slow down')).toBe('rate_limited')
+    expect(codeOf('MCP call failed: status 429')).toBe('rate_limited')
+  })
+
+  it('reads the SDK input check as the caller\'s argument only when it is the outer text, never inside a read of cia', () => {
+    const inner = readToolText('The address risk read failed: MCP call failed: MCP error -32602: Invalid params')
+    expect(inner).toMatchObject({ kind: 'error', pattern: 'inner_invalid_params', detail: { code: 'upstream_failed', rule: 'address_risk', class: 'failed' } })
+    expect(codeOf('MCP error -32602: Input validation error: Invalid arguments for tool meta_rules: Unrecognized key: "stray"')).toBe('invalid_argument')
+  })
+
   it('gives the wait the server asks for in the fix of a rate limit', () => {
     const reading = readToolText(RATE_TEXT)
     expect(reading.kind === 'error' && reading.detail.fix).toBe('Wait 54 seconds, then send the same request once.')

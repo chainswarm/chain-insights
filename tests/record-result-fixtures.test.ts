@@ -15,6 +15,7 @@ import {
   MAX_WAIT_MS,
   NO_COLUMNS_KIND,
   N_A_REASONS,
+  OWN_REFUSAL_KIND,
   PAUSE_MS,
   RAW_DIR,
   RECORD_PLAN,
@@ -22,10 +23,12 @@ import {
   SUBNET_SECTION_KINDS,
   TOOLS,
   coverageOf,
+  dexGuardVerdict,
   entryOfFile,
   fileNameOf,
   keeps,
   naHolds,
+  outcomeName,
   readDeclaredArguments,
   readRecorded,
   retryWaitMs,
@@ -41,19 +44,28 @@ const root = join(import.meta.dirname, '..')
 const judge = { rawOutcome, lacksColumns }
 const declared = readDeclaredArguments(join(root, RAW_DIR)) as Declared
 
-/** What the plan would record if every call answered its case. */
+/**
+ * What the plan would record if every call answered its case. A `refusal`
+ * call is the SDK's check where the plan also holds a `refusal_own`, and the
+ * tool's own refusal otherwise.
+ */
 function plannedRecordings(): Record<string, Entry[]> {
   return Object.fromEntries(
-    TOOLS.map((tool) => [
-      tool,
-      plan[tool]!.cases
-        .filter((entry) => !('none' in entry))
-        .map((entry) =>
-          'n_a' in entry
-            ? { kind: entry.kind, n_a: entry.n_a }
-            : { kind: entry.kind, network: entry.network ?? null, outcome: entry.kind === NO_COLUMNS_KIND ? 'found' : entry.kind, noColumns: true }
-        ),
-    ])
+    TOOLS.map((tool) => {
+      const ownPlanned = plan[tool]!.cases.some((entry) => entry.kind === OWN_REFUSAL_KIND)
+      const outcomeOf = (kind: string): string =>
+        kind === NO_COLUMNS_KIND ? 'found' : kind === 'refusal' && !ownPlanned ? OWN_REFUSAL_KIND : kind
+      return [
+        tool,
+        plan[tool]!.cases
+          .filter((entry) => !('none' in entry))
+          .map((entry) =>
+            'n_a' in entry
+              ? { kind: entry.kind, n_a: entry.n_a }
+              : { kind: entry.kind, network: entry.network ?? null, outcome: outcomeOf(entry.kind), noColumns: true }
+          ),
+      ]
+    })
   )
 }
 
@@ -90,14 +102,51 @@ describe('record-result-fixtures: a reply counts only for the case its content i
     for (const kind of [...CASE_KINDS, NO_COLUMNS_KIND]) {
       for (const reply of [RATE_REPLY, timeout, spent, behind]) {
         const verdict = rawOutcome('aml_address_risk', reply)
-        expect(keeps(kind, verdict.case === 'failed' ? `failed_${verdict.code}` : verdict.case)).toBe(false)
+        expect(keeps(kind, outcomeName(verdict))).toBe(false)
       }
     }
   })
 
-  it('fails a success reply that quotes the rate limit in a part', () => {
+  it('fails a success reply that quotes the rate limit where cia writes what it could not read, never for a row', () => {
     const reply = { structuredContent: { matched: { dex: 'aero' }, notes: ['graph reads failed: too many requests from this address'] }, isError: false }
     expect(rawOutcome('meta_dex_lookup', reply)).toMatchObject({ case: 'failed', code: 'rate_limited' })
+    const notRead = { structuredContent: { found: true, not_read: [{ part: 'x', code: 'not_served', reason: 'too many requests' }] }, isError: false }
+    expect(rawOutcome('aml_address_risk', notRead)).toMatchObject({ case: 'failed', code: 'rate_limited' })
+    const row = { structuredContent: { rows: [{ token_name: 'Too Many Requests Coin' }] }, isError: false }
+    expect(rawOutcome('trade_smart_flow', row).case).toBe('found')
+  })
+
+  it('tells the SDK input check from the tool\'s own refusal', () => {
+    const sdk = { content: [{ type: 'text', text: 'MCP error -32602: Input validation error: Invalid arguments for tool meta_rules: Unrecognized key: "stray"' }], isError: true }
+    const own = { content: [{ type: 'text', text: 'invalid_symbol: a symbol holds no double quote, backslash or control character.' }], isError: true }
+    expect(outcomeName(rawOutcome('meta_rules', sdk))).toBe('refusal')
+    expect(outcomeName(rawOutcome('meta_token_lookup', own))).toBe(OWN_REFUSAL_KIND)
+    expect(keeps('refusal', 'refusal')).toBe(true)
+    expect(keeps('refusal', OWN_REFUSAL_KIND)).toBe(true)
+    expect(keeps(OWN_REFUSAL_KIND, 'refusal')).toBe(false)
+    expect(keeps(OWN_REFUSAL_KIND, OWN_REFUSAL_KIND)).toBe(true)
+  })
+
+  it('never counts a decode of source_unavailable for any case: it is a failed inner read', () => {
+    const unavailable = { structuredContent: { outcome: 'source_unavailable', movements: [], swaps: [] }, isError: false }
+    const verdict = rawOutcome('dex_decode_transaction', unavailable)
+    expect(verdict).toMatchObject({ case: 'failed', code: 'upstream_failed' })
+    for (const kind of [...CASE_KINDS, OWN_REFUSAL_KIND]) expect(keeps(kind, outcomeName(verdict))).toBe(false)
+  })
+
+  it('lets the decoder be called only when its own decode of the source names no report candidate', () => {
+    const decodeOf = (result: Record<string, unknown>, candidates: unknown[]) => ({ decodeDexSource: () => ({ result, candidates }) })
+    const moved = { outcome: 'no_matching_decoder', movements: [{ asset: 'native' }], swaps: [] }
+    const still = { outcome: 'no_matching_decoder', movements: [], swaps: [] }
+    const request = { network: 'robinhood', tx_hash: '0x', expected_block_hash: undefined }
+    expect(dexGuardVerdict(decodeOf(moved, []), request, {}, 'found').ok).toBe(true)
+    expect(dexGuardVerdict(decodeOf(moved, [{ contract: '0x' }]), request, {}, 'found')).toMatchObject({ ok: false, why: expect.stringContaining('write') })
+    expect(dexGuardVerdict(decodeOf(still, []), request, {}, 'found').ok).toBe(false)
+    expect(dexGuardVerdict(decodeOf(still, []), request, {}, 'empty').ok).toBe(true)
+    expect(dexGuardVerdict(decodeOf(moved, []), request, {}, 'empty').ok).toBe(false)
+    expect(dexGuardVerdict(decodeOf({ ...still, outcome: 'source_unavailable' }, []), request, {}, 'empty').ok).toBe(false)
+    const broken = { decodeDexSource: () => { throw new Error('Source pin mismatch') } }
+    expect(dexGuardVerdict(broken, request, {}, 'found').ok).toBe(false)
   })
 
   it('counts a refusal only when the tool refused the arguments, and a normal reply never as a refusal', () => {
@@ -114,7 +163,8 @@ describe('record-result-fixtures: a reply counts only for the case its content i
     expect(rawOutcome('graph_query', sc({ facts: { query: { results: [] } } })).case).toBe('empty')
     expect(rawOutcome('meta_token_lookup', sc({ candidates: [], match_count: 0 })).case).toBe('not_found')
     expect(rawOutcome('meta_token_lookup', sc({ candidates: [], match_count: null, offset: 100000 })).case).toBe('empty')
-    expect(rawOutcome('dex_decode_transaction', sc({ outcome: 'source_unavailable', movements: [], swaps: [] })).case).toBe('not_found')
+    expect(rawOutcome('dex_decode_transaction', sc({ outcome: 'no_matching_decoder', movements: [{}], swaps: [] })).case).toBe('found')
+    expect(rawOutcome('dex_decode_transaction', sc({ outcome: 'no_matching_decoder', movements: [], swaps: [] })).case).toBe('empty')
     expect(rawOutcome('trade_volume_origin', sc({ token: null })).case).toBe('not_found')
     const noSubnet = { content: [{ type: 'text', text: 'No active registration matched. Check the subnet number or spelling.' }], isError: true }
     expect(rawOutcome('trade_subnet_activity', noSubnet).case).toBe('not_found')
@@ -153,6 +203,8 @@ describe('record-result-fixtures: the coverage rule', () => {
     expect(naHolds('aml_address_risk', 'not_found', 'no_subject_argument', declared)).toBe(false)
     expect(naHolds('aml_address_risk', 'empty', 'no_arguments', declared)).toBe(false)
     expect(naHolds('meta_rules', 'refusal', 'no_arguments', declared)).toBe(false)
+    expect(naHolds('meta_rules', OWN_REFUSAL_KIND, 'no_arguments', declared)).toBe(true)
+    expect(naHolds('meta_token_lookup', OWN_REFUSAL_KIND, 'no_arguments', declared)).toBe(false)
     expect(naHolds('meta_rules', 'empty', 'it never happens', declared)).toBe(false)
     expect(naHolds('trade_subnet_activity', 'section_wallets', 'no_section_argument', { trade_subnet_activity: { properties: ['network', 'subnet', 'parts'] } })).toBe(false)
     const recorded = plannedRecordings()
@@ -166,6 +218,14 @@ describe('record-result-fixtures: the coverage rule', () => {
     expect(declared.trade_subnet_activity!.properties).toEqual(['network', 'subnet', 'hours', 'end_timestamp'])
     for (const kind of SUBNET_SECTION_KINDS) expect(naHolds('trade_subnet_activity', kind, 'no_section_argument', declared)).toBe(true)
     expect(Object.keys(N_A_REASONS).sort()).toEqual(['no_arguments', 'no_section_argument', 'no_subject_argument'])
+  })
+
+  it('marks a tool incomplete when its only refusal is the SDK input check', () => {
+    const recorded = plannedRecordings()
+    recorded.meta_token_lookup = recorded.meta_token_lookup!.filter((entry) => entry.kind !== OWN_REFUSAL_KIND)
+    const line = coverageOf(recorded, declared).lines.find((item) => item.startsWith('meta_token_lookup '))
+    expect(line).toContain('refusal=1 refusal_own=0')
+    expect(line).toContain('missing=refusal_own')
   })
 
   it('marks a tool incomplete when a network it serves has no kept reply', () => {
@@ -185,7 +245,7 @@ describe('record-result-fixtures: the coverage rule', () => {
     const { lines } = coverageOf(plannedRecordings(), declared)
     expect(lines).toHaveLength(24)
     expect(lines.find((line) => line.startsWith('meta_token_lookup '))).toBe(
-      'meta_token_lookup networks=1 found=1 not_found=1 empty=1 refusal=1 n_a=0'
+      'meta_token_lookup networks=1 found=1 not_found=1 empty=1 refusal=1 refusal_own=1 n_a=0'
     )
   })
 

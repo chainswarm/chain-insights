@@ -1,0 +1,16 @@
+{
+  "tool": "meta_session_context",
+  "case": "refusal_own",
+  "network": null,
+  "recorded_on": "2026-12-19",
+  "arguments": {},
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Give question or why."
+      }
+    ],
+    "isError": true
+  }
+}

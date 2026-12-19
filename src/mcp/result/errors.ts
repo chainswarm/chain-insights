@@ -127,6 +127,11 @@ interface Peeled {
   readonly read: string | null
   /** The JSON-RPC error code an SDK wrapper names: -32602, -32001. */
   readonly rpc: number | null
+  /**
+   * True when the SDK code stands inside a wrapper of one of cia's own reads:
+   * then it answers cia's inner call, not the arguments the caller sent.
+   */
+  readonly rpcInsideRead: boolean
 }
 
 function ruleWord(words: string): string {
@@ -137,17 +142,23 @@ function peel(text: string): Peeled {
   let cause = text.trim()
   let read: string | null = null
   let rpc: number | null = null
+  let readWrapped = false
+  let rpcInsideRead = false
   for (let step = 0; step < 8; step += 1) {
     const wrapped = READ_WRAPPER.exec(cause)
     if (wrapped) {
       const name = wrapped.slice(1).find((part) => part !== undefined) ?? ''
       read ??= ruleWord(name)
+      readWrapped = true
       cause = cause.slice(wrapped[0].length).trim()
       continue
     }
     const sdk = JSON_RPC_WRAPPER.exec(cause)
     if (sdk) {
-      rpc ??= Number(sdk[1])
+      if (rpc === null) {
+        rpc = Number(sdk[1])
+        rpcInsideRead = readWrapped
+      }
       cause = cause.slice(sdk[0].length).trim()
       continue
     }
@@ -164,7 +175,7 @@ function peel(text: string): Peeled {
     }
     break
   }
-  return { cause, read, rpc }
+  return { cause, read, rpc, rpcInsideRead }
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +192,7 @@ export type TextReading =
  */
 export const TEXT_PATTERNS = [
   'sdk_invalid_params',
+  'inner_invalid_params',
   'missing_argument',
   'network_prefix',
   'server_code',
@@ -193,7 +205,7 @@ export const TEXT_PATTERNS = [
   'payment_required',
   'graph_unreachable',
   'argument_conflict',
-  'subnet_argument',
+  'argument_text',
   'network_not_live',
   'not_found',
   'capabilities_unread',
@@ -213,7 +225,8 @@ const NETWORK_PREFIXES = new Set(['invalid_network', 'invalid_remote_network', '
 const LEADING_CODE = /^([a-z][a-z0-9_]*): ?(.*)$/s
 const SERVER_CODE_INSIDE = new RegExp(`\\b(${Object.keys(SERVER_REFUSAL_CODES).join('|')})\\b`)
 
-const RATE_WORDS = /too many requests|rate.?limit|\b429\b|is limiting requests/i
+/** The server's rate-limit phrases, and 429 only as an HTTP status: never a bare number. */
+const RATE_WORDS = /too many requests|rate.?limit|is limiting requests|(?:HTTP|status|code)\W{0,3}429\b|\b429 Too Many/i
 const RETRY_AFTER = /(?:retry after|wait) (\d+) seconds?/i
 const TIMEOUT_WORDS = /timed out|aborted due to timeout|\btimeout\b/i
 /** The words of a transport failure (src/mcp/transport-error.ts) and of a proxy with no graph. */
@@ -223,12 +236,18 @@ const UNREACHABLE_WORDS =
 /** An argument conflict a tool refuses (dex-tool.ts, exchange-tool.ts). */
 const ARGUMENT_CONFLICTS: ReadonlyArray<readonly [RegExp, string]> = [[/Give a name or an address, not both\./, 'name_or_address']]
 
-/** The argument texts of trade_subnet_activity (subnet-activity.ts). */
-const SUBNET_ARGUMENTS: ReadonlyArray<readonly [RegExp, string]> = [
+/**
+ * Argument texts in words: trade_subnet_activity (subnet-activity.ts), meta_session_context
+ * (session-context.ts), dex_decode_transaction (dex-transaction.ts `pin`).
+ */
+const ARGUMENT_TEXTS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Use an end_timestamp in epoch milliseconds/, 'end_timestamp'],
   [/Use a subnet number between/, 'subnet'],
   [/Several active subnets match/, 'subnet'],
   [/Subnet discovery reached its limit/, 'subnet'],
+  [/Give question or why/, 'question'],
+  [/Supply network and tx_hash/, 'tx_hash'],
+  [/Use one transaction or its original pinned FlowGap next_read/, 'next_read'],
 ]
 
 /** A text that says the subject is not there: no error. */
@@ -242,7 +261,7 @@ const UPSTREAM_TEXTS: ReadonlyArray<readonly [RegExp, TextPattern, string]> = [
   [/the [a-z_]+ read (?:is missing from the batch answer|did not answer)/, 'batch_member', 'batch_member'],
   [/the chain head gave no height and time/, 'head_unread', 'head'],
   [/The token lookup did not settle on a contract/, 'token_unsettled', 'token_lookup'],
-  [/Could not send session context/, 'session_unsent', 'session_context'],
+  [/Could not send session context|Session context sharing is disabled/, 'session_unsent', 'session_context'],
 ]
 
 function error(detail: ErrorDetail, pattern: TextPattern): TextReading {
@@ -266,8 +285,9 @@ function rateFix(text: string): string {
  * wherever it stands. Pure.
  */
 export function readToolText(text: string): TextReading {
-  const { cause, read, rpc } = peel(text)
+  const { cause, read, rpc, rpcInsideRead } = peel(text)
 
+  if (rpc === -32602 && rpcInsideRead) return error(detailOf('upstream_failed', read ?? '', cause), 'inner_invalid_params')
   if (rpc === -32602) return error(detailOf('invalid_argument', sdkArgument(cause), cause), 'sdk_invalid_params')
 
   const missing = /^Missing required argument: ([A-Za-z0-9_]+)/.exec(cause)
@@ -306,8 +326,8 @@ export function readToolText(text: string): TextReading {
   for (const [words, rule] of ARGUMENT_CONFLICTS) {
     if (words.test(cause)) return error(detailOf('invalid_argument', rule, cause), 'argument_conflict')
   }
-  for (const [words, rule] of SUBNET_ARGUMENTS) {
-    if (words.test(cause)) return error(detailOf('invalid_argument', rule, cause), 'subnet_argument')
+  for (const [words, rule] of ARGUMENT_TEXTS) {
+    if (words.test(cause)) return error(detailOf('invalid_argument', rule, cause), 'argument_text')
   }
   if (/Check the live networks with meta_network_capabilities/.test(cause)) {
     return error(detailOf('invalid_network', 'network', cause), 'network_not_live')

@@ -1,0 +1,18 @@
+{
+  "tool": "meta_schema",
+  "case": "refusal_own",
+  "network": null,
+  "recorded_on": "2026-12-19",
+  "arguments": {
+    "network": "Not A Network!"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "invalid_network: \"Not A Network!\" is not a network identifier. Pass the identifier of a served network, for example robinhood."
+      }
+    ],
+    "isError": true
+  }
+}

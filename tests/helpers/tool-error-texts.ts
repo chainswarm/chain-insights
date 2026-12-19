@@ -146,11 +146,15 @@ function toolFiles(): string[] {
     .sort()
 }
 
-const LITERAL_SITES: ReadonlyArray<{ readonly site: RegExp; readonly files?: (name: string) => boolean }> = [
+const LITERAL_SITES: ReadonlyArray<{ readonly site: RegExp; readonly files?: (name: string) => boolean; readonly scope?: string }> = [
   { site: /\berror:\s*/g },
   { site: /\bfailure:\s*/g },
   { site: /new (?:DexRegistryError|GraphSchemaError)\(\s*/g },
-  { site: /throw new Error\(\s*/g, files: (name) => name === 'subnet-activity.ts' },
+  // A throw becomes the reply's text where the tool lets it out: the subnet read, the
+  // session tool, and the argument check of the decoder (`pin`; its other throws are
+  // caught and become source_unavailable).
+  { site: /throw new Error\(\s*/g, files: (name) => ['subnet-activity.ts', 'session-context.ts'].includes(name) },
+  { site: /throw new Error\(\s*/g, files: (name) => name === 'dex-transaction.ts', scope: 'function pin(' },
   { site: /\b[A-Z_]+_TEXT\s*=\s*/g, files: (name) => name === 'flows.ts' },
 ]
 
@@ -182,10 +186,14 @@ export function sourceErrorTexts(): { texts: SourceText[]; expressions: SourceEx
         }
       }
     }
-    for (const { site, files } of LITERAL_SITES) {
+    for (const { site, files, scope } of LITERAL_SITES) {
       if (files && !files(name)) continue
-      for (const match of source.matchAll(site)) {
+      const from = scope === undefined ? 0 : source.indexOf(scope)
+      const to = scope === undefined ? source.length : source.indexOf('\n}\n', from)
+      if (from < 0 || to < 0) throw new Error(`${file}: no ${scope ?? 'scope'}`)
+      for (const match of source.slice(0, to).matchAll(site)) {
         const index = match.index ?? 0
+        if (index < from) continue
         const literal = literalAt(source, index + match[0].length)
         if (literal) texts.push({ file, line: lineOf(source, index), text: literal.text, raw: literal.raw })
       }

@@ -20,8 +20,12 @@ import { errorFromServer, readToolText } from './errors.js'
 export const CASE_KINDS = ['found', 'not_found', 'empty', 'refusal'] as const
 export type CaseKind = (typeof CASE_KINDS)[number]
 
+/** Who refused: the SDK's input check of the declared arguments, or the tool (or the server behind it). */
+export type RefusedBy = 'sdk' | 'tool'
+
 export type RawOutcome =
-  | { readonly case: CaseKind; readonly why: string }
+  | { readonly case: 'refusal'; readonly by: RefusedBy; readonly why: string }
+  | { readonly case: Exclude<CaseKind, 'refusal'>; readonly why: string }
   | { readonly case: 'failed'; readonly code: string; readonly why: string }
 
 /** A refusal for money is no refusal of the call's arguments: the call was never judged. */
@@ -75,21 +79,21 @@ function errorOutcome(structured: Json | null, text: string): RawOutcome {
   if (fromServer === null) {
     const reading = readToolText(text)
     if (reading.kind === 'not_found') return { case: 'not_found', why: `the text says the subject is not there (${reading.pattern})` }
-    return verdictOfDetail(reading.detail.code, reading.detail.class, reading.pattern)
+    return verdictOfDetail(reading.detail.code, reading.detail.class, reading.pattern, reading.pattern === 'sdk_invalid_params' ? 'sdk' : 'tool')
   }
-  return verdictOfDetail(fromServer.code, fromServer.class, 'server object')
+  return verdictOfDetail(fromServer.code, fromServer.class, 'server object', 'tool')
 }
 
-function verdictOfDetail(code: string, errorClass: string, source: string): RawOutcome {
+function verdictOfDetail(code: string, errorClass: string, source: string, by: RefusedBy): RawOutcome {
   if (PAYMENT_CODES.has(code)) return failed(code, `a payment refusal (${source}): the call was never judged`)
   if (STATE_CODES.has(code)) return failed(code, `a refusal for the graph's state (${source}), not for the call`)
-  if (errorClass === 'refused') return { case: 'refusal', why: `${code}, class refused (${source})` }
+  if (errorClass === 'refused') return { case: 'refusal', by, why: `${code}, class refused (${source})` }
   return failed(code, `${code}, class ${errorClass} (${source})`)
 }
 
 type Content = (structured: Json, text: string) => RawOutcome
 
-const outcome = (kind: CaseKind, why: string): RawOutcome => ({ case: kind, why })
+const outcome = (kind: Exclude<CaseKind, 'refusal'>, why: string): RawOutcome => ({ case: kind, why })
 const byCount = (count: number, what: string): RawOutcome =>
   count > 0 ? outcome('found', `${count} ${what}`) : outcome('empty', `no ${what}`)
 const byFound = (structured: Json): RawOutcome =>
@@ -114,7 +118,7 @@ function graphQueryBatch(structured: Json): RawOutcome {
   if (unanswered.length === 0) return byCount(members.reduce((sum, member) => sum + size(member.results), 0), 'rows in its members')
   const verdicts = unanswered.map((member) => errorOutcome(member, typeof member.error === 'string' ? member.error : ''))
   const notRefused = verdicts.find((verdict) => verdict.case !== 'refusal')
-  if (notRefused === undefined) return outcome('refusal', `every unanswered member is refused: ${verdicts[0]?.why ?? ''}`)
+  if (notRefused === undefined) return { case: 'refusal', by: 'tool', why: `every unanswered member is refused: ${verdicts[0]?.why ?? ''}` }
   return notRefused.case === 'failed' ? notRefused : failed('output_invalid', `a member: ${notRefused.why}`)
 }
 
@@ -159,8 +163,13 @@ function subnetActivity(structured: Json): RawOutcome {
   return byCount(parts + (isRecord(structured.summary) ? 1 : 0), 'section entries')
 }
 
+/**
+ * `source_unavailable` is any failure of the decoder's inner read (a rate
+ * limit, a timeout, a dead endpoint, no source) and also an admitted event
+ * with no trace: never a not-found, never any case.
+ */
 function decoded(structured: Json): RawOutcome {
-  if (structured.outcome === 'source_unavailable') return outcome('not_found', 'outcome source_unavailable')
+  if (structured.outcome === 'source_unavailable') return failed('upstream_failed', 'outcome source_unavailable: the inner read failed, cause unknown')
   return byCount(size(structured.movements) + size(structured.swaps), 'movements and swaps')
 }
 
@@ -199,6 +208,9 @@ const CONTENT: Record<InvestigationTool, Content> = {
 /** The words of the server's rate limit, wherever a part of a reply quotes it. */
 const RATE_LIMIT_QUOTE = /too many requests|is limiting requests/i
 
+/** The parts of a success reply where cia writes what it could not read: never its rows. */
+const FAILURE_PARTS = ['not_read', 'notes', 'hint'] as const
+
 /** The first text inside a value that quotes the rate limit, or null. */
 function rateLimitQuote(value: unknown, depth = 0): string | null {
   if (typeof value === 'string') return RATE_LIMIT_QUOTE.test(value) ? value : null
@@ -222,7 +234,7 @@ export function rawOutcome(tool: InvestigationTool, reply: unknown): RawOutcome 
   if (reply.isError === true) return errorOutcome(structured, text)
   const textTool = tool === 'meta_rules' || tool === 'meta_help'
   if (structured === null && !textTool) return failed('output_invalid', 'the reply holds no structured content')
-  if (rateLimitQuote(structured) !== null) return failed('rate_limited', 'a part of the reply was cut by the rate limit')
+  if (FAILURE_PARTS.some((part) => rateLimitQuote(structured?.[part]) !== null)) return failed('rate_limited', 'a part of the reply was cut by the rate limit')
   return CONTENT[tool](structured ?? {}, text)
 }
 

@@ -463,6 +463,235 @@ function fitSubnetActivity(rec: RawRecording, raw: Json): Json {
 }
 
 // ---------------------------------------------------------------------------
+// the rest of the 23
+
+function foundOf(raw: Json, where: string): boolean {
+  if (typeof raw.found !== 'boolean') throw new FitRefused(`${where}: no found flag`)
+  return raw.found
+}
+
+function riskWordOf(where: string, risk: Json): Json {
+  const setBy = text(risk.set_by)
+  if (setBy === null) throw new FitRefused(`${where}: a risk with no set_by`)
+  return { scale: 'risk', ...readRiskWord(risk.word), set_by: setBy }
+}
+
+function reasonsOf(where: string, raw: unknown): Json[] {
+  return records(raw).map((reason) => {
+    const plain = text(reason.plain)
+    if (plain === null) throw new FitRefused(`${where}: a reason with no plain text`)
+    return { plain, ...readStanding(reason.standing), code: text(reason.word) }
+  })
+}
+
+/** design.md row 12. */
+function fitTokenRisk(rec: RawRecording, raw: Json): Json {
+  const detailKeys = [
+    'asked_as', 'contract', 'deployer', 'deployment', 'exchange_ends', 'factory', 'founder', 'gas_wallets', 'holders',
+    'model', 'pool_tokens', 'pools', 'pools_found', 'token',
+  ]
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'address', 'found', 'risk', 'exposure', 'not_read', 'pools_truncated', 'parties_truncated', 'hint', ...detailKeys])
+  const risk = isJson(raw.risk) ? raw.risk : {}
+  onlyKeys(`${rec.file} risk`, risk, ['word', 'set_by', 'score', 'raised_by', 'raised_by_address', 'own'])
+  const own = isJson(risk.own) ? risk.own : {}
+  const address = text(raw.address)
+  if (address === null) throw new FitRefused(`${rec.file}: no address`)
+  const cut = (flag: unknown, part: string): Json[] => (flag === true ? [{ part, code: 'cut', reason: `The ${part} list was cut.` }] : [])
+  const { word: _word, set_by: _setBy, ...riskRest } = risk
+  return core('aml_token_risk', {
+    network: networkOf('aml_token_risk', raw, rec.arguments),
+    found: foundOf(raw, rec.file),
+    through_block: null,
+    not_read: [...notReadOf(rec.file, raw.not_read), ...cut(raw.pools_truncated, 'pools'), ...cut(raw.parties_truncated, 'parties')],
+    page: page(0, null, false),
+    hint: text(raw.hint),
+    body: {
+      subject: { kind: 'token', id: address },
+      word: riskWordOf(rec.file, risk),
+      reasons: reasonsOf(rec.file, own.reasons),
+      exposure: isJson(raw.exposure) ? raw.exposure : null,
+      detail: { ...pick(raw, detailKeys), risk: riskRest },
+    },
+  })
+}
+
+/** design.md row 13. */
+function fitTransactionRisk(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['me', 'direction', 'side_checked', 'movements', 'parties', 'touches', 'source_of_funds', 'reads', 'transaction']
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'found', 'risk', 'not_read', 'movements_truncated', 'hint', ...detailKeys])
+  const risk = isJson(raw.risk) ? raw.risk : {}
+  onlyKeys(`${rec.file} risk`, risk, ['word', 'set_by', 'raised_by', 'raised_by_role', 'reasons'])
+  const transaction = isJson(raw.transaction) ? raw.transaction : {}
+  const id = text(transaction.tx_hash) ?? text(rec.arguments.tx_hash)
+  if (id === null) throw new FitRefused(`${rec.file}: no transaction id`)
+  const { word: _word, set_by: _setBy, reasons: _reasons, ...riskRest } = risk
+  return core('aml_transaction_risk', {
+    network: networkOf('aml_transaction_risk', raw, rec.arguments),
+    found: foundOf(raw, rec.file),
+    through_block: null,
+    not_read: [
+      ...notReadOf(rec.file, raw.not_read),
+      ...(raw.movements_truncated === true ? [{ part: 'movements', code: 'cut', reason: 'The movement list was cut.' }] : []),
+    ],
+    page: page(0, null, false),
+    hint: text(raw.hint),
+    body: {
+      subject: { kind: 'transaction', id },
+      word: riskWordOf(rec.file, risk),
+      reasons: reasonsOf(rec.file, risk.reasons),
+      exposure: null,
+      detail: { ...pick(raw, detailKeys), risk: riskRest },
+    },
+  })
+}
+
+/** design.md rows 17 and 18. */
+function fitSmartMoney(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['token', 'style', 'rule']
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'day', 'rows', ...detailKeys])
+  const day = dayOf(raw.day)
+  const rows = records(raw.rows)
+  return core(rec.tool, {
+    network: networkOf(rec.tool, raw, rec.arguments),
+    found: null,
+    through_block: null,
+    not_read: [],
+    page: page(rows.length, rows.length, false),
+    body: {
+      window: day === null ? null : { from_day: day, to_day: day, from_block: null, to_block: null },
+      rows,
+      sums: {},
+      sections: [],
+      detail: pick(raw, detailKeys),
+    },
+  })
+}
+
+/** design.md row 21; the window's `days` goes to detail (TradeWindow holds days and blocks only). */
+function fitTopCounterparties(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['address', 'side']
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'window', 'counterparties', 'candidates_read', 'complete', 'hint', ...detailKeys])
+  const window = isJson(raw.window) ? raw.window : {}
+  onlyKeys(`${rec.file} window`, window, ['from_day', 'to_day', 'days'])
+  const rows = records(raw.counterparties)
+  return core('aml_top_counterparties', {
+    network: networkOf('aml_top_counterparties', raw, rec.arguments),
+    found: null,
+    through_block: null,
+    not_read: [],
+    page: page(rows.length, null, raw.complete === false),
+    hint: text(raw.hint),
+    body: {
+      window: { from_day: dayOf(window.from_day), to_day: dayOf(window.to_day), from_block: null, to_block: null },
+      rows,
+      sums: { candidates_read: readCount(raw.candidates_read) },
+      sections: [],
+      detail: { ...pick(raw, detailKeys), window_days: readCount(window.days) },
+    },
+  })
+}
+
+/** design.md row 22; the window's start height is its from_block, its day count and start time go to detail. */
+function fitBridgeTopWallets(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['direction', 'picked', 'endpoints']
+  onlyKeys(rec.file, raw, ['schema', 'tool', 'network', 'window', 'wallets', 'rows_read', 'complete', 'hint', ...detailKeys])
+  const window = isJson(raw.window) ? raw.window : {}
+  onlyKeys(`${rec.file} window`, window, ['from_day', 'to_day', 'days', 'from_height', 'from_about_utc'])
+  const rows = records(raw.wallets)
+  return core('aml_bridge_top_wallets', {
+    network: networkOf('aml_bridge_top_wallets', raw, rec.arguments),
+    found: null,
+    through_block: null,
+    not_read: [],
+    page: page(rows.length, null, raw.complete === false),
+    hint: text(raw.hint),
+    body: {
+      window: { from_day: dayOf(window.from_day), to_day: dayOf(window.to_day), from_block: readCount(window.from_height), to_block: null },
+      rows,
+      sums: { rows_read: readCount(raw.rows_read) },
+      sections: [],
+      detail: { ...pick(raw, detailKeys), window: pick(window, ['days', 'from_about_utc']) },
+    },
+  })
+}
+
+/** design.md row 3: the layers are the candidates, one per layer. */
+function fitSchema(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['swap_links', 'address_card', 'notes', 'billed_units']
+  onlyKeys(rec.file, raw, ['schema', 'network', 'built_at', 'source', 'cached', 'layers', ...detailKeys])
+  const layers = isJson(raw.layers) ? Object.entries(raw.layers).filter(([, layer]) => isJson(layer)) : []
+  const candidates = layers.map(([layer, value]) => ({ layer, ...(value as Json) }))
+  return core('meta_schema', {
+    network: networkOf('meta_schema', raw, rec.arguments),
+    found: null,
+    through_block: null,
+    not_read: [],
+    page: page(candidates.length, candidates.length, false),
+    body: {
+      kind: 'catalogue',
+      matched: candidates.length > 0,
+      candidates,
+      source: { name: text(raw.source) ?? '', version: null, recorded_on: text(raw.built_at), cached: typeof raw.cached === 'boolean' ? raw.cached : null },
+      detail: pick(raw, detailKeys),
+    },
+  })
+}
+
+/** design.md rows 8 and 9: `matched` says whether a match came; the matched entry goes to detail. */
+function fitRegistryLookup(rec: RawRecording, raw: Json): Json {
+  const detailKeys =
+    rec.tool === 'meta_dex_lookup'
+      ? ['took_for', 'covered', 'exchanges', 'families', 'swap_links', 'notes']
+      : ['took_for', 'listed', 'exchanges']
+  onlyKeys(rec.file, raw, ['schema', 'network', 'registry_version', 'registry_source', 'recorded_on', 'matched', 'candidates', 'hint', ...detailKeys])
+  const match = isJson(raw.matched) ? raw.matched : null
+  const candidates = records(raw.candidates)
+  const version = readCount(raw.registry_version)
+  return core(rec.tool, {
+    network: networkOf(rec.tool, raw, rec.arguments),
+    found: match !== null,
+    through_block: null,
+    not_read: [],
+    page: page(candidates.length, candidates.length, false),
+    hint: text(raw.hint),
+    body: {
+      kind: 'catalogue',
+      matched: match !== null,
+      candidates,
+      source: { name: 'registry', version: version === null ? null : String(version), recorded_on: text(raw.recorded_on), cached: raw.registry_source === 'cached' },
+      detail: { ...pick(raw, detailKeys), match },
+    },
+  })
+}
+
+/** design.md row 23, as corrected: a decode with movements is found; source_unavailable is a failed read. */
+function fitDecode(rec: RawRecording, raw: Json): Json {
+  const detailKeys = ['tx_hash', 'block_hash', 'decoder', 'version', 'outcome']
+  onlyKeys(rec.file, raw, ['network', 'movements', 'swaps', ...detailKeys])
+  const verdict = rawOutcome('dex_decode_transaction', rec.reply)
+  if (verdict.case === 'failed') {
+    return core('dex_decode_transaction', {
+      network: networkOf('dex_decode_transaction', raw, rec.arguments),
+      found: null,
+      through_block: null,
+      not_read: [],
+      page: page(0, null, false),
+      error_detail: { code: verdict.code, rule: 'dex_source', class: 'failed', fix: 'The source of the transaction was not read. Send the same call again once.', example: '' },
+      body: null,
+    })
+  }
+  const rows = records(raw.movements)
+  return core('dex_decode_transaction', {
+    network: networkOf('dex_decode_transaction', raw, rec.arguments),
+    found: true,
+    through_block: null,
+    not_read: [],
+    page: page(rows.length, rows.length, false),
+    body: { window: null, rows, sums: {}, sections: [{ name: 'swaps', rows: records(raw.swaps), sums: {} }], detail: pick(raw, detailKeys) },
+  })
+}
+
+// ---------------------------------------------------------------------------
 
 type Fit = (rec: RawRecording, raw: Json) => Json
 
@@ -479,6 +708,16 @@ const FITS: Partial<Record<InvestigationTool, Fit>> = {
   trade_volume_origin: fitVolumeOrigin,
   trade_wallet_record: fitWalletRecord,
   trade_subnet_activity: fitSubnetActivity,
+  aml_token_risk: fitTokenRisk,
+  aml_transaction_risk: fitTransactionRisk,
+  trade_smart_flow: fitSmartMoney,
+  trade_token_smart_money: fitSmartMoney,
+  aml_top_counterparties: fitTopCounterparties,
+  aml_bridge_top_wallets: fitBridgeTopWallets,
+  meta_schema: fitSchema,
+  meta_dex_lookup: fitRegistryLookup,
+  meta_exchange_lookup: fitRegistryLookup,
+  dex_decode_transaction: fitDecode,
 }
 
 /** The error reply of any tool: body null, the error read from the server object or the text. */
