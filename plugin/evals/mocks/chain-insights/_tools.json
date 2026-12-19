@@ -24,6 +24,481 @@
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "chain-insights.result.v2"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "through_block": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_read": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "address": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "part",
+                "code",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "graph_query",
+                    "graph_query_batch",
+                    "meta_schema",
+                    "meta_rules",
+                    "meta_help",
+                    "meta_network_capabilities",
+                    "meta_session_context",
+                    "meta_dex_lookup",
+                    "meta_exchange_lookup",
+                    "meta_token_lookup",
+                    "aml_address_risk",
+                    "aml_token_risk",
+                    "aml_transaction_risk",
+                    "aml_exchange_deposit_check",
+                    "aml_deployer_screen",
+                    "trade_volume_origin",
+                    "trade_smart_flow",
+                    "trade_token_smart_money",
+                    "trade_wallet_record",
+                    "trade_subnet_activity",
+                    "aml_top_counterparties",
+                    "aml_bridge_top_wallets",
+                    "dex_decode_transaction"
+                  ]
+                },
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                  }
+                },
+                "why": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "tool",
+                "arguments",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "returned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "total": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "cursor": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "handle": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "resource",
+                  "none"
+                ]
+              },
+              "data_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stored": {
+                "type": "boolean"
+              },
+              "raw": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "raw_sha256": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "returned",
+              "total",
+              "truncated",
+              "cursor",
+              "handle",
+              "data_url",
+              "resource",
+              "stored",
+              "raw",
+              "raw_sha256"
+            ],
+            "additionalProperties": false
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "class": {
+                    "type": "string",
+                    "enum": [
+                      "refused",
+                      "killed",
+                      "capacity",
+                      "failed",
+                      "unknown"
+                    ],
+                    "tolerant": "tests/server-tolerance.test.ts: reads an error class the same way"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "example": {
+                    "type": "string"
+                  },
+                  "server_word": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "rule",
+                  "class",
+                  "fix",
+                  "example"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool": {
+            "type": "string",
+            "const": "aml_exchange_deposit_check"
+          },
+          "family": {
+            "type": "string",
+            "const": "judgement"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "address",
+                              "token",
+                              "transaction",
+                              "deployer"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "word": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "scale": {
+                                "type": "string",
+                                "const": "risk"
+                              },
+                              "value": {
+                                "type": "string",
+                                "enum": [
+                                  "critical",
+                                  "high",
+                                  "medium",
+                                  "low",
+                                  "unscored",
+                                  "unknown"
+                                ],
+                                "tolerant": "tests/server-tolerance.test.ts: reads a risk word the same way"
+                              },
+                              "set_by": {
+                                "type": "string",
+                                "enum": [
+                                  "rules",
+                                  "model",
+                                  "both",
+                                  "mark",
+                                  "none"
+                                ]
+                              },
+                              "server_word": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "scale",
+                              "value",
+                              "set_by"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "scale": {
+                                "type": "string",
+                                "const": "exchange_role"
+                              },
+                              "value": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "set_by": {
+                                "type": "string",
+                                "enum": [
+                                  "rules",
+                                  "model",
+                                  "both",
+                                  "mark",
+                                  "none"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "scale",
+                              "value",
+                              "set_by"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "plain": {
+                          "type": "string"
+                        },
+                        "standing": {
+                          "type": "string",
+                          "enum": [
+                            "proven",
+                            "reported",
+                            "predicted",
+                            "unknown"
+                          ],
+                          "tolerant": "tests/result-recorded.test.ts: refuses a standing outside the list unless it is read: a new word becomes unknown with server_word"
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "server_word": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "plain",
+                        "standing",
+                        "code"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "exposure": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "detail": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                    }
+                  }
+                },
+                "required": [
+                  "subject",
+                  "word",
+                  "reasons",
+                  "exposure",
+                  "detail"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema",
+          "network",
+          "found",
+          "through_block",
+          "not_read",
+          "next",
+          "page",
+          "hint",
+          "error_detail",
+          "tool",
+          "family",
+          "body"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
       "annotations": {
         "readOnlyHint": true,
         "idempotentHint": true,
@@ -79,6 +554,320 @@
         },
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "chain-insights.result.v2"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "through_block": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_read": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "address": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "part",
+                "code",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "graph_query",
+                    "graph_query_batch",
+                    "meta_schema",
+                    "meta_rules",
+                    "meta_help",
+                    "meta_network_capabilities",
+                    "meta_session_context",
+                    "meta_dex_lookup",
+                    "meta_exchange_lookup",
+                    "meta_token_lookup",
+                    "aml_address_risk",
+                    "aml_token_risk",
+                    "aml_transaction_risk",
+                    "aml_exchange_deposit_check",
+                    "aml_deployer_screen",
+                    "trade_volume_origin",
+                    "trade_smart_flow",
+                    "trade_token_smart_money",
+                    "trade_wallet_record",
+                    "trade_subnet_activity",
+                    "aml_top_counterparties",
+                    "aml_bridge_top_wallets",
+                    "dex_decode_transaction"
+                  ]
+                },
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                  }
+                },
+                "why": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "tool",
+                "arguments",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "returned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "total": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "cursor": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "handle": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "resource",
+                  "none"
+                ]
+              },
+              "data_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stored": {
+                "type": "boolean"
+              },
+              "raw": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "raw_sha256": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "returned",
+              "total",
+              "truncated",
+              "cursor",
+              "handle",
+              "data_url",
+              "resource",
+              "stored",
+              "raw",
+              "raw_sha256"
+            ],
+            "additionalProperties": false
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "class": {
+                    "type": "string",
+                    "enum": [
+                      "refused",
+                      "killed",
+                      "capacity",
+                      "failed",
+                      "unknown"
+                    ],
+                    "tolerant": "tests/server-tolerance.test.ts: reads an error class the same way"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "example": {
+                    "type": "string"
+                  },
+                  "server_word": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "rule",
+                  "class",
+                  "fix",
+                  "example"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool": {
+            "type": "string",
+            "const": "meta_session_context"
+          },
+          "family": {
+            "type": "string",
+            "const": "meta"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "state"
+                  },
+                  "state": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "state"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema",
+          "network",
+          "found",
+          "through_block",
+          "not_read",
+          "next",
+          "page",
+          "hint",
+          "error_detail",
+          "tool",
+          "family",
+          "body"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -121,6 +910,440 @@
           "subnet"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "chain-insights.result.v2"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "through_block": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_read": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "address": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "part",
+                "code",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "graph_query",
+                    "graph_query_batch",
+                    "meta_schema",
+                    "meta_rules",
+                    "meta_help",
+                    "meta_network_capabilities",
+                    "meta_session_context",
+                    "meta_dex_lookup",
+                    "meta_exchange_lookup",
+                    "meta_token_lookup",
+                    "aml_address_risk",
+                    "aml_token_risk",
+                    "aml_transaction_risk",
+                    "aml_exchange_deposit_check",
+                    "aml_deployer_screen",
+                    "trade_volume_origin",
+                    "trade_smart_flow",
+                    "trade_token_smart_money",
+                    "trade_wallet_record",
+                    "trade_subnet_activity",
+                    "aml_top_counterparties",
+                    "aml_bridge_top_wallets",
+                    "dex_decode_transaction"
+                  ]
+                },
+                "arguments": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                  }
+                },
+                "why": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "tool",
+                "arguments",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "returned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "total": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "cursor": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "handle": {
+                "type": "string",
+                "enum": [
+                  "local",
+                  "resource",
+                  "none"
+                ]
+              },
+              "data_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stored": {
+                "type": "boolean"
+              },
+              "raw": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "raw_sha256": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "returned",
+              "total",
+              "truncated",
+              "cursor",
+              "handle",
+              "data_url",
+              "resource",
+              "stored",
+              "raw",
+              "raw_sha256"
+            ],
+            "additionalProperties": false
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "rule": {
+                    "type": "string"
+                  },
+                  "class": {
+                    "type": "string",
+                    "enum": [
+                      "refused",
+                      "killed",
+                      "capacity",
+                      "failed",
+                      "unknown"
+                    ],
+                    "tolerant": "tests/server-tolerance.test.ts: reads an error class the same way"
+                  },
+                  "fix": {
+                    "type": "string"
+                  },
+                  "example": {
+                    "type": "string"
+                  },
+                  "server_word": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "rule",
+                  "class",
+                  "fix",
+                  "example"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool": {
+            "type": "string",
+            "const": "trade_subnet_activity"
+          },
+          "family": {
+            "type": "string",
+            "const": "trade"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "window": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "from_day": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "to_day": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "from_block": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "to_block": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "from_day",
+                          "to_day",
+                          "from_block",
+                          "to_block"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                      }
+                    }
+                  },
+                  "sums": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "sections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                            }
+                          }
+                        },
+                        "sums": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "rows",
+                        "sums"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "detail": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "tolerant": "tests/result-envelope.test.ts: keeps free parts free: rows, candidates, detail, exposure, state and next arguments take any key"
+                    }
+                  }
+                },
+                "required": [
+                  "window",
+                  "rows",
+                  "sums",
+                  "sections",
+                  "detail"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema",
+          "network",
+          "found",
+          "through_block",
+          "not_read",
+          "next",
+          "page",
+          "hint",
+          "error_detail",
+          "tool",
+          "family",
+          "body"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,

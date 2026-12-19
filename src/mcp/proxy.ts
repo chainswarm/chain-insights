@@ -1,6 +1,7 @@
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
 import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
+import { EVIDENCE_MAX_DEFAULT, withAnswerFormat, type AnswerFormatSettings } from './result/answer.js'
 import { registerResultResources } from './result/doors.js'
 import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
@@ -673,7 +674,9 @@ function outputInvalidPaths(result: unknown): string | null {
 export function installToolLogging(
   server: McpServer,
   logger: ReturnType<typeof createMcpLogger>,
-  recorder: MiningRecorder
+  recorder: MiningRecorder,
+  // The answer format sentence every investigation reply's hint carries, unless CIA_ANSWER_HINT=off.
+  answerFormat: AnswerFormatSettings = { answer_hint: 'on', evidence_max: EVIDENCE_MAX_DEFAULT }
 ): void {
   const existingRegisterTool = server.registerTool
   const originalRegisterTool = existingRegisterTool.bind(server)
@@ -703,7 +706,7 @@ export function installToolLogging(
         })
       }
       try {
-        const result = await runCollectingServed(served, async () => handler(args, extra))
+        const result = withAnswerFormat(await runCollectingServed(served, async () => handler(args, extra)), name, answerFormat)
         const isError = isRecord(result) && result.isError === true
         await logger.info('tool.end', {
           tool: name,
@@ -1413,7 +1416,7 @@ export async function createProxy(): Promise<void> {
     () => remoteClient.getServerVersion()?.version,
     (error) => void logger.error('mining.write_failed', { error: errorForLog(error) })
   )
-  installToolLogging(server, logger, recorder)
+  installToolLogging(server, logger, recorder, resultSettings)
 
   server.registerTool(
     META_SESSION_CONTEXT_TOOL,
@@ -2291,7 +2294,9 @@ export async function createProxy(): Promise<void> {
   // A drawn answer gets its browser link: view_url in structuredContent and one
   // line of text. The stored answer is the one the host receives, view_url
   // included. A refused answer, or one with nothing to draw, stays as it is.
-  async function withViewUrl<T>(toolName: string, args: unknown, result: T): Promise<T> {
+  async function withViewUrl<T>(toolName: string, args: unknown, given: T): Promise<T> {
+    // The stored answer is the one the host receives, the answer format's hint included.
+    const result = withAnswerFormat(given, toolName, resultSettings)
     if (!isRecord(result) || result.isError === true) return result
     const structuredContent = result.structuredContent
     if (!isRecord(structuredContent)) return result
@@ -2491,7 +2496,9 @@ export async function createProxy(): Promise<void> {
           const reply = serverMeta === undefined ? decided : { ...decided, _meta: serverMeta }
           // A drawn answer gets its browser link, on the id its rows are kept under.
           if (browser && outcome.kept && !reply.isError) {
-            const linked = { ...reply, content: [...reply.content, { type: 'text' as const, text: `${BROWSER_VIEW_LINE} ${browser.viewUrl(outcome.kept.id)}` }] }
+            // The stored answer is the one the host receives: the answer format's hint is put in first.
+            const shaped = withAnswerFormat(reply, graphTool, resultSettings)
+            const linked = { ...shaped, content: [...shaped.content, { type: 'text' as const, text: `${BROWSER_VIEW_LINE} ${browser.viewUrl(outcome.kept.id)}` }] }
             browser.put({ toolName: graphTool, arguments: normalizedArgs, result: linked }, outcome.kept.id)
             return linked
           }

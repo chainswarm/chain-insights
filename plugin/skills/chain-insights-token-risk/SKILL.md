@@ -125,6 +125,13 @@ Every reason of a malicious label names its kind of harm in
   `shown_level` after the points the trace could not see through
   (`uncertain_points`). When there is one or more, say so in plain words.
 
+## Answer format
+
+Answer in the parts of `answer.v1`: Summary, Evidence, Limits, Next actions,
+each a heading, in this order. A Verdict, the tool's word and who set it, stands second, after the Summary. The full rule, with the Evidence bound and its
+pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
+of this skill fill the parts; every one of them still holds.
+
 ## The judgement is yours
 
 The tool states facts and measures. You write the judgement:

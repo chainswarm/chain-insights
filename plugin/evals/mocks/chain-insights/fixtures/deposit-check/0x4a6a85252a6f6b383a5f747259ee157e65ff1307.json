@@ -1,30 +1,64 @@
 {
-  "schema": "chain-insights.aml-exchange-deposit-check.v1",
+  "schema": "chain-insights.result.v2",
   "tool": "aml_exchange_deposit_check",
+  "family": "judgement",
   "network": "robinhood",
-  "address": "0x4a6a85252a6f6b383a5f747259ee157e65ff1307",
   "found": true,
-  "is_deposit": false,
-  "exchange_role": null,
-  "exchange": null,
-  "exchange_display": null,
-  "labels": [
-    "UniswapV2Pair",
-    "uniswap-v2"
-  ],
-  "swept": [],
-  "behaviour": {
-    "payers": 5000,
-    "payers_exchange": 0,
-    "receivers": 5000,
-    "receivers_exchange": 0,
-    "dex_pools": 0,
-    "approvals": 1,
-    "count_cap": 5000
+  "through_block": null,
+  "not_read": [],
+  "next": [],
+  "page": {
+    "returned": 0,
+    "total": null,
+    "truncated": false,
+    "cursor": null,
+    "handle": "none",
+    "data_url": null,
+    "resource": null,
+    "stored": false,
+    "raw": null,
+    "raw_sha256": null
   },
-  "does_not_fit_deposit": [
-    "it paid 5000 or more addresses that are no exchange wallet"
-  ],
-  "deposit_profile": "A deposit address is one customer's: everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), few outside addresses ever pay it, it never swaps on a DEX, and it is no token, pool, router or smart account.",
-  "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 0x4a6a85252a6f6b383a5f747259ee157e65ff1307 carries no deposit mark: no SWEPT link and no exchange_role. Say that the graph shows no sweep of it into a listed exchange hot wallet. That is not proof the address belongs to no exchange; its labels and its links say what else it is. Its behaviour, as the graph counts it: 5000 or more addresses paid it (0 of them exchange wallets), it paid 5000 or more addresses (0 of them exchange wallets), it swapped on 0 DEX pools, it approved 1 spender. What a deposit address does not do, and this one did: it paid 5000 or more addresses that are no exchange wallet. Give these facts as the reason and no other: set no threshold of your own for payers, volume or sweeps. Asked how a deposit address behaves, what makes an address one or what rules one out, answer with deposit_profile."
+  "hint": "Answer: write every address in full (0x plus 40 characters), also when it repeats one named earlier and also when the user asks for shorter ones (name them instead); a transfer moves tokens, so write \"tokens worth about N USD\", never \"sent N USD\" or a $ figure; never draw the flows in text, ASCII or Mermaid, the host draws them. 0x4a6a85252a6f6b383a5f747259ee157e65ff1307 carries no deposit mark: no SWEPT link and no exchange_role. Say that the graph shows no sweep of it into a listed exchange hot wallet. That is not proof the address belongs to no exchange; its labels and its links say what else it is. Its behaviour, as the graph counts it: 5000 or more addresses paid it (0 of them exchange wallets), it paid 5000 or more addresses (0 of them exchange wallets), it swapped on 0 DEX pools, it approved 1 spender. What a deposit address does not do, and this one did: it paid 5000 or more addresses that are no exchange wallet. Give these facts as the reason and no other: set no threshold of your own for payers, volume or sweeps. Asked how a deposit address behaves, what makes an address one or what rules one out, answer with deposit_profile.",
+  "error_detail": null,
+  "body": {
+    "subject": {
+      "kind": "address",
+      "id": "0x4a6a85252a6f6b383a5f747259ee157e65ff1307"
+    },
+    "word": {
+      "scale": "exchange_role",
+      "value": "none",
+      "set_by": "none"
+    },
+    "reasons": [
+      {
+        "plain": "it paid 5000 or more addresses that are no exchange wallet",
+        "standing": "unknown",
+        "code": null
+      }
+    ],
+    "exposure": null,
+    "detail": {
+      "is_deposit": false,
+      "exchange_role": null,
+      "exchange": null,
+      "exchange_display": null,
+      "labels": [
+        "UniswapV2Pair",
+        "uniswap-v2"
+      ],
+      "swept": [],
+      "behaviour": {
+        "payers": 5000,
+        "payers_exchange": 0,
+        "receivers": 5000,
+        "receivers_exchange": 0,
+        "dex_pools": 0,
+        "approvals": 1,
+        "count_cap": 5000
+      },
+      "deposit_profile": "A deposit address is one customer's: everything it sends goes to the wallets of one exchange (a sweep into a hot wallet), few outside addresses ever pay it, it never swaps on a DEX, and it is no token, pool, router or smart account."
+    }
+  }
 }

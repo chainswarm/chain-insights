@@ -11,7 +11,12 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { structureCases } from '../scripts/add-structure-graders.mjs'
 import { tagsOfCaseText } from '../scripts/eval-kpis.mjs'
+import { structureReason } from '../scripts/structure-graders.mjs'
+import { mockAnswers } from '../scripts/eval-mocks-v2.mjs'
+import type { InvestigationTool } from '../src/mcp/result/core.js'
+import { checkReply } from '../src/mcp/result/tools.js'
 import { EVAL_TOOLS_FILE, mockedToolNames } from '../scripts/pin-eval-tools.mjs'
 import { addressSpellings, FIXTURES_DIR } from '../scripts/record-eval-fixtures.mjs'
 import {
@@ -121,6 +126,36 @@ describe('the plugin eval suite (plugin/evals)', () => {
     }
   })
 
+  it('the answer format graders stand in exactly the 68 cases whose answer follows an investigation tool', () => {
+    const all = structureCases(root)
+    const carrying = all.filter((item) => item.has)
+    console.log(`cases=${all.length} carrying_answer_structure=${carrying.length}`)
+    expect(carrying).toHaveLength(68)
+    expect(all.filter((item) => item.has !== item.should).map((item) => item.name)).toEqual([])
+    // A plan writes no answer: no plan-only case carries them.
+    expect(carrying.filter((item) => tagsOfCaseText(item.text).includes('plan-only'))).toEqual([])
+    for (const item of carrying) {
+      expect(item.text, item.name).toMatch(/\n    name: evidence-bound\n/)
+    }
+  })
+
+  it('carries the graders after any investigation tool but the task context, a meta tool too', () => {
+    const yaml = (tags: string, prompt: string) => `tags: [cypher, ${tags}]\nexecution:\n  prompt: |\n    ${prompt}\ngraders: []\n`
+    expect(structureReason(yaml('tool-call', 'Call meta_schema for robinhood.'))).not.toBeNull()
+    expect(structureReason(yaml('tool-call', 'Call meta_session_context first.'))).toBeNull()
+    expect(structureReason(yaml('pasted-answer', 'The tool refused the query: rate limited.'))).not.toBeNull()
+    expect(structureReason(yaml('pasted-answer', 'What does a hop mean?'))).toBeNull()
+    expect(structureReason(yaml('plan-only', 'Write the graph_query you would send.'))).toBeNull()
+  })
+
+  it('every stand-in answers the reply the tool sends today: a valid result.v2 reply', () => {
+    const answers = mockAnswers(root)
+    const invalid = answers.filter((mock) => !checkReply(mock.tool as InvestigationTool, JSON.parse(mock.text)).ok)
+    console.log(`stand_in_answers=${answers.length} invalid=${invalid.length}`)
+    expect(answers.length).toBe(34)
+    expect(invalid.map((mock) => mock.file)).toEqual([])
+  })
+
   it('the exchange deposit cases are the rows of the dataset', () => {
     expect(caseDrift(root)).toEqual([])
   })
@@ -137,7 +172,9 @@ describe('the plugin eval suite (plugin/evals)', () => {
         problems.push(`${row.id}: no recorded answer`)
         continue
       }
-      const answer = JSON.parse(readFileSync(path, 'utf8')) as CheckAnswer
+      // The recorded answer is the tool's result.v2 reply: found in the core, the facts in body.detail.
+      const reply = JSON.parse(readFileSync(path, 'utf8')) as { found: boolean; body: { detail: Omit<CheckAnswer, 'found'> } }
+      const answer: CheckAnswer = { ...reply.body.detail, found: reply.found }
       if (classOf(answer) !== row.expect) problems.push(`${row.id}: recorded ${classOf(answer)}`)
       if ((answer.exchange_display ?? undefined) !== row.exchange) {
         problems.push(`${row.id}: recorded exchange ${answer.exchange_display}`)

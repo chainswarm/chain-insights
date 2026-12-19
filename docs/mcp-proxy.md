@@ -90,6 +90,95 @@ The proxy:
 - Publishes instructions with required argument rules, workflow guidance, and
   schema hints.
 
+## The reply of every investigation tool
+
+Every one of the 23 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
+`trade_*` and `dex_*` tools; not the wallet and account tools) replies in
+one format, `chain-insights.result.v2`. The reply is the tool's
+`structuredContent`; its text block is the same reply as JSON, except for
+`meta_rules`, `meta_help` and `meta_schema`, whose text block stays the text a
+model reads. Each tool declares the reply as its MCP `outputSchema`, and the
+MCP library checks it on every call.
+
+### The core
+
+Every reply holds these keys, and its body:
+
+| Key | What it holds |
+|---|---|
+| `schema` | `chain-insights.result.v2` |
+| `tool` | the tool that replied |
+| `family` | its tool family (below) |
+| `network` | the network read, or `null` for a tool that takes none |
+| `found` | `true`, `false`, or `null` when the question names no subject. Not found is an answer, never an error |
+| `through_block` | the head the reply read, when it knows it |
+| `not_read` | each part not read, cut or not covered: `part`, `code`, `reason`. A part not read is never zero |
+| `next` | at most 5 reads that go on from here: a tool and its arguments |
+| `page` | the slice this reply holds and how to read on (below) |
+| `hint` | one line for the host |
+| `error_detail` | `code`, `rule`, `class` (`refused`, `killed`, `capacity`, `failed`), `fix`, `example`; set exactly when the call failed, and then `body` is `null` |
+| `body` | the body of the tool family |
+
+### The tool families
+
+| Family | Tools | Body |
+|---|---|---|
+| `query` | `graph_query`, `graph_query_batch` | `columns` (each with its `meaning` from the server, or `unknown`), `columns_source`, `rows`, `usage`; a batch holds `members`, each with its own columns, rows, page and error |
+| `meta` | the 8 `meta_*` tools | a catalogue (`matched`, `candidates`, `source`, `detail`), a text, or the session `state` |
+| `judgement` | `aml_address_risk`, `aml_token_risk`, `aml_transaction_risk`, `aml_exchange_deposit_check`, `aml_deployer_screen` | `subject`, `word` (a risk word, an exchange role, or none) and who set it, `reasons`, `exposure`, `detail` |
+| `trade` | `trade_*`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `dex_decode_transaction` | `window`, `rows`, `sums`, named `sections`, `detail` |
+
+### Pages, the cursor and the kept result
+
+A graph reply holds at most `CIA_RESULT_PAGE_ROWS` rows (200 by default).
+`page` says `returned`, `total` (`null` when the server cut the result) and
+`truncated`. The whole result stays on your machine for the life of the
+proxy: `page.resource` (`cia://result/<id>`) serves every row over MCP,
+`page.data_url` serves them on 127.0.0.1, and `page.raw` serves the graph
+server's own text, byte for byte, with its SHA-256 in `page.raw_sha256`.
+
+- **A cursor read is free.** Send `graph_query` with `cursor` set to
+  `page.cursor`: the next rows come from your machine, and no query reaches the
+  graph server. A cursor is signed by the proxy that made it: a cursor of
+  another process, of a result no longer kept, or with one changed character is
+  refused, and nothing is sent.
+- **A new query is paid.** Rows that are not kept come only from a new query.
+  For a question about every row, ask the graph for a count or a sum.
+
+### The settings
+
+Read once when the proxy starts. A value outside its range stops the start
+with one line that names the setting.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CIA_LOCAL_RESULTS` | `on` | `on`: keep results and open the local door on 127.0.0.1; `resource`: keep them, no port; `off`: keep nothing, no cursor |
+| `CIA_RESULT_PAGE_ROWS` | `200` | rows in one reply, 10 to 1,000 |
+| `CIA_RESULT_STORE_MAX` | `50` | results kept, 1 to 500, the oldest dropped first |
+| `CIA_RESULT_STORE_MAX_BYTES` | `134217728` | bytes kept, 1 MiB to 1 GiB |
+| `CIA_ANSWER_EVIDENCE_MAX` | `10` | Evidence items of an answer, 1 to 50 |
+| `CIA_ANSWER_HINT` | `on` | `off`: no reply's hint names the answer's parts (a host with its own answer form) |
+
+### The answer's four parts
+
+An answer that follows an investigation tool holds, as headings and in this
+order: **Summary** (1 or 2 lines, never opening with a verdict word),
+**Evidence** (at most `CIA_ANSWER_EVIDENCE_MAX` items, each a fact with its
+standing and a pointer: the resource and the row number, or the call and the
+row number), **Limits** (each part not read, each cut page) and
+**Next actions** (0 to 3, each naming a tool). After `aml_address_risk`,
+`aml_token_risk` or `aml_transaction_risk` a **Verdict** stands second: the
+tool's word and who set it. Every reply's `hint` says so, `meta_rules`
+returns the full rule, and the Claude Code plugin's Stop hook sends an answer
+that misses a part back once.
+
+### The schema files
+
+The npm package ships both formats as JSON Schema (draft 2020-12):
+`schemas/result.v2.json` (one definition per tool, its rules written in JSON
+Schema itself) and `schemas/answer.v1.json` (the parts of an answer). In an
+install they are `node_modules/chain-insights/schemas/`.
+
 ## Local Tools
 
 | Tool                         | Purpose                                                                              |
@@ -1289,8 +1378,9 @@ Graph endpoint serves data only:
 - `graph_expand` carries `_meta.ui.visibility` `["app"]`: the view calls it,
   and hosts keep it out of the model's tool list.
 - The endpoint's own `ui://` resources and `_meta.ui` are not forwarded.
-- The answers of `graph_query` and `graph_query_batch` keep their
-  `structuredContent` exactly as the endpoint returned it.
+- The answers of `graph_query` and `graph_query_batch` are
+  `chain-insights.result.v2` replies (see "The reply of every investigation
+  tool"); the endpoint's own text is kept unchanged behind `page.raw`.
 - `wallet_topup` draws `ui://chain-insights/topup`: the wallet address, its QR
   code, Base Mainnet and USDC, in Claude's light or dark theme. The view signs
   nothing and sends nothing. Only the local proxy offers it.

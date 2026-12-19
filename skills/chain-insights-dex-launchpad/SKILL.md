@@ -131,7 +131,7 @@ indexer finds them by their shape, with one rule for every operator:
 
 ## The next lead
 
-End with who to trace next: the creator's first funders (the newest-links
+Give who to trace next as the answer's Next actions (`answer.v1`): the creator's first funders (the newest-links
 read of `chain-insights-cypher`, arrow flipped, sorted by
 `first_seen_timestamp`), or the biggest early buyer's onward flows.
 
@@ -170,3 +170,10 @@ USE topology
 MATCH (c:Address {address: "0x705da6eb557a987960294597954d75e9be2a1983"})-[sw:SWAPPED]->(m:Address {address: "0x8366a39cc670b4001a1121b8f6a443a643e40951"}) WHERE sw.sold_asset = "0xf3b01a81dc8a4216d92e74b40113e9e1b10a4dac" OR sw.bought_asset = "0xf3b01a81dc8a4216d92e74b40113e9e1b10a4dac"
 RETURN c.address AS from_address, m.address AS to_address, sw.sold_asset AS sold_asset, sw.bought_asset AS bought_asset, sw.sold_usd AS sold_usd, sw.bought_usd AS bought_usd, sw.swap_count AS swap_count, sw.pools AS pools, sw.last_seen_height AS last_seen_height ORDER BY sw.last_seen_height ASC LIMIT 25
 ```
+
+## Answer format
+
+Answer in the parts of `answer.v1`: Summary, Evidence, Limits, Next actions,
+each a heading, in this order. The full rule, with the Evidence bound and its
+pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
+of this skill fill the parts; every one of them still holds.

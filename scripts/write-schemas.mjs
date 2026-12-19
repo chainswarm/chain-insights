@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Writes the published schema file of the tool replies, schemas/result.v2.json,
-// from the zod schemas of src/mcp/result (src/mcp/result/json-schema.ts).
+// Writes the published schema files from the zod schemas of src/mcp/result:
+// schemas/result.v2.json, the tool replies (src/mcp/result/json-schema.ts),
+// and schemas/answer.v1.json, the answer format (src/mcp/result/answer.ts).
 //
 //   npm run schemas:write
 //
-// tests/result-json-schema.test.ts fails while the committed file differs
-// from what this script writes: a change to any rule of a reply then shows
-// as a diff of the file, to be reviewed with the change.
+// tests/schema-files.test.ts fails while a committed file differs from what
+// this script writes: a change to any rule then shows as a diff of the file,
+// to be reviewed with the change.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -18,7 +19,15 @@ register()
 const { RESULT_SCHEMA_FILE, resultJsonSchemaText } = await import(
   pathToFileURL(join(root, 'src', 'mcp', 'result', 'json-schema.ts')).href
 )
-const file = join(root, RESULT_SCHEMA_FILE)
-mkdirSync(dirname(file), { recursive: true })
-writeFileSync(file, resultJsonSchemaText())
-console.log(`wrote ${RESULT_SCHEMA_FILE}`)
+const { ANSWER_SCHEMA_FILE, answerJsonSchemaText } = await import(
+  pathToFileURL(join(root, 'src', 'mcp', 'result', 'answer.ts')).href
+)
+for (const [name, text] of [
+  [RESULT_SCHEMA_FILE, resultJsonSchemaText()],
+  [ANSWER_SCHEMA_FILE, answerJsonSchemaText()],
+]) {
+  const file = join(root, name)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, text)
+  console.log(`wrote ${name}`)
+}

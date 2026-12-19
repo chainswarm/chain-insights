@@ -89,7 +89,7 @@ as written.
 
 ## The next lead
 
-End every answer with who to trace next, in one short paragraph:
+Give who to trace next as the answer's Next actions (`answer.v1`):
 
 - the buyer's biggest receivers, the newest-links read of
   `chain-insights-cypher` anchored on the buyer, sorted by `amount_usd_sum`;
@@ -158,3 +158,10 @@ USE topology
 MATCH (p:Address {address: "0x7615926023bb149f36095645c2a81dc367d39750"})-[r:REMOVED_LIQUIDITY]->(b:Address)
 RETURN p.address AS from_address, b.address AS to_address, sum(r.usd) AS removed_usd, max(r.receiver_added_usd) AS receiver_added_usd ORDER BY removed_usd DESC LIMIT 25
 ```
+
+## Answer format
+
+Answer in the parts of `answer.v1`: Summary, Evidence, Limits, Next actions,
+each a heading, in this order. The full rule, with the Evidence bound and its
+pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
+of this skill fill the parts; every one of them still holds.

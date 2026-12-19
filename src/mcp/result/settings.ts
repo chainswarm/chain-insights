@@ -82,6 +82,16 @@ const NUMBER_SETTINGS = {
   evidence_max: { env: 'CIA_ANSWER_EVIDENCE_MAX', min: 1, max: 50, fallback: 10 },
 } as const satisfies Record<string, NumberSetting>
 
+/** The environment variable of each setting, by its key. */
+export const RESULT_SETTING_ENV = {
+  local_results: WORD_SETTINGS.local_results.env,
+  page_rows: NUMBER_SETTINGS.page_rows.env,
+  store_max: NUMBER_SETTINGS.store_max.env,
+  store_max_bytes: NUMBER_SETTINGS.store_max_bytes.env,
+  evidence_max: NUMBER_SETTINGS.evidence_max.env,
+  answer_hint: WORD_SETTINGS.answer_hint.env,
+} as const
+
 export const RESULT_SETTING_DEFAULTS = {
   local_results: WORD_SETTINGS.local_results.fallback,
   page_rows: NUMBER_SETTINGS.page_rows.fallback,

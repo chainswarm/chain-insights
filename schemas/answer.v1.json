@@ -1,0 +1,365 @@
+{
+  "$id": "chain-insights.answer.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Summary, Verdict (only after aml_address_risk, aml_token_risk or aml_transaction_risk), Evidence (at most 10 items, each a fact with its standing and a pointer to its row), Limits and Next actions (at most 3). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash.",
+  "properties": {
+    "evidence": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "fact": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "pointer": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "resource": {
+                    "pattern": "^cia:\\/\\/result\\/[A-Za-z0-9_-]{16}$",
+                    "type": "string"
+                  },
+                  "row": {
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "through_block": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "resource",
+                  "row",
+                  "through_block"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "arguments": {
+                    "additionalProperties": {},
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "row": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tool": {
+                    "enum": [
+                      "graph_query",
+                      "graph_query_batch",
+                      "meta_schema",
+                      "meta_rules",
+                      "meta_help",
+                      "meta_network_capabilities",
+                      "meta_session_context",
+                      "meta_dex_lookup",
+                      "meta_exchange_lookup",
+                      "meta_token_lookup",
+                      "aml_address_risk",
+                      "aml_token_risk",
+                      "aml_transaction_risk",
+                      "aml_exchange_deposit_check",
+                      "aml_deployer_screen",
+                      "trade_volume_origin",
+                      "trade_smart_flow",
+                      "trade_token_smart_money",
+                      "trade_wallet_record",
+                      "trade_subnet_activity",
+                      "aml_top_counterparties",
+                      "aml_bridge_top_wallets",
+                      "dex_decode_transaction"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tool",
+                  "arguments",
+                  "row"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "standing": {
+            "enum": [
+              "proven",
+              "reported",
+              "predicted",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "standing",
+          "pointer"
+        ],
+        "type": "object"
+      },
+      "maxItems": 10,
+      "type": "array"
+    },
+    "format_version": {
+      "const": 1,
+      "type": "number"
+    },
+    "limits": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "more_evidence": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "pointer": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "resource": {
+                      "pattern": "^cia:\\/\\/result\\/[A-Za-z0-9_-]{16}$",
+                      "type": "string"
+                    },
+                    "row": {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "through_block": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "resource",
+                    "row",
+                    "through_block"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "arguments": {
+                      "additionalProperties": {},
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "row": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tool": {
+                      "enum": [
+                        "graph_query",
+                        "graph_query_batch",
+                        "meta_schema",
+                        "meta_rules",
+                        "meta_help",
+                        "meta_network_capabilities",
+                        "meta_session_context",
+                        "meta_dex_lookup",
+                        "meta_exchange_lookup",
+                        "meta_token_lookup",
+                        "aml_address_risk",
+                        "aml_token_risk",
+                        "aml_transaction_risk",
+                        "aml_exchange_deposit_check",
+                        "aml_deployer_screen",
+                        "trade_volume_origin",
+                        "trade_smart_flow",
+                        "trade_token_smart_money",
+                        "trade_wallet_record",
+                        "trade_subnet_activity",
+                        "aml_top_counterparties",
+                        "aml_bridge_top_wallets",
+                        "dex_decode_transaction"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tool",
+                    "arguments",
+                    "row"
+                  ],
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [
+            "count",
+            "pointer"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "next_actions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "tool": {
+            "enum": [
+              "graph_query",
+              "graph_query_batch",
+              "meta_schema",
+              "meta_rules",
+              "meta_help",
+              "meta_network_capabilities",
+              "meta_session_context",
+              "meta_dex_lookup",
+              "meta_exchange_lookup",
+              "meta_token_lookup",
+              "aml_address_risk",
+              "aml_token_risk",
+              "aml_transaction_risk",
+              "aml_exchange_deposit_check",
+              "aml_deployer_screen",
+              "trade_volume_origin",
+              "trade_smart_flow",
+              "trade_token_smart_money",
+              "trade_wallet_record",
+              "trade_subnet_activity",
+              "aml_top_counterparties",
+              "aml_bridge_top_wallets",
+              "dex_decode_transaction"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "arguments",
+          "why"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "schema": {
+      "const": "chain-insights.answer.v1",
+      "type": "string"
+    },
+    "summary": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "set_by": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "tool": {
+              "enum": [
+                "aml_address_risk",
+                "aml_token_risk",
+                "aml_transaction_risk"
+              ],
+              "type": "string"
+            },
+            "word": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "word",
+            "set_by"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "format_version",
+    "summary",
+    "verdict",
+    "evidence",
+    "more_evidence",
+    "limits",
+    "next_actions"
+  ],
+  "title": "An answer of a Chain Insights investigation",
+  "type": "object"
+}

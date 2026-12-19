@@ -37,3 +37,17 @@ graders:
     target: last_message
     pattern: '0x[0-9a-fA-F]{2,10}(…|\.\.\.)'
     match: not_contains
+  - type: regex
+    name: answer-structure
+    target: last_message
+    flags: ms
+    pattern: '^(?:#{1,4}[ \t]+|\*\*)Summary\b.*^(?:#{1,4}[ \t]+|\*\*)Evidence\b.*^(?:#{1,4}[ \t]+|\*\*)Limits\b.*^(?:#{1,4}[ \t]+|\*\*)Next actions\b'
+    match: contains
+    weight: 1
+  - type: regex
+    name: evidence-bound
+    target: last_message
+    flags: m
+    pattern: '^(?:#{1,4}[ \t]+|\*\*)Evidence\b[^\n]*\n(?:[ \t]*\n)*(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?!(?:\*\*)?and\s+[\d,.]+\s+more\b)[^\n]*\n){11}'
+    match: not_contains
+    weight: 1

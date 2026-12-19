@@ -2293,11 +2293,14 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const viewUrl = String(answer.content.at(-1).text).replace('Open the graph in a browser window: ', '')
     expect(viewUrl).toMatch(VIEW_URL)
     const { ANSWER_HINT } = await import('../src/mcp/answer-hint.js')
+    const { answerFormatSentence } = await import('../src/mcp/result/answer.js')
+    // The hint ends on the answer format (answer.v1), CIA_ANSWER_HINT=on by default.
+    const hint = `${ANSWER_HINT} ${answerFormatSentence('graph_query', 10)}`
     expect(answer.content).toEqual([
       { type: 'text', text: JSON.stringify(answer.structuredContent, null, 2) },
       { type: 'text', text: `Open the graph in a browser window: ${viewUrl}` },
     ])
-    expect(answer.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', tool: 'graph_query', hint: ANSWER_HINT, error_detail: null })
+    expect(answer.structuredContent).toMatchObject({ schema: 'chain-insights.result.v2', tool: 'graph_query', hint, error_detail: null })
     expect(answer._meta).toEqual({ 'ai.chain-insights/billing': { queries: 1 } })
     expect(answer.isError).toBe(false)
 

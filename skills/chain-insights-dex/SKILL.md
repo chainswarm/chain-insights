@@ -203,10 +203,11 @@ the graph of before.
 
 ## How to answer
 
-- Lead with the exchange you took and its pools, then the sellers, the swap's
-  recipient named for what it is (the buyer, the router, the pool manager),
-  and the next lead.
-- **The next lead.** End with who to trace next: the buyer's biggest
+- Answer in the parts of `answer.v1` (the full rule: "Answer format
+  (answer.v1)" in `chain-insights-cypher`). In the Summary and the Evidence,
+  the exchange you took and its pools, then the sellers, the swap's
+  recipient named for what it is (the buyer, the router, the pool manager).
+- **The next lead.** Give who to trace next as the Next actions: the buyer's biggest
   receivers, or the seller's first funders. Both are the newest-links read of
   `chain-insights-cypher`, anchored on that one address. A receiver that is an `:Exchange` address (`is_exchange` set, a deposit or a hot wallet) is no lead to trace: the money entered that exchange. Name the exchange from its `labels`, and for a deposit the hot wallet it was swept into, with `aml_exchange_deposit_check` (skill `chain-insights-aml-exchange`).
 - A pool's volume and a link's totals are lifetime totals. The money of one

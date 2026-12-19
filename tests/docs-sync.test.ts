@@ -26,6 +26,7 @@ import { APP_ONLY_LOCAL_TOOL_NAMES, LOCAL_TOOL_NAMES } from '../src/mcp/proxy.js
 import { HIDDEN_REMOTE_TOOL_NAMES, PUBLIC_MCP_TOOL_REQUIRED_ARGS } from '../src/mcp/tool-visibility.js'
 import { DEFAULT_GRAPH_MCP_ENDPOINT } from '../src/config/mcp-endpoint.js'
 import { CONFIG_KEYS } from '../src/config/schema.js'
+import { RESULT_SETTING_ENV } from '../src/mcp/result/settings.js'
 
 const root = process.cwd()
 const srcCli = join(root, 'src', 'cli.ts')
@@ -212,5 +213,29 @@ describe('README and docs match the CLI and the proxy', () => {
   it('no doc calls the free tier a free demo', () => {
     const hits = docs.filter((d) => /free[- ]demo/i.test(d.text)).map((d) => d.file)
     expect(hits, 'the free door is the free tier (aphex5, 2026-10-13)').toEqual([])
+  })
+})
+
+describe('the reply format and the answer format in the docs', () => {
+  const proxy = doc('docs/mcp-proxy.md')
+
+  it('docs/mcp-proxy.md names the core keys, the families, the cursor cost, every setting, the parts and the schema files', () => {
+    for (const key of ['schema', 'tool', 'family', 'network', 'found', 'through_block', 'not_read', 'next', 'page', 'hint', 'error_detail', 'body']) {
+      expect(proxy, key).toContain(`| \`${key}\``)
+    }
+    for (const family of ['query', 'meta', 'judgement', 'trade']) expect(proxy, family).toContain(`| \`${family}\``)
+    expect(proxy).toContain('**A cursor read is free.**')
+    expect(proxy).toContain('**A new query is paid.**')
+    for (const setting of Object.values(RESULT_SETTING_ENV)) expect(proxy, setting).toContain(`| \`${setting}\``)
+    for (const part of ['**Summary**', '**Evidence**', '**Limits**', '**Next actions**', '**Verdict**']) expect(proxy, part).toContain(part)
+    expect(proxy).toContain('`schemas/result.v2.json`')
+    expect(proxy).toContain('`schemas/answer.v1.json`')
+  })
+
+  it('README.md holds a short section that points to it', () => {
+    const section = /\n## The reply format\n([\s\S]*?)\n## /.exec(readme)?.[1] ?? ''
+    expect(section).toContain('chain-insights.result.v2')
+    expect(section).toContain('docs/mcp-proxy.md#the-reply-of-every-investigation-tool')
+    expect(section.split('\n').length).toBeLessThan(15)
   })
 })

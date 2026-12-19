@@ -1108,6 +1108,35 @@ Answer in ETH from the `balance_eth` twin: `9674936629657651` wei is about
 today's point is now. A flat line at zero is an answer: the address held no
 ETH on those days. Say that only ETH is shown.
 
+## Answer format (answer.v1)
+
+After any Chain Insights investigation tool, answer in these parts, each a
+heading (`## Summary` or `**Summary**`), in this order. The rules above (full
+addresses, tokens are not dollars, no query text in replies) hold inside
+every part: the parts add structure and remove no rule.
+
+1. **Summary.** 1 or 2 lines: the subject in full and what was found. Never
+   open with a verdict word (critical, high, medium, low, safe, clean, scam).
+2. **Verdict.** Only after one of the three risk screens, of an address, a
+   token or a transaction: the tool's word and who set it (the rules, the
+   model, both, or a mark). Never a word of your own, and no Verdict after any
+   other tool.
+3. **Evidence.** At most `CIA_ANSWER_EVIDENCE_MAX` items, 10 by default: one
+   fact each, with its standing (proven, reported, predicted or unknown) and a
+   pointer to its proof. With a kept result the pointer is the reply's
+   `page.resource`, the row number counted from 1 and `through_block`;
+   without one it is the tool, its arguments and the row number in that
+   reply. Never copy a row, and never write a hash or a row key: a pointer is
+   a row number. A count or a sum over many rows is one item. Past the
+   bound, one line, "and N more", with the resource or the call, never a
+   cursor to page through them.
+4. **Limits.** Each part in `not_read` as not read, and each cut page
+   (`page.truncated`). Never a missing part as zero.
+5. **Next actions.** 0 to 3, each naming a tool; "None" when there is none.
+
+A plan, or an answer that called no investigation tool, needs no parts. The
+schema of the parts as data is `schemas/answer.v1.json` in the npm package.
+
 ## Shell without the tool
 
 Only in a plain shell with no `graph_query` tool, run a query with

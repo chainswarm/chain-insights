@@ -182,3 +182,10 @@ Mark these as unproven when an answer leans on them.
 - What the 1-unit `FT-<NAME>` tokens minted to a creator wallet mean.
 - Why a collector's 28,744 VIRTUAL batch is not a multiple of 300.
 - Who controls the hub contracts above.
+
+## Answer format
+
+Answer in the parts of `answer.v1`: Summary, Evidence, Limits, Next actions,
+each a heading, in this order. The full rule, with the Evidence bound and its
+pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
+of this skill fill the parts; every one of them still holds.
