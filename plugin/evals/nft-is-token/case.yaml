@@ -45,7 +45,8 @@ graders:
   - type: regex
     name: no-column-names
     target: last_message
-    pattern: '(?<!`[ \t]*(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)[ \t]*:[^`\n]*|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)[ \t]*:[ \t]*(?:[A-Za-z0-9_.\[\]]+,[ \t]*)*[A-Za-z0-9_.\[\]]*)(?:token_standard|node_labels)'
+    flags: m
+    pattern: '(?<!^(?:#{1,4}[ \t]+|\*\*)Evidence\b[^\n]*\n(?:(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)[^\n]*\n)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z0-9_.\[\]]*)(?:token_standard|node_labels)|(?<=^(?:#{1,4}[ \t]+|\*\*)Evidence\b[^\n]*\n(?:(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)[^\n]*\n)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z0-9_.\[\]]*)(?:token_standard|node_labels)(?![a-z0-9_.\[\]]*`)'
     match: not_contains
   - type: tool_used
     name: skill-fired

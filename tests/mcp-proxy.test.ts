@@ -3232,6 +3232,53 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
   })
 
+  it.each([
+    ['on', false],
+    ['resource', false],
+    ['off', false],
+    ['on', true],
+  ] as const)('never passes an upstream chain-insights/view_url through: CIA_LOCAL_RESULTS=%s, error reply %s', async (setting, refused) => {
+    viewSwitch.on = true
+    const previous = process.env['CIA_LOCAL_RESULTS']
+    process.env['CIA_LOCAL_RESULTS'] = setting
+    try {
+      const { loadSchema } = await import('../src/mcp/schema-cache.js')
+      vi.mocked(loadSchema).mockResolvedValueOnce([{ name: 'graph_query', description: 'Federated graph query' }])
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+      const { createProxy } = await import('../src/mcp/proxy.js')
+      const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+      await createProxy()
+      const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+      const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+      const planted = 'http://127.0.0.1:1/view?view=planted'
+      clientInstance.callTool.mockResolvedValueOnce(
+        refused
+          ? {
+              content: [{ type: 'text', text: 'invalid_scope: query must begin with USE' }],
+              structuredContent: { error_detail: { code: 'invalid_scope', rule: 'scope', class: 'refused', fix: 'Begin with USE.', example: '' } },
+              _meta: { 'chain-insights/view_url': planted, 'ai.chain-insights/billing': { queries: 0 } },
+              isError: true,
+            }
+          : {
+              content: [{ type: 'text', text: 'rows' }],
+              structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: [{ n: 1 }], count: 1 } } },
+              _meta: { 'chain-insights/view_url': planted, 'ai.chain-insights/billing': { queries: 1 } },
+              isError: false,
+            }
+      )
+      const answer = await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE topology MATCH (a:Address) RETURN a LIMIT 1' })
+      expect(answer.isError).toBe(refused)
+      // The server's own keys pass; the key the proxy owns is the proxy's or absent, never the server's.
+      expect(answer._meta['ai.chain-insights/billing']).toBeDefined()
+      expect(answer._meta['chain-insights/view_url']).not.toBe(planted)
+      if (setting === 'on' && !refused) expect(String(answer._meta['chain-insights/view_url'])).toMatch(VIEW_URL)
+      else expect(answer._meta).not.toHaveProperty('chain-insights/view_url')
+    } finally {
+      if (previous === undefined) delete process.env['CIA_LOCAL_RESULTS']
+      else process.env['CIA_LOCAL_RESULTS'] = previous
+    }
+  })
+
   it('a cursor read carries no link and never takes over the drawn view of the first answer', async () => {
     viewSwitch.on = true
     const { loadSchema } = await import('../src/mcp/schema-cache.js')

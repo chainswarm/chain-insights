@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { RESULT_SCHEMA } from '../src/mcp/result/core.js'
+import { MEANINGS, RESULT_SCHEMA } from '../src/mcp/result/core.js'
 import { VIEW_URL_META_KEY } from '../src/mcp/view-switch.js'
 
 const view = readFileSync(join(import.meta.dirname, '..', 'src', 'mcp', 'apps', 'claude-view.html'), 'utf8')
@@ -20,5 +20,12 @@ describe('the shipped view file', () => {
     expect(view).toContain(RESULT_SCHEMA)
     expect(VIEW_URL_META_KEY).toBe('chain-insights/view_url')
     expect(view).toContain(VIEW_URL_META_KEY)
+  })
+
+  it("holds what only the v2 reader holds: the reply's not_read and the column meanings it draws by", () => {
+    // The built file is minified, so no function name survives; these words do, and the v1 view held none of them.
+    expect(view).toContain('not_read')
+    expect(view).toContain('error_detail')
+    for (const meaning of MEANINGS.filter((word) => word !== 'unknown')) expect(view, meaning).toContain(`"${meaning}"`)
   })
 })

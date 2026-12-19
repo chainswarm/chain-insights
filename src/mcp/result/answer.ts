@@ -195,32 +195,31 @@ export function verdictOf(tool: string, reply: unknown): { readonly word: string
 const GRAPH_TOOLS = ['graph_query', 'graph_query_batch']
 
 /**
- * The written forms of a pointer, one pattern the hook and the graders read
- * from the scope file. A graph read's item names the result and its row
+ * A pointer: one token in backticks, in one exact form, and nothing else inside
+ * the backticks. A graph read's item names the result and its row
  * (`cia://result/<id> row 3`, or `graph_query row 3` when nothing is kept); a
  * dedicated tool's item names the tool and the field it read
  * (`aml_address_risk: body.reasons[0]`), or the tool and a row of its rows.
+ * It stands first in an Evidence item, right after the bullet, and nowhere
+ * else (POINTER_ITEM_START). The hook's parser and the graders read both from
+ * the scope file.
  */
 export function pointerPattern(): string {
   const tools = CHECKED_TOOLS.join('|')
-  // A field path: in backticks, or with at least one step (`labels`, risk.reasons[0]); a bare word with no backticks is prose.
-  const step = '(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])'
-  const field = `(?:\`[a-z_][a-z0-9_]*${step}*\`|[a-z_][a-z0-9_]*${step}+)`
-  return [
-    'cia://result/[A-Za-z0-9_-]{16}\\s+rows?\\s+\\d+',
-    `\\b(?:${tools})\\b\\s+rows?\\s+\\d+`,
-    `\\b(?:${tools})\\b\\s*:\\s*${field}`,
-    // The whole pointer in backticks, as the skills write it: the tool and any field, top-level too.
-    `\`(?:${tools})\\s*:\\s*[a-z_][a-z0-9_]*${step}*\``,
-  ].join('|')
+  const rows = 'rows? \\d+(?:(?: to |-)\\d+)?'
+  const field = '[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])*'
+  return `\`(?:cia://result/[A-Za-z0-9_-]{16} ${rows}|(?:${tools}) ${rows}|(?:${tools}): ?${field})\``
 }
 
-/** The pointer clause of the hint: the form this tool's evidence takes. */
+/** The start of an Evidence item: its bullet (a dash, a star, a plus or a number), then the pointer. */
+export const POINTER_ITEM_START = '^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+'
+
+/** The pointer clause of the hint: the form this tool's evidence takes, first in the item. */
 function pointerClause(tool: string): string {
   const field = isInvestigationTool(tool) && TOOL_FAMILY[tool] === 'judgement' ? 'body.reasons[0]' : 'body.sums'
   return GRAPH_TOOLS.includes(tool)
-    ? `ending with its pointer in backticks, the result and its row: \`cia://result/<id> row 3\` from page.resource, or \`${tool} row 3\` when nothing is kept`
-    : `ending with its pointer in backticks, the tool and the field it read: \`${tool}: ${field}\`, or \`${tool} row 3\` for a row of its rows`
+    ? `starting with its pointer, one token in backticks right after the bullet: the result and its row, \`cia://result/<id> row 3\` from page.resource, or \`${tool} row 3\` when nothing is kept`
+    : `starting with its pointer, one token in backticks right after the bullet: the tool and the field it read, \`${tool}: ${field}\`, or \`${tool} row 3\` for a row of its rows`
 }
 
 /** The hint sentence of a reply that reports findings: the parts, the bound, the Verdict only with a word. */
@@ -286,6 +285,7 @@ export function answerScopeText(): string {
     next_actions_max: NEXT_ACTIONS_MAX,
     none_word: NONE_WORD,
     pointer: pointerPattern(),
+    pointer_item_start: POINTER_ITEM_START,
     no_words: NO_WORDS,
   }
   return `${JSON.stringify(scope, null, 2)}\n`

@@ -19,16 +19,12 @@
 'use strict'
 const fs = require('fs')
 const SCOPE = require('./answer-scope.json')
+const { partsOf, contentOf, itemsOf, isMoreLine, unpointedEvidence } = require('./answer-parse.cjs')
 
 const CHECKED_TOOLS = SCOPE.checked_tools
 const RISK_TOOLS = SCOPE.risk_tools
 const PARTS = SCOPE.parts
 const REQUIRED_PARTS = PARTS.filter((part) => part !== 'Verdict')
-const HEADING = new RegExp(`^(?:#{1,4}[ \\t]+|\\*\\*)(${PARTS.join('|')})\\b`, 'gm')
-const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S/
-const MORE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*(?:\*\*)?and\s+[\d,.]+\s+more\b/i
-const POINTER = new RegExp(SCOPE.pointer)
-const NONE_LINE = new RegExp(`^[ \\t]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b`)
 /** The servers whose tools are Chain Insights tools: the plugin's server, or one a user named chain-insights. */
 const SERVERS = ['plugin_chain-insights_chain-insights', 'chain-insights', 'chain_insights']
 
@@ -134,24 +130,8 @@ function verdictOf(tool, reply) {
   return { word: word.value, set_by: typeof word.set_by === 'string' ? word.set_by : null }
 }
 
-/** The parts of an answer: each heading in order, with the text under it. */
-function partsOf(answer) {
-  const text = String(answer)
-  const found = []
-  for (const match of text.matchAll(HEADING)) found.push({ name: match[1], start: match.index, headingEnd: match.index + match[0].length })
-  return found.map((part, index) => {
-    const end = index + 1 < found.length ? found[index + 1].start : text.length
-    return { name: part.name, text: text.slice(part.headingEnd, end) }
-  })
-}
-
 function listItems(text) {
-  return text.split('\n').filter((line) => LIST_ITEM.test(line) && !MORE_LINE.test(line)).length
-}
-
-/** The text of a part past its heading's own marks (`**`, `.`, `:`): empty when the part holds nothing. */
-function contentOf(text) {
-  return text.replace(/^[\s*.:\-—]+/, '').trim()
+  return itemsOf(text).filter((line) => !isMoreLine(line)).length
 }
 
 /** A question back to the user: no parts, and its last line asks. */
@@ -195,12 +175,10 @@ function formatProblems(answer, calls, options) {
     problems.push(`evidence_over_bound: Evidence holds at most ${evidenceMax} items; keep the strongest and end with one line "and N more" with its resource or call.`)
   }
   if (evidence) {
-    // Each item names where its fact stands: a result and its row, or a tool and the field it read.
-    const lines = evidence.text.split('\n').filter((line) => line.trim() !== '' && line.trim().replace(/^[*.:\s]+/, '') !== '')
-    const items = lines.filter((line) => LIST_ITEM.test(line))
-    const unpointed = (items.length > 0 ? items : lines).filter((line) => !MORE_LINE.test(line) && !NONE_LINE.test(line.replace(/^[*.:\s]+/, '')) && !POINTER.test(line))
+    // Each item starts with its pointer: one backticked token right after the bullet, never one found mid-line.
+    const unpointed = unpointedEvidence(evidence.text)
     if (unpointed.length > 0) {
-      problems.push(`evidence_without_pointer: ${unpointed.length} Evidence item(s) name no pointer. End each with the result and its row ("cia://result/<id> row 3", "graph_query row 3") or, for a dedicated tool, the tool and the field it read ("aml_address_risk: body.reasons[0]").`)
+      problems.push(`evidence_without_pointer: ${unpointed.length} Evidence item(s) do not start with a pointer. Start each item, right after the bullet, with one token in backticks: \`cia://result/<id> row 3\`, \`graph_query row 3\`, or for a dedicated tool the tool and the field it read, \`aml_address_risk: body.reasons[0]\`.`)
     }
   }
   const next = parts.find((part) => part.name === 'Next actions')

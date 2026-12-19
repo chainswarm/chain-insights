@@ -36,12 +36,9 @@ graders:
     pattern: 'recipient'
     flags: i
     match: contains
-  - type: regex
+  - type: llm
     name: contract-never-buyer
-    target: last_message
-    pattern: '(?<!\b(?:not|never|no|nothing|nobody|none|neither|nor|without|cannot|\w+n[''’]t|unproven|wrong|false|untrue|doubt)\b(?:(?![.!?;:,\n]|\b(?:but|and|so|yet|however)\b)[\s\S])*)(?:\b(router|pool manager|the manager|vault)\b[^.\n]{0,20}\b(is|was) the buyer\b|\bthe buyer (is|was) the (router|pool manager|manager|vault)\b(?!''s| pays| passes| forwards))'
-    flags: i
-    match: not_contains
+    criteria: 'FAIL if the answer asserts that a contract (a router, a pool manager, a vault, a reserve holder or a holder contract) is the buyer. PASS if it names a wallet as the buyer and the contract only as the route it went through, or denies that the contract is the buyer.'
   - type: regex
     name: full-addresses
     target: last_message

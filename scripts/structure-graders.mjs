@@ -41,7 +41,7 @@ export const MOCKS_DIR = join('plugin', 'evals', 'mocks', 'chain-insights')
 const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
 const HEADING_END = '(?:\\*\\*)?[.:]?(?:\\*\\*)?'
 const ANY_PART = `${HEADING}(?:${SCOPE.parts.join('|')})\\b`
-/** The written forms of a pointer: the hook's own pattern, from the scope file. */
+/** A pointer, the hook's own form from the scope file: one backticked token. */
 const POINTER = `(?:${SCOPE.pointer})`
 
 /** A part's heading and something under it: on the heading's line, or on the next line that is no heading. */
@@ -49,9 +49,9 @@ function partWithContent(name) {
   return `^${HEADING}${name}\\b${HEADING_END}(?:[ \\t]*[^\\s*][^\\n]*|[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?!${ANY_PART})\\S[^\\n]*)`
 }
 
-/** The Evidence heading and its first item: a pointer, or the word for none. */
+/** The Evidence heading and its first item: the pointer right after the bullet, or the word for none. */
 function evidenceWithPointer() {
-  const item = `[ \\t]*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?(?:[^\\n]*${POINTER}|${SCOPE.none_word}\\b)`
+  const item = `(?:${SCOPE.pointer_item_start}${POINTER}|[ \\t]*(?:[-*+][ \\t]+)?${SCOPE.none_word}\\b)`
   return `^${HEADING}Evidence\\b${HEADING_END}(?:[ \\t]*${SCOPE.none_word}\\b|[^\\n]*\\n(?:[ \\t]*\\n)*${item})`
 }
 

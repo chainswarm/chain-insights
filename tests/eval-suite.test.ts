@@ -179,12 +179,12 @@ describe('the plugin eval suite (plugin/evals)', () => {
     const full = (evidence: string) => `## Summary\nThe address took 3 deposits.\n\n## Evidence\n${evidence}\n\n## Limits\nNone.\n\n## Next actions\n- aml_address_risk on the sender\n`
 
     it.each([
-      ['a kept-result pointer', full('- A deposit (proven): cia://result/AbCdEfGhIjKlMnOp row 2')],
-      ['a dedicated tool and the field it read', full('- The role (reported): aml_exchange_deposit_check: body.word.value')],
-      ['a graph read and its row', full('- A deposit (proven): graph_query row 4')],
-      ['a whole pointer in backticks with a top-level field', full('- The model reads it low. `aml_address_risk: model`')],
+      ['a kept-result pointer', full('- `cia://result/AbCdEfGhIjKlMnOp row 2` A deposit (proven).')],
+      ['a dedicated tool and the field it read', full('- `aml_exchange_deposit_check: body.word.value` The role (reported).')],
+      ['a graph read and its row', full('- `graph_query row 4` A deposit (proven).')],
+      ['a pointer with a top-level field', full('- `aml_address_risk: model` The model reads it low.')],
       ['the word for none', full('None.')],
-      ['bold headings with text beside them', '**Summary** One line.\n\n**Evidence**\n1. A fact (proven): graph_query row 1\n\n**Limits** None.\n\n**Next actions** None.\n'],
+      ['bold headings with text beside them', '**Summary** One line.\n\n**Evidence**\n1. `graph_query row 1` A fact (proven).\n\n**Limits** None.\n\n**Next actions** None.\n'],
     ])('passes %s', (_name, text) => {
       expect(passes(text)).toBe(true)
     })
@@ -195,6 +195,8 @@ describe('the plugin eval suite (plugin/evals)', () => {
       ['an Evidence item with no pointer', full('- The address is a deposit address.')],
       ['an Evidence item that names the tool and no field', full('- The role (reported), from aml_exchange_deposit_check.')],
       ['an Evidence item in prose, as the first real run wrote it', full('- The label is backed by proof, not a trace. Its kind is `dust_farm`.')],
+      ['a pointer at the end of the item, not right after the bullet', full('- A deposit (proven). `graph_query row 4`')],
+      ['a sentence inside the backticks', full('- `aml_address_risk: the rules_word field says low` A fact.')],
       ['a short answer', 'The graph holds no token at that contract. Check it and ask again.'],
     ])('fails %s', (_name, text) => {
       expect(passes(text)).toBe(false)

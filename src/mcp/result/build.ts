@@ -279,10 +279,9 @@ export function notReadOf(ctx: BuildContext, raw: unknown): Json[] {
  */
 export function blocksBehind(code: string, reason: string): number | null {
   if (code !== 'family_behind') return null
-  const match = /\b(\d[\d,]*)\s+blocks?\s+behind\b/.exec(reason)
-  if (!match) return null
-  const value = Number(match[1]!.replace(/,/g, ''))
-  return Number.isSafeInteger(value) ? value : null
+  // Digits only, a whole number of at most 12 digits: "12,34", "-5" or a longer run of digits gives none.
+  const match = /(?<![\w,.\-])(\d{1,12})(?![\d,.])\s+blocks?\s+behind\b/.exec(reason)
+  return match ? Number(match[1]) : null
 }
 
 // ---------------------------------------------------------------------------

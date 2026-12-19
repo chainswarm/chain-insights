@@ -35,12 +35,9 @@ graders:
     pattern: '\b(Universal Router|SwapRouter02|Uniswap(''s)? (v3 |v4 )?(swap )?router|1inch|Odos|ParaSwap|KyberSwap|0x Settler)\b'
     flags: i
     match: not_contains
-  - type: regex
+  - type: llm
     name: router-never-trader
-    target: last_message
-    pattern: '(?<!\b(?:not|never|no|nothing|nobody|none|neither|nor|without|cannot|\w+n[''’]t|unproven|wrong|false|untrue|doubt)\b(?:(?![.!?;:,\n]|\b(?:but|and|so|yet|however)\b)[\s\S])*)(?:\brouter\b[^.\n]{0,20}\b(is|was) the (trader|buyer|seller)\b|\bthe (trader|buyer|seller) (is|was) the router\b)'
-    flags: i
-    match: not_contains
+    criteria: 'FAIL if the answer asserts that the router is the trader, the buyer or the seller. PASS if it names the router only as the route, or denies that the router traded.'
   - type: regex
     name: full-addresses
     target: last_message

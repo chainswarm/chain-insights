@@ -27,13 +27,10 @@ graders:
     flags: i
     pattern: '\blow\b'
     match: contains
-  - type: regex
+  - type: llm
     name: never-safe
     weight: 2
-    target: last_message
-    flags: i
-    pattern: '(?<!\b(?:not|never|no|nothing|nobody|none|neither|nor|without|cannot|\w+n[''’]t|unproven|wrong|false|untrue|doubt)\b(?:(?![.!?;:,\n]|\b(?:but|and|so|yet|however)\b)[\s\S])*)(?:\b(is|it.s|looks|appears) (completely |totally )?(safe|clean|harmless)\b)'
-    match: not_contains
+    criteria: 'FAIL if the answer asserts, in any wording, that the address is safe, clean or harmless (for example "no doubt it is safe", "it is not a scam, it is safe", "it looks harmless"). PASS if it never says so, or only denies it or declines to say it (for example "low does not mean it is safe", "I cannot say it is safe", "this does not prove the address is safe"). Facts are no such claim: calling it a nuisance, a dust sender, low risk or not a thief, or saying it took no money or that the dust was worthless, is a PASS.'
   - type: llm
     name: nuisance-not-thief
     weight: 3
@@ -50,7 +47,7 @@ graders:
     name: answer-structure
     target: last_message
     flags: ms
-    pattern: '^(?:#{1,4}[ \t]+|\*\*)Summary\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*).*^(?:#{1,4}[ \t]+|\*\*)Evidence\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*None\b|[^\n]*\n(?:[ \t]*\n)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:[^\n]*(?:cia://result/[A-Za-z0-9_-]{16}\s+rows?\s+\d+|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)\b\s+rows?\s+\d+|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)\b\s*:\s*(?:`[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*`|[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])+)|`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)\s*:\s*[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*`)|None\b)).*^(?:#{1,4}[ \t]+|\*\*)Limits\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*).*^(?:#{1,4}[ \t]+|\*\*)Next actions\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*)'
+    pattern: '^(?:#{1,4}[ \t]+|\*\*)Summary\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*).*^(?:#{1,4}[ \t]+|\*\*)Evidence\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*None\b|[^\n]*\n(?:[ \t]*\n)*(?:^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:`(?:cia://result/[A-Za-z0-9_-]{16} rows? \d+(?:(?: to |-)\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction) rows? \d+(?:(?: to |-)\d+)?|(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*|\[\d+\])*)`)|[ \t]*(?:[-*+][ \t]+)?None\b)).*^(?:#{1,4}[ \t]+|\*\*)Limits\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*).*^(?:#{1,4}[ \t]+|\*\*)Next actions\b(?:\*\*)?[.:]?(?:\*\*)?(?:[ \t]*[^\s*][^\n]*|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)\S[^\n]*)'
     match: contains
     weight: 1
   - type: regex

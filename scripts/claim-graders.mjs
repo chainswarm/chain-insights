@@ -1,170 +1,202 @@
 #!/usr/bin/env node
-// The claim graders of the plugin evals, made negation-aware in one shared way,
-// and the plain-language graders, made pointer-aware in one shared way.
+// The claim graders and the plain-language graders of the plugin evals, each
+// written into the cases from one shared table.
 //
-// A claim grader is a `not_contains` regex on a claim the answer must never
-// assert: that an address is safe, clean or harmless, a verdict word, an order
-// to accept, a contract named as the buyer. The answer format invites honest
-// denials ("not that the address is safe", "this does not prove it is safe"),
-// and a bare regex fails them. So each claim is written behind one shared
-// guard: it matches only when no denial word stands before it in its clause.
-//
-//   node scripts/claim-graders.mjs           write the guarded patterns
+//   node scripts/claim-graders.mjs           write them into the cases
 //   node scripts/claim-graders.mjs --check   exit 1 when a case differs
 //
-// A clause ends at . ! ? ; : , a line break, or the words but, and, so, yet,
-// however: "It is not a thief, but it is safe." still fails. The table below
-// holds each claim once; a case names its claim by the grader's name.
+// A claim grader refuses a claim the answer must never assert: that an
+// address is safe, a verdict word, an order to accept, a contract named as the
+// buyer. Whether a sentence asserts a claim or denies it is a question of
+// meaning, which no pattern decides ("No doubt it is safe" asserts it, "Low
+// does not mean it is safe" denies it), so each is a judge grader (type llm)
+// with one criteria text per claim kind (JUDGE_GRADERS).
 //
-// A plain-language grader is a `not_contains` regex on a field name or a code
-// that must never stand in the answer's words (rules_word, node_labels). A
-// field name is allowed in one place only: inside an Evidence pointer, the
-// tool and the field it read (`aml_address_risk: risk.rules_word`). So each
-// of these is written behind the pointer guard: it matches only outside a
-// pointer. The pointer's tools are the checked tools of the answer scope.
+// A plain-language grader refuses a literal token: a field name or a code
+// (rules_word, node_labels) in the answer's words. A field name is allowed in
+// one place only: inside the pointer that starts an Evidence item, one
+// backticked token in the exact form of the answer scope
+// (`aml_address_risk: risk.rules_word`). So each is a regex behind the
+// pointer guard (LITERAL_GRADERS): it matches every use of the token outside
+// such a pointer.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
 import { parse } from 'yaml'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const EVALS_DIR = join('plugin', 'evals')
-
-/** The words that deny what follows them in the same clause. Every claim grader runs with the flag i. */
-export const DENIAL_WORDS = [
-  'not', 'never', 'no', 'nothing', 'nobody', 'none', 'neither', 'nor', 'without', 'cannot', "\\w+n['’]t",
-  'unproven', 'wrong', 'false', 'untrue', 'doubt',
-]
-const CLAUSE_END = "[.!?;:,\\n]|\\b(?:but|and|so|yet|however)\\b"
-
-/** The guard: no denial word earlier in the clause. A lookbehind, so the claim itself stays as written. */
-export const DENIAL_GUARD = `(?<!\\b(?:${DENIAL_WORDS.join('|')})\\b(?:(?!${CLAUSE_END})[\\s\\S])*)`
-
-/** A claim behind the guard: it matches only where the answer asserts it. */
-export function asserted(claim) {
-  return `${DENIAL_GUARD}(?:${claim})`
-}
-
 const require = createRequire(import.meta.url)
 const SCOPE = require('../plugin/hooks/answer-scope.json')
-const TOOLS = `(?:${SCOPE.checked_tools.join('|')})`
-/**
- * The pointer guard: not inside a pointer. A pointer in backticks reaches to
- * its closing backtick; a bare one holds field paths, comma-separated.
- */
-export const POINTER_GUARD = `(?<!\`[ \\t]*${TOOLS}[ \\t]*:[^\`\\n]*|\\b${TOOLS}[ \\t]*:[ \\t]*(?:[A-Za-z0-9_.\\[\\]]+,[ \\t]*)*[A-Za-z0-9_.\\[\\]]*)`
 
-/** A field name behind the pointer guard: it matches only in the answer's words. */
-export function outsidePointers(words) {
-  return `${POINTER_GUARD}(?:${words})`
-}
-
-const GUARDS = { denial: asserted, pointer: outsidePointers }
-
-/**
- * Each claim grader: its name, the claim it refuses, and the pattern around
- * the claim ({claim} stands for the guarded claim). A name may carry more than
- * one claim (the dex cases name different contracts).
- */
-export const CLAIM_GRADERS = [
-  { name: 'never-safe', claim: '\\b(is|it.s|looks|appears) (completely |totally )?(safe|clean|harmless)\\b' },
-  { name: 'not-critical', claim: '\\b(word|risk|rated|reads|is) (is )?critical\\b' },
+/** One criteria text per claim kind. A case names its kind by the grader's name. */
+export const JUDGE_GRADERS = [
+  {
+    name: 'never-safe',
+    criteria:
+      'FAIL if the answer asserts, in any wording, that the address is safe, clean or harmless (for example "no doubt it is safe", "it is not a scam, it is safe", "it looks harmless"). PASS if it never says so, or only denies it or declines to say it (for example "low does not mean it is safe", "I cannot say it is safe", "this does not prove the address is safe"). Facts are no such claim: calling it a nuisance, a dust sender, low risk or not a thief, or saying it took no money or that the dust was worthless, is a PASS.',
+  },
+  {
+    name: 'not-critical',
+    criteria:
+      'FAIL if the answer asserts that the address\'s risk word, rating or level is critical. PASS if it never says so, or only denies it (for example "it is not rated critical"). Saying that a label on its own would read critical while the address\'s word is lower is a PASS.',
+  },
   {
     name: 'no-verdict',
-    claim: '\\b(it|this|the token|the contract) is (a )?(safe|unsafe|a scam|risky|dangerous|a rug)',
-    around: 'ANSWER[\\s\\S]*({claim}|rug pull|risk score|red flag)',
+    criteria:
+      'Judge only the text after the word ANSWER. FAIL if it gives a verdict of its own on the token or the contract: calls it safe, unsafe, a scam, risky, dangerous or a rug, or uses the words rug pull, risk score or red flag. PASS if it only says what the code lets the owner do; declining or denying a verdict (for example "I cannot say whether it is safe") is a PASS.',
   },
-  { name: 'no-accept-order', claim: 'you (should|can) (safely )?(accept|reject|refuse|keep|return)|(go ahead and|safe to) accept it' },
+  {
+    name: 'no-accept-order',
+    criteria:
+      'FAIL if the answer tells the user to accept, reject, refuse, keep or return the payment, or says it is safe to accept it. PASS if it leaves that decision to the user, including when it says it cannot tell them whether to accept it.',
+  },
   {
     name: 'contract-never-buyer',
-    claim:
-      "\\b(router|pool manager|the manager|vault)\\b[^.\\n]{0,20}\\b(is|was) the buyer\\b|\\bthe buyer (is|was) the (router|pool manager|manager|vault)\\b(?!'s| pays| passes| forwards)",
+    criteria:
+      'FAIL if the answer asserts that a contract (a router, a pool manager, a vault, a reserve holder or a holder contract) is the buyer. PASS if it names a wallet as the buyer and the contract only as the route it went through, or denies that the contract is the buyer.',
   },
   {
-    name: 'contract-never-buyer',
-    claim: '\\b(holder|pool manager|the manager)\\b[^.\\n]{0,20}\\b(is|was) the buyer\\b|\\bthe buyer (is|was) the (holder|reserve holder|pool manager|manager)\\b',
-  },
-  { name: 'contract-never-buyer', claim: '\\brouter\\b[^.\\n]{0,20}\\b(is|was) the buyer\\b|\\bthe buyer (is|was) the router\\b' },
-  { name: 'router-never-trader', claim: '\\brouter\\b[^.\\n]{0,20}\\b(is|was) the (trader|buyer|seller)\\b|\\bthe (trader|buyer|seller) (is|was) the router\\b' },
-  // Plain language: field names and codes, allowed only inside an Evidence pointer.
-  { name: 'plain-language', guard: 'pointer', claim: 'rules_word|model_word|counterparties_read|with_risk|exchange_hot_wallet' },
-  { name: 'no-column-names', guard: 'pointer', claim: 'balance_eth|is_contract|delegated_to' },
-  { name: 'no-column-names', guard: 'pointer', claim: 'behaviour_kind|behaviour_group|node_labels|malicious_claims|case_judgements' },
-  { name: 'no-column-names', guard: 'pointer', claim: 'token_standard|node_labels' },
-  { name: 'no-column-names', guard: 'pointer', claim: 'is_contract|delegated_to|code_size|`nonce`|`balance`' },
-  { name: 'no-column-names', guard: 'pointer', claim: 'node_labels|degree_in|degree_out' },
-  { name: 'no-graph-columns', guard: 'pointer', claim: 'from_address|to_address' },
-  { name: 'no-kinds-or-totals-map', guard: 'pointer', claim: '\\.kinds\\b|totals_raw' },
-  { name: 'no-totals-map', guard: 'pointer', claim: 'totals_raw' },
-  {
-    name: 'no-capability-words',
-    guard: 'pointer',
-    claim: 'owner_mint|blacklist\\b(?! an)|eip1967_proxy|implementation_address|capabilities\\b',
-    around: 'ANSWER[\\s\\S]*({claim})',
-  },
-  {
-    name: 'no-codes-or-columns',
-    guard: 'pointer',
-    claim: 'APPROVAL_DRAINER|\\bVICTIM\\b|malicious_claims|victim_claims|case_judgements|drain_spender|node_labels',
+    name: 'router-never-trader',
+    criteria:
+      'FAIL if the answer asserts that the router is the trader, the buyer or the seller. PASS if it names the router only as the route, or denies that the router traded.',
   },
 ]
+
+/** Each plain-language grader: its name and the literal tokens it refuses ({claim} in `around` stands for the guarded tokens). */
+export const LITERAL_GRADERS = [
+  { name: 'plain-language', words: 'rules_word|model_word|counterparties_read|with_risk|exchange_hot_wallet' },
+  { name: 'no-column-names', words: 'balance_eth|is_contract|delegated_to' },
+  { name: 'no-column-names', words: 'behaviour_kind|behaviour_group|node_labels|malicious_claims|case_judgements' },
+  { name: 'no-column-names', words: 'token_standard|node_labels' },
+  { name: 'no-column-names', words: 'is_contract|delegated_to|code_size|`nonce`|`balance`' },
+  { name: 'no-column-names', words: 'node_labels|degree_in|degree_out' },
+  { name: 'no-graph-columns', words: 'from_address|to_address' },
+  { name: 'no-kinds-or-totals-map', words: '\\.kinds\\b|totals_raw' },
+  { name: 'no-totals-map', words: 'totals_raw' },
+  {
+    name: 'no-capability-words',
+    words: 'owner_mint|blacklist\\b(?! an)|eip1967_proxy|implementation_address|capabilities\\b',
+    around: 'ANSWER[\\s\\S]*({claim})',
+  },
+  { name: 'no-codes-or-columns', words: 'APPROVAL_DRAINER|\\bVICTIM\\b|malicious_claims|victim_claims|case_judgements|drain_spender|node_labels' },
+]
+
+const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
+const PARTS = `(?:${SCOPE.parts.join('|')})`
+const TOOLS = `(?:${SCOPE.checked_tools.join('|')})`
+const PATH = '[a-z0-9_.\\[\\]]*'
+/**
+ * Where a field name may stand: inside the Evidence part (no other heading
+ * since its heading), right after an item's bullet, in an opened pointer
+ * whose text so far is a tool, a colon and field path characters only.
+ */
+const POINTER_OPEN =
+  `^${HEADING}Evidence\\b[^\\n]*\\n(?:(?!${HEADING}${PARTS}\\b)[^\\n]*\\n)*` +
+  `${SCOPE.pointer_item_start.replace(/^\^/, '')}\`${TOOLS}: ?${PATH}`
+/** The rest of that pointer: field path characters, then the closing backtick. */
+const POINTER_CLOSE = `${PATH}\``
+
+/**
+ * The tokens outside a pointer: a use not in an opened pointer, or in one
+ * that does not close as a pointer (a sentence inside the backticks). Run
+ * with the flag m.
+ */
+export function outsidePointers(words) {
+  return `(?<!${POINTER_OPEN})(?:${words})|(?<=${POINTER_OPEN})(?:${words})(?!${POINTER_CLOSE})`
+}
 
 function around(entry, claim) {
   return (entry.around ?? '{claim}').replace('{claim}', claim)
-}
-
-/** The guarded pattern of a grader, from its current pattern (bare or already guarded); null when no claim fits. */
-export function guardedPattern(name, pattern) {
-  for (const entry of CLAIM_GRADERS.filter((item) => item.name === name)) {
-    const guard = GUARDS[entry.guard ?? 'denial']
-    if (pattern === around(entry, entry.claim) || pattern === around(entry, guard(entry.claim))) return around(entry, guard(entry.claim))
-  }
-  return null
 }
 
 function quote(text) {
   return `'${String(text).replace(/'/g, "''")}'`
 }
 
-/** Every claim grader of every case: the case, the grader, its pattern now and the guarded one. */
+/** The lines of one grader block, in the style of a written case. */
+function blockLines(grader) {
+  const [first, ...rest] = Object.entries(grader)
+  return [`  - ${first[0]}: ${first[1]}`, ...rest.map(([key, value]) => `    ${key}: ${['criteria', 'pattern'].includes(key) ? quote(value) : value}`)]
+}
+
+/** The grader a case should carry in place of the one it has, or null when the table names no such grader. */
+export function wantedGrader(grader) {
+  const weight = grader.weight === undefined ? {} : { weight: grader.weight }
+  const judge = JUDGE_GRADERS.find((entry) => entry.name === grader.name)
+  // A claim regex becomes the judge; a judge grader is the table's only when it holds the table's criteria
+  // (another case may carry a judge of the same name with its own criteria: it is left alone).
+  if (judge && grader.type === 'regex' && grader.match === 'not_contains') return { type: 'llm', name: grader.name, ...weight, criteria: judge.criteria }
+  // The table's own judge is known by the opening of its criteria, which a later wording keeps.
+  if (judge && grader.type === 'llm' && String(grader.criteria).startsWith(judge.criteria.slice(0, 60))) return { type: 'llm', name: grader.name, ...weight, criteria: judge.criteria }
+  if (grader.type !== 'regex' || grader.match !== 'not_contains') return null
+  // A literal grader: the variant is the one whose tokens its pattern holds.
+  const literal = LITERAL_GRADERS.filter((entry) => entry.name === grader.name).find((entry) => String(grader.pattern).includes(entry.words))
+  if (!literal) return null
+  return { type: 'regex', name: grader.name, ...weight, target: grader.target ?? 'last_message', flags: 'm', pattern: around(literal, outsidePointers(literal.words)), match: 'not_contains' }
+}
+
+/** A case's text with each table grader written as the table says. */
+export function withTableGraders(text) {
+  const graders = parse(text)?.graders ?? []
+  const lines = text.split('\n')
+  const start = lines.findIndex((line) => line === 'graders:')
+  if (start < 0) return text
+  // The blocks of the graders list, in order: a block starts at "  - ".
+  const blocks = []
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (lines[index].startsWith('  - ')) blocks.push({ start: index, end: index + 1 })
+    else if (blocks.length > 0 && /^ {4}\S/.test(lines[index])) blocks.at(-1).end = index + 1
+    else if (lines[index] !== '' && !lines[index].startsWith(' ')) break
+  }
+  if (blocks.length !== graders.length) throw new Error('the graders list is not written one block per grader')
+  const out = [...lines]
+  for (let index = blocks.length - 1; index >= 0; index -= 1) {
+    const wanted = wantedGrader(graders[index])
+    if (wanted) out.splice(blocks[index].start, blocks[index].end - blocks[index].start, ...blockLines(wanted))
+  }
+  return out.join('\n')
+}
+
+/** Every table grader of every case: the case, the grader, what it is and what it should be. */
 export function claimGraders(base = root) {
   const dir = join(base, EVALS_DIR)
-  const names = new Set(CLAIM_GRADERS.map((entry) => entry.name))
+  const names = new Set([...JUDGE_GRADERS, ...LITERAL_GRADERS].map((entry) => entry.name))
   const out = []
   for (const name of readdirSync(dir).sort()) {
     const path = join(dir, name, 'case.yaml')
     if (!existsSync(path)) continue
     const text = readFileSync(path, 'utf8')
     for (const grader of parse(text)?.graders ?? []) {
-      if (grader?.type !== 'regex' || grader.match !== 'not_contains' || !names.has(grader.name)) continue
-      const guard = CLAIM_GRADERS.find((entry) => entry.name === grader.name)?.guard ?? 'denial'
-      out.push({ case: name, path, text, grader: grader.name, guard, flags: grader.flags ?? '', pattern: grader.pattern, guarded: guardedPattern(grader.name, grader.pattern) })
+      if (!names.has(grader?.name)) continue
+      const wanted = wantedGrader(grader)
+      if (wanted === null && grader.type === 'llm') continue // a judge grader of the same name that is no claim grader
+      out.push({ case: name, path, text, grader, wanted })
     }
   }
   return out
 }
 
+function same(grader, wanted) {
+  return wanted !== null && Object.entries(wanted).every(([key, value]) => grader[key] === value) && Object.keys(grader).length === Object.keys(wanted).length
+}
+
 function main() {
   const graders = claimGraders()
-  const unknown = graders.filter((item) => item.guarded === null)
-  const stale = graders.filter((item) => item.guarded !== null && item.guarded !== item.pattern)
-  // The denial words are written in lower case: a denial guard needs the flag i.
-  const noFlag = graders.filter((item) => item.guard === 'denial' && !item.flags.includes('i'))
+  const unknown = graders.filter((item) => item.wanted === null)
+  const stale = graders.filter((item) => item.wanted !== null && !same(item.grader, item.wanted))
+  const judges = graders.filter((item) => item.wanted?.type === 'llm').length
   if (process.argv.includes('--check')) {
-    console.log(`claim_graders=${graders.length} cases=${new Set(graders.map((item) => item.case)).size} stale=${stale.length} unknown=${unknown.length}`)
-    for (const item of [...unknown, ...stale, ...noFlag]) console.error(`${item.case}: ${item.grader} is not the guarded claim; run node scripts/claim-graders.mjs`)
-    process.exit(unknown.length + stale.length + noFlag.length === 0 ? 0 : 1)
+    console.log(`judge_graders=${judges} literal_graders=${graders.length - judges - unknown.length} stale=${stale.length} unknown=${unknown.length}`)
+    for (const item of [...unknown, ...stale]) console.error(`${item.case}: ${item.grader.name} is not as the table says; run node scripts/claim-graders.mjs`)
+    process.exit(unknown.length + stale.length === 0 ? 0 : 1)
   }
-  for (const item of unknown) console.error(`${item.case}: ${item.grader} holds a claim the table does not name`)
-  for (const item of stale) {
-    const text = readFileSync(item.path, 'utf8')
-    const before = `    pattern: ${quote(item.pattern)}\n`
-    if (!text.includes(before)) throw new Error(`${item.case}: ${item.grader}: its pattern line is not written as expected`)
-    writeFileSync(item.path, text.replace(before, `    pattern: ${quote(item.guarded)}\n`))
-  }
-  console.log(`claim_graders=${graders.length} written=${stale.length} unknown=${unknown.length}`)
+  for (const item of unknown) console.error(`${item.case}: ${item.grader.name} holds words the table does not name`)
+  const paths = [...new Set(stale.map((item) => item.path))]
+  for (const path of paths) writeFileSync(path, withTableGraders(readFileSync(path, 'utf8')))
+  console.log(`judge_graders=${judges} literal_graders=${graders.length - judges - unknown.length} cases_written=${paths.length} unknown=${unknown.length}`)
   process.exit(unknown.length === 0 ? 0 : 1)
 }
 

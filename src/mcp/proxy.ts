@@ -1086,10 +1086,15 @@ function sanitizeStructuredValue(value: unknown): unknown {
 
 // The remote result _meta passes through, MCP Apps keys (ui, ui/resourceUri)
 // included. Only the old graph-report envelope (chainInsights.graph) is dropped.
+/** The `_meta` keys under the proxy's own prefix that only the proxy sets. */
+const PROXY_OWNED_META_KEYS: readonly string[] = [VIEW_URL_META_KEY]
+
 function sanitizeRemoteMeta(metaValue: RemoteToolResult['_meta']): RemoteToolResult['_meta'] {
   if (!metaValue || typeof metaValue !== 'object' || Array.isArray(metaValue)) return undefined
 
   const meta = { ...metaValue } as Record<string, unknown>
+  // The keys the proxy owns are the proxy's alone: an upstream value never reaches the host, in any mode or on an error.
+  for (const key of PROXY_OWNED_META_KEYS) delete meta[key]
 
   const chainInsights = meta.chainInsights
   if (chainInsights && typeof chainInsights === 'object' && !Array.isArray(chainInsights)) {

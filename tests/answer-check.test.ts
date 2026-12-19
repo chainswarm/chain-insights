@@ -64,7 +64,7 @@ function answer(parts: { summary?: string; verdict?: string; evidence?: number; 
   const sections: Record<string, string> = {
     Summary: `## Summary\n${parts.summary ?? `${ADDRESS} received tokens worth about 183 USD from 3 senders.`}`,
     Verdict: `## Verdict\n${parts.verdict ?? 'high, set by the rules'}`,
-    Evidence: `## Evidence\n${Array.from({ length: parts.evidence ?? 2 }, (_, index) => `- Fact ${index + 1} (proven): cia://result/AbCdEfGhIjKlMnOp row ${index + 1}`).join('\n')}`,
+    Evidence: `## Evidence\n${Array.from({ length: parts.evidence ?? 2 }, (_, index) => `- \`cia://result/AbCdEfGhIjKlMnOp row ${index + 1}\` Fact ${index + 1} (proven).`).join('\n')}`,
     Limits: `## Limits\n${typeof parts.limits === 'string' ? parts.limits : '- receivers were not read'}`,
     'Next actions': `## Next actions\n${Array.from({ length: parts.next ?? 1 }, (_, index) => `- aml_address_risk on lead ${index + 1}`).join('\n')}`,
   }
@@ -112,13 +112,13 @@ describe('the full form, after a reply that reports findings', () => {
   it('passes a complete answer, with **bold** headings too, and a Verdict that states the tool\'s word', () => {
     expect(format.formatProblems(answer(), after(FOUND))).toEqual([])
     expect(format.formatProblems(answer({ verdict: 'high, set by the rules' }), after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
-    const bold = '**Summary** One sentence.\n\n**Evidence**\n- a fact (proven): graph_query row 1\n\n**Limits** None.\n\n**Next actions** None.'
+    const bold = '**Summary** One sentence.\n\n**Evidence**\n- `graph_query row 1` a fact (proven).\n\n**Limits** None.\n\n**Next actions** None.'
     expect(format.formatProblems(bold, after(FOUND))).toEqual([])
     // A dedicated tool's item names the tool and the field it read; "None" stands for no item.
-    const dedicated = answer({ verdict: 'high, set by the rules' }).replace(/cia:\/\/result\/AbCdEfGhIjKlMnOp row \d/g, 'aml_address_risk: body.reasons[0]')
+    const dedicated = answer({ verdict: 'high, set by the rules' }).replace(/`cia:\/\/result\/AbCdEfGhIjKlMnOp row \d`/g, '`aml_address_risk: body.reasons[0]`')
     expect(format.formatProblems(dedicated, after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
     // The whole pointer in backticks, as the skill writes it, may name a top-level field (the third real run).
-    const whole = answer({ verdict: 'high, set by the rules' }).replace(/cia:\/\/result\/AbCdEfGhIjKlMnOp row \d/g, '`aml_address_risk: exposure`')
+    const whole = answer({ verdict: 'high, set by the rules' }).replace(/`cia:\/\/result\/AbCdEfGhIjKlMnOp row \d`/g, '`aml_address_risk: exposure`')
     expect(format.formatProblems(whole, after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
     expect(format.formatProblems(answer({ evidence: 0 }).replace('## Evidence\n', '## Evidence\nNone.'), after(FOUND))).toEqual([])
   })
@@ -136,9 +136,11 @@ describe('the full form, after a reply that reports findings', () => {
     ['a Verdict after the Evidence', answer({ verdict: 'high', order: ['Summary', 'Evidence', 'Verdict', 'Limits', 'Next actions'] }), after(RISK_HIGH, 'aml_address_risk'), 'part_order'],
     ['11 Evidence items', answer({ evidence: 11 }), after(FOUND), 'evidence_over_bound'],
     ['4 next actions', answer({ next: 4 }), after(FOUND), 'next_actions_over_3'],
-    ['an Evidence item in prose, with no pointer', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'the label says so'), after(FOUND), 'evidence_without_pointer'],
-    ['a dedicated tool named with no field', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'aml_address_risk'), after(FOUND), 'evidence_without_pointer'],
-    ['a bare tool and a bare word, no backticks', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'aml_address_risk: model'), after(FOUND), 'evidence_without_pointer'],
+    ['an Evidence item in prose, with no pointer', answer().replace('`cia://result/AbCdEfGhIjKlMnOp row 1`', 'the label says so'), after(FOUND), 'evidence_without_pointer'],
+    ['a dedicated tool named with no field', answer().replace('`cia://result/AbCdEfGhIjKlMnOp row 1`', '`aml_address_risk`'), after(FOUND), 'evidence_without_pointer'],
+    ['a bare tool and a bare word, no backticks', answer().replace('`cia://result/AbCdEfGhIjKlMnOp row 1`', 'aml_address_risk: model'), after(FOUND), 'evidence_without_pointer'],
+    ['a pointer at the end of the item, not after the bullet', answer().replace('- `cia://result/AbCdEfGhIjKlMnOp row 1` Fact 1 (proven).', '- Fact 1 (proven). `cia://result/AbCdEfGhIjKlMnOp row 1`'), after(FOUND), 'evidence_without_pointer'],
+    ['a sentence inside the backticks', answer().replace('`cia://result/AbCdEfGhIjKlMnOp row 1`', '`aml_address_risk: the rules_word field says low`'), after(FOUND), 'evidence_without_pointer'],
   ])('names %s', (_name, text, calls, code) => {
     expect(format.formatProblems(text, calls).join(' ')).toContain(code)
   })
@@ -163,13 +165,16 @@ describe('the worked example the address-risk skill shows', () => {
     expect(example).toContain('**Evidence.**')
     // A pointer names the tool, never the skill: the second real run wrote `chain-insights-address-risk: identity`.
     expect(skill).toContain("never this skill's name")
+    // The headings agree with the Verdict rule: four, and the Verdict only with a risk word.
+    expect(skill).not.toMatch(/five headings|exactly these five/)
+    expect(skill).toContain('Limits and Next actions, and the Verdict second, after the Summary, only\nwhen the tool gave a risk word')
     expect(format.formatProblems(example.replaceAll('aml_address_risk:', 'chain-insights-address-risk:'), after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'both' } } }), 'aml_address_risk')).join(' ')).toContain('evidence_without_pointer')
     expect(format.formatProblems(example, after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'both' } } }), 'aml_address_risk'))).toEqual([])
     const { answerStructureGrader } = await import('../scripts/structure-graders.mjs')
     const grader = answerStructureGrader()
     expect(new RegExp(grader.pattern, grader.flags).test(example)).toBe(true)
     const { outsidePointers } = await import('../scripts/claim-graders.mjs')
-    expect(new RegExp(outsidePointers('rules_word|model_word|counterparties_read|with_risk|exchange_hot_wallet')).test(example)).toBe(false)
+    expect(new RegExp(outsidePointers('rules_word|model_word|counterparties_read|with_risk|exchange_hot_wallet'), 'm').test(example)).toBe(false)
   })
 })
 

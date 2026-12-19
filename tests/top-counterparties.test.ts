@@ -299,6 +299,19 @@ describe('aml_top_counterparties: the call', () => {
     ])
   })
 
+  it('a day read that throws with no message is still named, never output_invalid', async () => {
+    const { deps } = harness([row(9, '5000', BEFORE_WINDOW)])
+    deps.graphQueryBatch = async () => {
+      throw new Error('')
+    }
+    deps.describeFailure = () => ''
+    const out = await call(deps)
+    expect(out.reply.error_detail).toBeNull()
+    expect(out.reply.not_read).toEqual([
+      { part: 'day_reads', code: 'not_answered', reason: 'The day read failed and gave no reason.', address: addr(9) },
+    ])
+  })
+
   it('leaves a link at_most when its day read fails', async () => {
     const { deps } = harness([row(9, '5000', BEFORE_WINDOW)])
     deps.graphQueryBatch = async () => {

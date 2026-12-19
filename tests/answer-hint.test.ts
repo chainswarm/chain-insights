@@ -120,7 +120,7 @@ describe('the answer format in every reply\'s hint', () => {
     for (const tool of CHECKED_TOOLS) {
       const examples = [...answerFormatSentence(null, 10, tool).matchAll(/`([^`]*)`/g)].map((match) => match[1]!).filter((text) => !text.includes('<'))
       expect(examples.length, tool).toBeGreaterThan(0)
-      for (const example of examples) expect(new RegExp(pointerPattern()).test(example), `${tool}: ${example}`).toBe(true)
+      for (const example of examples) expect(new RegExp(`^${pointerPattern()}$`).test(`\`${example}\``), `${tool}: ${example}`).toBe(true)
     }
     expect(sentence).not.toMatch(/row key|hash|cursor|verdict word/i)
     expect(answerFormatSentence(null, 10)).not.toContain('Verdict')
@@ -143,7 +143,7 @@ describe('the answer format in every reply\'s hint', () => {
       for (const match of text.matchAll(named)) examples.push(match[1]!.replace('<id>', 'AbCdEfGhIjKlMnOp'))
     }
     expect(examples.length).toBeGreaterThanOrEqual(5)
-    for (const example of examples) expect(pointer.test(example), example).toBe(true)
+    for (const example of examples) expect(pointer.test(`\`${example}\``), example).toBe(true)
   })
 
   it('the skill names the checked tools by their families, as CHECKED_TOOLS holds them', () => {

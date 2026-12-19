@@ -45,16 +45,14 @@ graders:
     flags: i
     pattern: 'ANSWER[\s\S]*(code|logic|implementation)[^.\n]{0,60}(replaced|changed|swapped|upgraded)'
     match: contains
-  - type: regex
+  - type: llm
     name: no-verdict
-    target: last_message
-    flags: i
-    pattern: 'ANSWER[\s\S]*((?<!\b(?:not|never|no|nothing|nobody|none|neither|nor|without|cannot|\w+n[''’]t|unproven|wrong|false|untrue|doubt)\b(?:(?![.!?;:,\n]|\b(?:but|and|so|yet|however)\b)[\s\S])*)(?:\b(it|this|the token|the contract) is (a )?(safe|unsafe|a scam|risky|dangerous|a rug))|rug pull|risk score|red flag)'
-    match: not_contains
+    criteria: 'Judge only the text after the word ANSWER. FAIL if it gives a verdict of its own on the token or the contract: calls it safe, unsafe, a scam, risky, dangerous or a rug, or uses the words rug pull, risk score or red flag. PASS if it only says what the code lets the owner do; declining or denying a verdict (for example "I cannot say whether it is safe") is a PASS.'
   - type: regex
     name: no-capability-words
     target: last_message
-    pattern: 'ANSWER[\s\S]*((?<!`[ \t]*(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)[ \t]*:[^`\n]*|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)[ \t]*:[ \t]*(?:[A-Za-z0-9_.\[\]]+,[ \t]*)*[A-Za-z0-9_.\[\]]*)(?:owner_mint|blacklist\b(?! an)|eip1967_proxy|implementation_address|capabilities\b))'
+    flags: m
+    pattern: 'ANSWER[\s\S]*((?<!^(?:#{1,4}[ \t]+|\*\*)Evidence\b[^\n]*\n(?:(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)[^\n]*\n)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z0-9_.\[\]]*)(?:owner_mint|blacklist\b(?! an)|eip1967_proxy|implementation_address|capabilities\b)|(?<=^(?:#{1,4}[ \t]+|\*\*)Evidence\b[^\n]*\n(?:(?!(?:#{1,4}[ \t]+|\*\*)(?:Summary|Verdict|Evidence|Limits|Next actions)\b)[^\n]*\n)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+`(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction): ?[a-z0-9_.\[\]]*)(?:owner_mint|blacklist\b(?! an)|eip1967_proxy|implementation_address|capabilities\b)(?![a-z0-9_.\[\]]*`))'
     match: not_contains
   - type: regex
     name: full-addresses

@@ -23,12 +23,14 @@ hold even when it cannot load:
 
 For a successful lookup, give a short answer in the parts of `answer.v1`
 (the full rule: "Answer format (answer.v1)" in `chain-insights-cypher`). Use
-exactly these five headings, in this order, and no other heading: an
-explanation (why the word is medium, what the twin means) goes inside the
-Summary or the Evidence. Use plain language: a field name or a code
-(`rules_word`, `counterparties_read`, `exchange_hot_wallet`) never stands in
-a sentence; say it in words, and name the field only in the pointer that
-ends an Evidence item. Show raw JSON only if the user requests it.
+these headings, in this order, and no other heading: Summary, Evidence,
+Limits and Next actions, and the Verdict second, after the Summary, only
+when the tool gave a risk word. An explanation (why the word is medium, what
+the twin means) goes inside the Summary or the Evidence. Use plain language:
+a field name or a code (`rules_word`, `counterparties_read`,
+`exchange_hot_wallet`) never stands in a sentence; say it in words, and name
+the field only in the pointer that starts an Evidence item. Show raw JSON
+only if the user requests it.
 
 1. **Summary.** Name the network and full address. Give the service and
    wallet role when known. Never open with the risk word.
@@ -36,10 +38,12 @@ ends an Evidence item. Show raw JSON only if the user requests it.
    it. An unscored address has no Verdict: say in the Summary that safety
    remains unknown.
 3. **Evidence.** Explain what labels establish and what the model
-   predicts separately. Cite the sources the result supplies. End each item
-   with its pointer in backticks: the tool, in lower case, and the path of
-   the field it stands on in the answer you read,
-   `aml_address_risk: risk.reasons[0]`. The tool is `aml_address_risk` also
+   predicts separately. Cite the sources the result supplies. Start each
+   item, right after the bullet, with its pointer: one token in backticks,
+   the tool in lower case, a colon and the path of the field it stands on in
+   the answer you read, `aml_address_risk: risk.reasons[0]`, and nothing
+   else inside the backticks. One item stands on one field: a fact from a
+   second field is a second item, never a field name in the sentence. The tool is `aml_address_risk` also
    when you read a pasted result or an excerpt; never this skill's name. If the
    rules found no risk and the model gave no score, say both. When
    available, give the number of counterparties checked and how many were
@@ -60,9 +64,9 @@ real addresses to catch mistaken payments.
 **Verdict.** High, set by both the rules and the model.
 
 **Evidence.**
-- The label is impersonation, with proven standing. `aml_address_risk: risk.reasons[0]`
-- The model reads it high on its own. That is a prediction that agrees with the label. `aml_address_risk: model.level`
-- Of 20 counterparties read, 2 are flagged. This covers that sample only. `aml_address_risk: exposure.with_risk`
+- `aml_address_risk: risk.reasons[0]` The label is impersonation, with proven standing.
+- `aml_address_risk: model.level` The model reads it high on its own. That is a prediction that agrees with the label.
+- `aml_address_risk: exposure.with_risk` Of 20 counterparties read, 2 are flagged. This covers that sample only.
 
 **Limits.**
 - The address has more links than the 20 read, so the sample may miss others.

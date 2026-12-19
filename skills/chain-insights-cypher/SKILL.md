@@ -1132,8 +1132,9 @@ words.
 3. **Evidence.** At most `CIA_ANSWER_EVIDENCE_MAX` items, 10 by default (a
    deployment may lower it, never raise it): one fact each, with its
    standing (proven, reported, predicted or unknown) and a pointer to its
-   proof at the end of the item, in backticks, the tool in lower case,
-   written in one of these forms:
+   proof. The pointer starts the item, right after the bullet: one token in
+   backticks, the tool in lower case, nothing else inside the backticks, in
+   one of these forms:
    - a graph read: the result and its row, counted from 1:
      `cia://result/<id> row 3` from the reply's `page.resource`, or
      `graph_query row 3` when nothing is kept;

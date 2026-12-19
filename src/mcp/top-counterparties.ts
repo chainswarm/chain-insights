@@ -463,7 +463,8 @@ async function readDays(
     try {
       answer = await deps.graphQueryBatch({ network, queries })
     } catch (err) {
-      unread({ code: 'not_answered', reason: deps.describeFailure(err) })
+      // An error with no message still names the part: an empty reason is no reason.
+      unread({ code: 'not_answered', reason: deps.describeFailure(err).trim() || 'The day read failed and gave no reason.' })
       return 'unread'
     }
     const members = membersOf(answer)
