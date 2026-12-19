@@ -40,6 +40,17 @@ describe('tool names follow <type>_<chain family>_<what>', () => {
     const { readTree } = await import('../src/eval-coverage/tree.js')
     const parts = await readTree(join(import.meta.dirname, '..'))
     for (const tool of parts.tools) expect(TOOL_TYPES, tool).toContain(tool.split('_')[0])
+    expect(parts.tools.length).toBeGreaterThan(0)
+    // A family word sits right after the type, with a what behind it, and nowhere else.
+    for (const tool of parts.tools) {
+      const words = tool.split('_')
+      const at = words.findIndex((word) => word === 'evm' || word === 'bittensor')
+      if (at === -1) continue
+      expect(at, tool).toBe(1)
+      expect(words.length, tool).toBeGreaterThan(2)
+      expect(words.slice(2), tool).not.toContain('evm')
+      expect(words.slice(2), tool).not.toContain('bittensor')
+    }
     for (const [old, now] of renamed) {
       expect(parts.tools, old).not.toContain(old)
       expect(parts.tools, now).toContain(now)
