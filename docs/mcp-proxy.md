@@ -1525,7 +1525,7 @@ offering) costs one cent per 100 units. Paid per call in USDC, the queries of
 one minute add up and round up to the next cent together. It has no daily limit and no rate
 limit for paying agents. A subscription costs 4 USD a
 day and gives 100,000 units (10 USD) a day at 60 requests a minute; the user
-buys it with `cia subscription buy --days N` for $CIA or adds `--pay-with tao` for native TAO. Both payments extend the same subscription.
+buys it with `cia subscription buy --days N` for $CIA.
 Use explicit LIMIT and pagination in your query when you want bounded result
 sets.
 

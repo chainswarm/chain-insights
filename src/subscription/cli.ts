@@ -1,4 +1,5 @@
 import type { Command } from 'commander'
+import { Option } from 'commander'
 import { PACKAGE_VERSION } from '../version.js'
 import type { SubscriptionStatusFacts } from '../mcp/subscription-status.js'
 
@@ -116,11 +117,18 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
     .addCommand(
       command('buy')
         .description(
-          'Buy subscription days with $CIA on Robinhood Chain or native TAO on Bittensor'
+          'Buy subscription days with $CIA on Robinhood Chain'
         )
         .requiredOption('--days <n>', 'Days to buy, a whole number; a wallet holds at most 90 days')
-        .option('--pay-with <asset>', 'Subscription payment asset: cia or tao', 'cia')
-        .option('--payer <address>', 'External Bittensor payer address for a TAO purchase')
+        // Payment in native TAO is not offered yet: both options stay out of the help.
+        .addOption(
+          new Option('--pay-with <asset>', 'Subscription payment asset: cia or tao')
+            .default('cia')
+            .hideHelp()
+        )
+        .addOption(
+          new Option('--payer <address>', 'External Bittensor payer address for a TAO purchase').hideHelp()
+        )
         .option('--yes', 'Skip the typed yes (for a run with no terminal)')
         .option('--json', 'Print the outcome as JSON')
         .action(
