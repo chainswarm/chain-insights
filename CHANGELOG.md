@@ -4,6 +4,15 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.115.1] - 2026-12-19
+
+### Changed
+
+- The first release of the 0.115 line on the npm tag `latest`. It holds the
+  same code as 0.115.0, which was published on the tag `next`: the new tool
+  names, the one reply format and the pages of a graph reply. Read the
+  0.115.0 entry below before you update: twelve tools are renamed.
+
 ## [0.115.0] - 2026-12-19
 
 ### Changed
