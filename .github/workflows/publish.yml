@@ -106,7 +106,14 @@ jobs:
           # (Node 22) still runs `prepare` here, which rebuilds dist/ from
           # empty; the stamp lives at the package root so it survives that.
           file="$(npm pack --ignore-scripts --silent | tail -n1)"
-          tar -tf "$file"
+          tar -tf "$file" | tee contents.txt
+          for shipped in package/eval-coverage/coverage.json package/schemas/eval-coverage.v2.json; do
+            if ! grep -qx "$shipped" contents.txt; then
+              echo "::error::$shipped is missing from the package."
+              exit 1
+            fi
+          done
+          rm contents.txt
           mv "$file" package.tgz
           stamped="$(tar -xOf package.tgz package/channel.json)"
           expected="$(node -e 'console.log(JSON.stringify({ channel: process.argv[1] }))' "$DIST_TAG")"

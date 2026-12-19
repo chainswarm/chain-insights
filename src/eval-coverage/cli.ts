@@ -11,7 +11,14 @@ import {
   renderCoverageTable,
   renderInventory,
 } from './render.js'
-import { readCheckpoint, readTrackedFiles, readTree, writeTables } from './tree.js'
+import { PUBLISHED_COVERAGE_FILE, publishedOf, renderPublished } from './published.js'
+import {
+  readCheckpoint,
+  readPackageVersion,
+  readTrackedFiles,
+  readTree,
+  writeTables,
+} from './tree.js'
 
 const usage =
   'usage: eval:coverage <inventory or count or digest or check> [--tree <dir>] [--out <dir>] [--tracked <file>] [--check]'
@@ -77,6 +84,8 @@ export async function run(argv: string[], print: (line: string) => void): Promis
       return result.kind === 'fresh' ? 0 : 1
     }
     const files = []
+    const mode = args.check ? 'check' : 'write'
+    let changed = 0
     if (command === 'inventory') {
       files.push({ name: 'inventory.json', text: renderInventory(inventory) })
       print(inventoryLine(inventory))
@@ -87,12 +96,12 @@ export async function run(argv: string[], print: (line: string) => void): Promis
         { name: 'COVERAGE.md', text: renderCoverageTable(result) }
       )
       for (const line of countLines(result)) print(line)
+      // The tracked file the npm package ships: the same count, at this version.
+      const published = renderPublished(publishedOf(result, readPackageVersion(tree)))
+      const [folder, name] = PUBLISHED_COVERAGE_FILE.split('/')
+      changed += writeTables(join(tree, folder), [{ name, text: published }], mode)
     }
-    const changed = writeTables(
-      args.out ?? join(tree, '.tmp/eval-coverage'),
-      files,
-      args.check ? 'check' : 'write'
-    )
+    changed += writeTables(args.out ?? join(tree, '.tmp/eval-coverage'), files, mode)
     print('changed_files=' + changed)
     return args.check && changed ? 1 : 0
   } catch (error) {

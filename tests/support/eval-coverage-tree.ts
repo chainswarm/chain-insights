@@ -35,6 +35,7 @@ export function smallTree() {
     'src/mcp/tool-visibility.ts',
     'export const PUBLIC_MCP_TOOL_REQUIRED_ARGS = {graph_query: [], graph_query_batch: []}'
   )
+  put('package.json', { version: '1.0.0' })
   put('src/mcp/families.json', { families: [{ name: 'money', layers: ['flows'] }] })
   const skill = 'skills/chain-insights-test/SKILL.md'
   put(skill, 'door: meta_help, meta_evm_dex_lookup')

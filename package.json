@@ -1,6 +1,6 @@
 {
   "name": "chain-insights",
-  "version": "0.115.1",
+  "version": "0.115.2",
   "description": "AML investigation CLI and MCP proxy for blockchain risk screening and Chain Insights Graph access",
   "homepage": "https://chain-insights.ai",
   "repository": {
@@ -53,7 +53,8 @@
     "!skills/rbmk-*",
     "registry",
     "docs/*.md",
-    "schemas"
+    "schemas",
+    "eval-coverage/coverage.json"
   ],
   "scripts": {
     "build": "tsdown && mkdir -p dist/assets dist/apps && cp -r src/wallet/mcp-proxy/assets/* dist/assets/ && cp src/mcp/apps/claude-view.html dist/apps/",

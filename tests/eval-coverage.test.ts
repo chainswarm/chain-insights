@@ -185,7 +185,7 @@ it('writes stable tables and checks changes without writing', async () => {
   expect(lines.at(-1)).toBe('changed_files=0')
   put(caseFile, { ...sample, graders: [call('graph_query')] })
   expect(await execute('count', '--check')).toBe(1)
-  expect(lines.at(-1)).toBe('changed_files=2')
+  expect(lines.at(-1)).toBe('changed_files=3')
   expect(readFileSync(file, 'utf8')).toBe(before)
 })
 it('stops on malformed cases and unknown doors before writing', async () => {

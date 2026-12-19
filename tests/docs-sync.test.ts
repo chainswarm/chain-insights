@@ -271,6 +271,8 @@ describe('the reply format and the answer format in the docs', () => {
     for (const part of ['**Summary**', '**Evidence**', '**Limits**', '**Next actions**', '**Verdict**']) expect(proxy, part).toContain(part)
     expect(proxy).toContain('`schemas/result.v2.json`')
     expect(proxy).toContain('`schemas/answer.v1.json`')
+    expect(proxy).toContain('`eval-coverage/coverage.json`')
+    expect(proxy).toContain('`schemas/eval-coverage.v2.json`')
   })
 
   it('README.md holds a short section that points to it', () => {
