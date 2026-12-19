@@ -189,12 +189,16 @@ describe('the worked example the address-risk skill shows', () => {
   })
 })
 
-describe('the worked example the token-risk skill shows', () => {
-  it('passes the hook and the answer-structure grader', async () => {
-    const skill = readFileSync(join(root, 'skills', 'chain-insights-token-risk', 'SKILL.md'), 'utf8')
+describe.each([
+  ['chain-insights-token-risk', 'aml_token_risk', 'high'],
+  ['chain-insights-transaction-risk', 'aml_transaction_risk', 'low'],
+])('the worked example the %s skill shows', (name, tool, word) => {
+  it('passes the hook and the answer-structure grader, its pointers naming the tool', async () => {
+    const skill = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8')
     const example = /A worked example[\s\S]*?```markdown\n([\s\S]*?)```/.exec(skill)?.[1] ?? ''
     expect(example).toContain('**Evidence.**')
-    expect(format.formatProblems(example, after(v2('aml_token_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'model' } } }), 'aml_token_risk'))).toEqual([])
+    expect(example).toContain(`- \`${tool}: `)
+    expect(format.formatProblems(example, after(v2(tool, true, { body: { word: { scale: 'risk', value: word, set_by: 'model' } } }), tool))).toEqual([])
     const { answerStructureGrader } = await import('../scripts/structure-graders.mjs')
     const grader = answerStructureGrader()
     expect(new RegExp(grader.pattern, grader.flags).test(example)).toBe(true)

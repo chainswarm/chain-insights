@@ -1152,8 +1152,8 @@ words.
 No padding. After an error, a refusal or a reply that found nothing, and for
 a question back to the user, answer in one or two plain sentences: what
 happened and the next step, with no headings. A plan, or an answer that
-called no `graph_*`, `aml_*`, `trade_*` or `dex_*` tool, needs no parts
-either. The schema of the parts as data is `schemas/answer.v1.json` in the
+rests on no reply of a `graph_*`, `aml_*`, `trade_*` or `dex_*` tool, called
+or pasted into the chat, needs no parts either. The schema of the parts as data is `schemas/answer.v1.json` in the
 npm package.
 
 ## Shell without the tool

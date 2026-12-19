@@ -258,6 +258,21 @@ describe('the plugin eval suite (plugin/evals)', () => {
     }
   })
 
+  it('a pasted trade answer is the reply a trade tool sends today: a valid result.v2 reply with the answer format in its hint', () => {
+    // The cases graded on the parts that load no skill: the hint is the one place the format reaches the model, as after a real call.
+    const pasted = cases.filter(
+      ({ text }) => tagsOfCaseText(text).includes('pasted-answer') && /The trade_[a-z_]+ answer:/.test(text) && text.includes('name: answer-structure')
+    )
+    expect(pasted.map(({ dir }) => dir).sort()).toEqual(['trade-smart-flow-states-not-advises', 'trade-token-smart-money-by-day', 'trade-wallet-record-reads-the-record'])
+    for (const { dir, text } of pasted) {
+      const [, tool, json] = /The (trade_[a-z_]+) answer:\n\s*(\{.*\})\n/.exec(text) ?? []
+      expect(json, dir).toBeDefined()
+      const reply = JSON.parse(json!)
+      expect(checkReply(tool as InvestigationTool, reply), dir).toEqual({ ok: true })
+      expect(String(reply.hint), dir).toContain('Answer under exactly these headings')
+    }
+  })
+
   it('every stand-in answers the reply the tool sends today: a valid result.v2 reply', () => {
     const answers = mockAnswers(root)
     const invalid = answers.filter((mock) => !checkReply(mock.tool as InvestigationTool, JSON.parse(mock.text)).ok)
