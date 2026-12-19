@@ -3279,6 +3279,90 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
   })
 
+  // One exit for every answer of the upstream server: whatever tool forwards it, in every results mode
+  // and on an error, no key the proxy owns survives from the server. The walk is taken from the tool
+  // list: every upstream tool the proxy serves under its own name, and every local tool whose answer
+  // is an upstream tool's answer (UPSTREAM_ANSWERED_TOOLS), so a new tool is covered with no edit here.
+  it.each([
+    ['on', false],
+    ['resource', false],
+    ['off', false],
+    ['on', true],
+    ['resource', true],
+    ['off', true],
+  ] as const)('no proxy-owned key survives from the server, for every forwarded tool: CIA_LOCAL_RESULTS=%s, error reply %s', async (setting, refused) => {
+    viewSwitch.on = true
+    const previous = process.env['CIA_LOCAL_RESULTS']
+    process.env['CIA_LOCAL_RESULTS'] = setting
+    try {
+      const upstreamTools = [
+        { name: 'graph_query', description: 'Federated graph query' },
+        { name: 'graph_query_batch', description: 'Federated graph query batch' },
+        { name: 'usage_status', description: 'Free quota of the caller' },
+        { name: 'subscription_status', description: 'Subscription of the caller' },
+        { name: 'network_capabilities', description: 'Networks' },
+        { name: 'trade_future_tool', description: 'A tool this proxy does not know yet' },
+        { name: 'aml_report_example', description: 'Risk report' },
+      ]
+      const { loadSchema } = await import('../src/mcp/schema-cache.js')
+      vi.mocked(loadSchema).mockResolvedValueOnce(upstreamTools)
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+      const { createProxy, UPSTREAM_ANSWERED_TOOLS, PROXY_OWNED_META_KEYS, PROXY_OWNED_STRUCTURED_KEYS } = await import('../src/mcp/proxy.js')
+      const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+      await createProxy()
+      const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+      const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+      const registered = new Set(serverInstance.registerTool.mock.calls.map((entry) => entry[0] as string))
+      const upstreamNames = new Set(upstreamTools.map((tool) => tool.name))
+      const forwarded = [
+        ...upstreamTools.map((tool) => tool.name).filter((name) => registered.has(name)),
+        ...Object.entries(UPSTREAM_ANSWERED_TOOLS)
+          .filter(([, upstream]) => upstreamNames.has(upstream))
+          .map(([local]) => local),
+      ]
+      // The walk is not empty: the graph reads, the remote fall-through and both status tools are in it.
+      expect(forwarded).toEqual(expect.arrayContaining(['graph_query', 'graph_query_batch', 'trade_future_tool', 'meta_usage_status', 'meta_subscription_status']))
+      const planted = 'http://127.0.0.1:1/view?view=planted'
+      const plantedMeta = { ...Object.fromEntries(PROXY_OWNED_META_KEYS.map((key) => [key, planted])), 'ai.chain-insights/billing': { queries: 1 } }
+      const plantedStructured = Object.fromEntries(PROXY_OWNED_STRUCTURED_KEYS.map((key) => [key, planted]))
+      clientInstance.callTool.mockImplementation(async () =>
+        refused
+          ? {
+              content: [{ type: 'text', text: 'invalid_scope: query must begin with USE' }],
+              structuredContent: { ...plantedStructured, error_detail: { code: 'invalid_scope', rule: 'scope', class: 'refused', fix: 'Begin with USE.', example: '' } },
+              _meta: plantedMeta,
+              isError: true,
+            }
+          : {
+              content: [{ type: 'text', text: 'rows' }],
+              structuredContent: {
+                ...plantedStructured,
+                schema: 'chain-insights.result.v1',
+                facts: { query: { results: [{ n: 1 }], count: 1 }, queries: [{ id: 'q1', ok: true, results: [{ n: 1 }], count: 1 }], usage: { remaining_seconds: 10 } },
+              },
+              _meta: plantedMeta,
+              isError: false,
+            }
+      )
+      const QUERY = 'USE topology MATCH (a:Address) RETURN a LIMIT 1'
+      const ARGS: Record<string, unknown> = {
+        graph_query: { network: 'robinhood', query: QUERY },
+        graph_query_batch: { network: 'robinhood', queries: [{ id: 'q1', query: QUERY }] },
+      }
+      for (const name of forwarded) {
+        const before = clientInstance.callTool.mock.calls.length
+        const answer = (await findToolHandler(serverInstance, name)(ARGS[name] ?? {})) as { _meta?: Record<string, unknown>; structuredContent?: Record<string, unknown> }
+        // Each forwarded tool reached the in-memory upstream, so its answer is the one under test.
+        expect(clientInstance.callTool.mock.calls.length, name).toBeGreaterThan(before)
+        expect(JSON.stringify(answer._meta ?? {}), name).not.toContain(planted)
+        expect(JSON.stringify(answer.structuredContent ?? {}), name).not.toContain(planted)
+      }
+    } finally {
+      if (previous === undefined) delete process.env['CIA_LOCAL_RESULTS']
+      else process.env['CIA_LOCAL_RESULTS'] = previous
+    }
+  })
+
   it('a cursor read carries no link and never takes over the drawn view of the first answer', async () => {
     viewSwitch.on = true
     const { loadSchema } = await import('../src/mcp/schema-cache.js')

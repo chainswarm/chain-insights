@@ -43,6 +43,9 @@ export const ANSWER_SCHEMA_FILE = 'schemas/answer.v1.json'
 /** The four parts, in order; the Verdict stands between Summary and Evidence after a risk tool. */
 export const ANSWER_PARTS = ['Summary', 'Evidence', 'Limits', 'Next actions'] as const
 
+/** Every part an answer may hold, in order: the four, and the Verdict second after a risk tool. */
+export const ANSWER_SCOPE_PARTS = ['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'] as const
+
 /** The tools whose answer has a Verdict: the tool's own word, never one the model chose. */
 export const RISK_TOOLS = ['aml_address_risk', 'aml_token_risk', 'aml_transaction_risk'] as const satisfies readonly InvestigationTool[]
 
@@ -169,16 +172,43 @@ function isJson(value: unknown): value is Json {
 }
 
 /**
+ * Where rows are counted when a read names no subject (found null): the
+ * reply's own page, or, for a reply whose body holds members (a batch), the
+ * page of each member that carries no error. A batch's top page counts its
+ * members, never rows. Written into the scope file, so the hook counts by the
+ * same rule (plugin/hooks/answer-format.cjs).
+ */
+export const FINDINGS_RULE = {
+  members: ['body', 'members'],
+  member_error: 'error_detail',
+  rows: ['page', 'returned'],
+} as const
+
+function at(value: unknown, path: readonly string[]): unknown {
+  return path.reduce<unknown>((node, key) => (isJson(node) ? node[key] : undefined), value)
+}
+
+function returnsRows(value: unknown): boolean {
+  const rows = at(value, FINDINGS_RULE.rows)
+  return typeof rows === 'number' && rows > 0
+}
+
+/**
  * Whether a reply reports findings, so its answer takes the full form: no
- * error, and found true, or rows returned by a read that names no subject.
+ * error, and found true, or rows returned by a read that names no subject
+ * (FINDINGS_RULE: a batch counts the rows of its members that have no error).
  * An error, a refusal and found false are no findings.
  */
 export function reportsFindings(reply: unknown): boolean {
   if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2') return false
   if (reply.error_detail !== null && reply.error_detail !== undefined) return false
   if (reply.found === true) return true
-  const page = reply.page
-  return reply.found === null && isJson(page) && typeof page.returned === 'number' && page.returned > 0
+  if (reply.found !== null) return false
+  const members = at(reply, FINDINGS_RULE.members)
+  if (Array.isArray(members)) {
+    return members.some((member) => isJson(member) && (member[FINDINGS_RULE.member_error] ?? null) === null && returnsRows(member))
+  }
+  return returnsRows(reply)
 }
 
 /** The words that are no verdict: a risk tool that gave one of them gave no word. */
@@ -209,6 +239,20 @@ export function pointerPattern(): string {
   const rows = 'rows? \\d+(?:(?: to |-)\\d+)?'
   const field = '[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])*'
   return `\`(?:cia://result/[A-Za-z0-9_-]{16} ${rows}|(?:${tools}) ${rows}|(?:${tools}): ?${field})\``
+}
+
+/**
+ * A heading line of the answer, run with the flag m: a Markdown heading that
+ * holds one part's name and nothing else (`## Evidence`, `### Limits:`), or the
+ * part's name in bold, closed right after it (`**Evidence**`, `**Summary.**`,
+ * then text on the same line). Nothing else opens a part: a bold line such as
+ * `**Evidence notes**` inside Limits is text of Limits. One capture group, the
+ * part's name. `parts` defaults to every part of the scope.
+ */
+export function headingPattern(parts: readonly string[] = ANSWER_SCOPE_PARTS): string {
+  const names = `(?:${parts.join('|')})`
+  const end = '[ \\t]*[.:]?'
+  return `^(?:#{1,4}[ \\t]+(?=${names}${end}[ \\t]*$)|\\*\\*(?=${names}${end}\\*\\*))(${names})`
 }
 
 /** The start of an Evidence item: its bullet (a dash, a star, a plus or a number), then the pointer. */
@@ -280,13 +324,16 @@ export function answerScopeText(): string {
     note: 'Written by scripts/write-schemas.mjs from src/mcp/result/answer.ts. The Stop hook and the eval graders read it.',
     checked_tools: [...CHECKED_TOOLS],
     risk_tools: [...RISK_TOOLS],
-    parts: ['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'],
+    parts: [...ANSWER_SCOPE_PARTS],
     evidence_max: { env: EVIDENCE_MAX_ENV, default: EVIDENCE_MAX_DEFAULT, min: EVIDENCE_MAX_MIN, max: EVIDENCE_MAX_DEFAULT },
     next_actions_max: NEXT_ACTIONS_MAX,
     none_word: NONE_WORD,
     pointer: pointerPattern(),
     pointer_item_start: POINTER_ITEM_START,
+    heading: headingPattern(),
+    evidence_heading: headingPattern(['Evidence']),
     no_words: NO_WORDS,
+    findings: FINDINGS_RULE,
   }
   return `${JSON.stringify(scope, null, 2)}\n`
 }

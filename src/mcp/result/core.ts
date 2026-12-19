@@ -220,9 +220,10 @@ const serverWordBesideUnknown = <T extends { server_word?: string | undefined }>
 /**
  * One graph column. Loose: a key the server adds (a unit, a scale) passes.
  * `server_word` stands only beside the meaning `unknown`. `source` says where
- * the column came from: `server`, the meanings the server sent; `rows`, the
- * row keys of a server that sent none (its meaning is `unknown`); `cia`, a
- * twin cia wrote beside a server column.
+ * the column came from: `server`, the meanings the server sent; `rows`, a
+ * row key the server did not explain, because it sent no meanings or only
+ * some (its meaning is `unknown`); `cia`, a twin cia wrote beside a server
+ * column.
  */
 export const ColumnSchema = z
   .object({

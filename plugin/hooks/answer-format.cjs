@@ -12,6 +12,9 @@
 //   - At most CIA_ANSWER_EVIDENCE_MAX Evidence items (the same default), each
 //     with a pointer in one of the written forms (scope.pointer), at most 3
 //     next actions.
+//   - A field name of the turn's replies stands only inside such a pointer,
+//     however it is written (rules\_word, Rules_Word).
+//   - A part starts only at a heading line of the fixed set (scope.heading).
 //
 // Pointers are not verified here: the hook cannot see the results the proxy
 // keeps. Every function is pure apart from lastTurnReplies, which reads the
@@ -19,7 +22,7 @@
 'use strict'
 const fs = require('fs')
 const SCOPE = require('./answer-scope.json')
-const { partsOf, contentOf, itemsOf, isMoreLine, unpointedEvidence } = require('./answer-parse.cjs')
+const { partsOf, contentOf, itemsOf, isMoreLine, unpointedEvidence, fieldNamesOutsidePointers } = require('./answer-parse.cjs')
 
 const CHECKED_TOOLS = SCOPE.checked_tools
 const RISK_TOOLS = SCOPE.risk_tools
@@ -113,13 +116,35 @@ function lastTurnReplies(transcriptPath) {
   return calls
 }
 
-/** The same rule as reportsFindings in src/mcp/result/answer.ts. */
+function isObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function at(value, path) {
+  return path.reduce((node, key) => (isObject(node) ? node[key] : undefined), value)
+}
+
+/** Rows returned where the scope's findings rule counts them (scope.findings.rows). */
+function returnsRows(value) {
+  const rows = at(value, SCOPE.findings.rows)
+  return typeof rows === 'number' && rows > 0
+}
+
+/**
+ * The same rule as reportsFindings in src/mcp/result/answer.ts, read from the
+ * scope (scope.findings): a batch counts the rows of its members that have no
+ * error, never its top page, which counts members.
+ */
 function reportsFindings(reply) {
-  if (!reply || typeof reply !== 'object' || reply.schema !== 'chain-insights.result.v2') return false
+  if (!isObject(reply) || reply.schema !== 'chain-insights.result.v2') return false
   if (reply.error_detail !== null && reply.error_detail !== undefined) return false
   if (reply.found === true) return true
-  const page = reply.page
-  return reply.found === null && !!page && typeof page.returned === 'number' && page.returned > 0
+  if (reply.found !== null) return false
+  const members = at(reply, SCOPE.findings.members)
+  if (Array.isArray(members)) {
+    return members.some((member) => isObject(member) && (member[SCOPE.findings.member_error] ?? null) === null && returnsRows(member))
+  }
+  return returnsRows(reply)
 }
 
 /** The same rule as verdictOf in src/mcp/result/answer.ts: the word a risk tool gave, or null. */
@@ -128,6 +153,30 @@ function verdictOf(tool, reply) {
   const word = reply.body.word
   if (!word || typeof word.value !== 'string' || SCOPE.no_words.includes(word.value)) return null
   return { word: word.value, set_by: typeof word.set_by === 'string' ? word.set_by : null }
+}
+
+/**
+ * The field names of the turn's replies: every key with an underscore, at any
+ * depth, but the argument names of a call (`arguments`), which a next action
+ * may name. Bounded, so a large reply costs little.
+ */
+function fieldNamesOf(replies) {
+  const names = new Set()
+  const stack = replies.filter(isObject)
+  let seen = 0
+  while (stack.length > 0 && seen < 20000) {
+    const node = stack.pop()
+    seen += 1
+    if (Array.isArray(node)) {
+      for (const child of node) if (typeof child === 'object' && child !== null) stack.push(child)
+      continue
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key.includes('_')) names.add(key)
+      if (key !== 'arguments' && typeof child === 'object' && child !== null) stack.push(child)
+    }
+  }
+  return [...names]
 }
 
 function listItems(text) {
@@ -180,6 +229,11 @@ function formatProblems(answer, calls, options) {
     if (unpointed.length > 0) {
       problems.push(`evidence_without_pointer: ${unpointed.length} Evidence item(s) do not start with a pointer. Start each item, right after the bullet, with one token in backticks: \`cia://result/<id> row 3\`, \`graph_query row 3\`, or for a dedicated tool the tool and the field it read, \`aml_address_risk: body.reasons[0]\`.`)
     }
+  }
+  // A field name stands only inside an Evidence pointer: escaped (rules\_word) or in any case (Rules_Word) it is the same name.
+  const named = fieldNamesOutsidePointers(answer, fieldNamesOf(checked.map((call) => call.reply)))
+  if (named.length > 0) {
+    problems.push(`field_name_in_words: ${named.join(', ')}. A field name stands only inside the pointer that starts an Evidence item; say what it means in plain words everywhere else.`)
   }
   const next = parts.find((part) => part.name === 'Next actions')
   if (next && listItems(next.text) > SCOPE.next_actions_max) problems.push(`next_actions_over_3: Next actions holds at most ${SCOPE.next_actions_max} items, each naming a tool.`)

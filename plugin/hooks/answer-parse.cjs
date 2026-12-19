@@ -7,7 +7,9 @@
 'use strict'
 const SCOPE = require('./answer-scope.json')
 
-const HEADING = new RegExp(`^(?:#{1,4}[ \\t]+|\\*\\*)(${SCOPE.parts.join('|')})\\b`, 'gm')
+// A part starts only at a heading line of the fixed set (scope.heading): a bold
+// line such as **Evidence notes** inside Limits opens nothing.
+const HEADING = new RegExp(SCOPE.heading, 'gm')
 const BULLET = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S/
 const POINTER_AT_START = new RegExp(`${SCOPE.pointer_item_start}(${SCOPE.pointer})`)
 const MORE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*(?:\*\*)?and\s+[\d,.]+\s+more\b/i
@@ -64,4 +66,38 @@ function unpointedEvidence(text) {
   return items.filter((item) => !isMoreLine(item) && !isNone(item.replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/, '')) && pointerOf(item) === null)
 }
 
-module.exports = { partsOf, contentOf, itemsOf, pointerOf, isMoreLine, isNone, unpointedEvidence }
+/**
+ * The pattern source of a field name as an answer may write it: any letter
+ * case (`Rules_Word`), and each underscore bare or Markdown-escaped
+ * (`rules\_word`). Needs no flag, so a grader can put it beside words that
+ * keep their case. Not inside a longer name.
+ */
+function fieldNameSource(name) {
+  const body = Array.from(String(name), (char) => {
+    if (char === '_') return '\\\\?_'
+    if (/[A-Za-z]/.test(char)) return `[${char.toLowerCase()}${char.toUpperCase()}]`
+    return char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  }).join('')
+  return `(?<![A-Za-z0-9_\\\\])${body}(?![A-Za-z0-9_])`
+}
+
+/**
+ * The field names that stand in the answer's words: each name (one with an
+ * underscore) found anywhere but in the pointer that starts an Evidence item.
+ * Only the Evidence part, by its heading line, holds pointers.
+ */
+function fieldNamesOutsidePointers(answer, names) {
+  const text = String(answer)
+  const evidence = partsOf(text).filter((part) => part.name === 'Evidence')
+  let words = text
+  for (const part of evidence) {
+    const cleared = part.text.split('\n').map((line) => {
+      const pointer = BULLET.test(line) ? pointerOf(line) : null
+      return pointer === null ? line : line.replace(pointer, '')
+    }).join('\n')
+    words = words.replace(part.text, cleared)
+  }
+  return [...new Set(names)].filter((name) => String(name).includes('_') && new RegExp(fieldNameSource(name)).test(words))
+}
+
+module.exports = { partsOf, contentOf, itemsOf, pointerOf, isMoreLine, isNone, unpointedEvidence, fieldNameSource, fieldNamesOutsidePointers }

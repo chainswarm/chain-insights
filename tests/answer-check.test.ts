@@ -12,12 +12,17 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CHECKED_TOOLS, EVIDENCE_MAX_DEFAULT, RISK_TOOLS, answerScopeText, reportsFindings, verdictOf } from '../src/mcp/result/answer.js'
+import { CHECKED_TOOLS, EVIDENCE_MAX_DEFAULT, RISK_TOOLS, SHORT_ANSWER_SENTENCE, answerScopeText, reportsFindings, verdictOf, withAnswerFormat } from '../src/mcp/result/answer.js'
+import { keepGraphDraft, readGraphReply, settleGraphReply } from '../src/mcp/result/graph-wrap.js'
 import { fitRecording, rawRecordings } from './helpers/recorded-replies.js'
 
 type Reply = Record<string, unknown>
 type Call = { tool: string; reply: Reply | null }
 const require = createRequire(import.meta.url)
+const parse = require('../plugin/hooks/answer-parse.cjs') as {
+  partsOf: (answer: string) => Array<{ name: string; text: string }>
+  fieldNameSource: (name: string) => string
+}
 const format = require('../plugin/hooks/answer-format.cjs') as {
   CHECKED_TOOLS: string[]
   RISK_TOOLS: string[]
@@ -204,6 +209,92 @@ describe('no padding: a short answer after no findings, or a question back', () 
   it('checks nothing after meta tools only, or after no Chain Insights tool', () => {
     expect(format.formatProblems(short, [{ tool: 'meta_help', reply: FOUND }])).toEqual([])
     expect(format.formatProblems(short, [])).toEqual([])
+  })
+})
+
+describe('field names: only inside an Evidence pointer, however they are written', () => {
+  // An address-risk reply whose body holds the fields the reviewer's answers named.
+  const RISK = v2('aml_address_risk', true, {
+    body: { word: { scale: 'risk', value: 'low', set_by: 'rules' }, risk: { rules_word: 'low', model_word: 'low' }, exposure: { counterparties_read: true } },
+  })
+  const withEvidence = (item: string, limits = '- None.') =>
+    `## Summary\n${ADDRESS} sent dust to 4 wallets.\n\n## Verdict\nlow, set by the rules\n\n## Evidence\n- \`aml_address_risk: risk.rules_word\` The rules gave low (proven).\n${item}\n\n## Limits\n${limits}\n\n## Next actions\nNone.`
+  const calls = after(RISK, 'aml_address_risk')
+
+  it('passes a field name inside the pointer that starts an Evidence item', () => {
+    expect(format.formatProblems(withEvidence('- `aml_address_risk: risk.model_word` The model gave low (predicted).'), calls)).toEqual([])
+  })
+
+  it.each([
+    ['a Markdown-escaped underscore', '- `aml_address_risk: risk.word` The rules\\_word is low (proven).', 'rules_word'],
+    ['a capitalised name', '- `aml_address_risk: risk.word` Rules_Word says low (proven).', 'rules_word'],
+    ['a capitalised, escaped name', '- `aml_address_risk: risk.word` MODEL\\_WORD says low (predicted).', 'model_word'],
+  ])('names %s in an item\'s words', (_name, item, field) => {
+    expect(format.formatProblems(withEvidence(item), calls).join(' ')).toContain(`field_name_in_words: ${field}`)
+  })
+
+  it('a bold line such as **Evidence notes** inside Limits opens no part, so a pointer there is words', () => {
+    const limits = '- None of the parts was cut.\n\n**Evidence notes**\n- `aml_address_risk: counterparties_read` all read'
+    const text = withEvidence('- `aml_address_risk: risk.model_word` The model gave low (predicted).', limits)
+    expect(parse.partsOf(text).map((part) => part.name)).toEqual(['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'])
+    expect(format.formatProblems(text, calls).join(' ')).toContain('field_name_in_words: counterparties_read')
+  })
+
+  it.each([
+    ['## Evidence', 'Evidence'],
+    ['### Limits:', 'Limits'],
+    ['**Evidence**', 'Evidence'],
+    ['**Summary.** One line.', 'Summary'],
+    ['**Next actions**: None.', 'Next actions'],
+  ])('reads the heading line %s', (line, name) => {
+    expect(parse.partsOf(`${line}\nx`).map((part) => part.name)).toEqual([name])
+  })
+
+  it.each(['**Evidence notes**', '## Evidence notes', '**Summary of the trail**', '## Limits of this read'])('reads %s as no heading', (line) => {
+    expect(parse.partsOf(`${line}\nx`)).toEqual([])
+  })
+
+  it('one pattern for a grader: any case and an escaped underscore, never inside a longer name', () => {
+    const pattern = new RegExp(parse.fieldNameSource('rules_word'))
+    for (const text of ['rules_word', 'rules\\_word', 'Rules_Word', 'RULES\\_WORD', 'risk.rules_word']) expect(pattern.test(text), text).toBe(true)
+    for (const text of ['rules word', 'rules_words', 'my_rules_word', 'rulesword']) expect(pattern.test(text), text).toBe(false)
+  })
+})
+
+describe('a batch reports findings only by the rows of its members that have no error', () => {
+  const PAGING = { pageRows: 200, localResults: 'off' as const, cursorKey: Buffer.alloc(32, 1), dataUrl: null }
+  const TIMED_OUT = { id: 'slow', ok: false, error_detail: { code: 'query_timeout', rule: 'timeout', class: 'failed', fix: 'Narrow the query.', example: '' } }
+  const EMPTY = { id: 'empty', ok: true, results: [], count: 0 }
+  const ROWS = { id: 'rows', ok: true, results: [{ n: 1 }], count: 1 }
+  /** The batch reply the proxy sends for these server members. */
+  function batch(queries: unknown[]): Reply {
+    const args = { network: 'robinhood', queries: queries.map(() => ({ query: 'USE topology MATCH (a:Address) RETURN a LIMIT 1' })) }
+    const draft = readGraphReply('graph_query_batch', args, { content: [{ type: 'text', text: '{}' }], structuredContent: { schema: 'chain-insights.result.v1', facts: { queries } } })
+    return settleGraphReply(draft, keepGraphDraft(null, draft, 200), PAGING).reply as Reply
+  }
+  const short = 'One query found nothing and the other timed out. Narrow the slow query and send it again.'
+
+  it.each<[string, unknown[], boolean]>([
+    ['one empty member and one timed-out member', [EMPTY, TIMED_OUT], false],
+    ['two empty members', [EMPTY, { ...EMPTY, id: 'empty2' }], false],
+    ['one timed-out member only', [TIMED_OUT], false],
+    ['one member with rows beside a timed-out one', [ROWS, TIMED_OUT], true],
+  ])('%s: the proxy and the hook agree (%s)', (_name, queries, findings) => {
+    const reply = batch(queries)
+    // The top page counts the members, never rows: it is no finding on its own.
+    expect((reply.page as Reply).returned).toBe(queries.length)
+    expect(reportsFindings(reply)).toBe(findings)
+    expect(format.reportsFindings(reply)).toBe(findings)
+  })
+
+  it('one empty member and one timed-out member: the hint asks for a short answer and the hook lets one through', () => {
+    const reply = batch([EMPTY, TIMED_OUT])
+    const shaped = withAnswerFormat({ content: [], structuredContent: reply }, 'graph_query_batch', { answer_hint: 'on', evidence_max: 10 })
+    expect(String((shaped.structuredContent as Reply).hint)).toContain(SHORT_ANSWER_SENTENCE)
+    expect(String((shaped.structuredContent as Reply).hint)).not.toContain('Next actions')
+    expect(format.formatProblems(short, after(reply, 'graph_query_batch'))).toEqual([])
+    // A member with rows is a finding: the hook asks for the four parts.
+    expect(format.formatProblems(short, after(batch([ROWS, TIMED_OUT]), 'graph_query_batch')).join(' ')).toContain('part_missing: Summary')
   })
 })
 
