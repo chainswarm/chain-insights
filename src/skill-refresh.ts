@@ -88,54 +88,12 @@ export function packagedSkillsDir(): string {
 
 /**
  * The rules of the packaged skill, for hosts that cannot load a local skill:
- * SKILL.md without its front matter, which only says when to load it, and with
- * every section that lives in references/ put back in its place. A host that
- * loads the skill opens a reference file when it needs it; a host that reads
- * these rules cannot, so it gets the whole text at once.
+ * SKILL.md without its front matter, which only says when to load it.
  */
 export function readPackagedSkillRules(sourceDir: string = packagedSkillsDir()): string {
-  const skillDir = path.join(sourceDir, CORE_SKILL_NAME)
-  const text = readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8')
+  const text = readFileSync(path.join(sourceDir, CORE_SKILL_NAME, 'SKILL.md'), 'utf8')
   const frontMatter = /^---\n[\s\S]*?\n---\n+/
-  let rules = text.replace(frontMatter, '')
-  for (const reference of readSkillReferences(skillDir)) {
-    rules = putSectionBack(rules, reference)
-  }
-  return rules.trimEnd() + '\n'
-}
-
-/** The reference files of a skill, sorted by name; none when it has no references/. */
-function readSkillReferences(skillDir: string): string[] {
-  const dir = path.join(skillDir, 'references')
-  let names: string[]
-  try {
-    names = readdirSync(dir).filter((name) => name.endsWith('.md')).sort()
-  } catch {
-    return []
-  }
-  return names.map((name) => readFileSync(path.join(dir, name), 'utf8').trimEnd() + '\n')
-}
-
-/**
- * Replaces the short pointer section of SKILL.md with the full section a
- * reference file holds. The two share their heading line. A reference whose
- * heading SKILL.md does not carry is added at the end, so no rule is lost.
- */
-function putSectionBack(rules: string, reference: string): string {
-  const heading = reference.split('\n', 1)[0]!
-  const level = /^#+/.exec(heading)?.[0].length ?? 0
-  const lines = rules.split('\n')
-  const start = lines.indexOf(heading)
-  if (level === 0 || start === -1) return rules.trimEnd() + '\n\n' + reference
-  let end = lines.length
-  for (let i = start + 1; i < lines.length; i++) {
-    const depth = /^#+(?= )/.exec(lines[i]!)?.[0].length ?? 0
-    if (depth > 0 && depth <= level) {
-      end = i
-      break
-    }
-  }
-  return [...lines.slice(0, start), ...reference.trimEnd().split('\n'), '', ...lines.slice(end)].join('\n')
+  return text.replace(frontMatter, '').trimEnd() + '\n'
 }
 
 /** Compares two x.y.z versions; a pre-release suffix is ignored. */

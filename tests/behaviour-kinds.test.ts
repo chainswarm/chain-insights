@@ -30,7 +30,7 @@ const KINDS = [
 const CODE = /\b[A-Z]{2,}(?:_[A-Z]+)+\b|behaviour_kind|behaviour_group/
 
 describe('the behaviour kinds and the operator group', () => {
-  const skill = read('skills/chain-insights-cypher/references/behaviour-kinds.md')
+  const skill = read('skills/chain-insights-cypher/SKILL.md')
   const section =
     skill
       .split('### Behaviour kinds: busy accounts and their operator groups\n')[1]
