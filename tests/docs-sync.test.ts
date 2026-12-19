@@ -23,6 +23,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { APP_ONLY_LOCAL_TOOL_NAMES, LOCAL_TOOL_NAMES } from '../src/mcp/proxy.js'
+import { toolChainFamily } from '../src/mcp/tool-names.js'
 import { HIDDEN_REMOTE_TOOL_NAMES, PUBLIC_MCP_TOOL_REQUIRED_ARGS } from '../src/mcp/tool-visibility.js'
 import { DEFAULT_GRAPH_MCP_ENDPOINT } from '../src/config/mcp-endpoint.js'
 import { CONFIG_KEYS } from '../src/config/schema.js'
@@ -143,6 +144,13 @@ describe('README and docs match the CLI and the proxy', () => {
     }
     expect(new Set(names).size).toBe(names.length)
     expect(names.sort()).toEqual(servedTools)
+  })
+
+  it('the Networks cell of every README tool row is the chain family its name names', () => {
+    const section = readme.split('### What You Can Do Today')[1]?.split('\n## ')[0] ?? ''
+    const rows = [...section.matchAll(/^\| `([a-z_]+)` *\|[^|\n]*\|([^|\n]*)\|$/gm)]
+    expect(rows.map((row) => row[1]).sort()).toEqual(servedTools)
+    for (const row of rows) expect(row[2]?.trim(), row[1]).toBe(toolChainFamily(row[1] ?? ''))
   })
 
   it('every spelled-out count of the public tools equals the code', () => {

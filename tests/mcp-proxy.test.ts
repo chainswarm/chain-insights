@@ -2206,8 +2206,15 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(never.isError).toBe(true)
     expect(never.content).toEqual([{ type: 'text', text: unknownMcpToolMessage('no_such_tool') }])
     expect(never.content[0]?.text).not.toContain('renamed')
+    // A tool not offered yet answers exactly as a name that was never a tool, its name aside.
+    const notOffered = (await host.callTool({ name: 'trade_smart_flow', arguments: {} })) as {
+      isError?: boolean
+      content: Array<{ type: string; text?: string }>
+    }
+    expect(notOffered).toEqual({ isError: true, content: [{ type: 'text', text: unknownMcpToolMessage('trade_smart_flow') }] })
+    expect(JSON.stringify(notOffered).replaceAll('trade_smart_flow', 'no_such_tool')).toBe(JSON.stringify(never))
     const sent = callTool.mock.calls.map(([request]) => (request as { name?: string }).name)
-    for (const [old] of renamed) expect(sent, old).not.toContain(old)
+    for (const name of [...Object.keys(RENAMED_TOOLS), 'trade_smart_flow']) expect(sent, name).not.toContain(name)
     await host.close()
   })
 

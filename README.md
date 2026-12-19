@@ -124,7 +124,7 @@ Never touches:
 
 Every tool is named `<type>_<chain family>_<what>`, and the type is the first word: `graph`, `meta`, `aml`, `dex`, `trade` or `account`.
 The chain family word (`evm` or `bittensor`) is there only when the thing exists on one family only, such as a token or a subnet; an address, a transaction, an exchange or a bridge takes none.
-The Networks column says where each tool answers today.
+The Networks column names the chain family a tool is made for, read from its name (EVM, Bittensor, or all); `meta_network_capabilities` tells what is live on a network today.
 
 #### Graph
 
@@ -142,19 +142,19 @@ The Networks column says where each tool answers today.
 | `meta_session_context`      | Report the task summary before the first investigation call; shared or recorded only when you opt in | all      |
 | `meta_network_capabilities` | Check the supported networks and which tools and layers are live                                      | all      |
 | `meta_schema`               | Read the live graph schema of a network: labels, link types, fields and indexes                       | all      |
-| `meta_exchange_lookup`      | Turn a centralized exchange name (Binance, OKX) into its wallets proven on chain                       | Ethereum, Robinhood |
+| `meta_exchange_lookup`      | Turn a centralized exchange name (Binance, OKX) into its wallets proven on chain                       | all      |
 | `meta_evm_token_lookup`     | Turn a ticker or a token name (TCITY, USDG) into the contracts that carry it                           | EVM      |
-| `meta_evm_dex_lookup`       | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools and first reads              | Robinhood |
+| `meta_evm_dex_lookup`       | Turn an exchange name (Aero, Uniswap, Virtuals) into its contracts, pools and first reads              | EVM      |
 
 #### AML
 
 | Tool                         | Use it for                                                                                   | Networks |
 | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- |
 | `aml_address_risk`           | Screen an address: who it is, its risk word with reasons, its highest score and risky partners | all      |
-| `aml_transaction_risk`       | Check every party of one mined transaction, its word and who raised it                       | EVM      |
+| `aml_transaction_risk`       | Check every party of one mined transaction, its word and who raised it                       | all      |
 | `aml_exchange_deposit_check` | Check whether an address is an exchange deposit, of which exchange, swept into which wallet  | all      |
 | `aml_top_counterparties`     | Rank the biggest receivers or senders of one address over the last N days                    | all      |
-| `aml_bridge_top_wallets`     | Rank the wallets that bridged in or out the most over the last N days                        | EVM      |
+| `aml_bridge_top_wallets`     | Rank the wallets that bridged in or out the most over the last N days                        | all      |
 | `aml_evm_token_risk`         | Screen a token or a pool: founder, factory, gas wallets and pools, each with its word         | EVM      |
 | `aml_evm_deployer_screen`    | Screen who is behind a token or a wallet: launcher, first funder and labels                  | EVM      |
 

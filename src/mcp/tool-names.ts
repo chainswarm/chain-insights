@@ -39,3 +39,19 @@ export const RENAMED_TOOLS: Readonly<Record<string, string>> = {
 export function renamedTo(name: string): string | undefined {
   return Object.hasOwn(RENAMED_TOOLS, name) ? RENAMED_TOOLS[name] : undefined
 }
+
+/** The chain family a tool is made for, as the README's Networks column writes it. */
+export type ToolChainFamily = 'EVM' | 'Bittensor' | 'all'
+
+/**
+ * The chain family a tool is made for, read from its name: the family word
+ * after the type (`evm` or `bittensor`), or `all` when the name has none. It
+ * says what the tool is made for, never which chains are live today
+ * (meta_network_capabilities says that).
+ */
+export function toolChainFamily(name: string): ToolChainFamily {
+  const family = name.split('_')[1]
+  if (family === 'evm') return 'EVM'
+  if (family === 'bittensor') return 'Bittensor'
+  return 'all'
+}

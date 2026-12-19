@@ -7,6 +7,7 @@ import {
   TOOL_TYPES,
   isAccountTool,
   renamedTo,
+  toolChainFamily,
 } from '../src/mcp/tool-names.js'
 import {
   assertPublicMcpToolName,
@@ -43,6 +44,19 @@ describe('tool names follow <type>_<chain family>_<what>', () => {
       expect(parts.tools, old).not.toContain(old)
       expect(parts.tools, now).toContain(now)
     }
+  })
+})
+
+describe('the chain family of a tool is read from its name', () => {
+  it.each([
+    ['meta_evm_dex_lookup', 'EVM'],
+    ['trade_bittensor_subnet_activity', 'Bittensor'],
+    ['aml_transaction_risk', 'all'],
+    ['meta_exchange_lookup', 'all'],
+    ['account_wallet_balance', 'all'],
+    ['graph_query', 'all'],
+  ])('%s is %s', (name, family) => {
+    expect(toolChainFamily(name)).toBe(family)
   })
 })
 

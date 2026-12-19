@@ -112,26 +112,50 @@ function isSdkUnknownToolText(name: string, text: string): boolean {
   return text === words || text === `MCP error -32602: ${words}`
 }
 
+/** The one line the proxy writes to stderr when the unknown-tool words cannot be installed. */
+function writeWarning(line: string): void {
+  // stdout belongs to the MCP stdio transport: a warning goes to stderr only.
+  process.stderr.write(line)
+}
+
 /**
  * Makes the server's `tools/call` answer an unknown tool as `cia mcp call`
  * does: an old name of a renamed tool names its new one
- * (unknownMcpToolMessage). The tool list stays as it is: no old name is listed
- * or served. Call it once, after every tool is registered. The SDK keeps its
- * request handlers in a private map; without that map the SDK's own words
- * stay (tests/mcp-proxy.test.ts pins the message).
+ * (unknownMcpToolMessage). Only a name the server does not hold is answered
+ * so: a registered tool's own error passes through untouched, whatever its
+ * words. The tool list stays as it is: no old name is listed or served.
+ *
+ * Call it once, after every tool is registered. The SDK keeps its request
+ * handlers and its tools in private fields. When one is missing (a later SDK,
+ * or a call before the first tool), it writes one warning line to stderr and
+ * goes on with the SDK's own words. Returns whether the words are on.
  */
-export function answerUnknownToolsByName(server: { server: object }): void {
-  const handlers = (server.server as { _requestHandlers?: Map<string, CallHandler> })._requestHandlers
-  const original = handlers?.get('tools/call')
-  if (!handlers || !original) return
-  handlers.set('tools/call', async (request, extra) => {
+export function answerUnknownToolsByName(
+  server: { server: object },
+  warn: (line: string) => void = writeWarning
+): boolean {
+  const off = (reason: string) => {
+    warn(`[chain-insights] proxy.unknown_tool_words_off reason=${reason}\n`)
+    return false
+  }
+  const handlers = (server.server as { _requestHandlers?: unknown })._requestHandlers
+  if (!(handlers instanceof Map)) return off('no_handler_map')
+  const original = handlers.get('tools/call') as CallHandler | undefined
+  if (typeof original !== 'function') return off('no_tools_call_handler')
+  const registered = (server as { _registeredTools?: unknown })._registeredTools
+  if (!registered || typeof registered !== 'object') return off('no_registered_tools')
+  handlers.set('tools/call', async (request: Parameters<CallHandler>[0], extra: unknown) => {
     const reply = (await original(request, extra)) as ToolCallReply
     const name = request.params?.name
+    if (typeof name !== 'string') return reply
+    const held = registered instanceof Map ? registered.has(name) : Object.hasOwn(registered, name)
+    if (held) return reply
     const text = reply?.content?.length === 1 ? reply.content[0]?.text : undefined
-    if (reply?.isError !== true || typeof name !== 'string' || typeof text !== 'string') return reply
+    if (reply?.isError !== true || typeof text !== 'string') return reply
     if (!isSdkUnknownToolText(name, text)) return reply
     return { content: [{ type: 'text', text: unknownMcpToolMessage(name) }], isError: true }
   })
+  return true
 }
 
 export function assertPublicMcpToolName(name: string): void {
