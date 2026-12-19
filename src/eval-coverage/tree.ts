@@ -42,7 +42,7 @@ function* contents(path: string): Generator<string> {
 }
 
 // Read the declarations without executing code from the selected tree.
-function servedTools(tree: string) {
+function servedTools(tree: string, notOffered: readonly string[]) {
   const base = join(tree, 'src/mcp')
   const proxy = read(join(base, 'proxy.ts'))
   const visibility = read(join(base, 'tool-visibility.ts'))
@@ -68,7 +68,7 @@ function servedTools(tree: string) {
       .filter(Boolean)
       .map(resolveName)
   }
-  const hidden = new Set([...localSet('APP_ONLY_LOCAL_TOOL_NAMES'), ...notOfferedTools(tree)])
+  const hidden = new Set([...localSet('APP_ONLY_LOCAL_TOOL_NAMES'), ...notOffered])
   const local = localSet('LOCAL_TOOL_NAMES').filter((name) => !hidden.has(name))
   const required = /const PUBLIC_MCP_TOOL_REQUIRED_ARGS[^=]*=\s*\{([^}]*)\}/.exec(visibility)
   if (!required) throw new Error('missing tool arguments')
@@ -90,12 +90,22 @@ function declaredOutputSchemas(tree: string): Set<string> {
   return new Set([...proxy.matchAll(/outputSchema:[^\n]*/g)].flatMap((match) => [...match[0].matchAll(/TOOL_RESULT_SCHEMAS\.(\w+)/g)].map((name) => name[1] ?? '')))
 }
 
-/** The tools the tree does not offer yet: NOT_OFFERED_TOOLS of core.ts. A tree without it has none. */
+/**
+ * The tools the tree does not offer yet: NOT_OFFERED_TOOLS of core.ts, read
+ * from its text. A tree without core.ts, or a core.ts from before the list,
+ * has none. A core.ts that names the list in a form this reader cannot parse
+ * is an error, never an empty list: the tools would count as served.
+ */
 function notOfferedTools(tree: string): string[] {
   const file = join(tree, 'src/mcp/result/core.ts')
   if (!existsSync(file)) return []
-  const list = /export const NOT_OFFERED_TOOLS = \[([^\]]*)\]/.exec(read(file))?.[1] ?? ''
-  return [...list.matchAll(/'(\w+)'/g)].map((match) => match[1] ?? '')
+  const text = read(file)
+  if (!text.includes('NOT_OFFERED_TOOLS')) return []
+  const list = /export const NOT_OFFERED_TOOLS = \[([^\]]*)\] as const/.exec(text)?.[1]
+  const names = [...(list ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1] ?? '')
+  const rest = (list ?? '').replace(/'\w+'|,|\s/g, '')
+  if (list === undefined || rest !== '') throw new Error('cannot read NOT_OFFERED_TOOLS in ' + file)
+  return names
 }
 
 /** The tools that have a tool family: the keys of TOOL_FAMILY. A tree without the file has none. */
@@ -122,7 +132,9 @@ export async function readTree(tree: string): Promise<TreeParts> {
   const skillsDir = join(tree, 'skills')
   if (!existsSync(evals) || !existsSync(join(tree, 'src/mcp/proxy.ts')))
     throw new Error('cannot read the tree: ' + tree)
-  const tools = readInput(join(tree, 'src/mcp'), () => servedTools(tree))
+  // Read outside readInput, so a list it cannot parse fails with its own name.
+  const notOffered = notOfferedTools(tree)
+  const tools = readInput(join(tree, 'src/mcp'), () => servedTools(tree, notOffered))
   const skills = folders(skillsDir)
     .filter(
       (name) => name.startsWith('chain-insights-') && existsSync(join(skillsDir, name, 'SKILL.md'))

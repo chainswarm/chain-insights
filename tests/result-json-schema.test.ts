@@ -23,6 +23,9 @@ describe('schemas/result.v2.json', () => {
     expect(doc.$id).toBe('chain-insights.result.v2')
     expect(Object.keys(doc.$defs)).toEqual(expect.arrayContaining(['core', 'Page', 'ErrorDetail', ...OFFERED_INVESTIGATION_TOOLS]))
     for (const tool of NOT_OFFERED_TOOLS) expect(doc.$defs[tool], tool).toBeUndefined()
+    // The published file names no tool not offered: not in a next-tool list, not anywhere.
+    const published = readFileSync(join(root, RESULT_SCHEMA_FILE), 'utf8')
+    for (const tool of NOT_OFFERED_TOOLS) expect(published, tool).not.toContain(tool)
     for (const tool of OFFERED_INVESTIGATION_TOOLS) {
       expect(doc.$defs[tool]!.additionalProperties).toBe(false)
       // Every rule of the tool, each part of its native form, stands in allOf.

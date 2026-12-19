@@ -92,7 +92,7 @@ The proxy:
 
 ## The reply of every investigation tool
 
-Every one of the 23 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
+Every one of the 20 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
 `trade_*` and `dex_*` tools; not the wallet and account tools) replies in
 one format, `chain-insights.result.v2`. The reply is the tool's
 `structuredContent`; its text block is the same reply as JSON, except for
@@ -165,7 +165,7 @@ with one line that names the setting.
 
 ### The answer's four parts
 
-The parts are for an answer that reports findings: after one of the 15
+The parts are for an answer that reports findings: after one of the 12
 investigation tools that are not `meta_*` tools, when its reply found
 something. Such an answer holds, as headings with something under each and in
 this order: **Summary** (1 or 2 lines: the subject and what was found),

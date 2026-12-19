@@ -291,14 +291,29 @@ export type NotRead = z.infer<typeof NotReadSchema>
 
 export const NEXT_MAX = 5
 
-export const NextSchema = z
-  .object({
-    tool: z.enum(INVESTIGATION_TOOLS),
-    arguments: z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST))),
-    why: z.string().min(1),
-  })
-  .strict()
-export type Next = z.infer<typeof NextSchema>
+/** A tool a reply or an answer may send the user to: an offered one, never one of NOT_OFFERED_TOOLS. */
+export const OFFERED_TOOL_ENUM = z.enum(INVESTIGATION_TOOLS).exclude([...NOT_OFFERED_TOOLS])
+
+function nextOf<T extends z.ZodType>(tool: T) {
+  return z
+    .object({
+      tool,
+      arguments: z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST))),
+      why: z.string().min(1),
+    })
+    .strict()
+}
+
+/** A next read of an offered tool's reply: it names offered tools only. */
+export const NextSchema = nextOf(OFFERED_TOOL_ENUM)
+
+/**
+ * A next read of a reply of a tool not offered yet (its code stays in the
+ * tree, for instance trade_wallet_record pages through itself). Not named
+ * `...Schema`, so the published schema file never holds it.
+ */
+export const NEXT_OF_ANY_TOOL = nextOf(z.enum(INVESTIGATION_TOOLS))
+export type Next = z.infer<typeof NEXT_OF_ANY_TOOL>
 
 export const HANDLES = ['local', 'resource', 'none'] as const
 export type Handle = (typeof HANDLES)[number]

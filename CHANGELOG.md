@@ -33,9 +33,11 @@ All notable changes to Chain Insights are recorded here.
 - `trade_smart_flow`, `trade_token_smart_money` and `trade_wallet_record` are
   no longer offered until the server serves the trading record they read.
   The proxy does not list them and answers a call to one as to an unknown
-  tool, and so does `cia mcp call`. The README, the proxy guide, the
-  stability list, the answer scope and the published schema files leave
-  them out.
+  tool, and so does `cia mcp call`. `meta_network_capabilities` and
+  `cia networks` do not show them, even when the server marks them
+  available. No other tool's reply schema names them as a next step. The
+  README, the proxy guide, the stability list, the answer scope and the
+  published schema files leave them out.
 
 ### Known gaps
 

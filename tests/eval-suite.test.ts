@@ -16,7 +16,7 @@ import { SCOPE, answerStructureGrader, evidenceBoundGrader, numberAbove, structu
 import { RESULT_SETTING_DEFAULTS, RESULT_SETTING_ENV } from '../src/mcp/result/settings.js'
 import { tagsOfCaseText } from '../scripts/eval-kpis.mjs'
 import { mockAnswers } from '../scripts/eval-mocks-v2.mjs'
-import { NOT_OFFERED_TOOLS, UNTRUSTED_TEXT_RULE, isChainSourcedTool, isOfferedTool, type InvestigationTool } from '../src/mcp/result/core.js'
+import { NOT_OFFERED_TOOLS, UNTRUSTED_TEXT_RULE, isChainSourcedTool, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { SHORT_ANSWER_SENTENCE, isCheckedTool, reportsFindings } from '../src/mcp/result/answer.js'
 import { EVAL_TOOLS_FILE, mockedToolNames } from '../scripts/pin-eval-tools.mjs'
@@ -258,19 +258,12 @@ describe('the plugin eval suite (plugin/evals)', () => {
     }
   })
 
-  it('a pasted trade answer is the reply an offered trade tool sends today: a valid result.v2 reply with the answer format in its hint', () => {
-    // The cases graded on the parts that load no skill: the hint is the one place the format reaches the model, as after a real call.
+  it('no case pastes a trade answer graded on the answer parts today', () => {
+    // The three such cases were of the tools not offered yet; they come back when those tools are offered.
     const pasted = cases.filter(
       ({ text }) => tagsOfCaseText(text).includes('pasted-answer') && /The trade_[a-z_]+ answer:/.test(text) && text.includes('name: answer-structure')
     )
-    for (const { dir, text } of pasted) {
-      const [, tool, json] = /The (trade_[a-z_]+) answer:\n\s*(\{.*\})\n/.exec(text) ?? []
-      expect(json, dir).toBeDefined()
-      expect(isOfferedTool(tool!), dir).toBe(true)
-      const reply = JSON.parse(json!)
-      expect(checkReply(tool as InvestigationTool, reply), dir).toEqual({ ok: true })
-      expect(String(reply.hint), dir).toContain('Answer under exactly these headings')
-    }
+    expect(pasted.map(({ dir }) => dir)).toEqual([])
   })
 
   it('no case names a tool that is not offered yet, not even inside a grader pattern', () => {

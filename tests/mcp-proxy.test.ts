@@ -2594,6 +2594,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(names).toContain('trade_volume_origin')
     expect(names).toContain('trade_subnet_activity')
     for (const name of NOT_OFFERED_TOOLS) expect(names, name).not.toContain(name)
+    // Nowhere in the answer either: no description, no input schema, no next-tool list of an output schema.
+    for (const name of NOT_OFFERED_TOOLS) expect(JSON.stringify(tools), name).not.toContain(name)
     expect(JSON.stringify(tools)).not.toMatch(/smart wallets|smart money|trading record/i)
 
     // A tool that does not exist, and each tool not offered: the same answer, the name aside.

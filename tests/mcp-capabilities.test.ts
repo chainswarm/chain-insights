@@ -317,6 +317,26 @@ describe('MCP network capabilities', () => {
     expect(output).not.toContain('Risk')
   })
 
+  it('drops a tool not offered yet, even when the server marks it available', async () => {
+    const { formatNetworkCapabilities, mirrorGraphNetworkCapabilities } = await import('../src/mcp/capabilities.js')
+    const { NOT_OFFERED_TOOLS } = await import('../src/mcp/result/core.js')
+    const tools = {
+      graph_query: 'available',
+      ...Object.fromEntries(NOT_OFFERED_TOOLS.map((name) => [name, 'available'])),
+    }
+    const mirrored = mirrorGraphNetworkCapabilities({
+      networks: [{ network: 'robinhood', display_name: 'Robinhood', status: 'live', tools }],
+    })
+    expect(mirrored.networks[0]?.tools).toEqual({ graph_query: 'available' })
+    // A document that did not pass the mirror (a cached copy) is filtered at print time too.
+    const output = formatNetworkCapabilities({
+      schema: 'chain-insights.network-capabilities.v1',
+      networks: [{ network: 'robinhood', display_name: 'Robinhood', status: 'live', layers: {}, tools }],
+    })
+    expect(output).toContain('graph_query')
+    for (const name of NOT_OFFERED_TOOLS) expect(output, name).not.toContain(name)
+  })
+
   it('selects a network by identifier without changing the advertised document', async () => {
     const { findNetworkCapability } = await import('../src/mcp/capabilities.js')
 

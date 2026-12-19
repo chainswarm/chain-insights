@@ -3,6 +3,7 @@ import { applyMcpAuthHeaders, resolveGraphMcpEndpoint } from './client.js'
 import { sessionFetch } from './session-context.js'
 import { swapLinkShape, type SwapLinkShape } from './layer-routing.js'
 import { authKindsOf, type AuthKind } from './auth-kind.js'
+import { isOfferedTool } from './result/core.js'
 
 export interface NetworkTopologyLayer {
   enabled: boolean
@@ -163,11 +164,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+// A tool not offered yet (NOT_OFFERED_TOOLS of src/mcp/result/core.ts) is
+// dropped, even when the server marks it available: the proxy does not serve it.
 function advertisedTools(raw: unknown): Record<string, string> {
   if (!isRecord(raw)) return {}
   const tools: Record<string, string> = {}
   for (const [name, status] of Object.entries(raw)) {
-    if (name.trim() !== '' && typeof status === 'string') tools[name] = status
+    if (name.trim() !== '' && typeof status === 'string' && isOfferedTool(name)) tools[name] = status
   }
   return tools
 }
@@ -361,7 +364,7 @@ export async function fetchNetworkCapabilities(
 
 function availableTools(network: NetworkCapability): string[] {
   const tools = Object.entries(network.tools ?? {})
-    .filter(([, status]) => status === 'available')
+    .filter(([name, status]) => status === 'available' && isOfferedTool(name))
     .map(([name]) => name)
   return tools.sort()
 }
