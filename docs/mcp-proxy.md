@@ -136,6 +136,10 @@ A graph reply holds at most `CIA_RESULT_PAGE_ROWS` rows (200 by default).
 proxy: `page.resource` (`cia://result/<id>`) serves every row over MCP,
 `page.data_url` serves them on 127.0.0.1, and `page.raw` serves the graph
 server's own text, byte for byte, with its SHA-256 in `page.raw_sha256`.
+With `CIA_LOCAL_RESULTS=on`, the call result of a graph read also carries
+the link of its drawn view in `_meta`, under `chain-insights/view_url`
+(`http://127.0.0.1:<port>/view?view=<id>`), never in the reply; a cursor
+read carries none.
 
 - **A cursor read is free.** Send `graph_query` with `cursor` set to
   `page.cursor`: the next rows come from your machine, and no query reaches the

@@ -19,8 +19,10 @@ All notable changes to Chain Insights are recorded here.
 - A graph reply holds at most 200 rows. The rest of a long result stays on
   your machine. Read on with `page.cursor`: a cursor read is free, and a new
   query is paid. A cursor sent together with a query is refused.
-- The drawn graph view does not open for `graph_query` until it is rebuilt
-  for the new reply. The kept rows stay readable behind `page.data_url`.
+- The drawn graph view reads the new reply. `graph_query` opens it in Claude
+  Desktop and the web terminal as before. With `CIA_LOCAL_RESULTS=on` the
+  browser link rides in the call result's `_meta` under
+  `chain-insights/view_url`, never in the reply; a cursor read carries none.
 
 ## [0.114.6] - 2026-12-18
 
