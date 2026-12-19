@@ -6,37 +6,79 @@
  * of this folder by scripts/write-schemas.mjs and ships as
  * schemas/result.v2.json in the npm package.
  *
- * A rule JSON Schema cannot say (a refinement) is listed by its message in
- * `x-refinements`, so dropping, widening or narrowing one changes the file. A
- * part cia reads tolerantly from the server is marked `x-tolerant: true`.
- * The text is stable: keys sorted, no time, two spaces, one newline at the
- * end.
+ * A rule zod checks beyond the shape (a refinement, a tool rule) is written
+ * in JSON Schema itself, under `allOf` (if/then, const, enum, maxItems,
+ * prefixItems), so a plain JSON Schema checker enforces it too. Only a rule
+ * with no native form would stand by its message in `x-refinements`. A part
+ * cia reads tolerantly from the server is marked `x-tolerant: true`, and
+ * `x-notes` says what that means. The text is stable: keys sorted, no time,
+ * two spaces, one newline at the end.
  */
 
 import * as z from 'zod'
 import * as core from './core.js'
 import * as bodies from './bodies.js'
 import { INVESTIGATION_TOOLS, RESULT_SCHEMA, coreShape, type InvestigationTool } from './core.js'
-import { TOOL_RESULT_SCHEMAS, toolRuleTexts } from './tools.js'
+import { TOOL_RESULT_SCHEMAS, ifThen, toolRules, type JsonSchemaPart } from './tools.js'
 
 export const RESULT_SCHEMA_FILE = 'schemas/result.v2.json'
 
 type Json = Record<string, unknown>
 
+/** What the marks of the file mean, for a reader that does not know cia. */
+export const SCHEMA_NOTES = {
+  'x-tolerant':
+    'x-tolerant marks a value cia reads from the server: the reader accepts an unknown value there and reports it as `unknown`, with the word it got in server_word; a writer must still send only the listed words.',
+} as const
+
+/** A `server_word` stands only beside the word `unknown` of `key`. */
+function serverWordBeside(key: string): JsonSchemaPart {
+  return ifThen({ properties: { server_word: { type: 'string' } }, required: ['server_word'] }, { properties: { [key]: { const: 'unknown' } } })
+}
+
+/** The native form of each refinement of a shared part, by its message. */
+const SHARED_RULES: Readonly<Record<string, readonly JsonSchemaPart[]>> = {
+  'server_word only beside the meaning unknown': [serverWordBeside('meaning')],
+  'server_word only beside the class unknown': [serverWordBeside('class')],
+  'server_word only beside the value unknown': [serverWordBeside('value')],
+  'server_word only beside the standing unknown': [serverWordBeside('standing')],
+  'data_url only with handle local': [
+    ifThen({ properties: { handle: { enum: ['resource', 'none'] } } }, { properties: { data_url: { type: 'null' } } }),
+  ],
+  'nothing kept and no cursor with handle none': [
+    ifThen(
+      { properties: { handle: { const: 'none' } } },
+      { properties: { resource: { type: 'null' }, raw: { type: 'null' }, stored: { const: false }, cursor: { type: 'null' } } }
+    ),
+  ],
+  'raw and raw_sha256 together': [
+    ifThen(
+      { properties: { raw: { type: 'null' } } },
+      { properties: { raw_sha256: { type: 'null' } } },
+      { properties: { raw_sha256: { type: 'string' } } }
+    ),
+  ],
+}
+
+/** One refinement inside a schema: its place (empty for the object itself) and its message. */
+interface Refinement {
+  readonly path: string
+  readonly message: string
+}
+
 /**
- * The messages of every refinement inside a schema, with their place
- * (`raw_sha256: raw and raw_sha256 together`). A named schema inside is not
- * entered: its own definition lists its refinements.
+ * Every refinement inside a schema, with its place. A named schema inside is
+ * not entered: its own definition states its refinements.
  */
-function refinementsOf(schema: z.ZodType, named: ReadonlyMap<z.ZodType, string>, path = ''): string[] {
+function refinementsOf(schema: z.ZodType, named: ReadonlyMap<z.ZodType, string>, path = ''): Refinement[] {
   const def = (schema as unknown as { _zod: { def: Record<string, unknown> } })._zod.def
-  const out: string[] = []
+  const out: Refinement[] = []
   for (const check of (def.checks as Array<{ _zod: { def: Record<string, unknown> } }> | undefined) ?? []) {
     const checkDef = check._zod.def
     if (checkDef.check !== 'custom') continue
     const error = typeof checkDef.error === 'function' ? (checkDef.error as () => unknown)() : checkDef.error
     // A refinement with no message is a tool rule: toolRuleTexts names it.
-    if (typeof error === 'string') out.push(`${path || '(object)'}: ${error}`)
+    if (typeof error === 'string') out.push({ path, message: error })
   }
   const children: Array<[string, z.ZodType]> = []
   const shape = def.shape as Record<string, z.ZodType> | undefined
@@ -98,11 +140,19 @@ export function resultJsonSchema(): Json {
   for (const [schema, id] of all) {
     const { $schema: _schema, $id: _id, ...definition } = out.schemas[id] ?? {}
     const tool = (INVESTIGATION_TOOLS as readonly string[]).includes(id) ? (id as InvestigationTool) : null
-    const refinements = [
-      ...refinementsOf(schema, all),
-      ...(tool === null ? [] : toolRuleTexts(tool).map((text) => `(reply): ${text}`)),
-    ]
-    defs[id] = refinements.length === 0 ? definition : { ...definition, 'x-refinements': refinements }
+    const native: JsonSchemaPart[] = []
+    const textOnly: string[] = []
+    for (const { path, message } of refinementsOf(schema, all)) {
+      const parts = path === '' ? SHARED_RULES[message] : undefined
+      if (parts === undefined) textOnly.push(`${path || '(object)'}: ${message}`)
+      else native.push(...parts)
+    }
+    for (const rule of tool === null ? [] : toolRules(tool)) native.push(...rule.native)
+    defs[id] = {
+      ...definition,
+      ...(native.length === 0 ? {} : { allOf: native }),
+      ...(textOnly.length === 0 ? {} : { 'x-refinements': textOnly }),
+    }
   }
   return sorted({
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -111,6 +161,7 @@ export function resultJsonSchema(): Json {
     description:
       'One definition per tool, named by the tool. Each reply holds the core keys, its tool and family, and the body of its family or an error. The other definitions are shared parts.',
     $defs: defs,
+    'x-notes': SCHEMA_NOTES,
   }) as Json
 }
 

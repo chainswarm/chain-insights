@@ -35,6 +35,27 @@
     },
     "Column": {
       "additionalProperties": {},
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "server_word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_word"
+            ]
+          },
+          "then": {
+            "properties": {
+              "meaning": {
+                "const": "unknown"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "meaning": {
           "$ref": "#/$defs/Meaning"
@@ -59,9 +80,6 @@
         "source"
       ],
       "type": "object",
-      "x-refinements": [
-        "(object): server_word only beside the meaning unknown"
-      ],
       "x-tolerant": true
     },
     "Detail": {
@@ -75,6 +93,27 @@
     },
     "ErrorDetail": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "server_word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_word"
+            ]
+          },
+          "then": {
+            "properties": {
+              "class": {
+                "const": "unknown"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "class": {
           "enum": [
@@ -111,10 +150,7 @@
         "fix",
         "example"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(object): server_word only beside the class unknown"
-      ]
+      "type": "object"
     },
     "ExchangeRoleWord": {
       "additionalProperties": false,
@@ -366,6 +402,75 @@
     },
     "Page": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "handle": {
+                "enum": [
+                  "resource",
+                  "none"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data_url": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "handle": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "cursor": {
+                "type": "null"
+              },
+              "raw": {
+                "type": "null"
+              },
+              "resource": {
+                "type": "null"
+              },
+              "stored": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "raw_sha256": {
+                "type": "string"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "raw": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "raw_sha256": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "cursor": {
           "anyOf": [
@@ -451,12 +556,7 @@
         "raw",
         "raw_sha256"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(object): data_url only with handle local",
-        "(object): nothing kept and no cursor with handle none",
-        "(object): raw and raw_sha256 together"
-      ]
+      "type": "object"
     },
     "QueryBatchBody": {
       "additionalProperties": false,
@@ -593,6 +693,27 @@
     },
     "Reason": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "server_word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_word"
+            ]
+          },
+          "then": {
+            "properties": {
+              "standing": {
+                "const": "unknown"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "code": {
           "type": [
@@ -622,13 +743,31 @@
         "standing",
         "code"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(object): server_word only beside the standing unknown"
-      ]
+      "type": "object"
     },
     "RiskWord": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "server_word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server_word"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "const": "unknown"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "scale": {
           "const": "risk",
@@ -665,10 +804,7 @@
         "value",
         "set_by"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(object): server_word only beside the value unknown"
-      ]
+      "type": "object"
     },
     "Row": {
       "additionalProperties": {
@@ -885,6 +1021,114 @@
     },
     "aml_address_risk": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "address",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "word": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "properties": {
+                          "scale": {
+                            "const": "risk"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -979,15 +1223,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): aml_address_risk judges a address; a subject with no kind only beside found false",
-        "(reply): aml_address_risk gives a word on the scale risk"
-      ]
+      "type": "object"
     },
     "aml_bridge_top_wallets": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1082,13 +1346,108 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "aml_deployer_screen": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "token",
+                          "deployer",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "word": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1183,15 +1542,118 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): aml_deployer_screen judges a token or deployer; a subject with no kind only beside found false",
-        "(reply): aml_deployer_screen gives no word"
-      ]
+      "type": "object"
     },
     "aml_exchange_deposit_check": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "address",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "word": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "properties": {
+                          "scale": {
+                            "const": "exchange_role"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1286,15 +1748,118 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): aml_exchange_deposit_check judges a address; a subject with no kind only beside found false",
-        "(reply): aml_exchange_deposit_check gives a word on the scale exchange_role"
-      ]
+      "type": "object"
     },
     "aml_token_risk": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "token",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "word": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "properties": {
+                          "scale": {
+                            "const": "risk"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1389,15 +1954,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): aml_token_risk judges a token; a subject with no kind only beside found false",
-        "(reply): aml_token_risk gives a word on the scale risk"
-      ]
+      "type": "object"
     },
     "aml_top_counterparties": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1492,13 +2077,118 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "aml_transaction_risk": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "transaction",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "kind": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "found": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "word": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "properties": {
+                          "scale": {
+                            "const": "risk"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1593,12 +2283,7 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): aml_transaction_risk judges a transaction; a subject with no kind only beside found false",
-        "(reply): aml_transaction_risk gives a word on the scale risk"
-      ]
+      "type": "object"
     },
     "core": {
       "additionalProperties": false,
@@ -1679,6 +2364,71 @@
     },
     "dex_decode_transaction": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "window": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "sums": {
+                    "maxProperties": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1773,15 +2523,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): one transaction has no window",
-        "(reply): one transaction has no sums"
-      ]
+      "type": "object"
     },
     "graph_query": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1876,13 +2646,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "graph_query_batch": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -1977,13 +2769,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "meta_dex_lookup": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2078,13 +2892,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "meta_exchange_lookup": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2179,13 +3015,42 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "meta_help": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "network": {
+              "type": "null"
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2280,14 +3145,42 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): meta_help takes no network"
-      ]
+      "type": "object"
     },
     "meta_network_capabilities": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "network": {
+              "type": "null"
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2382,14 +3275,42 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): meta_network_capabilities takes no network"
-      ]
+      "type": "object"
     },
     "meta_rules": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "network": {
+              "type": "null"
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2484,14 +3405,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): meta_rules takes no network"
-      ]
+      "type": "object"
     },
     "meta_schema": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2586,13 +3528,42 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "meta_session_context": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "network": {
+              "type": "null"
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2687,14 +3658,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): meta_session_context takes no network"
-      ]
+      "type": "object"
     },
     "meta_token_lookup": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2789,13 +3781,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "trade_smart_flow": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2890,13 +3904,106 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "trade_subnet_activity": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "rows": {
+                    "maxItems": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "sections": {
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "prefixItems": [
+                      {
+                        "properties": {
+                          "name": {
+                            "const": "summary"
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "name": {
+                            "const": "wallets"
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "name": {
+                            "const": "trades"
+                          }
+                        }
+                      },
+                      {
+                        "properties": {
+                          "name": {
+                            "const": "sandwiches"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -2991,15 +4098,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null",
-        "(reply): the subnet read holds its rows in sections",
-        "(reply): sections are summary, wallets, trades, sandwiches, in this order"
-      ]
+      "type": "object"
     },
     "trade_token_smart_money": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -3094,13 +4221,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "trade_volume_origin": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -3195,13 +4344,35 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     },
     "trade_wallet_record": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
       "properties": {
         "body": {
           "anyOf": [
@@ -3296,14 +4467,14 @@
         "family",
         "body"
       ],
-      "type": "object",
-      "x-refinements": [
-        "(reply): error_detail is set exactly when body is null"
-      ]
+      "type": "object"
     }
   },
   "$id": "chain-insights.result.v2",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "One definition per tool, named by the tool. Each reply holds the core keys, its tool and family, and the body of its family or an error. The other definitions are shared parts.",
-  "title": "The reply of a Chain Insights investigation tool"
+  "title": "The reply of a Chain Insights investigation tool",
+  "x-notes": {
+    "x-tolerant": "x-tolerant marks a value cia reads from the server: the reader accepts an unknown value there and reports it as `unknown`, with the word it got in server_word; a writer must still send only the listed words."
+  }
 }

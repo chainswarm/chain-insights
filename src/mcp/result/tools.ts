@@ -124,21 +124,110 @@ function isJudgementTool(tool: InvestigationTool): tool is JudgementTool {
   return Object.hasOwn(JUDGEMENT_RULES, tool)
 }
 
+/** A fragment of JSON Schema (draft 2020-12): the native form of a rule. */
+export type JsonSchemaPart = Readonly<Record<string, unknown>>
+
+/** A rule a tool's reply holds beyond its JSON shape: its message, and its form in JSON Schema. */
+export interface ToolRule {
+  readonly text: string
+  /** Each part must hold (`allOf`); together they state the rule as zod checks it. */
+  readonly native: readonly JsonSchemaPart[]
+}
+
+/**
+ * JSON Schema's if/then/else. Its `then` keyword makes the object look like a
+ * promise to a linter; it is schema data, never awaited, so it is written here
+ * once.
+ */
+export function ifThen(condition: JsonSchemaPart, then: JsonSchemaPart, otherwise?: JsonSchemaPart): JsonSchemaPart {
+  // oxlint-disable-next-line unicorn/no-thenable -- `then` is a JSON Schema keyword in plain data
+  return { if: condition, then, ...(otherwise === undefined ? {} : { else: otherwise }) }
+}
+
+/** When the body is an object (a success), the body must also match `body`. */
+function whenBody(body: JsonSchemaPart): JsonSchemaPart {
+  return ifThen({ properties: { body: { type: 'object' } } }, { properties: { body } })
+}
+
+function judgementRules(tool: JudgementTool): ToolRule[] {
+  const { subjects, scale } = JUDGEMENT_RULES[tool]
+  const texts = judgementRuleTexts(tool)
+  return [
+    {
+      text: texts.subject,
+      native: [
+        whenBody({ properties: { subject: { properties: { kind: { enum: [...subjects, null] } } } } }),
+        ifThen(
+          { properties: { body: { type: 'object', properties: { subject: { properties: { kind: { type: 'null' } } } } } } },
+          { properties: { found: { const: false } } }
+        ),
+      ],
+    },
+    {
+      text: texts.word,
+      native: [
+        whenBody({
+          properties: { word: scale === null ? { type: 'null' } : { anyOf: [{ type: 'null' }, { properties: { scale: { const: scale } } }] } },
+        }),
+      ],
+    },
+  ]
+}
+
 /**
  * The rules a tool's reply holds beyond its JSON shape, each by the message it
- * gives when broken. The published schema file lists them (`x-refinements`):
+ * gives when broken and by its form in JSON Schema. The published schema file
+ * states each in its native form, so a plain JSON Schema checker enforces it:
  * a rule widened, narrowed or dropped changes the file.
  */
-export function toolRuleTexts(tool: InvestigationTool): string[] {
-  const texts: string[] = [BODY_OR_ERROR]
-  if ((NETWORKLESS_TOOLS as readonly InvestigationTool[]).includes(tool)) texts.push(takesNoNetwork(tool))
-  if (isJudgementTool(tool)) {
-    const { subject, word } = judgementRuleTexts(tool)
-    texts.push(subject, word)
+export function toolRules(tool: InvestigationTool): ToolRule[] {
+  const rules: ToolRule[] = [
+    {
+      text: BODY_OR_ERROR,
+      native: [
+        ifThen(
+          { properties: { body: { type: 'null' } } },
+          { properties: { error_detail: { type: 'object' } } },
+          { properties: { error_detail: { type: 'null' } } }
+        ),
+      ],
+    },
+  ]
+  if ((NETWORKLESS_TOOLS as readonly InvestigationTool[]).includes(tool)) {
+    rules.push({ text: takesNoNetwork(tool), native: [{ properties: { network: { type: 'null' } } }] })
   }
-  if (tool === 'trade_subnet_activity') texts.push(SUBNET_TEXTS.rows, SUBNET_TEXTS.sections)
-  if (tool === 'dex_decode_transaction') texts.push(DECODE_TEXTS.window, DECODE_TEXTS.sums)
-  return texts
+  if (isJudgementTool(tool)) rules.push(...judgementRules(tool))
+  if (tool === 'trade_subnet_activity') {
+    rules.push(
+      { text: SUBNET_TEXTS.rows, native: [whenBody({ properties: { rows: { maxItems: 0 } } })] },
+      {
+        text: SUBNET_TEXTS.sections,
+        native: [
+          whenBody({
+            properties: {
+              sections: {
+                prefixItems: SUBNET_SECTIONS.map((name) => ({ properties: { name: { const: name } } })),
+                minItems: SUBNET_SECTIONS.length,
+                maxItems: SUBNET_SECTIONS.length,
+              },
+            },
+          }),
+        ],
+      }
+    )
+  }
+  if (tool === 'dex_decode_transaction') {
+    rules.push(
+      { text: DECODE_TEXTS.window, native: [whenBody({ properties: { window: { type: 'null' } } })] },
+      { text: DECODE_TEXTS.sums, native: [whenBody({ properties: { sums: { maxProperties: 0 } } })] }
+    )
+  }
+  return rules
+}
+
+/** The messages of a tool's rules. */
+export function toolRuleTexts(tool: InvestigationTool): string[] {
+  return toolRules(tool).map((rule) => rule.text)
 }
 
 const noRule = (): Issue[] => []

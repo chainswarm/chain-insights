@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { INVESTIGATION_TOOLS } from '../src/mcp/result/core.js'
 import { RESULT_SCHEMA_FILE, resultJsonSchema, resultJsonSchemaText } from '../src/mcp/result/json-schema.js'
+import { toolRuleTexts, toolRules } from '../src/mcp/result/tools.js'
 
 const root = join(import.meta.dirname, '..')
 
@@ -17,18 +18,17 @@ describe('schemas/result.v2.json', () => {
     expect(committed).toBe(resultJsonSchemaText())
   })
 
-  it('holds one definition per tool and the core, each tool with its refinements by name', () => {
-    const doc = resultJsonSchema() as { $id: string; $defs: Record<string, { 'x-refinements': string[]; additionalProperties: boolean }> }
+  it('holds one definition per tool and the core, each tool with its rules in their JSON Schema form', () => {
+    const doc = resultJsonSchema() as { $id: string; $defs: Record<string, { allOf?: unknown[]; additionalProperties: boolean }> }
     expect(doc.$id).toBe('chain-insights.result.v2')
     expect(Object.keys(doc.$defs)).toEqual(expect.arrayContaining(['core', 'Page', 'ErrorDetail', ...INVESTIGATION_TOOLS]))
     for (const tool of INVESTIGATION_TOOLS) {
       expect(doc.$defs[tool]!.additionalProperties).toBe(false)
-      expect(doc.$defs[tool]!['x-refinements']).toContain('(reply): error_detail is set exactly when body is null')
+      // Every rule of the tool, each part of its native form, stands in allOf.
+      expect(doc.$defs[tool]!.allOf).toEqual(toolRules(tool).flatMap((rule) => rule.native))
     }
-    expect(doc.$defs.aml_token_risk!['x-refinements']).toContain(
-      '(reply): aml_token_risk judges a token; a subject with no kind only beside found false'
-    )
-    expect(doc.$defs.Page!['x-refinements']).toContain('(object): raw and raw_sha256 together')
+    expect(toolRuleTexts('aml_token_risk')).toContain('aml_token_risk judges a token; a subject with no kind only beside found false')
+    expect(doc.$defs.Page!.allOf).toHaveLength(3)
   })
 
   it('is stable: two writes give the same text, with no time in it', () => {
