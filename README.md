@@ -150,18 +150,6 @@ Never touches:
 | `wallet_topup`              | Show the local payment wallet address and its QR code for a USDC top-up on Base    |
 | `subscription_topup`        | Show the same wallet and its QR code for a $CIA and ETH top-up on Robinhood Chain  |
 
-### Preview
-
-These three tools read the trading record of smart wallets. Their answers
-depend on that record being served for the network and the day you ask
-for. When it is not, the tool says so and gives no answer.
-
-| Tool                        | Use it for                                                                         |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `trade_smart_flow`          | What smart wallets, judged by their past round trips, traded on one day            |
-| `trade_token_smart_money`   | What smart wallets did in one token, day by day                                    |
-| `trade_wallet_record`       | One wallet's trading record: round trips won, USD realized, latest round trips     |
-
 ## Session privacy
 
 At the start of each task that uses Chain Insights tools, the agent calls

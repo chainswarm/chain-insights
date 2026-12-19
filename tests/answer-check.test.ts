@@ -89,10 +89,10 @@ function runHook(input: Record<string, unknown>, env: Record<string, string> = {
 }
 
 describe('one scope: the hook reads the scope the proxy writes', () => {
-  it('the scope file is the one answer.ts writes, and the hook holds its 15 checked tools and 3 risk tools', () => {
+  it('the scope file is the one answer.ts writes, and the hook holds its 12 checked tools and 3 risk tools', () => {
     expect(readFileSync(join(root, 'plugin', 'hooks', 'answer-scope.json'), 'utf8')).toBe(answerScopeText())
     expect(format.CHECKED_TOOLS).toEqual([...CHECKED_TOOLS])
-    expect(format.CHECKED_TOOLS).toHaveLength(15)
+    expect(format.CHECKED_TOOLS).toHaveLength(12)
     expect(format.CHECKED_TOOLS.some((tool) => tool.startsWith('meta_'))).toBe(false)
     expect(format.RISK_TOOLS).toEqual([...RISK_TOOLS])
   })

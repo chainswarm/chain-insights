@@ -9,7 +9,7 @@
 // this terminal" once in twenty. A hook that reads the text is the only check
 // that sees the answer itself.
 //
-// After one of the 15 investigation tools that are not meta tools, it also
+// After one of the 12 investigation tools that are not meta tools, it also
 // checks the answer format, answer.v1 (answer-format.cjs), when the turn's
 // last such reply reported findings: the four parts in order, each with
 // something under it, a Verdict only with the word a risk tool gave, the

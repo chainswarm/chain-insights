@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
-import { INVESTIGATION_TOOLS, NETWORKLESS_TOOLS, type InvestigationTool } from '../src/mcp/result/core.js'
+import { NETWORKLESS_TOOLS, NOT_OFFERED_TOOLS, OFFERED_INVESTIGATION_TOOLS, isOfferedTool, type InvestigationTool } from '../src/mcp/result/core.js'
 import { RESULT_SCHEMA_FILE } from '../src/mcp/result/json-schema.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { keepGraphDraft, readGraphReply, settleGraphReply } from '../src/mcp/result/graph-wrap.js'
@@ -26,8 +26,9 @@ const doc = JSON.parse(readFileSync(join(root, RESULT_SCHEMA_FILE), 'utf8')) as 
 const ajv = new Ajv2020({ strict: true, strictTypes: false, allErrors: true })
 ajv.addVocabulary(['x-tolerant', 'x-refinements', 'x-notes'])
 ajv.addSchema(doc)
+// One definition per offered tool: a tool not offered yet is not published.
 const plain = Object.fromEntries(
-  INVESTIGATION_TOOLS.map((tool) => [tool, ajv.compile({ $ref: `chain-insights.result.v2#/$defs/${tool}` })])
+  OFFERED_INVESTIGATION_TOOLS.map((tool) => [tool, ajv.compile({ $ref: `chain-insights.result.v2#/$defs/${tool}` })])
 ) as Record<InvestigationTool, ReturnType<typeof ajv.compile>>
 
 function verdicts(tool: InvestigationTool, reply: unknown): { zod: boolean; plain: boolean } {
@@ -112,10 +113,11 @@ function edgeReplies(): Array<[string, InvestigationTool, Json]> {
 describe('schemas/result.v2.json, read by a plain JSON Schema checker', () => {
   it('compiles under a strict draft 2020-12 checker', () => {
     expect(doc.$schema).toBe('https://json-schema.org/draft/2020-12/schema')
-    expect(Object.keys(plain)).toHaveLength(INVESTIGATION_TOOLS.length)
+    expect(Object.keys(plain)).toHaveLength(OFFERED_INVESTIGATION_TOOLS.length)
+    for (const tool of NOT_OFFERED_TOOLS) expect(doc.$defs[tool], tool).toBeUndefined()
   })
 
-  it.each(INVESTIGATION_TOOLS)('%s: the made-up good reply and its error reply pass both checkers', (tool) => {
+  it.each(OFFERED_INVESTIGATION_TOOLS)('%s: the made-up good reply and its error reply pass both checkers', (tool) => {
     expect(verdicts(tool, sampleReply(tool))).toEqual({ zod: true, plain: true })
     expect(verdicts(tool, sampleErrorReply(tool, error))).toEqual({ zod: true, plain: true })
   })
@@ -125,7 +127,8 @@ describe('schemas/result.v2.json, read by a plain JSON Schema checker', () => {
     let checked = 0
     for (const rec of rawRecordings()) {
       const fitted = fitRecording(rec)
-      if (!fitted.ok) continue
+      // A tool not offered yet has no published definition; zod still checks it (result-recorded.test.ts).
+      if (!fitted.ok || !isOfferedTool(rec.tool)) continue
       checked += 1
       const verdict = verdicts(rec.tool, fitted.reply)
       if (!verdict.zod || !verdict.plain) disagree.push(`${rec.file}: ${JSON.stringify(verdict)} ${JSON.stringify(plain[rec.tool].errors ?? [])}`)

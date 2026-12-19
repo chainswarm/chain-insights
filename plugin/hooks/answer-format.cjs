@@ -2,7 +2,7 @@
 // from answer-scope.json, written from src/mcp/result/answer.ts, so the
 // hook, the hint, the skills and the eval graders hold one rule:
 //
-//   - Only an answer after one of the 15 checked tools (the investigation
+//   - Only an answer after one of the 12 checked tools (the investigation
 //     tools that are not meta tools) is checked.
 //   - The full form (Summary, Evidence, Limits, Next actions, each a heading
 //     with something under it) is required only when the turn's last checked

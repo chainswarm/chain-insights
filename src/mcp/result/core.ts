@@ -51,6 +51,32 @@ export const INVESTIGATION_TOOLS = [
 ] as const
 export type InvestigationTool = (typeof INVESTIGATION_TOOLS)[number]
 
+/**
+ * The tools cia does not offer yet: the one place that decides it. Their code
+ * and reply shape stay in the tree, but the proxy registers none of them,
+ * passes none through from the graph endpoint, and `cia mcp call` answers a
+ * call to one as to a tool that does not exist. Every published list of tools
+ * (the answer scope, the answer and result schema files, the eval graders)
+ * leaves them out. They wait for the server to serve the trading record.
+ */
+export const NOT_OFFERED_TOOLS = [
+  'trade_smart_flow',
+  'trade_token_smart_money',
+  'trade_wallet_record',
+] as const satisfies readonly InvestigationTool[]
+export type NotOfferedTool = (typeof NOT_OFFERED_TOOLS)[number]
+export type OfferedTool = Exclude<InvestigationTool, NotOfferedTool>
+
+/** False for a tool of NOT_OFFERED_TOOLS; true for every other name. */
+export function isOfferedTool(name: string): boolean {
+  return !(NOT_OFFERED_TOOLS as readonly string[]).includes(name)
+}
+
+/** The investigation tools cia offers: INVESTIGATION_TOOLS without NOT_OFFERED_TOOLS. */
+export const OFFERED_INVESTIGATION_TOOLS: readonly OfferedTool[] = INVESTIGATION_TOOLS.filter(
+  (tool): tool is OfferedTool => isOfferedTool(tool)
+)
+
 /** The family of each investigation tool, fixed: query 2, meta 8, judgement 5, trade 8. */
 export const TOOL_FAMILY = {
   graph_query: 'query',
@@ -265,14 +291,29 @@ export type NotRead = z.infer<typeof NotReadSchema>
 
 export const NEXT_MAX = 5
 
-export const NextSchema = z
-  .object({
-    tool: z.enum(INVESTIGATION_TOOLS),
-    arguments: z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST))),
-    why: z.string().min(1),
-  })
-  .strict()
-export type Next = z.infer<typeof NextSchema>
+/** A tool a reply or an answer may send the user to: an offered one, never one of NOT_OFFERED_TOOLS. */
+export const OFFERED_TOOL_ENUM = z.enum(INVESTIGATION_TOOLS).exclude([...NOT_OFFERED_TOOLS])
+
+function nextOf<T extends z.ZodType>(tool: T) {
+  return z
+    .object({
+      tool,
+      arguments: z.record(z.string(), z.unknown().meta(tolerantBy(FREE_PARTS_TEST))),
+      why: z.string().min(1),
+    })
+    .strict()
+}
+
+/** A next read of an offered tool's reply: it names offered tools only. */
+export const NextSchema = nextOf(OFFERED_TOOL_ENUM)
+
+/**
+ * A next read of a reply of a tool not offered yet (its code stays in the
+ * tree, for instance trade_wallet_record pages through itself). Not named
+ * `...Schema`, so the published schema file never holds it.
+ */
+export const NEXT_OF_ANY_TOOL = nextOf(z.enum(INVESTIGATION_TOOLS))
+export type Next = z.infer<typeof NEXT_OF_ANY_TOOL>
 
 export const HANDLES = ['local', 'resource', 'none'] as const
 export type Handle = (typeof HANDLES)[number]

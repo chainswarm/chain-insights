@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { describe, expect, it } from 'vitest'
-import { INVESTIGATION_TOOLS, TOOL_FAMILY } from '../src/mcp/result/core.js'
+import { INVESTIGATION_TOOLS, NOT_OFFERED_TOOLS, TOOL_FAMILY } from '../src/mcp/result/core.js'
 import { RULE_KINDS, schemaRules, tolerantOf, type Rule } from './helpers/schema-bounds.js'
 import { TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
 import { NO_PAGE, sampleBody, sampleReply } from './helpers/result-samples.js'
@@ -260,13 +260,15 @@ const TOOLS_23 = [
   'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_subnet_activity', 'aml_top_counterparties',
   'aml_bridge_top_wallets', 'dex_decode_transaction',
 ]
+/** The 20 tools a reply's next read may name: the 23 without the three not offered yet. */
+const TOOLS_OFFERED_20 = TOOLS_23.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'].includes(tool))
 const SET_BY_5 = ['rules', 'model', 'both', 'mark', 'none']
 const CODE_SOURCE = '^[a-z][a-z0-9_]*$'
 const PINS: Record<string, readonly string[] | string> = {
   'MeaningSchema#enum': ['address', 'amount_usd', 'amount_token', 'time', 'label', 'count', 'number', 'block', 'hash', 'text', 'unknown'],
   'ColumnSchema.source#enum': ['server', 'rows', 'cia'],
   'NotReadSchema.code#pattern': CODE_SOURCE,
-  'NextSchema.tool#enum': TOOLS_23,
+  'NextSchema.tool#enum': TOOLS_OFFERED_20,
   'PageSchema.cursor#pattern': '^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$',
   'PageSchema.handle#enum': ['local', 'resource', 'none'],
   'PageSchema.raw_sha256#pattern': '^[0-9a-f]{64}$',
@@ -301,6 +303,23 @@ for (const tool of INVESTIGATION_TOOLS) {
   ROWS[`result.${tool}.family#literal`] = value(TOOL_FAMILY[tool], TOOL_FAMILY[other])
   ROWS[`result.${tool}.body#nullable`] = COMPOSITE
   ROWS[`result.${tool}#refine:refinement 1`] = refine(good, { ...good, body: null })
+}
+
+// A tool not offered yet keeps a next read of any of the 23 tools (its own
+// paging included), so its reply schema holds its own next list: the rows of
+// NextSchema again, and the whole list of 23 pinned.
+for (const tool of NOT_OFFERED_TOOLS) {
+  const at = `result.${tool}.next`
+  ROWS[`${at}#array`] = COMPOSITE
+  ROWS[`${at}#max_length`] = ROWS['coreShape.next#max_length']!
+  ROWS[`${at}[]#strict`] = STRICT
+  ROWS[`${at}[].tool#enum`] = value('trade_wallet_record', 'wallet_balance')
+  ROWS[`${at}[].arguments#record`] = COMPOSITE
+  ROWS[`${at}[].arguments{key}#string`] = TYPE
+  ROWS[`${at}[].arguments{}#unknown`] = open(FREE)
+  ROWS[`${at}[].why#string`] = TYPE
+  ROWS[`${at}[].why#min_length`] = value('w', '')
+  PINS[`${at}[].tool#enum`] = TOOLS_23
 }
 
 /** One value of each type, and one of another type: the second must be refused. */

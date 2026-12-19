@@ -18,7 +18,7 @@
  * One scope, in this file, for every place that states the rule: the hint,
  * the skills, the plugin's Stop hook and the eval graders.
  *
- *   - It covers the 15 investigation tools that are not meta tools
+ *   - It covers the offered investigation tools that are not meta tools
  *     (CHECKED_TOOLS). A meta tool's answer has no parts.
  *   - The full form is for an answer that reports findings: the turn's last
  *     checked reply was a good reply that found something (reportsFindings).
@@ -35,7 +35,13 @@
  */
 
 import * as z from 'zod'
-import { INVESTIGATION_TOOLS, TOOL_FAMILY, isInvestigationTool, type InvestigationTool } from './core.js'
+import {
+  OFFERED_INVESTIGATION_TOOLS,
+  OFFERED_TOOL_ENUM,
+  TOOL_FAMILY,
+  isInvestigationTool,
+  type InvestigationTool,
+} from './core.js'
 
 export const ANSWER_SCHEMA = 'chain-insights.answer.v1' as const
 export const ANSWER_SCHEMA_FILE = 'schemas/answer.v1.json'
@@ -49,8 +55,9 @@ export const ANSWER_SCOPE_PARTS = ['Summary', 'Verdict', 'Evidence', 'Limits', '
 /** The tools whose answer has a Verdict: the tool's own word, never one the model chose. */
 export const RISK_TOOLS = ['aml_address_risk', 'aml_token_risk', 'aml_transaction_risk'] as const satisfies readonly InvestigationTool[]
 
-/** The investigation tools that are not meta tools: an answer after one of them is checked. */
-export const CHECKED_TOOLS = INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] !== 'meta')
+/** The offered investigation tools that are not meta tools: an answer after one of them is checked. */
+export const CHECKED_TOOLS = OFFERED_INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] !== 'meta')
+
 
 /** The setting of the Evidence bound: 10 by default; a deployment may lower it, never raise it. */
 export const EVIDENCE_MAX_ENV = 'CIA_ANSWER_EVIDENCE_MAX'
@@ -77,7 +84,7 @@ export const KeptPointerSchema = z
 /** A pointer to a row of a reply that is not kept: the call and the row number in that reply. */
 export const CallPointerSchema = z
   .object({
-    tool: z.enum(INVESTIGATION_TOOLS),
+    tool: OFFERED_TOOL_ENUM,
     arguments: z.record(z.string(), z.unknown()),
     row: z.number().int().min(1).nullable(),
   })
@@ -93,7 +100,7 @@ export const EvidenceSchema = z
 
 export const NextActionSchema = z
   .object({
-    tool: z.enum(INVESTIGATION_TOOLS),
+    tool: OFFERED_TOOL_ENUM,
     arguments: z.record(z.string(), z.unknown()),
     why: z.string().min(1),
   })
@@ -314,7 +321,7 @@ export interface AnswerFormatSettings {
 
 /**
  * A tool's result with the answer format in its reply's hint, when the tool
- * is one of the 15 checked tools, the reply is result.v2 with no error, and
+ * is one of the checked tools (CHECKED_TOOLS), the reply is result.v2 with no error, and
  * CIA_ANSWER_HINT is on. A reply with findings names the parts; a reply that
  * found nothing asks for a short answer. A meta tool and an error reply get
  * neither. A text block that is the reply's JSON is written again with the

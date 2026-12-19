@@ -6,6 +6,7 @@ import { registerResultResources } from './result/doors.js'
 import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
 import { VIEW_URL_META_KEY, graphViewOn } from './view-switch.js'
 import { withColumnsMeta } from './columns-meta.js'
+import { NOT_OFFERED_TOOLS, isOfferedTool } from './result/core.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -243,6 +244,9 @@ export const LOCAL_TOOL_NAMES = new Set([
   SUBSCRIPTION_TOPUP_TOOL,
   GRAPH_EXPAND_TOOL,
 ])
+// A local tool not offered yet (NOT_OFFERED_TOOLS of src/mcp/result/core.ts)
+// is neither registered nor listed: its code waits in the tree.
+for (const name of NOT_OFFERED_TOOLS) LOCAL_TOOL_NAMES.delete(name)
 // Local tools only the view calls (visibility ["app"]): never named to the model.
 export const APP_ONLY_LOCAL_TOOL_NAMES = new Set([GRAPH_EXPAND_TOOL])
 /** The structured refusal of a click refused for money; the view reads it (chain-insights-ui apps/claude-view/credits.ts). */
@@ -2020,7 +2024,7 @@ export async function createProxy(): Promise<void> {
 
   // trade_smart_flow and trade_token_smart_money: what smart wallets traded,
   // one USE facts read each (SmartFlow of a day, SmartToken of a token),
-  // billed as any read.
+  // billed as any read. Registered only once offered (NOT_OFFERED_TOOLS).
   const smartMoneyDependencies: SmartMoneyDependencies = {
     graphQuery: tokenDependencies.graphQuery,
     unavailable: tokenDependencies.unavailable,
@@ -2034,7 +2038,7 @@ export async function createProxy(): Promise<void> {
     .number()
     .optional()
     .describe(`How many rows to return, 1 to ${SMART_LIMIT_MAX} (default ${SMART_LIMIT_DEFAULT}).`)
-  server.registerTool(
+  if (isOfferedTool(TRADE_SMART_FLOW_TOOL)) server.registerTool(
     TRADE_SMART_FLOW_TOOL,
     {
       title: TRADE_SMART_FLOW_TITLE,
@@ -2050,7 +2054,7 @@ export async function createProxy(): Promise<void> {
     },
     async (args) => handleTradeSmartFlow(args, smartMoneyDependencies)
   )
-  server.registerTool(
+  if (isOfferedTool(TRADE_TOKEN_SMART_MONEY_TOOL)) server.registerTool(
     TRADE_TOKEN_SMART_MONEY_TOOL,
     {
       title: TRADE_TOKEN_SMART_MONEY_TITLE,
@@ -2069,12 +2073,13 @@ export async function createProxy(): Promise<void> {
 
   // trade_wallet_record: one wallet's trading record, two USE facts reads
   // (TraderRecord and TraderRoundTrip of the wallet), billed as any read.
+  // Registered only once offered (NOT_OFFERED_TOOLS).
   const walletRecordDependencies: WalletRecordDependencies = {
     graphQuery: tokenDependencies.graphQuery,
     unavailable: tokenDependencies.unavailable,
     describeFailure: dexDependencies.describeFailure,
   }
-  server.registerTool(
+  if (isOfferedTool(TRADE_WALLET_RECORD_TOOL)) server.registerTool(
     TRADE_WALLET_RECORD_TOOL,
     {
       title: TRADE_WALLET_RECORD_TITLE,

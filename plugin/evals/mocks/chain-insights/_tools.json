@@ -74,6 +74,11 @@
                 },
                 "address": {
                   "type": "string"
+                },
+                "blocks_behind": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -109,9 +114,6 @@
                     "aml_exchange_deposit_check",
                     "aml_deployer_screen",
                     "trade_volume_origin",
-                    "trade_smart_flow",
-                    "trade_token_smart_money",
-                    "trade_wallet_record",
                     "trade_subnet_activity",
                     "aml_top_counterparties",
                     "aml_bridge_top_wallets",
@@ -604,6 +606,11 @@
                 },
                 "address": {
                   "type": "string"
+                },
+                "blocks_behind": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -639,9 +646,6 @@
                     "aml_exchange_deposit_check",
                     "aml_deployer_screen",
                     "trade_volume_origin",
-                    "trade_smart_flow",
-                    "trade_token_smart_money",
-                    "trade_wallet_record",
                     "trade_subnet_activity",
                     "aml_top_counterparties",
                     "aml_bridge_top_wallets",
@@ -961,6 +965,11 @@
                 },
                 "address": {
                   "type": "string"
+                },
+                "blocks_behind": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -996,9 +1005,6 @@
                     "aml_exchange_deposit_check",
                     "aml_deployer_screen",
                     "trade_volume_origin",
-                    "trade_smart_flow",
-                    "trade_token_smart_money",
-                    "trade_wallet_record",
                     "trade_subnet_activity",
                     "aml_top_counterparties",
                     "aml_bridge_top_wallets",

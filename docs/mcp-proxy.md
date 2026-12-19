@@ -92,7 +92,7 @@ The proxy:
 
 ## The reply of every investigation tool
 
-Every one of the 23 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
+Every one of the 20 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
 `trade_*` and `dex_*` tools; not the wallet and account tools) replies in
 one format, `chain-insights.result.v2`. The reply is the tool's
 `structuredContent`; its text block is the same reply as JSON, except for
@@ -165,7 +165,7 @@ with one line that names the setting.
 
 ### The answer's four parts
 
-The parts are for an answer that reports findings: after one of the 15
+The parts are for an answer that reports findings: after one of the 12
 investigation tools that are not `meta_*` tools, when its reply found
 something. Such an answer holds, as headings with something under each and in
 this order: **Summary** (1 or 2 lines: the subject and what was found),
@@ -209,9 +209,6 @@ install they are `node_modules/chain-insights/schemas/`.
 | `trade_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
-| `trade_smart_flow`           | What smart wallets, judged by their past round trips, traded on one day             |
-| `trade_token_smart_money`    | What smart wallets did in one token, day by day                                     |
-| `trade_wallet_record`        | One wallet's trading record: round trips won, USD realized, latest round trips      |
 | `meta_rules`                 | Read the answer rules when the `chain-insights-cypher` skill is not loaded           |
 | `meta_help`                  | Show Chain Insights tool and workflow guidance                                       |
 | `meta_usage_status`          | Check the caller's daily free-tier graph query allowance                             |

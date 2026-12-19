@@ -1037,7 +1037,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     })
     await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' })
     await findToolHandler(serverInstance, 'graph_query_batch')({ network: 'robinhood', queries: [{ id: 'q1', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' }] })
-    await findToolHandler(serverInstance, 'trade_wallet_record')({ network: 'robinhood', wallet: '0x190c049439f4b3a7abe7c09891a9b6f0809477e0' })
+    await findToolHandler(serverInstance, 'meta_token_lookup')({ network: 'robinhood', symbol: 'USDG' })
     // The view's click read too.
     await findToolHandler(serverInstance, 'graph_expand')({ network: 'robinhood', from: '0xc4a21f9d6485fc5893dd4a491b320a83daf4da1d', to: '0x7e3702e9dfaa847f9829a258f1e26fa431160662', day: '2026-07-10' })
     const graphCalls = clientInstance.callTool.mock.calls.filter(([params]) => ['graph_query', 'graph_query_batch'].includes((params as { name: string }).name))
@@ -2530,6 +2530,90 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     )({ address: '0x04911a118f11c75667e4d0dfb8e640af5a353550', network: 'robinhood' })
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toContain('Restart the Chain Insights MCP proxy')
+  })
+
+  it('does not offer the trading-record tools: tools/list holds none of them, and a call is answered as for a tool that does not exist', async () => {
+    const { NOT_OFFERED_TOOLS } = await import('../src/mcp/result/core.js')
+    expect([...NOT_OFFERED_TOOLS]).toEqual(['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'])
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    // A graph endpoint that lists them is not passed through either.
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+      ...NOT_OFFERED_TOOLS.map((name) => ({ name, description: 'Remote trading record' })),
+    ])
+    const callTool = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'remote' }] })
+    const remote = remoteDouble(callTool)
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    vi.mocked(Client).mockImplementationOnce(function () {
+      return remote.client
+    } as never)
+    const actual = await vi.importActual<typeof import('@modelcontextprotocol/sdk/server/mcp.js')>(
+      '@modelcontextprotocol/sdk/server/mcp.js'
+    )
+    let real: InstanceType<typeof actual.McpServer> | undefined
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    vi.mocked(McpServer).mockImplementationOnce(function (
+      ...args: ConstructorParameters<typeof actual.McpServer>
+    ) {
+      real = new actual.McpServer(...args)
+      real.connect = vi.fn().mockResolvedValue(undefined)
+      return real
+    } as never)
+
+    const { createProxy, LOCAL_TOOL_NAMES } = await import('../src/mcp/proxy.js')
+    await createProxy()
+    for (const name of NOT_OFFERED_TOOLS) expect(LOCAL_TOOL_NAMES.has(name), name).toBe(false)
+
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+    const { LATEST_PROTOCOL_VERSION } = await import('@modelcontextprotocol/sdk/types.js')
+    const [host, proxy] = InMemoryTransport.createLinkedPair()
+    const answers = new Map<number, Record<string, unknown>>()
+    host.onmessage = (message) => {
+      const reply = message as { id?: number; result?: Record<string, unknown>; error?: unknown }
+      if (typeof reply.id === 'number')
+        answers.set(reply.id, reply.result ?? { error: reply.error })
+    }
+    await real!.server.connect(proxy)
+    await host.start()
+    const request = async (id: number, method: string, params: Record<string, unknown>) => {
+      await host.send({ jsonrpc: '2.0', id, method, params })
+      await vi.waitFor(() => expect(answers.has(id)).toBe(true))
+      return answers.get(id) as Record<string, unknown>
+    }
+    await request(1, 'initialize', {
+      protocolVersion: LATEST_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: 'host', version: '1' },
+    })
+    await host.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+
+    const tools = (await request(2, 'tools/list', {})).tools as Array<{ name: string; description?: string }>
+    const names = tools.map((tool) => tool.name)
+    expect(names).toContain('graph_query')
+    expect(names).toContain('trade_volume_origin')
+    expect(names).toContain('trade_subnet_activity')
+    for (const name of NOT_OFFERED_TOOLS) expect(names, name).not.toContain(name)
+    // Nowhere in the answer either: no description, no input schema, no next-tool list of an output schema.
+    for (const name of NOT_OFFERED_TOOLS) expect(JSON.stringify(tools), name).not.toContain(name)
+    expect(JSON.stringify(tools)).not.toMatch(/smart wallets|smart money|trading record/i)
+
+    // A tool that does not exist, and each tool not offered: the same answer, the name aside.
+    const unknown = JSON.stringify(
+      await request(3, 'tools/call', { name: 'no_such_tool', arguments: { network: 'robinhood' } })
+    )
+    expect(unknown).toMatch(/no_such_tool not found/)
+    let id = 4
+    for (const name of NOT_OFFERED_TOOLS) {
+      const answer = JSON.stringify(
+        await request(id++, 'tools/call', {
+          name,
+          arguments: { network: 'robinhood', wallet: '0x190c049439f4b3a7abe7c09891a9b6f0809477e0' },
+        })
+      )
+      expect(answer.replaceAll(name, 'no_such_tool')).toBe(unknown)
+    }
+    expect(callTool).not.toHaveBeenCalled()
   })
 
   it('registers no money_flows tool', async () => {
@@ -4036,14 +4120,17 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       expect(none.structuredContent.error_detail.fix).toContain('Restart the Chain Insights MCP proxy')
     })
 
-    it('registers each of the 23 investigation tools with its own result.v2 output schema', async () => {
+    it('registers each of the 20 offered investigation tools with its own result.v2 output schema, and none of the 3 not offered', async () => {
       const { TOOL_RESULT_SCHEMAS } = await import('../src/mcp/result/tools.js')
-      const { INVESTIGATION_TOOLS } = await import('../src/mcp/result/core.js')
+      const { INVESTIGATION_TOOLS, NOT_OFFERED_TOOLS, OFFERED_INVESTIGATION_TOOLS } = await import('../src/mcp/result/core.js')
       const { server } = await startProxy(recordedCallTool())
-      const missing = INVESTIGATION_TOOLS.filter((tool) => findToolConfig(server, tool)['outputSchema'] !== TOOL_RESULT_SCHEMAS[tool])
-      console.log(`investigation_tools=${INVESTIGATION_TOOLS.length} without_output_schema=${missing.length}`)
+      const missing = OFFERED_INVESTIGATION_TOOLS.filter((tool) => findToolConfig(server, tool)['outputSchema'] !== TOOL_RESULT_SCHEMAS[tool])
+      console.log(`investigation_tools=${OFFERED_INVESTIGATION_TOOLS.length} without_output_schema=${missing.length}`)
       expect(INVESTIGATION_TOOLS).toHaveLength(23)
+      expect(OFFERED_INVESTIGATION_TOOLS).toHaveLength(20)
       expect(missing).toEqual([])
+      const registered = server.registerTool.mock.calls.map((call) => call[0] as string)
+      for (const tool of NOT_OFFERED_TOOLS) expect(registered, tool).not.toContain(tool)
     })
 
     it('registers meta_schema in stateless mode too', async () => {

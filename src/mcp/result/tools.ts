@@ -23,9 +23,12 @@
 import * as z from 'zod'
 import {
   NETWORKLESS_TOOLS,
+  NEXT_MAX,
+  NEXT_OF_ANY_TOOL,
   RESULT_SCHEMA,
   TOOL_FAMILY,
   coreShape,
+  isOfferedTool,
   type InvestigationTool,
   type ToolFamily,
 } from './core.js'
@@ -243,9 +246,13 @@ export function resultSchema<T extends InvestigationTool, B extends z.ZodType>(
 ) {
   const family: ToolFamily = TOOL_FAMILY[tool]
   const networkless = (NETWORKLESS_TOOLS as readonly InvestigationTool[]).includes(tool)
+  // An offered tool's reply sends the user to offered tools only (coreShape);
+  // a tool not offered yet keeps every tool, its own name included.
+  const next = isOfferedTool(tool) ? coreShape.next : z.array(NEXT_OF_ANY_TOOL).max(NEXT_MAX)
   return z
     .object({
       ...coreShape,
+      next,
       tool: z.literal(tool),
       family: z.literal(family),
       body: body.nullable(),
