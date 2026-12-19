@@ -493,8 +493,14 @@ export function unavailableDexTransaction(raw: unknown) {
   return unavailable(pin(raw))
 }
 
-/** The source of one transaction, or why it was not read: the inner read's own words. */
-type SourceRead = { readonly kind: 'read'; readonly source: unknown } | { readonly kind: 'unread'; readonly cause: string }
+/**
+ * The source of one transaction; or no source, with why in one sentence; or a
+ * read that failed, with the inner read's own words.
+ */
+type SourceRead =
+  | { readonly kind: 'read'; readonly source: unknown }
+  | { readonly kind: 'missing'; readonly reason: string }
+  | { readonly kind: 'unread'; readonly cause: string }
 
 function answerText(content: unknown[] | undefined): string {
   return (content ?? [])
@@ -539,25 +545,28 @@ async function readDexSource(request: ReturnType<typeof pin>, call: ToolCall): P
     .safeParse(response)
   if (!rows.success) return { kind: 'unread', cause: 'the graph answer held no rows' }
   const results = rows.data.facts.query.results
-  if (results.length !== 1) {
-    return { kind: 'unread', cause: `the graph gave ${results.length} source rows for the transaction, not one` }
+  if (results.length === 0 || results[0]!.source === null || results[0]!.source === undefined) {
+    return { kind: 'missing', reason: 'The graph holds no exchange source for this transaction.' }
   }
+  if (results.length > 1) return { kind: 'missing', reason: `The graph holds ${results.length} exchange sources for this transaction, not one.` }
   return { kind: 'read', source: results[0]!.source }
 }
 
-/** One transaction decoded, or why its source was not read. */
+/** One transaction decoded, or no source, or why its source was not read. */
 type Decoded =
   | { readonly kind: 'decoded'; readonly result: ReturnType<typeof decodeDexSource>['result'] }
+  | { readonly kind: 'missing'; readonly reason: string }
   | { readonly kind: 'unread'; readonly cause: string }
 
 async function decodeTransaction(request: ReturnType<typeof pin>, call: ToolCall): Promise<Decoded> {
   const read = await readDexSource(request, call)
-  if (read.kind === 'unread') return read
+  if (read.kind !== 'read') return read
   let decoded: ReturnType<typeof decodeDexSource>
   try {
     decoded = decodeDexSource(request, read.source)
-  } catch (err) {
-    return { kind: 'unread', cause: `the source did not hold this transaction: ${err instanceof Error ? err.message : String(err)}` }
+  } catch {
+    // A source that is not this transaction's: no usable source. Its parse words stay out of the reply.
+    return { kind: 'missing', reason: 'The exchange source the graph holds does not prove this transaction.' }
   }
   const { result, candidates } = decoded
   const reportBudget = AbortSignal.timeout(1500)
@@ -604,7 +613,7 @@ export async function dexTransaction(raw: unknown, call: ToolCall) {
 const SOURCE_UNREAD = 'The dex source read failed'
 
 /** An admitted sale with no trace in its source: the source cannot prove the route. */
-const NO_TRACE = 'the source holds a sale this decoder admits but no trace of it, so the route cannot be proven'
+const NO_TRACE = 'The exchange source holds a sale this decoder admits but no trace of it, so the route cannot be proven.'
 
 async function readDexTransaction(raw: unknown, call: ToolCall): Promise<ToolOutcome> {
   let request: ReturnType<typeof pin>
@@ -619,11 +628,16 @@ async function readDexTransaction(raw: unknown, call: ToolCall): Promise<ToolOut
   }
   const decoded = await decodeTransaction(request, call)
   if (decoded.kind === 'unread') return failedWith(`${SOURCE_UNREAD}: ${decoded.cause}`)
-  if (decoded.result.outcome === 'source_unavailable') return failedWith(`${SOURCE_UNREAD}: ${NO_TRACE}`)
+  // No usable source: the transaction is not decoded, found false with the reason (design: source_unavailable).
+  if (decoded.kind === 'missing') return answered({ ...unavailable(request), reason: decoded.reason })
+  if (decoded.result.outcome === 'source_unavailable') return answered({ ...decoded.result, reason: NO_TRACE })
   return answered(decoded.result)
 }
 
-/** dex_decode_transaction: the reply in result.v2. A source not read is an error with its cause, never a not-found. */
+/**
+ * dex_decode_transaction: the reply in result.v2. A read that failed is an
+ * error with its cause; a transaction with no usable source is found false.
+ */
 export async function handleDexDecodeTransaction(raw: unknown, call: ToolCall): Promise<ToolReply> {
   return respond(DEX_TRANSACTION_TOOL, raw, await readDexTransaction(raw, call))
 }

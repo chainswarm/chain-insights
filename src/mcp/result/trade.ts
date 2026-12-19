@@ -31,7 +31,6 @@ import {
   dayOf,
   decideWith,
   detailIn,
-  failure,
   namedKeys,
   networkOf,
   notReadOf,
@@ -211,8 +210,8 @@ export const WALLET_RECORD_PLACES = {
   to_day: 'body',
   record: 'body',
   round_trips: 'body',
-  next_to_day: 'core',
-  day_cut: 'core',
+  next_to_day: 'detail',
+  day_cut: 'detail',
   rule: 'detail',
 } as const satisfies Placements<WalletRecordResult>
 
@@ -223,18 +222,36 @@ const walletRecord: ToolBuilder = {
     const network = networkOf(ctx.tool, raw, ctx.arguments)
     const rows = records(raw.record)
     const nextDay = dayOf(raw.next_to_day)
+    const cutDay = dayOf(raw.day_cut)
+    const wallet = raw.wallet
+    // The call's own from_day and limit carry over to the read of older rows.
+    const carried = {
+      ...(ctx.arguments.from_day === undefined ? {} : { from_day: ctx.arguments.from_day }),
+      ...(ctx.arguments.limit === undefined ? {} : { limit: ctx.arguments.limit }),
+    }
+    const next = [
+      ...(nextDay === null
+        ? []
+        : [{ tool: 'trade_wallet_record', arguments: { network, wallet, ...carried, to_day: nextDay }, why: 'The round trips before this page.' }]),
+      ...(cutDay === null
+        ? []
+        : [
+            {
+              tool: 'trade_wallet_record',
+              arguments: { network, wallet, from_day: cutDay, to_day: cutDay, limit: 100 },
+              why: 'The round trips of the day this page cut.',
+            },
+          ]),
+    ]
     return reply(
       replyOf('trade_wallet_record', {
         network,
         found: null,
         through_block: null,
         not_read: [],
-        // The page before this one is a read of the same tool up to next_to_day: never a cursor.
-        next:
-          nextDay === null
-            ? []
-            : [{ tool: 'trade_wallet_record', arguments: { network, wallet: raw.wallet, to_day: nextDay }, why: 'The round trips before this page.' }],
-        page: pageOf(rows.length, null, raw.day_cut !== null && raw.day_cut !== undefined),
+        // The page before this one, and the rest of a cut day, are reads of the same tool: never a cursor.
+        next,
+        page: pageOf(rows.length, null, cutDay !== null),
         body: {
           window: windowOf(dayOf(raw.from_day), dayOf(raw.to_day)),
           rows,
@@ -256,8 +273,9 @@ export const SUBNET_ACTIVITY_PLACES = {
   network: 'core',
   subnet: 'detail',
   owner: 'detail',
-  window: 'body',
-  topology_through_block: 'core',
+  // The whole window (hours, not only days) and the height of each family stay in detail.
+  window: 'detail',
+  topology_through_block: 'detail',
   summary: 'body',
   wallets: 'body',
   trades: 'body',
@@ -424,29 +442,26 @@ export const DEX_DECODE_PLACES = {
   outcome: 'detail',
   movements: 'body',
   swaps: 'body',
+  reason: 'not_read',
 } as const satisfies Readonly<Record<string, Placement>>
 
-/**
- * The source of the transaction was not read. An answer that says only
- * `source_unavailable` carries no cause: it is a failed read, never a
- * not-found. The handler passes the cause when it has one.
- */
-export const DEX_SOURCE_UNREAD = 'The dex source read failed: the transaction source was not read, cause unknown. Send the same call again once.'
+/** Why a transaction has no exchange source, when the answer gives no reason. */
+export const DEX_NO_SOURCE = 'The graph holds no exchange source for this transaction.'
 
 const dexDecode: ToolBuilder = {
   build: ({ structured }, ctx) => {
     const raw = structured ?? {}
     unnamedOf(ctx, '', raw, namedKeys(DEX_DECODE_PLACES))
-    if (raw.outcome === 'source_unavailable') {
-      return failure({ code: 'upstream_failed', rule: 'dex_source', class: 'failed', fix: DEX_SOURCE_UNREAD, example: '' })
-    }
+    // No exchange source (design: found false, the part not read): the transaction is not decoded, and
+    // the same call gives the same answer. A read that failed never comes here: it is an error.
+    const missing = raw.outcome === 'source_unavailable'
     const rows = records(raw.movements)
     return reply(
       replyOf('dex_decode_transaction', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
-        found: true,
+        found: !missing,
         through_block: null,
-        not_read: [],
+        not_read: missing ? [{ part: 'source', code: 'source_unavailable', reason: text(raw.reason) ?? DEX_NO_SOURCE }] : [],
         page: pageOf(rows.length, rows.length, false),
         body: {
           window: null,

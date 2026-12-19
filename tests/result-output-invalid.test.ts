@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { answered, errorReply, outcomeOfReply, settleReply, type DedicatedTool, type Json } from '../src/mcp/result/build.js'
 import { decideReply, invalidReplyLine, respond } from '../src/mcp/result/decide.js'
+import { installToolLogging } from '../src/mcp/proxy.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { rawRecordings } from './helpers/recorded-replies.js'
 import { readV2 } from './helpers/v2-reply.js'
@@ -60,6 +61,31 @@ describe('a reply that fails its schema', () => {
     )
     expect(readV2(result).error).toMatchObject({ code: 'output_invalid', rule: 'sandwiches' })
     expect(lines).toHaveLength(1)
+  })
+
+  it('the proxy writes the action-log line tool.output_invalid with the tool and the key paths, never a value', async () => {
+    const events: Array<{ level: string; event: string; fields?: Record<string, unknown> }> = []
+    const logger = {
+      filePath: '',
+      info: async (event: string, fields?: Record<string, unknown>) => void events.push({ level: 'info', event, fields }),
+      error: async (event: string, fields?: Record<string, unknown>) => void events.push({ level: 'error', event, fields }),
+    }
+    const registered: Array<(args: unknown, extra: unknown) => Promise<unknown>> = []
+    const server = {
+      registerTool: (_name: string, _config: unknown, handler: (args: unknown, extra: unknown) => Promise<unknown>) => {
+        registered.push(handler)
+      },
+    }
+    const recorder = { call: async () => {} }
+    installToolLogging(server as never, logger as never, recorder as never)
+    const answer = { schema: 'x', tool: 'aml_deployer_screen', network: 'robinhood', input: SECRET_VALUE, found: true, input_kind: null, not_covered: [] }
+    ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_deployer_screen', {}, async () =>
+      respond('aml_deployer_screen', { network: 'robinhood' }, answered(answer), { log: () => {} })
+    )
+    await registered[0]!({ network: 'robinhood', address: SECRET_VALUE }, {})
+    const invalid = events.filter((entry) => entry.event === 'tool.output_invalid')
+    expect(invalid).toEqual([{ level: 'error', event: 'tool.output_invalid', fields: { tool: 'aml_deployer_screen', paths: 'body.subject.kind' } }])
+    expect(JSON.stringify(invalid)).not.toContain(SECRET_VALUE)
   })
 
   it('a good reply says nothing', () => {

@@ -561,6 +561,13 @@ describe('aml_exchange_deposit_check: the exchange model inferred a role', () =>
       sourced: { is_deposit: true, exchange_role: 'deposit', says: 'is a deposit address of Bitget on robinhood.' },
     },
     {
+      name: 'an address marked hot wallet that also swept: the hint says deposit, and so does the word',
+      node: { address: DEPOSIT, labels: ['Exchange', 'bitget'], exchange_role: 'hot_wallet' },
+      swept: [{ hot_wallet: BITGET_HOT, hot_wallet_labels: ['Exchange', 'bitget'], sweep_count: 1 }],
+      inferred: null,
+      sourced: { is_deposit: true, exchange_role: 'hot_wallet', says: 'is a deposit address of Bitget on robinhood.' },
+    },
+    {
       name: 'a role with no entry of the exchange model is no inferred mark',
       node: {
         address: DEPOSIT,
@@ -579,6 +586,13 @@ describe('aml_exchange_deposit_check: the exchange model inferred a role', () =>
     expect(result.isError).toBe(false)
     expect(structured.found).toBe(true)
     expect(text).not.toMatch(/unknown|not supported|unsupported|PREDICTED/)
+    // The word is the sourced verdict the hint states: deposit when the address is one, else its marked
+    // role, else none. A model guess never stands in the word.
+    const word = readV2<Record<string, unknown>, { word: { value: string; set_by: string } }>(result).body.word
+    const verdict = inferred ? 'none' : sourced!.is_deposit ? 'deposit' : (sourced!.exchange_role ?? 'none')
+    expect(word.value).toBe(verdict)
+    expect(word.set_by).toBe(verdict === 'none' ? 'none' : 'mark')
+    if (verdict !== 'none') expect(structured.hint).toContain(`is a ${verdict.replace('_', ' ')}`)
     if (inferred) {
       const { says, ...fields } = inferred
       expect(structured).toMatchObject({ ...fields, inferred: true, is_deposit: false, exchange_role: null })

@@ -888,7 +888,7 @@ describe('the meta_schema answer', () => {
       }
     )
     expect(result).toMatchObject({ isError: true })
-    expect(errorLine(result)).toBe('upstream_failed(mcp_call): payment required')
+    expect(errorLine(result)).toBe('payment_required(payment): payment required')
   })
 
   it('prints the notes of a partial schema, and the empty section says none read', async () => {

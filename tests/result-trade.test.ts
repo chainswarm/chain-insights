@@ -20,6 +20,7 @@ import {
 } from '../src/mcp/result/trade.js'
 import { TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
 import { handleTradeSmartFlow, type SmartMoneyDependencies } from '../src/mcp/smart-money.js'
+import { TRADE_WALLET_RECORD_DESCRIPTION } from '../src/mcp/wallet-record.js'
 import { handleSubnetActivity } from '../src/mcp/subnet-activity.js'
 import { handleAmlTopCounterparties, type TopCounterpartiesDependencies } from '../src/mcp/top-counterparties.js'
 import { rawRecordings, type RawRecording } from './helpers/recorded-replies.js'
@@ -140,6 +141,16 @@ describe('trade tools: the loose fits', () => {
     expect(reply.through_block).toEqual(expect.any(Number))
   })
 
+  it('trade_subnet_activity: a 23:00 to 00:00 window and the height of each family read back exactly from detail', () => {
+    const rec = recordings.find((item) => item.file === 'trade_subnet_activity/empty.bittensor.json')
+    const raw = rec?.reply.structuredContent as Json
+    const reply = replyOf('trade_subnet_activity/empty.bittensor.json')
+    const detail = body(reply).detail as Json
+    expect(detail.window).toEqual(raw.window)
+    expect(detail.window).toMatchObject({ start_timestamp_utc: '2025-04-30 23:00:00 UTC', end_timestamp_utc: '2025-05-01 00:00:00 UTC' })
+    expect(detail.topology_through_block).toEqual(raw.topology_through_block)
+  })
+
   it('trade_subnet_activity: "No active registration matched" is a subject not found, never an error', async () => {
     const result = await handleSubnetActivity(
       { network: 'bittensor', subnet: 'no such subnet name' },
@@ -169,10 +180,27 @@ describe('trade tools: the loose fits', () => {
     expect((body(reply).sections as Json[]).map((section) => section.name)).toEqual(['swaps'])
   })
 
-  it('trade_wallet_record: the page before is a next read with to_day, never a cursor; a day cut sets page.truncated', () => {
-    const reply = replyOf('trade_wallet_record/found.robinhood.json', (structured) => ({ ...structured, day_cut: '2026-07-29' }))
-    expect(reply.next).toEqual([expect.objectContaining({ tool: 'trade_wallet_record', arguments: expect.objectContaining({ to_day: '2026-07-29' }) })])
+  it('trade_wallet_record: the page before is a next read with to_day, never a cursor; a day cut is kept and is its own next read', () => {
+    const rec = recordings.find((item) => item.file === 'trade_wallet_record/found.robinhood.json')
+    if (!rec) throw new Error('no recording')
+    const args = { ...rec.arguments, from_day: '2026-07-01', limit: 25 }
+    const decision = decideTradeReply({
+      tool: 'trade_wallet_record',
+      arguments: args,
+      outcome: answered({ ...(rec.reply.structuredContent as Json), next_to_day: '2026-07-28', day_cut: '2026-07-29' }),
+    })
+    const reply = decision.reply
+    const wallet = ((reply.body as Json).detail as Json).wallet
     expect(reply.page).toMatchObject({ cursor: null, truncated: true })
+    expect((body(reply).detail as Json)).toMatchObject({ next_to_day: '2026-07-28', day_cut: '2026-07-29' })
+    expect(reply.next).toEqual([
+      // The older rows: the same call, up to next_to_day, with its own from_day and limit.
+      expect.objectContaining({ tool: 'trade_wallet_record', arguments: { network: 'robinhood', wallet, from_day: '2026-07-01', to_day: '2026-07-28', limit: 25 } }),
+      // The rows of the cut day, as the tool description says: from_day and to_day that day, limit 100.
+      expect.objectContaining({ tool: 'trade_wallet_record', arguments: { network: 'robinhood', wallet, from_day: '2026-07-29', to_day: '2026-07-29', limit: 100 } }),
+    ])
+    // The description and the reply say the same: both reads are in next.
+    expect(TRADE_WALLET_RECORD_DESCRIPTION).toContain('the answer\'s next reads')
   })
 
   it('trade_volume_origin: the numbers of totals are sums, its text in detail; no token settled is found false', () => {
@@ -184,7 +212,7 @@ describe('trade tools: the loose fits', () => {
   })
 })
 
-describe('dex_decode_transaction: a failed inner read is an error with its cause, never found false', () => {
+describe('dex_decode_transaction: a failed read is an error with its cause; a missing source is found false', () => {
   const args = { network: 'robinhood', tx_hash: madeUpHash(5) }
 
   it('a source read that times out is the error timeout', async () => {
@@ -207,20 +235,25 @@ describe('dex_decode_transaction: a failed inner read is an error with its cause
     expect(error).toMatchObject({ code: 'rate_limited', class: 'capacity', fix: 'Wait 9 seconds, then send the same request once.' })
   })
 
-  it('no source row is a failed read of the dex source, with the count in its words', async () => {
-    const { reply, error } = readV2(await handleDexDecodeTransaction(args, async () => ({ structuredContent: { facts: { query: { results: [] } } } })))
-    expect(error).toMatchObject({ code: 'upstream_failed', rule: 'dex_source', class: 'failed' })
-    expect(error?.fix).toContain('0 source rows')
-    expect(reply.found).not.toBe(false)
+  it.each([
+    ['no source row', [] as Json[]],
+    ['a null source', [{ source: null }]],
+    ['a source that is no transaction source', [{ source: { anything: 1 } }]],
+  ])('%s is found false with the part not read, source_unavailable, in one plain sentence', async (_name, results) => {
+    const { reply, isError } = readV2(await handleDexDecodeTransaction(args, async () => ({ structuredContent: { facts: { query: { results } } } })))
+    expect(isError).toBe(false)
+    expect(reply).toMatchObject({ found: false, error_detail: null })
+    expect(reply.not_read).toEqual([{ part: 'source', code: 'source_unavailable', reason: expect.stringMatching(/^[A-Z][^{}[\]\n]*\.$/) }])
+    expect(JSON.stringify(reply)).not.toMatch(/invalid_type|"expected"/)
   })
 
-  it('an answer that says only source_unavailable is an error, never found false', () => {
+  it('an answer that says only source_unavailable is found false, never an error', () => {
     const decision = decideTradeReply({
       tool: 'dex_decode_transaction',
       arguments: args,
       outcome: answered({ network: 'robinhood', tx_hash: args.tx_hash, block_hash: null, decoder: 'd', version: '1', outcome: 'source_unavailable', movements: [], swaps: [] }),
     })
-    expect(decision.reply).toMatchObject({ found: null, body: null, error_detail: { code: 'upstream_failed', rule: 'dex_source' } })
+    expect(decision.reply).toMatchObject({ found: false, error_detail: null, not_read: [{ part: 'source', code: 'source_unavailable' }] })
   })
 
   it('missing arguments are refused: rule tx_hash', async () => {

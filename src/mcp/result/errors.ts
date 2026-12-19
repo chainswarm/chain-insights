@@ -13,7 +13,12 @@
  *     `Missing required argument`, an argument
  *     conflict of a tool
  *   `invalid_network: ...`, `network_not_...`  invalid_network     refused
- *   `Payment required for <tool>. ...`         payment_required    refused
+ *   `Payment required for <tool>. ...`,        payment_required    refused
+ *     `Payment required — ...`
+ *   `x402 payment failed: ...`, a payer wallet payment_failed      refused
+ *     that is the payee's
+ *   `Free use is full right now.`, `The free   free_tier_spent     refused
+ *     tier for today is used up`
  *   too many requests, 429, `is limiting`      rate_limited        capacity
  *   timed out, SDK -32001                      timeout             killed
  *   not connected, transport words             graph_unreachable   failed
@@ -233,6 +238,18 @@ const TIMEOUT_WORDS = /timed out|aborted due to timeout|\btimeout\b/i
 const UNREACHABLE_WORDS =
   /Chain Insights Graph is not connected at|Chain Insights Graph setup unavailable at|Could not reach the Chain Insights Graph endpoint|fetch failed|socket hang up|other side closed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET/i
 
+/**
+ * The payment answers, by their first words, in this order: the free tier
+ * spent (src/mcp/usage-status.ts, put before a payment text), a payment the
+ * client tried and that failed (src/mcp/client.ts), a payment asked for
+ * (src/mcp/client.ts, src/mcp/proxy.ts remoteCallFailureText).
+ */
+const PAYMENT_TEXTS: ReadonlyArray<readonly [RegExp, 'free_tier_spent' | 'payment_failed' | 'payment_required']> = [
+  [/^(?:Free use is full right now\.|The free tier for today is used up)/, 'free_tier_spent'],
+  [/^(?:x402 payment failed:|Local payment wallet matches the MCP payTo address)/, 'payment_failed'],
+  [/^(?:Payment required\b|402\b)/i, 'payment_required'],
+]
+
 /** An argument conflict a tool refuses (dex-tool.ts, exchange-tool.ts). */
 const ARGUMENT_CONFLICTS: ReadonlyArray<readonly [RegExp, string]> = [[/Give a name or an address, not both\./, 'name_or_address']]
 
@@ -312,6 +329,11 @@ export function readToolText(text: string): TextReading {
     if (code === 'not_served' || code === 'not_answered') return error(detailOf('upstream_failed', code, rest), 'member_unanswered')
   }
 
+  // A payment answer, before any other word in it (its free-tier line says "Retry"): never a failure to retry.
+  for (const [words, code] of PAYMENT_TEXTS) {
+    if (words.test(cause)) return error(detailOf(code, code === 'free_tier_spent' ? 'free_tier' : 'payment', cause), 'payment_required')
+  }
+
   const inside = SERVER_CODE_INSIDE.exec(cause)?.[1]
   if (inside !== undefined && isServerCode(inside)) return error(serverDetail(inside, cause), 'server_code_inside')
 
@@ -324,7 +346,6 @@ export function readToolText(text: string): TextReading {
     )
   }
 
-  if (cause.startsWith('Payment required for ')) return error(detailOf('payment_required', 'payment', cause), 'payment_required')
 
   if (UNREACHABLE_WORDS.test(cause)) return error(detailOf('graph_unreachable', 'endpoint', cause), 'graph_unreachable')
 

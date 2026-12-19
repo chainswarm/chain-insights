@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { afterEach, describe, expect, it } from 'vitest'
+import * as z from 'zod'
 import { outcomeOfReply, type DedicatedTool, type Json } from '../src/mcp/result/build.js'
 import { failedWith, respond, type ToolReply } from '../src/mcp/result/decide.js'
 import { TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
@@ -74,6 +75,31 @@ describe('the SDK checks the declared schema on a real call', () => {
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('Output validation error')
     expect(result.structuredContent).toBeUndefined()
+  })
+
+  it('an argument the SDK refuses before the handler reaches the client as text alone: no structured reply, no error_detail', async () => {
+    // What a client sees today: the SDK checks the input schema before any handler runs and answers with
+    // its own text. It offers no public hook to shape that answer, so the reply has no error_detail.
+    const server = new McpServer({ name: 'result-check', version: '0.0.0' })
+    let handled = 0
+    server.registerTool(
+      'aml_address_risk',
+      { description: 'aml_address_risk', inputSchema: { network: z.string(), address: z.string() }, outputSchema: TOOL_RESULT_SCHEMAS.aml_address_risk },
+      async () => {
+        handled += 1
+        return respond('aml_address_risk', {}, failedWith('invalid_address: never reached'))
+      }
+    )
+    const client = new Client({ name: 'result-check-client', version: '0.0.0' })
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)])
+    open.push(client, server)
+    await client.listTools()
+    const result = await client.callTool({ name: 'aml_address_risk', arguments: { network: 'robinhood', address: 12 } })
+    expect(handled).toBe(0)
+    expect(result.isError).toBe(true)
+    expect(result.structuredContent).toBeUndefined()
+    expect(JSON.stringify(result.content)).toMatch(/MCP error -32602: Input validation error: Invalid arguments for tool aml_address_risk/)
   })
 
   it('an error reply that breaks the schema is refused by the client, where the server does not look', async () => {

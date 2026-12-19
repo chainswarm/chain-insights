@@ -188,20 +188,15 @@ describe('judgement tools: the body', () => {
     expect(none.found).toBe(false)
     const inferred = replyOf(recording('aml_exchange_deposit_check/found.robinhood.json'), (structured) => ({
       ...structured,
+      is_deposit: false,
       exchange_role: null,
+      swept: [],
       inferred: true,
       inferred_role: 'hot_wallet',
     }))
-    expect((inferred.body as Json).word).toEqual({ scale: 'exchange_role', value: 'hot_wallet', set_by: 'model' })
-    // A marked role and a guess together: the mark is the word, the guess stays in detail.
-    const both = replyOf(recording('aml_exchange_deposit_check/found.robinhood.json'), (structured) => ({
-      ...structured,
-      exchange_role: 'deposit',
-      inferred: true,
-      inferred_role: 'hot_wallet',
-    }))
-    expect((both.body as Json).word).toEqual({ scale: 'exchange_role', value: 'deposit', set_by: 'mark' })
-    expect(((both.body as Json).detail as Json).inferred_role).toBe('hot_wallet')
+    // A model guess never stands in the word: it stays in detail, named as inferred.
+    expect((inferred.body as Json).word).toEqual({ scale: 'exchange_role', value: 'none', set_by: 'none' })
+    expect((inferred.body as Json).detail).toMatchObject({ inferred: true, inferred_role: 'hot_wallet' })
   })
 
   it('aml_deployer_screen: a token stays a token, a wallet is the deployer, no word, and not_covered parts are not read', () => {

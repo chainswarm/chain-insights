@@ -44,7 +44,7 @@ export const TRADE_WALLET_RECORD_DESCRIPTION =
   "Answers how one wallet has traded tokens on DEXes: its record of round trips (bought, then sold), how many it won, and the USD it realized, overall and per entry timing and speed, with its round trips latest day first. " +
   'wallet is the 0x address. from_day and to_day (YYYY-MM-DD, UTC) keep the round trips inside a day range; leave them out for the latest. limit is 1 to 100 round trips (default 25). ' +
   'The answer holds record (one row per cell and one with cell "all": round_trips_judged, round_trips_won, realized_usd, tokens, early_entries, open_positions, realized_usd_90d, through_day and more) and round_trips (day, token, kind, ended, cost_usd, proceeds_usd, realized_usd, judged, cell, buys, sells). ' +
-  'When round_trips is a full page, next_to_day is set: call again with to_day = next_to_day for older rows; rows can repeat, tell them apart by day, tx_key, opened_tx_key and kind. day_cut, when set, names a day with more round trips than the page: call with from_day and to_day both that day and limit 100 to see them. ' +
+  'When round_trips is a full page, next_to_day is set: call again with to_day = next_to_day for older rows; rows can repeat, tell them apart by day, tx_key, opened_tx_key and kind. day_cut, when set, names a day with more round trips than the page: call with from_day and to_day both that day and limit 100 to see them. Both calls stand ready in the answer\'s next reads. ' +
   'No record rows means the wallet made no round trip on a served day. ' +
   WALLET_RECORD_RULE
 

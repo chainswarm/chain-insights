@@ -663,7 +663,8 @@ function outputInvalidPaths(result: unknown): string | null {
   return isRecord(detail) && detail.code === 'output_invalid' && typeof detail.rule === 'string' ? detail.rule : null
 }
 
-function installToolLogging(
+/** Logs every tool call to the action log: start, end, a throw, and a reply sent as output_invalid. Exported for its test. */
+export function installToolLogging(
   server: McpServer,
   logger: ReturnType<typeof createMcpLogger>,
   recorder: MiningRecorder

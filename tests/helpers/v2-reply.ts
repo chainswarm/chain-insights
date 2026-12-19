@@ -89,10 +89,9 @@ export function judgementView<T>(result: unknown, subjectKey: string): T {
     exposure: body.exposure,
     ...(subjectKey === '' ? {} : { [subjectKey]: subject.id }),
     ...(risk && word?.scale === 'risk' ? { risk: { ...risk, word: word.server_word ?? word.value, set_by: word.set_by } } : {}),
-    // An exchange role: the marked role is the word set by a mark; the misfit facts are the reasons' sentences.
+    // An exchange role: the marked role itself is in detail; the misfit facts are the reasons' sentences.
     ...(word?.scale === 'exchange_role'
       ? {
-          exchange_role: word.set_by === 'mark' ? word.value : null,
           does_not_fit_deposit: (Array.isArray(body.reasons) ? body.reasons : []).map((reason) => (isJson(reason) ? reason.plain : null)),
         }
       : {}),

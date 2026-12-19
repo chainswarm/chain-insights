@@ -19,6 +19,11 @@ function refusalOf(env: NodeJS.ProcessEnv): string {
   return outcome.line
 }
 
+/** The refusal line: the program, the setting, its allowed values, the value got, and how to get the default. */
+function line(text: string, fallback: string): string {
+  return `chain-insights: ${text}; unset it for the default (${fallback})`
+}
+
 describe('result settings', () => {
   it('reads the six defaults when nothing is set', () => {
     const settings = settingsOf({})
@@ -62,31 +67,34 @@ describe('result settings', () => {
       .toEqual(['off', 1000, 500, 1_073_741_824, 50])
   })
 
+  it('reads a word in any case and a value with spaces around it', () => {
+    const settings = settingsOf({ CIA_LOCAL_RESULTS: ' ON ', CIA_ANSWER_HINT: 'Off', CIA_RESULT_PAGE_ROWS: ' 200 ' })
+    expect([settings.local_results, settings.answer_hint, settings.page_rows]).toEqual(['on', 'off', 200])
+  })
+
   it('reads an empty value as not set', () => {
     expect(settingsOf({ CIA_RESULT_PAGE_ROWS: '', CIA_LOCAL_RESULTS: '' }).page_rows).toBe(200)
   })
 
   it.each([
-    [{ CIA_LOCAL_RESULTS: 'of' }, 'CIA_LOCAL_RESULTS must be on, resource or off, got of'],
-    [{ CIA_LOCAL_RESULTS: 'ON' }, 'CIA_LOCAL_RESULTS must be on, resource or off, got ON'],
-    [{ CIA_ANSWER_HINT: 'yes' }, 'CIA_ANSWER_HINT must be on or off, got yes'],
-    [{ CIA_RESULT_PAGE_ROWS: '9' }, 'CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 9'],
-    [{ CIA_RESULT_PAGE_ROWS: '1001' }, 'CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 1001'],
-    [{ CIA_RESULT_PAGE_ROWS: '20.5' }, 'CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 20.5'],
-    [{ CIA_RESULT_PAGE_ROWS: ' 200' }, 'CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got  200'],
-    [{ CIA_RESULT_PAGE_ROWS: '2e2' }, 'CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 2e2'],
-    [{ CIA_RESULT_STORE_MAX: '0' }, 'CIA_RESULT_STORE_MAX must be a whole number from 1 to 500, got 0'],
-    [{ CIA_RESULT_STORE_MAX: '501' }, 'CIA_RESULT_STORE_MAX must be a whole number from 1 to 500, got 501'],
+    [{ CIA_LOCAL_RESULTS: 'of' }, line('CIA_LOCAL_RESULTS must be on, resource or off, got of', 'on')],
+    [{ CIA_ANSWER_HINT: 'yes' }, line('CIA_ANSWER_HINT must be on or off, got yes', 'on')],
+    [{ CIA_RESULT_PAGE_ROWS: '9' }, line('CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 9', '200')],
+    [{ CIA_RESULT_PAGE_ROWS: '1001' }, line('CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 1001', '200')],
+    [{ CIA_RESULT_PAGE_ROWS: '20.5' }, line('CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 20.5', '200')],
+    [{ CIA_RESULT_PAGE_ROWS: '2e2' }, line('CIA_RESULT_PAGE_ROWS must be a whole number from 10 to 1000, got 2e2', '200')],
+    [{ CIA_RESULT_STORE_MAX: '0' }, line('CIA_RESULT_STORE_MAX must be a whole number from 1 to 500, got 0', '50')],
+    [{ CIA_RESULT_STORE_MAX: '501' }, line('CIA_RESULT_STORE_MAX must be a whole number from 1 to 500, got 501', '50')],
     [
       { CIA_RESULT_STORE_MAX_BYTES: '1048575' },
-      'CIA_RESULT_STORE_MAX_BYTES must be a whole number from 1048576 to 1073741824, got 1048575',
+      line('CIA_RESULT_STORE_MAX_BYTES must be a whole number from 1048576 to 1073741824, got 1048575', '134217728'),
     ],
     [
       { CIA_RESULT_STORE_MAX_BYTES: '1073741825' },
-      'CIA_RESULT_STORE_MAX_BYTES must be a whole number from 1048576 to 1073741824, got 1073741825',
+      line('CIA_RESULT_STORE_MAX_BYTES must be a whole number from 1048576 to 1073741824, got 1073741825', '134217728'),
     ],
-    [{ CIA_ANSWER_EVIDENCE_MAX: '0' }, 'CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 50, got 0'],
-    [{ CIA_ANSWER_EVIDENCE_MAX: '51' }, 'CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 50, got 51'],
+    [{ CIA_ANSWER_EVIDENCE_MAX: '0' }, line('CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 50, got 0', '10')],
+    [{ CIA_ANSWER_EVIDENCE_MAX: '51' }, line('CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 50, got 51', '10')],
   ])('refuses %o with one line, never a default', (env, line) => {
     expect(refusalOf(env)).toBe(line)
   })
@@ -94,7 +102,7 @@ describe('result settings', () => {
   it('names the first bad setting only, in one line', () => {
     const line = refusalOf({ CIA_LOCAL_RESULTS: 'x', CIA_RESULT_PAGE_ROWS: '1' })
     expect(line.split('\n')).toHaveLength(1)
-    expect(line.startsWith('CIA_LOCAL_RESULTS ')).toBe(true)
+    expect(line.startsWith('chain-insights: CIA_LOCAL_RESULTS ')).toBe(true)
   })
 
   it('exits 2 with the one line on stderr when a value is bad', () => {
@@ -109,7 +117,7 @@ describe('result settings', () => {
     }
     expect(() => exitOnBadResultSettings({ CIA_LOCAL_RESULTS: 'of' }, io)).toThrow('exited')
     expect(codes).toEqual([2])
-    expect(written).toEqual(['CIA_LOCAL_RESULTS must be on, resource or off, got of\n'])
+    expect(written).toEqual(['chain-insights: CIA_LOCAL_RESULTS must be on, resource or off, got of; unset it for the default (on)\n'])
   })
 
   it('returns the settings and writes nothing when every value is good', () => {

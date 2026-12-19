@@ -436,20 +436,23 @@ describe('meta_token_lookup when a read fails', () => {
   })
 
   it('returns an error, never "no contract", when the facts read was stopped or the call threw', async () => {
-    for (const reply of [
-      refusal('facts_query_timeout: the read ran past 10 s', {
-        code: 'facts_query_timeout',
-        class: 'killed',
-      }),
-      new Error('402 payment required'),
-    ]) {
+    for (const [reply, error, cause] of [
+      [
+        refusal('facts_query_timeout: the read ran past 10 s', { code: 'facts_query_timeout', class: 'killed' }),
+        { code: 'facts_query_timeout', class: 'killed' },
+        /^the read ran past 10 s /,
+      ],
+      [new Error('402 payment required'), { code: 'payment_required', rule: 'payment', class: 'refused' }, /^402 payment required /],
+    ] as const) {
       const { creatorCalls, result } = await run(
         { queries: [reply] },
         { network: 'robinhood', symbol: 'TCITY' }
       )
       expect(result.isError).toBe(true)
       expect(creatorCalls).toHaveLength(0)
-      expect(readV2(result).error?.code).not.toBe('output_invalid')
+      // The failed read's own cause, its code and class, and the words that it is no answer.
+      expect(readV2(result).error).toMatchObject(error)
+      expect(errorWords(result)).toMatch(cause)
       expect(errorWords(result)).toContain('This is not "no contract"')
     }
   })

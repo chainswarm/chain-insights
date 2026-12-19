@@ -10,6 +10,9 @@ import {
   readToolText,
   type TextPattern,
 } from '../src/mcp/result/errors.js'
+import { PAYMENT_NEXT_STEPS } from '../src/mcp/client.js'
+import { FREE_TIER_SHARING_NOTICE } from '../src/mcp/free-tier-notice.js'
+import { globalLimitText } from '../src/mcp/usage-status.js'
 import { isCauseTemplate, sourceErrorTexts, withCause } from './helpers/tool-error-texts.js'
 
 const root = join(import.meta.dirname, '..')
@@ -66,6 +69,44 @@ describe('readToolText: each text to its code, whatever wraps it', () => {
     expect(ErrorDetailSchema.safeParse(reading.detail).success).toBe(true)
     expect(reading.detail.fix.length).toBeGreaterThan(0)
     expect(CATCH_ALL).not.toContain(reading.pattern)
+  })
+
+  // Every text the payment client and the proxy answer a payment with (src/mcp/client.ts
+  // describePaymentRequirement and paymentRequiredError, src/mcp/usage-status.ts, src/mcp/proxy.ts
+  // remoteCallFailureText), alone and inside a tool's read wrapper: a payment code, class refused,
+  // never upstream_failed. The wallet steps stay in the fix.
+  const NO_REQUIREMENT = `Payment required — this tool costs USDC on Base via x402 micropayments. ${PAYMENT_NEXT_STEPS}`
+  it.each([
+    [NO_REQUIREMENT, 'payment_required'],
+    [`${NO_REQUIREMENT} ${FREE_TIER_SHARING_NOTICE}`, 'payment_required'],
+    [`x402 payment failed: payment_required (scheme=exact network=eip155:8453 amount=1000). ${PAYMENT_NEXT_STEPS}`, 'payment_failed'],
+    [
+      'x402 payment failed: allowance_required (scheme=upto network=eip155:8453). The payment wallet needs one-time setup before paid MCP calls can settle. Run `cia wallet ready`; Base ETH is used for the setup gas.',
+      'payment_failed',
+    ],
+    [
+      'Local payment wallet matches the MCP payTo address. Configure a separate payer wallet with USDC on Base; do not use the service recipient wallet as the client payment wallet.',
+      'payment_failed',
+    ],
+    [`${globalLimitText('units')} ${NO_REQUIREMENT}`, 'free_tier_spent'],
+    [`${globalLimitText('calls')} ${NO_REQUIREMENT}`, 'free_tier_spent'],
+    [`${globalLimitText('slots')} ${NO_REQUIREMENT}`, 'free_tier_spent'],
+    [
+      `The free tier for today is used up: this installation spent 1,250 of 1,250 free units, and the quota resets at midnight UTC. Until then every graph call is paid per call. ${NO_REQUIREMENT}`,
+      'free_tier_spent',
+    ],
+    ['Payment required for graph_query. This tool costs USDC on Base via x402 micropayments. ' + PAYMENT_NEXT_STEPS, 'payment_required'],
+    ['MCP call failed: payment required', 'payment_required'],
+    // The proxy's own rule (remoteCallFailureText): an HTTP 402 is a payment asked for.
+    ['402 payment required', 'payment_required'],
+  ])('reads the payment text %s as %s, class refused, alone and inside a read', (text, code) => {
+    for (const wrapped of [text, `The address risk read failed: ${text} This is not "no risk".`, `MCP call failed: ${text}`]) {
+      const reading = readToolText(wrapped)
+      expect(reading.kind).toBe('error')
+      if (reading.kind !== 'error') return
+      expect(reading.detail, wrapped).toMatchObject({ code, class: 'refused' })
+      expect(reading.detail.fix).not.toMatch(/send the same call again|send the same request once/i)
+    }
   })
 
   it('reads 429 as a rate limit only as an HTTP status, never as a bare number', () => {

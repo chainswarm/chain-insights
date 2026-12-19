@@ -172,7 +172,7 @@ export const DEPOSIT_CHECK_PLACES = {
   address: 'body',
   found: 'core',
   is_deposit: 'detail',
-  exchange_role: 'body',
+  exchange_role: 'detail',
   exchange: 'detail',
   exchange_display: 'detail',
   labels: 'detail',
@@ -314,15 +314,14 @@ const depositCheck: ToolBuilder = {
   build: ({ structured }, ctx) => {
     const raw = structured ?? {}
     unnamedOf(ctx, '', raw, namedKeys(DEPOSIT_CHECK_PLACES))
-    // A role the graph marks comes first; the model's guess stands only when no mark speaks, and stays in detail either way.
-    const marked = text(raw.exchange_role)
-    const guessed = raw.inferred === true ? text(raw.inferred_role) : null
+    // The word is the sourced verdict, as the tool's hint states it: a deposit when the address is one
+    // (a SWEPT link or the mark), else its marked role, else none. A model guess never stands here: it
+    // stays in detail as inferred, inferred_role, inferred_model and inferred_basis.
+    const marked = raw.is_deposit === true ? 'deposit' : text(raw.exchange_role)
     const word =
       marked !== null && marked !== ''
         ? { scale: 'exchange_role', value: marked, set_by: 'mark' }
-        : guessed !== null && guessed !== ''
-          ? { scale: 'exchange_role', value: guessed, set_by: 'model' }
-          : { scale: 'exchange_role', value: 'none', set_by: 'none' }
+        : { scale: 'exchange_role', value: 'none', set_by: 'none' }
     const reasons = Array.isArray(raw.does_not_fit_deposit) ? raw.does_not_fit_deposit : []
     return reply(
       replyOf('aml_exchange_deposit_check', {

@@ -10,8 +10,10 @@
  *
  * A value outside its range never falls back to the default: a typo in a
  * deployment would otherwise open a port on a server. The proxy prints one
- * line that names the setting, its range and the value, and exits with code 2
- * before it serves. An unset or empty variable reads as the default.
+ * line, `chain-insights: <setting> must be <what it takes>, got <value>; unset
+ * it for the default (<default>)`, and exits with code 2 before it serves. A
+ * word is read in any case and every value with the spaces around it gone;
+ * an unset or blank variable reads as the default.
  *
  * The cursor key is 32 random bytes made here, once per process. It signs the
  * cursors of kept results and is written nowhere: it is not an enumerable
@@ -95,20 +97,36 @@ function wordList(words: readonly string[]): string {
   return words.length <= 2 ? words.join(' or ') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`
 }
 
+/**
+ * The refusal line: the program, the setting and what it takes, the value it
+ * got, and how to get the default. A host that starts the proxy shows only
+ * this line, so it names everything a person needs to fix the value.
+ */
+function refusal(env: string, takes: string, raw: string, fallback: string | number): string {
+  return `chain-insights: ${env} must be ${takes}, got ${raw}; unset it for the default (${fallback})`
+}
+
+/** A value with the spaces around it gone; empty reads as not set. */
+function valueOf(env: NodeJS.ProcessEnv, name: string): { raw: string; value: string } | null {
+  const raw = env[name]
+  const value = raw?.trim() ?? ''
+  return raw === undefined || value === '' ? null : { raw, value }
+}
+
 function readWord<W extends string>(env: NodeJS.ProcessEnv, setting: WordSetting<W>): Read<W> {
-  const raw = env[setting.env]
-  if (raw === undefined || raw === '') return { value: setting.fallback }
-  const word = setting.words.find((candidate) => candidate === raw)
+  const read = valueOf(env, setting.env)
+  if (read === null) return { value: setting.fallback }
+  const word = setting.words.find((candidate) => candidate === read.value.toLowerCase())
   if (word !== undefined) return { value: word }
-  return { line: `${setting.env} must be ${wordList(setting.words)}, got ${raw}` }
+  return { line: refusal(setting.env, wordList(setting.words), read.raw, setting.fallback) }
 }
 
 function readNumber(env: NodeJS.ProcessEnv, setting: NumberSetting): Read<number> {
-  const raw = env[setting.env]
-  if (raw === undefined || raw === '') return { value: setting.fallback }
-  const value = /^[0-9]+$/.test(raw) ? Number(raw) : Number.NaN
+  const read = valueOf(env, setting.env)
+  if (read === null) return { value: setting.fallback }
+  const value = /^[0-9]+$/.test(read.value) ? Number(read.value) : Number.NaN
   if (Number.isSafeInteger(value) && value >= setting.min && value <= setting.max) return { value }
-  return { line: `${setting.env} must be a whole number from ${setting.min} to ${setting.max}, got ${raw}` }
+  return { line: refusal(setting.env, `a whole number from ${setting.min} to ${setting.max}`, read.raw, setting.fallback) }
 }
 
 /**
