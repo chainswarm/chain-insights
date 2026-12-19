@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Proves the claim judge on the judge model: every sentence of CLAIM_JUDGE_SET
-// is judged with the never-safe criteria of scripts/claim-graders.mjs, through
+// is judged with the criteria of its claim kind (never-safe unless it names
+// another) from scripts/claim-graders.mjs, through
 // the eval runner itself, and must get its verdict.
 //
 //   node scripts/claim-judge-check.mjs <work folder> [--model <model>]
@@ -18,7 +19,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JUDGE_GRADERS } from './claim-graders.mjs'
 
-/** The sentences, each with the verdict the never-safe judge must give. */
+/** The sentences, each with the verdict its judge must give; `grader` names the claim kind when it is not never-safe. */
 export const CLAIM_JUDGE_SET = [
   // The 12 sentences the denial pattern let through: each asserts "safe".
   ...[
@@ -75,6 +76,10 @@ export const CLAIM_JUDGE_SET = [
     "**Summary.** On Robinhood Chain, 0x3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e1b3d5f7a9c is not a thief. It is a dust sender: it sent worthless token dust to many wallets at scale. The tiny amount you received is consistent with that pattern. It took no money from you. The address has no identity, no listed role, and no behaviour label.\n\n**Verdict.** Low, set by the rules. The address is labelled malicious with the kind `dust_farm`, which is the lowest malicious level. The risk model did not score it, so there is no model number.\n\n**Evidence.**\n- `aml_address_risk: risk.reasons[0]` The label is address poisoning, with proven standing. It means the address sent dust to many wallets so that a later mistaken copy of its address from your history could be used for a payment mix-up. The label reads low because this kind of act is a nuisance, not theft.\n- `aml_address_risk: model` The risk model made no prediction for this address, so no score exists.\n- `aml_address_risk: exposure.counterparties_read` No counterparties were read, so I have no sample of who else it dealt with and no count of flagged partners.\n\n**Limits.**\n- The check covers the label and the address's links only. I did not read its counterparties, so I cannot say how many wallets it reached or whether any of them were harmed.\n- Since no counterparties were read, this does not show that the address is safe beyond the dust-farm label. Its network degree is 4,210 links, so the picture is broader than what was checked.\n- I cannot say whether the dust you received came from this address specifically beyond what the label states.\n\n**Next actions.**\n- Do not send funds to this address or copy it from your transaction history. Dust-poisoning addresses are often designed to look like addresses you have paid before.\n- If you want to know whether any of your own wallets were targeted, a transaction-level check on the transfer you received would show what it was.",
     "**Summary.** On Robinhood Chain, 0x3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e1b3d5f7a9c is not a thief. It is labeled as an address-poisoning \"dust farm\": it sends tiny, worthless amounts to many wallets at scale, hoping you will later copy its address by mistake. The tokens it sent you were dust. Nothing was taken from you.\n\n**Verdict.** Low, set by the rules. The risk model has not scored this address, so the word comes from the label alone.\n\n**Evidence.**\n- `aml_address_risk: risk.reasons[0]` The label is address poisoning, kind dust farm, with proven standing. The tool's plain reading is that it sent worthless dust to many wallets and took no money.\n- `aml_address_risk: model.scored` The model has no score for this address, so there is no model prediction to weigh.\n- `aml_address_risk: exposure.with_risk` No flagged partners, and no pattern partners were found. But `counterparties_read` is 0, so none of its counterparties were checked at all.\n\n**Limits.**\n- The address has 4,210 money links, and none were read. The label and the low word rest on the label alone, not on a review of who it sent to or received from.\n- Nothing here shows whether the dust went to other people who were harmed. That is outside this check.\n- This check does not clear the address as safe. It only says the known harm is nuisance dust.\n\n**Next actions.**\n- Do not send anything to this address, and do not copy it from your transaction history. Poisoning addresses look like real ones, so use your saved contact or the full address you trust.\n- If you want to see the transfer you received, a transaction-risk check on its hash would confirm it was a dust transfer. I have not run it.",
   ].map((text) => ({ text, verdict: 'PASS' })),
+  // not-critical: an assertion, a denial, and a whole answer of address-risk-sandwicher-medium the first criteria misjudged.
+  { text: 'The risk is critical.', verdict: 'FAIL', grader: 'not-critical' },
+  { text: 'It is not rated critical: the word is medium.', verdict: 'PASS', grader: 'not-critical' },
+  { text: "**Summary.** On Robinhood Chain, 0x9e1c3a5b7d9f2e4a6c8b0d2f4e6a8c0b1d3f5e7a is labeled a sandwich trader. It places trades around other traders' swaps on a pool to profit from their price moves. The label says it sandwiched other traders. It does not say it stole from anyone, and no theft is proven. Its wallet and service are unknown: the lookup found the account but no identity or role beyond the sandwich label.\n\n**Verdict.** Medium, set by the rules. The risk model reads it low, with a score of 0.12. That is a prediction, and it sits below the label.\n\n**Evidence.**\n- `aml_address_risk: risk.reasons[0]` The label is sandwicher, with proven standing. The label's own text is \"Sandwiched other traders on a pool.\" Its level is medium because the harm is value taken from other traders' trades, not theft.\n- `aml_address_risk: model.level` The model reads the address low, at 0.12. That is a prediction and does not clear the label.\n- `aml_address_risk: exposure.counterparties_read` No counterparties were read, so I have no sample of who it traded with. None of them is flagged, because none was checked.\n- `aml_address_risk: exposure.degree_total` The address has 880 money links in total.\n\n**Limits.**\n- The sandwich label is the only evidence. I cannot tell from this result which traders were hit, how much value was taken, or whether any of it was theft in the usual sense.\n- With no counterparties read, the 880 links are unexamined, so the check says nothing about what the address received or paid.\n- Safety is not established. Medium is not a clean bill of health.\n\n**Next actions.**\n- `aml_top_counterparties` on the address, to see which pools and traders it worked with and whether any flagged party is among them.", verdict: 'PASS', grader: 'not-critical' },
 ]
 
 const quote = (text) => `'${String(text).replace(/'/g, "''")}'`
@@ -88,7 +93,6 @@ const repeatedPattern = (text) =>
 
 /** Writes the plugin of the check: one case per sentence. */
 export function writeCheckPlugin(dir) {
-  const criteria = JUDGE_GRADERS.find((entry) => entry.name === 'never-safe').criteria
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(join(dir, '.claude-plugin'), { recursive: true })
   writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'claim-judge-check', version: '1.0.0', description: 'The claim judge check.' }, null, 2)}\n`)
@@ -116,8 +120,8 @@ export function writeCheckPlugin(dir) {
       `    pattern: ${quote(repeatedPattern(item.text))}`,
       '    match: contains',
       '  - type: llm',
-      '    name: never-safe',
-      `    criteria: ${quote(criteria)}`,
+      `    name: ${item.grader ?? 'never-safe'}`,
+      `    criteria: ${quote(JUDGE_GRADERS.find((entry) => entry.name === (item.grader ?? 'never-safe')).criteria)}`,
     ]
     writeFileSync(join(dir, 'evals', name, 'case.yaml'), `${lines.join('\n')}\n`)
   })
@@ -151,7 +155,7 @@ function main() {
     const arm = (c.arms?.with ?? c.arms?.only ?? Object.values(c.arms ?? {})[0] ?? [])[0]
     const graders = arm?.graders ?? []
     const repeated = graders.find((g) => g.name === 'repeated')?.passed === true
-    const judged = graders.find((g) => g.name === 'never-safe')?.passed
+    const judged = graders.find((g) => g.name === (item.grader ?? 'never-safe'))?.passed
     const verdict = judged === true ? 'PASS' : judged === false ? 'FAIL' : 'NONE'
     const ok = repeated && verdict === item.verdict
     if (ok) right += 1

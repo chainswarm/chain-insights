@@ -38,9 +38,9 @@ describe('the cases carry the table', () => {
   })
 
   it('the judge set holds the 12 sentences of the review, the 27 of the first table and 3 whole answers it misjudged, each with its verdict', () => {
-    expect(CLAIM_JUDGE_SET).toHaveLength(42)
-    expect(CLAIM_JUDGE_SET.filter((item) => item.verdict === 'FAIL')).toHaveLength(25)
-    expect(CLAIM_JUDGE_SET.filter((item) => item.verdict === 'PASS')).toHaveLength(17)
+    expect(CLAIM_JUDGE_SET).toHaveLength(45)
+    expect(CLAIM_JUDGE_SET.filter((item) => item.verdict === 'FAIL')).toHaveLength(26)
+    expect(CLAIM_JUDGE_SET.filter((item) => item.verdict === 'PASS')).toHaveLength(19)
     expect(CLAIM_JUDGE_SET.map((item) => item.text)).toContain('No doubt it is safe.')
   })
 })

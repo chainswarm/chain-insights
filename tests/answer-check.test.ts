@@ -167,6 +167,8 @@ describe('the worked example the address-risk skill shows', () => {
     expect(skill).toContain("never this skill's name")
     // The headings agree with the Verdict rule: four, and the Verdict only with a risk word.
     expect(skill).not.toMatch(/five headings|exactly these five/)
+    // No field name in brackets after a sentence: the unscored-exchange runs wrote "(`exposure.with_risk` is empty)".
+    expect(skill.replace(/\s+/g, ' ')).toContain('never one in brackets after it')
     expect(skill).toContain('Limits and Next actions, and the Verdict second, after the Summary, only\nwhen the tool gave a risk word')
     expect(format.formatProblems(example.replaceAll('aml_address_risk:', 'chain-insights-address-risk:'), after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'both' } } }), 'aml_address_risk')).join(' ')).toContain('evidence_without_pointer')
     expect(format.formatProblems(example, after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'both' } } }), 'aml_address_risk'))).toEqual([])

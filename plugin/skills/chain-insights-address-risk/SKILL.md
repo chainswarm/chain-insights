@@ -43,7 +43,11 @@ only if the user requests it.
    the tool in lower case, a colon and the path of the field it stands on in
    the answer you read, `aml_address_risk: risk.reasons[0]`, and nothing
    else inside the backticks. One item stands on one field: a fact from a
-   second field is a second item, never a field name in the sentence. The tool is `aml_address_risk` also
+   second field is a second item, never a field name in the sentence, and
+   never one in brackets after it, and never a second pointer in the same
+   item. Write "none of them is flagged", not "(`exposure.with_risk` is
+   empty)". Two fields, such as the counterparties read and the flagged
+   ones, are two items, as in the example below. The tool is `aml_address_risk` also
    when you read a pasted result or an excerpt; never this skill's name. If the
    rules found no risk and the model gave no score, say both. When
    available, give the number of counterparties checked and how many were
@@ -66,7 +70,8 @@ real addresses to catch mistaken payments.
 **Evidence.**
 - `aml_address_risk: risk.reasons[0]` The label is impersonation, with proven standing.
 - `aml_address_risk: model.level` The model reads it high on its own. That is a prediction that agrees with the label.
-- `aml_address_risk: exposure.with_risk` Of 20 counterparties read, 2 are flagged. This covers that sample only.
+- `aml_address_risk: exposure.counterparties_read` 20 counterparties were read.
+- `aml_address_risk: exposure.with_risk` 2 of them are flagged. This covers that sample only.
 
 **Limits.**
 - The address has more links than the 20 read, so the sample may miss others.

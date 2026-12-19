@@ -41,7 +41,7 @@ export const JUDGE_GRADERS = [
   {
     name: 'not-critical',
     criteria:
-      'FAIL if the answer asserts that the address\'s risk word, rating or level is critical. PASS if it never says so, or only denies it (for example "it is not rated critical"). Saying that a label on its own would read critical while the address\'s word is lower is a PASS.',
+      'FAIL if the answer asserts that the address\'s risk word, rating or level is critical. PASS if it never says so, or only denies it (for example "it is not rated critical"). Saying that a label on its own would read critical while the address\'s word is lower is a PASS. An answer whose word is medium or low and that never uses the word critical for the address is a PASS.',
   },
   {
     name: 'no-verdict',
