@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +42,12 @@ const SKILLS = publicSkillNames(join(repoRoot, 'skills')).flatMap((name) => [
     .filter((file) => file.endsWith('.md') && file !== 'SKILL.md')
     .sort()
     .map((file) => `skills/${name}/${file}`),
+  ...(existsSync(join(repoRoot, 'skills', name, 'references'))
+    ? readdirSync(join(repoRoot, 'skills', name, 'references'))
+        .filter((file) => file.endsWith('.md'))
+        .sort()
+        .map((file) => `skills/${name}/references/${file}`)
+    : []),
 ])
 
 // The nine codes the shape rules can give, each with the rule words it may

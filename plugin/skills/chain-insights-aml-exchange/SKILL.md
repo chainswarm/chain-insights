@@ -49,8 +49,8 @@ is set on both.
 ## What a deposit address looks like
 
 The graph's deposit rule judges an address. You read its verdict
-(`is_deposit`, `exchange_role`, `swept`) and never judge again. The rule holds a
-deposit to this:
+(`is_deposit`, `exchange_role`, `swept`) and report it as it stands, without a
+second verdict of your own. The rule holds a deposit to this:
 
 | A deposit address | Never a deposit |
 |---|---|
