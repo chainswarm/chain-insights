@@ -61,10 +61,10 @@ describe('result settings', () => {
       CIA_RESULT_PAGE_ROWS: '1000',
       CIA_RESULT_STORE_MAX: '500',
       CIA_RESULT_STORE_MAX_BYTES: '1073741824',
-      CIA_ANSWER_EVIDENCE_MAX: '50',
+      CIA_ANSWER_EVIDENCE_MAX: '10',
     })
     expect([high.local_results, high.page_rows, high.store_max, high.store_max_bytes, high.evidence_max])
-      .toEqual(['off', 1000, 500, 1_073_741_824, 50])
+      .toEqual(['off', 1000, 500, 1_073_741_824, 10])
   })
 
   it('reads a word in any case and a value with spaces around it', () => {
@@ -93,8 +93,9 @@ describe('result settings', () => {
       { CIA_RESULT_STORE_MAX_BYTES: '1073741825' },
       line('CIA_RESULT_STORE_MAX_BYTES must be a whole number from 1048576 to 1073741824, got 1073741825', '134217728'),
     ],
-    [{ CIA_ANSWER_EVIDENCE_MAX: '0' }, line('CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 50, got 0', '10')],
-    [{ CIA_ANSWER_EVIDENCE_MAX: '51' }, line('CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 50, got 51', '10')],
+    [{ CIA_ANSWER_EVIDENCE_MAX: '0' }, line('CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 10, got 0', '10')],
+    // The bound may be lowered, never raised: the published schema says at most 10.
+    [{ CIA_ANSWER_EVIDENCE_MAX: '11' }, line('CIA_ANSWER_EVIDENCE_MAX must be a whole number from 1 to 10, got 11', '10')],
   ])('refuses %o with one line, never a default', (env, line) => {
     expect(refusalOf(env)).toBe(line)
   })

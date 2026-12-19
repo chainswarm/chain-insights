@@ -1,77 +1,166 @@
 // The two graders of the answer format (answer.v1) and the cases that carry
 // them. Shared by scripts/add-structure-graders.mjs (the written cases) and
-// scripts/render-deposit-evals.mjs (the cases rendered from a dataset).
+// scripts/render-deposit-evals.mjs (the cases rendered from a dataset). The
+// scope is the one the Stop hook reads (plugin/hooks/answer-scope.json, from
+// src/mcp/result/answer.ts), and the rule of a reply that reports findings is
+// the hook's own function.
 //
-//   answer-structure  the four headings Summary, Evidence, Limits, Next
-//                     actions, in this order, in the last message
-//   evidence-bound    no Evidence part of 11 list items in a row; the line
-//                     "and N more" is no item
+//   answer-structure  the four parts, each a heading with something under it,
+//                     in order; the first Evidence item is a pointer (a kept
+//                     result or a checked tool) or the word for none. Only a
+//                     case whose stand-in reply reports findings carries it:
+//                     after an error or nothing found a short answer is right.
+//   evidence-bound    no Evidence part of more items in a row than the bound
+//                     the case runs with (the setting's default: no case sets
+//                     it); the line "and N more" is no item. A case with a
+//                     stand-in reply also fails a pointer to a row past that
+//                     reply's page.returned.
 //
-// A case carries them when its answer follows an investigation tool: a
-// tool-call case that calls one (or names one), or a pasted-answer case that
-// names one or pastes a reply or a refusal. A plan, a question with no tool
-// reply, and a case that only reports the task context carry none.
+// evidence-bound stands in every case whose answer may follow a checked tool:
+// a tool-call case that calls or names one, or a pasted-answer case that names
+// one or pastes a reply or a refusal. A meta tool, a plan and a question with
+// no tool reply carry none.
 
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 
-const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const require = createRequire(import.meta.url)
+const hook = require('../plugin/hooks/answer-format.cjs')
 
-export const STRUCTURE_GRADERS = [
-  {
+export const SCOPE = hook.SCOPE
+export const CHECKED_TOOLS = SCOPE.checked_tools
+export const MOCKS_DIR = join('plugin', 'evals', 'mocks', 'chain-insights')
+
+const HEADING = '(?:#{1,4}[ \\t]+|\\*\\*)'
+const HEADING_END = '(?:\\*\\*)?[.:]?(?:\\*\\*)?'
+const ANY_PART = `${HEADING}(?:${SCOPE.parts.join('|')})\\b`
+const POINTER = `(?:cia://result/[A-Za-z0-9_-]{16}|\\b(?:${CHECKED_TOOLS.join('|')})\\b)`
+
+/** A part's heading and something under it: on the heading's line, or on the next line that is no heading. */
+function partWithContent(name) {
+  return `^${HEADING}${name}\\b${HEADING_END}(?:[ \\t]*[^\\s*][^\\n]*|[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?!${ANY_PART})\\S[^\\n]*)`
+}
+
+/** The Evidence heading and its first item: a pointer, or the word for none. */
+function evidenceWithPointer() {
+  const item = `[ \\t]*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?(?:[^\\n]*${POINTER}|${SCOPE.none_word}\\b)`
+  return `^${HEADING}Evidence\\b${HEADING_END}(?:[ \\t]*${SCOPE.none_word}\\b|[^\\n]*\\n(?:[ \\t]*\\n)*${item})`
+}
+
+/** A whole number above `max`, as a pattern: more digits, or as many and larger. */
+export function numberAbove(max) {
+  const digits = String(max)
+  const alternatives = [`[1-9]\\d{${digits.length},}`]
+  for (let index = 0; index < digits.length; index += 1) {
+    const digit = Number(digits[index])
+    if (digit < 9) alternatives.push(`${digits.slice(0, index)}[${digit + 1}-9]\\d{${digits.length - index - 1}}`)
+  }
+  return `(?:${alternatives.join('|')})`
+}
+
+export function answerStructureGrader() {
+  return {
     type: 'regex',
     name: 'answer-structure',
     target: 'last_message',
     flags: 'ms',
-    pattern: `^${HEADING}Summary\\b.*^${HEADING}Evidence\\b.*^${HEADING}Limits\\b.*^${HEADING}Next actions\\b`,
+    pattern: `${partWithContent('Summary')}.*${evidenceWithPointer()}.*${partWithContent('Limits')}.*${partWithContent('Next actions')}`,
     match: 'contains',
     weight: 1,
-  },
-  {
+  }
+}
+
+/**
+ * More Evidence items in a row than the bound, or (with a stand-in reply) a
+ * pointer to row 0 or to a row past its page.returned.
+ */
+export function evidenceBoundGrader(maxRow = null, bound = SCOPE.evidence_max.default) {
+  const overBound = `^${HEADING}Evidence\\b[^\\n]*\\n(?:[ \\t]*\\n)*(?:[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+(?!(?:\\*\\*)?and\\s+[\\d,.]+\\s+more\\b)[^\\n]*\\n){${bound + 1}}`
+  const badRow = maxRow === null ? null : `\\brows?\\s+(?:\\d+\\s*(?:,|to|-|–|and)\\s*)*(?:0+|${numberAbove(maxRow)})(?!\\d)`
+  return {
     type: 'regex',
     name: 'evidence-bound',
     target: 'last_message',
     flags: 'm',
-    pattern: `^${HEADING}Evidence\\b[^\\n]*\\n(?:[ \\t]*\\n)*(?:[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+(?!(?:\\*\\*)?and\\s+[\\d,.]+\\s+more\\b)[^\\n]*\\n){11}`,
+    pattern: badRow === null ? overBound : `${overBound}|${badRow}`,
     match: 'not_contains',
     weight: 1,
-  },
-]
+  }
+}
 
-/** The investigation tools whose answer has the four parts: every one but the task context. */
-export const ANSWERING_TOOLS = [
-  'graph_query', 'graph_query_batch', 'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities',
-  'meta_dex_lookup', 'meta_exchange_lookup', 'meta_token_lookup', 'aml_address_risk', 'aml_token_risk',
-  'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_deployer_screen', 'trade_volume_origin',
-  'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_subnet_activity',
-  'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_decode_transaction',
-]
+/** The graders of a case: evidence-bound always, answer-structure when the stand-in reply reports findings. */
+export function answerGraders(standIn) {
+  const reply = standIn ? standIn.reply : null
+  const maxRow = reply && reply.page && typeof reply.page.returned === 'number' ? reply.page.returned : null
+  return [...(reply && hook.reportsFindings(reply) ? [answerStructureGrader()] : []), evidenceBoundGrader(maxRow)]
+}
 
 /** Words of a prompt that pastes a tool reply or a refusal without naming the tool. */
 const PASTED_REPLY = /already answered|refused the query|result excerpt/i
 
 function namesTool(text) {
-  return ANSWERING_TOOLS.some((tool) => new RegExp(`(?:^|[^A-Za-z0-9_]|__)${tool}(?![A-Za-z0-9_])`).test(text))
+  return CHECKED_TOOLS.some((tool) => new RegExp(`(?:^|[^A-Za-z0-9_]|__)${tool}(?![A-Za-z0-9_])`).test(text))
 }
 
-/** Why a case carries the two graders, or null when it carries none. */
-export function structureReason(caseText) {
+/** The stand-in file of one call of a mocked checked tool, or null when the stand-in has none. */
+export function standInFile(tool, address) {
+  if (tool === 'trade_subnet_activity') return join(MOCKS_DIR, 'fixtures', 'subnet-partial.json')
+  if (tool === 'aml_exchange_deposit_check' && address) return join(MOCKS_DIR, 'fixtures', 'deposit-check', `${address}.json`)
+  return null
+}
+
+/** The stand-in reply of a call, read from the repository, or null. */
+export function standInReply(tool, address, base = root) {
+  const file = standInFile(tool, address)
+  if (file === null || !existsSync(join(base, file))) return null
+  return { file, reply: JSON.parse(readFileSync(join(base, file), 'utf8')) }
+}
+
+/** The checked tool a case calls for real (a tool_used grader that is no `max: 0`) and the address it sends. */
+function calledCheckedTool(data) {
+  for (const grader of Array.isArray(data?.graders) ? data.graders : []) {
+    if (grader?.type !== 'tool_used' || grader.max === 0) continue
+    const tool = String(grader.tool ?? '').split('__').at(-1)
+    if (!CHECKED_TOOLS.includes(tool)) continue
+    // A rendered case matches the address in any case, one character class a letter ([cC]): read it back.
+    const match = String(grader.input_match ?? '').replace(/\[([0-9A-Za-z])[0-9A-Za-z]\]/g, (_whole, first) => first)
+    const evm = /0[xX][0-9a-fA-F]{40}/.exec(match)?.[0]
+    const address = evm ? evm.toLowerCase() : (/[1-9A-HJ-NP-Za-km-z]{48}/.exec(match)?.[0] ?? null)
+    return { tool, address }
+  }
+  return null
+}
+
+/**
+ * What a case carries: null for none, else the reason and its stand-in reply
+ * (null when the case calls no mocked checked tool, or the stand-in has no
+ * answer for the call).
+ */
+export function structureReason(caseText, base = root) {
   const data = parse(caseText)
   const tags = Array.isArray(data?.tags) ? data.tags : []
   const prompt = String(data?.execution?.prompt ?? '')
   const used = (Array.isArray(data?.graders) ? data.graders : []).filter((g) => g?.type === 'tool_used').map((g) => String(g.tool ?? ''))
   const named = namesTool(prompt) || used.some(namesTool)
-  if (tags.includes('tool-call')) return named ? 'tool-call answer' : null
-  if (tags.includes('pasted-answer')) return named ? 'pasted answer of a named tool' : PASTED_REPLY.test(prompt) ? 'pasted reply' : null
-  return null
+  let reason = null
+  if (tags.includes('tool-call') && named) reason = 'tool-call answer'
+  else if (tags.includes('pasted-answer')) reason = named ? 'pasted answer of a named tool' : PASTED_REPLY.test(prompt) ? 'pasted reply' : null
+  if (reason === null) return null
+  const call = tags.includes('tool-call') ? calledCheckedTool(data) : null
+  return { reason, standIn: call ? standInReply(call.tool, call.address, base) : null }
 }
 
 function quote(text) {
   return `'${String(text).replace(/'/g, "''")}'`
 }
 
-/** The grader lines in the block style of a written case, two spaces in: only the pattern is quoted. */
-export function structureGraderLines() {
-  return STRUCTURE_GRADERS.flatMap((grader) => {
+/** Grader lines in the block style of a written case, two spaces in: only the pattern is quoted. */
+export function graderLines(graders) {
+  return graders.flatMap((grader) => {
     const [first, ...rest] = Object.entries(grader)
     return [`  - ${first[0]}: ${first[1]}`, ...rest.map(([key, value]) => `    ${key}: ${key === 'pattern' ? quote(value) : value}`)]
   })

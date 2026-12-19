@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Writes the published schema files from the zod schemas of src/mcp/result:
 // schemas/result.v2.json, the tool replies (src/mcp/result/json-schema.ts),
-// and schemas/answer.v1.json, the answer format (src/mcp/result/answer.ts).
+// schemas/answer.v1.json, the answer format (src/mcp/result/answer.ts), and
+// plugin/hooks/answer-scope.json, the scope of that format the Stop hook and
+// the eval graders read (the same file).
 //
 //   npm run schemas:write
 //
@@ -19,12 +21,13 @@ register()
 const { RESULT_SCHEMA_FILE, resultJsonSchemaText } = await import(
   pathToFileURL(join(root, 'src', 'mcp', 'result', 'json-schema.ts')).href
 )
-const { ANSWER_SCHEMA_FILE, answerJsonSchemaText } = await import(
+const { ANSWER_SCHEMA_FILE, ANSWER_SCOPE_FILE, answerJsonSchemaText, answerScopeText } = await import(
   pathToFileURL(join(root, 'src', 'mcp', 'result', 'answer.ts')).href
 )
 for (const [name, text] of [
   [RESULT_SCHEMA_FILE, resultJsonSchemaText()],
   [ANSWER_SCHEMA_FILE, answerJsonSchemaText()],
+  [ANSWER_SCOPE_FILE, answerScopeText()],
 ]) {
   const file = join(root, name)
   mkdirSync(dirname(file), { recursive: true })

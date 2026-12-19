@@ -133,13 +133,24 @@ function errorOf(reply: unknown): ErrorDetail {
   return reading.kind === 'error' ? reading.detail : { code: 'upstream_failed', rule: '', class: 'failed', fix: textBlocks(reply).join(' '), example: '' }
 }
 
-/** The error object of a batch member the server did not answer. */
+/**
+ * The error of one query the server did not answer, in the server's member
+ * shape: `ok: false`, an `error`, an `error_detail` (an object or its text),
+ * or `_meta.query.refused`. The same shape for a batch member and for the one
+ * query of graph_query. Null for a query the server answered.
+ */
 function memberError(member: Json): ErrorDetail | null {
-  if (member.ok !== false && member.error === undefined && member.error_detail === undefined) return null
+  const meta = isJson(member._meta) && isJson(member._meta.query) ? member._meta.query : null
+  const refused = meta !== null && meta.refused === true
+  if (member.ok !== false && member.error == null && member.error_detail == null && !refused) return null
   const fromServer = errorFromServer(member.error_detail)
   if (fromServer !== null) return fromServer
-  const reading = readToolText(text(member.error) ?? '')
-  return reading.kind === 'error' ? reading.detail : { code: 'upstream_failed', rule: '', class: 'failed', fix: text(member.error) ?? '', example: '' }
+  const words = text(member.error_detail) ?? text(member.error) ?? ''
+  const reading = readToolText(words)
+  if (words !== '' && reading.kind === 'error' && reading.pattern !== 'unknown_text') return reading.detail
+  const refusal = refused ? errorFromServer({ code: meta?.refusal_code }) : null
+  if (refusal !== null) return refusal
+  return { code: 'upstream_failed', rule: '', class: 'failed', fix: words || 'The graph server did not answer this query. Send the same call again.', example: '' }
 }
 
 /**
@@ -185,6 +196,11 @@ export function readGraphReply(tool: GraphTool, args: Json, reply: unknown): Gra
   if (carried !== null) return failed(carried)
   const missing = missingShape(tool, structured)
   if (missing !== null) return failed(outputInvalid(tool, [missing]))
+  // The one query of graph_query may carry the member shape of an error too: it is an error, never no rows.
+  if (tool === 'graph_query' && isJson(structured.facts) && isJson(structured.facts.query)) {
+    const inside = memberError(structured.facts.query)
+    if (inside !== null) return failed(inside)
+  }
   const facts = readGraphFacts(structured.facts)
   const network = text(args.network)
   const hinted = withAnswerHint(structured)

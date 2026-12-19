@@ -203,8 +203,9 @@ the graph of before.
 
 ## How to answer
 
-- Answer in the parts of `answer.v1` (the full rule: "Answer format
-  (answer.v1)" in `chain-insights-cypher`). In the Summary and the Evidence,
+- When the tool reports findings, answer in the parts of `answer.v1` (the
+  full rule: "Answer format (answer.v1)" in `chain-insights-cypher`); after
+  an error or nothing found, one or two plain sentences. In the Summary and the Evidence,
   the exchange you took and its pools, then the sellers, the swap's
   recipient named for what it is (the buyer, the router, the pool manager).
 - **The next lead.** Give who to trace next as the Next actions: the buyer's biggest

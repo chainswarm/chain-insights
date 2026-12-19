@@ -33,6 +33,24 @@ describe('a graph reply that is no result is an error', () => {
     expect(errorCode('graph_query', raw)).toBe(code)
   })
 
+  // The server's member shape, as a batch member carries it, inside facts.query of a single read.
+  it.each<[string, Record<string, unknown>, string]>([
+    ['error_detail', { results: [], error_detail: REFUSAL }, 'family_behind'],
+    ['error_detail as text', { results: [], error_detail: 'family_behind: the money family is 2,000,000 blocks behind' }, 'family_behind'],
+    ['error as text', { results: [], error: 'family_behind: the money family is 2,000,000 blocks behind' }, 'family_behind'],
+    ['ok false', { results: [], ok: false }, 'upstream_failed'],
+    ['_meta.query.refused', { results: [], _meta: { query: { refused: true, refusal_code: 'invalid_scope' } } }, 'invalid_scope'],
+  ])('graph_query: an error inside facts.query, %s, is an error', (_name, query, code) => {
+    expect(errorCode('graph_query', reply({ schema: 'chain-insights.result.v1', facts: { query } }))).toBe(code)
+  })
+
+  it('a batch member refused only by _meta.query.refused is that member\'s error', () => {
+    const draft = readGraphReply('graph_query_batch', ARGS, reply({ facts: { queries: [{ id: 'q1', results: [], _meta: { query: { refused: true, refusal_code: 'invalid_scope' } } }] } }))
+    expect(draft.kind).toBe('answer')
+    if (draft.kind !== 'answer') return
+    expect(draft.results[0]?.error_detail).toMatchObject({ code: 'invalid_scope', class: 'refused' })
+  })
+
   it.each<[string, unknown, string]>([
     ['error_detail with no isError', reply({ facts: { queries: [] }, error_detail: REFUSAL }), 'family_behind'],
     ['facts with no queries list', reply({ facts: { query: { results: [] } } }), 'output_invalid'],

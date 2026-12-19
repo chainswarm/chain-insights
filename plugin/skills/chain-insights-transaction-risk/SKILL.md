@@ -104,8 +104,11 @@ Every reason of a malicious label names its kind of harm in
 
 ## Answer format
 
-Answer in the parts of `answer.v1`: Summary, Evidence, Limits, Next actions,
-each a heading, in this order. A Verdict, the tool's word and who set it, stands second, after the Summary. The full rule, with the Evidence bound and its
+When the tool reports findings, answer in the parts of `answer.v1`: Summary,
+Evidence, Limits, Next actions, each a heading with something under it, in
+this order. When the tool gave a word, a Verdict, that word and who set it,
+stands second, after the Summary. After an error or nothing found, one or two
+plain sentences: what happened and the next step. The full rule, with the Evidence bound and its
 pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
 of this skill fill the parts; every one of them still holds.
 

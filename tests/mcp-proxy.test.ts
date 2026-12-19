@@ -2305,7 +2305,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const { answerFormatSentence } = await import('../src/mcp/result/answer.js')
     // The hint ends on the answer format (answer.v1), CIA_ANSWER_HINT=on by default.
     const { UNTRUSTED_TEXT_RULE } = await import('../src/mcp/result/core.js')
-    const hint = `${ANSWER_HINT} ${UNTRUSTED_TEXT_RULE} ${answerFormatSentence('graph_query', 10)}`
+    const hint = `${ANSWER_HINT} ${UNTRUSTED_TEXT_RULE} ${answerFormatSentence(null, 10)}`
     expect(answer.content).toEqual([
       { type: 'text', text: JSON.stringify(answer.structuredContent, null, 2) },
       { type: 'text', text: `Open the graph in a browser window: ${viewUrl}` },

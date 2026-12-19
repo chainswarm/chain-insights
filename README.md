@@ -87,8 +87,9 @@ Every investigation tool replies in one format, `chain-insights.result.v2`:
 a core (`tool`, its `family`, `found`, `not_read`, `page`, `hint`,
 `error_detail`) and the body of its family (`query`, `meta`, `judgement`,
 `trade`). A long graph result is kept on your machine: reading on with
-`page.cursor` is free, a new query is paid. An answer after a tool holds four
-parts: Summary, Evidence, Limits, Next actions. The settings
+`page.cursor` is free, a new query is paid. An answer that reports findings
+holds four parts: Summary, Evidence, Limits, Next actions; after an error or
+nothing found, one or two plain sentences are right. The settings
 `CIA_LOCAL_RESULTS`, `CIA_RESULT_PAGE_ROWS` and `CIA_ANSWER_HINT`, and the
 schema files `schemas/result.v2.json` and `schemas/answer.v1.json` in the
 package, are in [docs/mcp-proxy.md](docs/mcp-proxy.md#the-reply-of-every-investigation-tool).

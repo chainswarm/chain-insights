@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
 import { ANSWER_HINT, FLOW_GAP_HINT, withAnswerHint, withAnswerHintResult } from '../src/mcp/answer-hint.js'
 import { installToolLogging } from '../src/mcp/proxy.js'
-import { RISK_TOOLS, answerFormatSentence, withAnswerFormat } from '../src/mcp/result/answer.js'
+import { CHECKED_TOOLS, SHORT_ANSWER_SENTENCE, answerFormatSentence, isCheckedTool, reportsFindings, verdictOf, withAnswerFormat } from '../src/mcp/result/answer.js'
+import { INVESTIGATION_TOOLS, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { readPackagedSkillRules } from '../src/skill-refresh.js'
 import { fitRecording, rawRecordings } from './helpers/recorded-replies.js'
@@ -48,25 +49,53 @@ describe('the answer hint on every graph reply', () => {
 })
 
 describe('the answer format in every reply\'s hint', () => {
-  const PARTS = /\bSummary\b|\bVerdict\b|\bEvidence\b|\bLimits\b|Next actions/
+  const PARTS = /\bSummary\b|\bVerdict\b|\bEvidence\b|\bLimits\b|Next actions|one or two plain sentences/
   const fitted = rawRecordings()
     .map((rec) => ({ rec, fit: fitRecording(rec) }))
     .flatMap(({ rec, fit }) => (fit.ok ? [{ tool: rec.tool, file: rec.file, reply: fit.reply }] : []))
   const asResult = (reply: Record<string, unknown>) => ({ content: [{ type: 'text', text: JSON.stringify(reply, null, 2) }], structuredContent: reply })
+  const hintOn = (tool: InvestigationTool, reply: Record<string, unknown>) =>
+    String(withAnswerFormat(asResult(reply), tool, { answer_hint: 'on', evidence_max: 10 }).structuredContent.hint ?? '')
 
-  it('names the four parts and the Evidence bound in every recorded reply with CIA_ANSWER_HINT=on', () => {
-    const missing: string[] = []
+  it('a reply with findings names the parts and the bound; one with none asks for a short answer; a meta reply and an error get neither', () => {
+    const wrong: string[] = []
+    const counts = { full: 0, short: 0, none: 0 }
     for (const { tool, file, reply } of fitted) {
       const shaped = withAnswerFormat(asResult(reply), tool, { answer_hint: 'on', evidence_max: 10 })
-      const hint = String(shaped.structuredContent.hint)
-      const ok = ['Summary', 'Evidence', 'Limits', 'Next actions', 'at most 10 items'].every((word) => hint.includes(word))
-      if (!ok || hint.includes('Verdict') !== (RISK_TOOLS as readonly string[]).includes(tool)) missing.push(file)
+      const hint = String(shaped.structuredContent.hint ?? '')
+      const full = ['Summary', 'Evidence', 'Limits', 'Next actions', 'at most 10 items'].every((word) => hint.includes(word))
+      const short = hint.includes(SHORT_ANSWER_SENTENCE)
+      const kind = !isCheckedTool(tool) || reply.error_detail !== null ? 'none' : reportsFindings(reply) ? 'full' : 'short'
+      counts[kind] += 1
+      const ok = kind === 'full' ? full && !short : kind === 'short' ? short && !full : !full && !short && !/Answer in parts/.test(hint)
+      if (!ok) wrong.push(`${file}: ${kind}`)
+      // A Verdict is asked for only when a risk tool gave a word.
+      if (hint.includes('Verdict') !== (verdictOf(tool, reply) !== null && kind === 'full')) wrong.push(`${file}: verdict`)
       expect(JSON.parse(shaped.content[0]!.text)).toEqual(shaped.structuredContent)
       expect(checkReply(tool, shaped.structuredContent)).toEqual({ ok: true })
     }
-    console.log(`answer_hint=on replies=${fitted.length} without_parts=${missing.length}`)
+    console.log(`answer_hint=on replies=${fitted.length} full=${counts.full} short=${counts.short} none=${counts.none} wrong=${wrong.length}`)
     expect(fitted.length).toBeGreaterThan(70)
-    expect(missing).toEqual([])
+    expect(counts.full).toBeGreaterThan(20)
+    expect(counts.short).toBeGreaterThan(5)
+    expect(counts.none).toBeGreaterThan(10)
+    expect(wrong).toEqual([])
+  })
+
+  it('an error reply carries no answer-format sentence at all, also from a risk tool', () => {
+    const errors = fitted.filter(({ reply }) => reply.error_detail !== null)
+    expect(errors.length).toBeGreaterThan(5)
+    for (const { tool, file, reply } of errors) {
+      expect(hintOn(tool, reply), file).not.toMatch(PARTS)
+    }
+    const refusal = { schema: 'chain-insights.result.v2', tool: 'aml_address_risk', found: null, error_detail: { code: 'invalid_argument' }, page: { returned: 0 }, hint: null, body: null }
+    expect(hintOn('aml_address_risk', refusal)).toBe('')
+  })
+
+  it('a meta tool\'s hint never says "Answer in parts"', () => {
+    for (const { tool, file, reply } of fitted.filter((item) => item.tool.startsWith('meta_'))) {
+      expect(hintOn(tool, reply), file).not.toMatch(PARTS)
+    }
   })
 
   it('with CIA_ANSWER_HINT=off, no hint of any recorded reply names a part', () => {
@@ -78,26 +107,29 @@ describe('the answer format in every reply\'s hint', () => {
     expect(naming.map((item) => item.file)).toEqual([])
   })
 
-  it('names the bound the setting gives, and a pointer as a row number, never a row key or a hash', () => {
-    const sentence = answerFormatSentence('graph_query', 25)
-    expect(sentence).toContain('at most 25 items')
+  it('names the bound the setting gives, the tool\'s word, and a pointer as a row number, never a row key or a hash', () => {
+    const sentence = answerFormatSentence({ word: 'high', set_by: 'rules' }, 4)
+    expect(sentence).toContain('at most 4 items')
+    expect(sentence).toContain('Verdict (the tool\'s word "high", set by rules)')
     expect(sentence).toContain('the row number')
-    expect(sentence).not.toMatch(/row key|hash|cursor/i)
+    expect(sentence).not.toMatch(/row key|hash|cursor|verdict word/i)
+    expect(answerFormatSentence(null, 10)).not.toContain('Verdict')
   })
 
-  it('leaves a text block of words as it is: the rules, the help', () => {
-    const reply = { schema: 'chain-insights.result.v2', tool: 'meta_rules', hint: null, body: { kind: 'text', text: 'Rules.' } }
-    const shaped = withAnswerFormat({ content: [{ type: 'text', text: 'Rules.' }], structuredContent: reply }, 'meta_rules', { answer_hint: 'on', evidence_max: 10 })
-    expect(shaped.content).toEqual([{ type: 'text', text: 'Rules.' }])
-    expect(String(shaped.structuredContent.hint)).toContain('Summary')
-  })
-
-  it('meta_rules returns the full rule: the parts, the Verdict tools, the bound and the pointer', () => {
+  it('meta_rules returns the full rule: the scope, the parts, no padding, the bound and the pointer', () => {
     const rules = readPackagedSkillRules(join(import.meta.dirname, '..', 'skills'))
     expect(rules).toContain('## Answer format (answer.v1)')
-    for (const word of ['**Summary.**', '**Verdict.**', '**Evidence.**', '**Limits.**', '**Next actions.**', 'CIA_ANSWER_EVIDENCE_MAX', 'the three risk screens']) {
+    for (const word of ['**Summary.**', '**Verdict.**', '**Evidence.**', '**Limits.**', '**Next actions.**', 'CIA_ANSWER_EVIDENCE_MAX', 'No padding.', 'never after a `meta_*` tool']) {
       expect(rules).toContain(word)
     }
+  })
+
+  it('the skill names the checked tools by their families, as CHECKED_TOOLS holds them', () => {
+    const rules = readPackagedSkillRules(join(import.meta.dirname, '..', 'skills'))
+    const families = ['graph_', 'aml_', 'trade_', 'dex_']
+    for (const family of families) expect(rules).toContain(`\`${family}*\``)
+    const byFamily = INVESTIGATION_TOOLS.filter((tool) => families.some((family) => tool.startsWith(family)))
+    expect([...byFamily].sort()).toEqual([...CHECKED_TOOLS].sort())
   })
 
   it('the proxy wrapper puts the sentence in, or leaves it out with off', async () => {
@@ -106,7 +138,7 @@ describe('the answer format in every reply\'s hint', () => {
       const server = { registerTool: (_name: string, _config: unknown, handler: (args: unknown, extra: unknown) => Promise<unknown>) => void handlers.push(handler) }
       const logger = { filePath: '', info: async () => {}, error: async () => {} }
       installToolLogging(server as never, logger as never, { call: async () => {} } as never, { answer_hint, evidence_max: 7 })
-      const reply = fitted.find((item) => item.tool === 'aml_token_risk')?.reply
+      const reply = fitted.find((item) => item.tool === 'aml_token_risk' && verdictOf(item.tool, item.reply) !== null)?.reply
       ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_token_risk', {}, async () => asResult(reply ?? {}))
       return (await handlers[0]!({}, {})) as { structuredContent: { hint: string | null } }
     }

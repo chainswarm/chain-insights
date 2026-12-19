@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Writes the eval stand-ins' recorded answers again as the reply the tool
 // sends today, chain-insights.result.v2, by passing each EXISTING recorded
-// answer through the proxy's own reply builders (src/mcp/result/decide.ts).
+// answer through the proxy's own reply builders (src/mcp/result/decide.ts)
+// and the answer format of its hint (src/mcp/result/answer.ts), with the
+// default settings.
 // Nothing is written by hand and nothing is fetched.
 //
 //   node scripts/eval-mocks-v2.mjs            write the replies
@@ -48,12 +50,20 @@ async function builders() {
   register()
   const decide = await import(pathToFileURL(join(root, 'src', 'mcp', 'result', 'decide.ts')).href)
   const tools = await import(pathToFileURL(join(root, 'src', 'mcp', 'result', 'tools.ts')).href)
-  return { decideReply: decide.decideReply, answered: decide.answered, checkReply: tools.checkReply }
+  const answer = await import(pathToFileURL(join(root, 'src', 'mcp', 'result', 'answer.ts')).href)
+  const settings = await import(pathToFileURL(join(root, 'src', 'mcp', 'result', 'settings.ts')).href)
+  // The reply as the proxy sends it with the default settings: the answer format in its hint.
+  const withFormat = (tool, reply) =>
+    answer.withAnswerFormat({ content: [], structuredContent: reply }, tool, {
+      answer_hint: settings.RESULT_SETTING_DEFAULTS.answer_hint,
+      evidence_max: settings.RESULT_SETTING_DEFAULTS.evidence_max,
+    }).structuredContent
+  return { decideReply: decide.decideReply, answered: decide.answered, checkReply: tools.checkReply, withFormat }
 }
 
 async function main() {
   const check = process.argv.includes('--check')
-  const { decideReply, answered, checkReply } = await builders()
+  const { decideReply, answered, checkReply, withFormat } = await builders()
   const refused = []
   let written = 0
   let valid = 0
@@ -78,7 +88,8 @@ async function main() {
       refused.push(`${mock.file}: keys no builder names: ${decision.unnamed.join(', ')}`)
       continue
     }
-    const json = mock.frontMatter ? JSON.stringify(decision.reply) : JSON.stringify(decision.reply, null, 2)
+    const sent = withFormat(mock.tool, decision.reply)
+    const json = mock.frontMatter ? JSON.stringify(sent) : JSON.stringify(sent, null, 2)
     writeFileSync(join(root, mock.file), `${mock.frontMatter ?? ''}${json}\n`)
     written += 1
   }

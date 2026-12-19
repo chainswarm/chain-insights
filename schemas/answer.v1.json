@@ -2,9 +2,10 @@
   "$id": "chain-insights.answer.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Summary, Verdict (only after aml_address_risk, aml_token_risk or aml_transaction_risk), Evidence (at most 10 items, each a fact with its standing and a pointer to its row), Limits and Next actions (at most 3). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash.",
+  "description": "An answer that reports findings: Summary, Verdict (only when aml_address_risk, aml_token_risk or aml_transaction_risk gave a word), Evidence (at most 10 items by default, each a fact with its standing and a pointer to its row; a deployment may lower the bound with CIA_ANSWER_EVIDENCE_MAX), Limits and Next actions (at most 3). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash. After an error or nothing found, the answer is one or two plain sentences and has no parts.",
   "properties": {
     "evidence": {
+      "description": "At most 10 items by default. A deployment may lower the bound with CIA_ANSWER_EVIDENCE_MAX (1 to 10); it never raises it.",
       "items": {
         "additionalProperties": false,
         "properties": {

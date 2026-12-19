@@ -10,11 +10,14 @@
 // that sees the answer itself.
 //
 // After one of the 15 investigation tools that are not meta tools, it also
-// checks the answer format, answer.v1 (answer-format.cjs): the four parts in
-// order, a Verdict only after a risk tool, the Evidence and Next actions
-// bounds, a Summary that does not open with a verdict word. A turn that
-// called only meta tools, or no Chain Insights tool, gets no format check; a
-// host that set CIA_ANSWER_HINT=off has its own answer form and gets none.
+// checks the answer format, answer.v1 (answer-format.cjs), when the turn's
+// last such reply reported findings: the four parts in order, each with
+// something under it, a Verdict only with the word a risk tool gave, the
+// Evidence and Next actions bounds. After an error, a refusal or nothing
+// found, or for a question back to the user, a short answer passes. A turn
+// that called only meta tools, or no Chain Insights tool, gets no format
+// check; a host that set CIA_ANSWER_HINT=off has its own answer form and
+// gets none.
 //
 // Input (stdin): the Stop hook JSON with last_assistant_message, transcript_path and stop_hook_active.
 // Output: {"decision":"block","reason":...} when the answer must be rewritten;
@@ -23,7 +26,7 @@
 // itself prints nothing and lets the answer through: it never loses an answer.
 'use strict'
 const fs = require('fs')
-const { evidenceMaxOf, formatChecksOn, formatProblems, lastTurnTools } = require('./answer-format.cjs')
+const { evidenceMaxOf, formatChecksOn, formatProblems, lastTurnReplies } = require('./answer-format.cjs')
 
 const SHORT_ADDRESS = /0x[0-9a-fA-F]{2,12}(\.\.\.|…)[0-9a-fA-F]{0,8}/
 const SENT_DOLLARS = /\b(sent|received|moved|transferred|paid|deposited|withdrew)\s+(about\s+|roughly\s+|~)?(\$\s?\d|\d[\d,\.]*\s*(USD|dollars)\b)/i
@@ -83,8 +86,8 @@ function main(env) {
     typeof input.last_assistant_message === 'string' && input.last_assistant_message.trim()
       ? input.last_assistant_message
       : lastAnswer(String(input.transcript_path || ''))
-  const tools = formatChecksOn(env) ? lastTurnTools(String(input.transcript_path || '')) : []
-  const problems = [...answerProblems(answer), ...formatProblems(answer, tools, { evidenceMax: evidenceMaxOf(env) })]
+  const calls = formatChecksOn(env) ? lastTurnReplies(String(input.transcript_path || '')) : []
+  const problems = [...answerProblems(answer), ...formatProblems(answer, calls, { evidenceMax: evidenceMaxOf(env) })]
   if (problems.length === 0) return
   process.stdout.write(
     JSON.stringify({

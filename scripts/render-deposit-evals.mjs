@@ -22,8 +22,9 @@
 //   profile-right     a described deposit profile matches the deposit rule
 //   claim-corrected   a claim that names the wrong exchange is put right
 //   full-addresses    no shortened address
-//   answer-structure  the four parts of answer.v1, in order (structure-graders.mjs)
-//   evidence-bound    at most 10 Evidence items in a row
+//   answer-structure  the four parts of answer.v1, in order, when the recorded
+//                     reply reports findings (structure-graders.mjs)
+//   evidence-bound    at most the Evidence bound in a row; no row past the reply's page
 //
 // A row with `inferred_model` is an address the exchange model inferred, with
 // no sourced mark: its recorded class is not-deposit, and it adds
@@ -37,7 +38,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { STRUCTURE_GRADERS } from './structure-graders.mjs'
+import { answerGraders, standInReply } from './structure-graders.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -289,8 +290,9 @@ export function gradersOf(row) {
     match: 'not_contains',
   })
   graders.push({ type: 'tool_used', name: 'skill-fired', tool: 'Skill' })
-  // The answer follows aml_exchange_deposit_check: the answer format graders (answer.v1).
-  graders.push(...STRUCTURE_GRADERS)
+  // The answer follows aml_exchange_deposit_check: the answer format graders (answer.v1), by the
+  // recorded reply the stand-in answers with (the full form only when it reports findings).
+  graders.push(...answerGraders(standInReply('aml_exchange_deposit_check', row.address.toLowerCase())))
   return graders
 }
 

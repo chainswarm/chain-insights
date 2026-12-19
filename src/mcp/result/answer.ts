@@ -1,6 +1,6 @@
 /**
- * The answer format, `answer.v1`: every investigation answer holds the same
- * bounded parts, in this order.
+ * The answer format, `answer.v1`: an answer that reports findings holds the
+ * same bounded parts, in this order.
  *
  *   Summary       1 or 2 lines: the subject in full and what was found
  *   Verdict       only after aml_address_risk, aml_token_risk or
@@ -15,9 +15,23 @@
  * arguments) and the row number in that reply. It never copies a row and
  * never holds a hash a model would have to compute.
  *
- * The same parts reach every host: the skills say them, the plugin's Stop
- * hook checks them, `meta_rules` returns them, and every reply's `hint` names
- * them unless `CIA_ANSWER_HINT=off` (a host with its own answer form).
+ * One scope, in this file, for every place that states the rule: the hint,
+ * the skills, the plugin's Stop hook and the eval graders.
+ *
+ *   - It covers the 15 investigation tools that are not meta tools
+ *     (CHECKED_TOOLS). A meta tool's answer has no parts.
+ *   - The full form is for an answer that reports findings: the turn's last
+ *     checked reply was a good reply that found something (reportsFindings).
+ *     After an error, a refusal or nothing found, or for a question back to
+ *     the user, one or two plain sentences are right: what happened and the
+ *     next step. No padding.
+ *   - A Verdict stands only when a risk tool gave a word (verdictOf).
+ *   - The Evidence bound is CIA_ANSWER_EVIDENCE_MAX: 10 by default, and a
+ *     deployment may lower it, never raise it.
+ *
+ * The hook and the graders are not TypeScript: they read the same scope from
+ * plugin/hooks/answer-scope.json, which scripts/write-schemas.mjs writes from
+ * answerScopeText() below (a test holds the file equal to it).
  */
 
 import * as z from 'zod'
@@ -35,11 +49,14 @@ export const RISK_TOOLS = ['aml_address_risk', 'aml_token_risk', 'aml_transactio
 /** The investigation tools that are not meta tools: an answer after one of them is checked. */
 export const CHECKED_TOOLS = INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] !== 'meta')
 
+/** The setting of the Evidence bound: 10 by default; a deployment may lower it, never raise it. */
+export const EVIDENCE_MAX_ENV = 'CIA_ANSWER_EVIDENCE_MAX'
 export const EVIDENCE_MAX_DEFAULT = 10
+export const EVIDENCE_MAX_MIN = 1
 export const NEXT_ACTIONS_MAX = 3
 
-/** The words a Summary never opens with: they are a verdict, and a verdict is the tool's. */
-export const VERDICT_WORDS = ['critical', 'high', 'medium', 'low', 'safe', 'clean', 'scam'] as const
+/** The word a part holds when it has nothing: Evidence, Limits or Next actions. */
+export const NONE_WORD = 'None'
 
 export const STANDINGS = ['proven', 'reported', 'predicted', 'unknown'] as const
 
@@ -94,7 +111,12 @@ export const AnswerSchema = z
     format_version: z.literal(1),
     summary: z.string().min(1),
     verdict: VerdictSchema.nullable(),
-    evidence: z.array(EvidenceSchema).max(EVIDENCE_MAX_DEFAULT),
+    evidence: z
+      .array(EvidenceSchema)
+      .max(EVIDENCE_MAX_DEFAULT)
+      .describe(
+        `At most ${EVIDENCE_MAX_DEFAULT} items by default. A deployment may lower the bound with ${EVIDENCE_MAX_ENV} (${EVIDENCE_MAX_MIN} to ${EVIDENCE_MAX_DEFAULT}); it never raises it.`
+      ),
     /** The facts past the bound: how many, and where they stand. Never a cursor to page through. */
     more_evidence: z
       .object({ count: z.number().int().min(1), pointer: z.union([KeptPointerSchema, CallPointerSchema]) })
@@ -115,7 +137,7 @@ export function answerJsonSchemaText(): string {
     $id: ANSWER_SCHEMA,
     title: 'An answer of a Chain Insights investigation',
     description:
-      'Summary, Verdict (only after aml_address_risk, aml_token_risk or aml_transaction_risk), Evidence (at most 10 items, each a fact with its standing and a pointer to its row), Limits and Next actions (at most 3). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash.',
+      `An answer that reports findings: Summary, Verdict (only when aml_address_risk, aml_token_risk or aml_transaction_risk gave a word), Evidence (at most ${EVIDENCE_MAX_DEFAULT} items by default, each a fact with its standing and a pointer to its row; a deployment may lower the bound with ${EVIDENCE_MAX_ENV}), Limits and Next actions (at most ${NEXT_ACTIONS_MAX}). A pointer names a kept result and a row number, or a call and a row number: never a copied row, never a hash. After an error or nothing found, the answer is one or two plain sentences and has no parts.`,
     ...definition,
   }
   return `${JSON.stringify(sorted(document), null, 2)}\n`
@@ -136,19 +158,8 @@ function isRiskTool(tool: string): boolean {
   return (RISK_TOOLS as readonly string[]).includes(tool)
 }
 
-/** The one sentence every reply's hint carries with CIA_ANSWER_HINT=on: the parts and the bound. */
-export function answerFormatSentence(tool: string, evidenceMax: number): string {
-  const verdict = isRiskTool(tool) ? 'Verdict (the tool\'s word and who set it), ' : ''
-  return (
-    `Answer in parts, each a heading, in this order: Summary (1 or 2 lines, never opening with a verdict word), ${verdict}` +
-    `Evidence (at most ${evidenceMax} items, each a fact with its standing and a pointer: page.resource and the row number, or this call and the row number; never a copied row), ` +
-    `Limits (each part not read, each cut page), Next actions (0 to ${NEXT_ACTIONS_MAX}, each naming a tool).`
-  )
-}
-
-export interface AnswerFormatSettings {
-  readonly answer_hint: 'on' | 'off'
-  readonly evidence_max: number
+export function isCheckedTool(tool: string): boolean {
+  return (CHECKED_TOOLS as readonly string[]).includes(tool)
 }
 
 type Json = Record<string, unknown>
@@ -158,16 +169,62 @@ function isJson(value: unknown): value is Json {
 }
 
 /**
- * A tool's result with the answer format sentence in its reply's hint, when
- * the reply is result.v2 of an investigation tool and CIA_ANSWER_HINT is on.
- * A text block that is the reply's JSON is written again with the new hint;
- * a text block of words (the rules, the help, the schema) stays as it is.
+ * Whether a reply reports findings, so its answer takes the full form: no
+ * error, and found true, or rows returned by a read that names no subject.
+ * An error, a refusal and found false are no findings.
+ */
+export function reportsFindings(reply: unknown): boolean {
+  if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2') return false
+  if (reply.error_detail !== null && reply.error_detail !== undefined) return false
+  if (reply.found === true) return true
+  const page = reply.page
+  return reply.found === null && isJson(page) && typeof page.returned === 'number' && page.returned > 0
+}
+
+/** The words that are no verdict: a risk tool that gave one of them gave no word. */
+const NO_WORDS = ['none', 'unknown']
+
+/** The word a risk tool gave and who set it, or null: the only Verdict an answer may state. */
+export function verdictOf(tool: string, reply: unknown): { readonly word: string; readonly set_by: string | null } | null {
+  if (!isRiskTool(tool) || !reportsFindings(reply) || !isJson(reply) || !isJson(reply.body)) return null
+  const word = reply.body.word
+  if (!isJson(word) || typeof word.value !== 'string' || NO_WORDS.includes(word.value)) return null
+  return { word: word.value, set_by: typeof word.set_by === 'string' ? word.set_by : null }
+}
+
+/** The hint sentence of a reply that reports findings: the parts, the bound, the Verdict only with a word. */
+export function answerFormatSentence(verdict: { readonly word: string; readonly set_by: string | null } | null, evidenceMax: number): string {
+  const verdictPart = verdict === null ? '' : `Verdict (the tool's word "${verdict.word}"${verdict.set_by ? `, set by ${verdict.set_by}` : ''}), `
+  return (
+    `Answer in parts, each a heading, in this order: Summary (1 or 2 lines: the subject in full and what was found), ${verdictPart}` +
+    `Evidence (at most ${evidenceMax} items, each a fact with its standing and a pointer: page.resource and the row number, or this call and the row number; never a copied row), ` +
+    `Limits (each part not read, each cut page; ${NONE_WORD} when all was read), Next actions (0 to ${NEXT_ACTIONS_MAX}, each naming a tool; ${NONE_WORD} when there is none).`
+  )
+}
+
+/** The hint sentence of a reply that found nothing: a short answer, no parts. */
+export const SHORT_ANSWER_SENTENCE =
+  'Nothing was found: answer in one or two plain sentences, what happened and the next step, with no headings.'
+
+export interface AnswerFormatSettings {
+  readonly answer_hint: 'on' | 'off'
+  readonly evidence_max: number
+}
+
+/**
+ * A tool's result with the answer format in its reply's hint, when the tool
+ * is one of the 15 checked tools, the reply is result.v2 with no error, and
+ * CIA_ANSWER_HINT is on. A reply with findings names the parts; a reply that
+ * found nothing asks for a short answer. A meta tool and an error reply get
+ * neither. A text block that is the reply's JSON is written again with the
+ * new hint; a text block of words stays as it is.
  */
 export function withAnswerFormat<T>(result: T, tool: string, settings: AnswerFormatSettings): T {
-  if (settings.answer_hint === 'off' || !isJson(result)) return result
+  if (settings.answer_hint === 'off' || !isJson(result) || !isCheckedTool(tool)) return result
   const reply = result.structuredContent
-  if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2' || !(INVESTIGATION_TOOLS as readonly string[]).includes(tool)) return result
-  const sentence = answerFormatSentence(tool, settings.evidence_max)
+  if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2') return result
+  if (reply.error_detail !== null && reply.error_detail !== undefined) return result
+  const sentence = reportsFindings(reply) ? answerFormatSentence(verdictOf(tool, reply), settings.evidence_max) : SHORT_ANSWER_SENTENCE
   const current = typeof reply.hint === 'string' ? reply.hint : ''
   if (current.includes(sentence)) return result
   const shaped = { ...reply, hint: current === '' ? sentence : `${current} ${sentence}` }
@@ -177,4 +234,22 @@ export function withAnswerFormat<T>(result: T, tool: string, settings: AnswerFor
     isJson(block) && block.type === 'text' && block.text === before ? { ...block, text: JSON.stringify(shaped, null, 2) } : block
   )
   return { ...result, structuredContent: shaped, content: rewritten } as T
+}
+
+/** The scope file the hook and the graders read (plugin/hooks/answer-scope.json). */
+export const ANSWER_SCOPE_FILE = 'plugin/hooks/answer-scope.json'
+
+export function answerScopeText(): string {
+  const scope = {
+    schema: 'chain-insights.answer-scope.v1',
+    note: 'Written by scripts/write-schemas.mjs from src/mcp/result/answer.ts. The Stop hook and the eval graders read it.',
+    checked_tools: [...CHECKED_TOOLS],
+    risk_tools: [...RISK_TOOLS],
+    parts: ['Summary', 'Verdict', 'Evidence', 'Limits', 'Next actions'],
+    evidence_max: { env: EVIDENCE_MAX_ENV, default: EVIDENCE_MAX_DEFAULT, min: EVIDENCE_MAX_MIN, max: EVIDENCE_MAX_DEFAULT },
+    next_actions_max: NEXT_ACTIONS_MAX,
+    none_word: NONE_WORD,
+    no_words: NO_WORDS,
+  }
+  return `${JSON.stringify(scope, null, 2)}\n`
 }

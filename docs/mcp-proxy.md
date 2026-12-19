@@ -156,21 +156,27 @@ with one line that names the setting.
 | `CIA_RESULT_PAGE_ROWS` | `200` | rows in one reply, 10 to 1,000 |
 | `CIA_RESULT_STORE_MAX` | `50` | results kept, 1 to 500, the oldest dropped first |
 | `CIA_RESULT_STORE_MAX_BYTES` | `134217728` | memory the kept results may hold, 1 MiB to 1 GiB; rows count at twice their JSON size, as the heap holds them |
-| `CIA_ANSWER_EVIDENCE_MAX` | `10` | Evidence items of an answer, 1 to 50 |
-| `CIA_ANSWER_HINT` | `on` | `off`: no reply's hint names the answer's parts (a host with its own answer form) |
+| `CIA_ANSWER_EVIDENCE_MAX` | `10` | Evidence items of an answer, 1 to 10: a deployment may lower the bound, never raise it |
+| `CIA_ANSWER_HINT` | `on` | `off`: no reply's hint names the answer's form (a host with its own answer form) |
 
 ### The answer's four parts
 
-An answer that follows an investigation tool holds, as headings and in this
-order: **Summary** (1 or 2 lines, never opening with a verdict word),
+The parts are for an answer that reports findings: after one of the 15
+investigation tools that are not `meta_*` tools, when its reply found
+something. Such an answer holds, as headings with something under each and in
+this order: **Summary** (1 or 2 lines: the subject and what was found),
 **Evidence** (at most `CIA_ANSWER_EVIDENCE_MAX` items, each a fact with its
 standing and a pointer: the resource and the row number, or the call and the
 row number), **Limits** (each part not read, each cut page) and
-**Next actions** (0 to 3, each naming a tool). After `aml_address_risk`,
-`aml_token_risk` or `aml_transaction_risk` a **Verdict** stands second: the
-tool's word and who set it. Every reply's `hint` says so, `meta_rules`
-returns the full rule, and the Claude Code plugin's Stop hook sends an answer
-that misses a part back once.
+**Next actions** (0 to 3, each naming a tool). When `aml_address_risk`,
+`aml_token_risk` or `aml_transaction_risk` gave a word, a **Verdict** stands
+second: that word and who set it. After an error, a refusal or nothing found,
+the answer is one or two plain sentences, with no headings.
+
+The reply's `hint` says which form fits, `meta_rules` returns the full rule,
+and the Claude Code plugin's Stop hook sends an answer that misses a part
+back once. The hook does not verify pointers: it cannot see the results the
+proxy keeps.
 
 ### The schema files
 

@@ -27,8 +27,9 @@ plain language. Show raw JSON only if the user requests it.
 
 1. **Summary.** Name the network and full address. Give the service and
    wallet role when known. Never open with the risk word.
-2. **Verdict.** The risk word and who set it. For an unscored address,
-   explain that safety remains unknown.
+2. **Verdict.** Only when the tool gave a risk word: that word and who set
+   it. An unscored address has no Verdict: say in the Summary that safety
+   remains unknown.
 3. **Evidence.** Explain what labels establish and what the model
    predicts separately. Cite the sources the result supplies. If the
    rules found no risk and the model gave no score, say both. When

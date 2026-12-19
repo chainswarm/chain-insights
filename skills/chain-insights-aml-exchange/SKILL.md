@@ -185,7 +185,9 @@ MATCH (a:Address {address: "0x31a817802ee183eb8b13167ffe24bd28dcc6f30c"})-[s:SWE
 
 ## Answer format
 
-Answer in the parts of `answer.v1`: Summary, Evidence, Limits, Next actions,
-each a heading, in this order. The full rule, with the Evidence bound and its
+When the tool reports findings, answer in the parts of `answer.v1`: Summary,
+Evidence, Limits, Next actions, each a heading with something under it, in
+this order. After an error or nothing found, one or two plain sentences: what
+happened and the next step. The full rule, with the Evidence bound and its
 pointers, is "Answer format (answer.v1)" in `chain-insights-cypher`. The rules
 of this skill fill the parts; every one of them still holds.

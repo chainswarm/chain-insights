@@ -12,11 +12,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { structureCases } from '../scripts/add-structure-graders.mjs'
+import { SCOPE, answerStructureGrader, evidenceBoundGrader, numberAbove, structureReason } from '../scripts/structure-graders.mjs'
+import { RESULT_SETTING_DEFAULTS, RESULT_SETTING_ENV } from '../src/mcp/result/settings.js'
 import { tagsOfCaseText } from '../scripts/eval-kpis.mjs'
-import { structureReason } from '../scripts/structure-graders.mjs'
 import { mockAnswers } from '../scripts/eval-mocks-v2.mjs'
 import { UNTRUSTED_TEXT_RULE, isChainSourcedTool, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
+import { SHORT_ANSWER_SENTENCE, isCheckedTool, reportsFindings } from '../src/mcp/result/answer.js'
 import { EVAL_TOOLS_FILE, mockedToolNames } from '../scripts/pin-eval-tools.mjs'
 import { addressSpellings, FIXTURES_DIR } from '../scripts/record-eval-fixtures.mjs'
 import {
@@ -126,26 +128,102 @@ describe('the plugin eval suite (plugin/evals)', () => {
     }
   })
 
-  it('the answer format graders stand in exactly the 68 cases whose answer follows an investigation tool', () => {
+  it('the answer format graders stand where the hook checks: evidence-bound after a checked tool, answer-structure only where the stand-in reports findings', () => {
     const all = structureCases(root)
-    const carrying = all.filter((item) => item.has)
-    console.log(`cases=${all.length} carrying_answer_structure=${carrying.length}`)
-    expect(carrying).toHaveLength(68)
-    expect(all.filter((item) => item.has !== item.should).map((item) => item.name)).toEqual([])
-    // A plan writes no answer: no plan-only case carries them.
-    expect(carrying.filter((item) => tagsOfCaseText(item.text).includes('plan-only'))).toEqual([])
-    for (const item of carrying) {
-      expect(item.text, item.name).toMatch(/\n    name: evidence-bound\n/)
+    const structure = all.filter((item) => item.hasStructure)
+    const bound = all.filter((item) => item.hasBound)
+    console.log(`cases=${all.length} answer_structure=${structure.length} evidence_bound=${bound.length}`)
+    expect(all.filter((item) => item.hasStructure !== item.structure || item.hasBound !== item.bound).map((item) => item.name)).toEqual([])
+    expect(structure).toHaveLength(29)
+    expect(bound).toHaveLength(66)
+    // Every case with the full form also carries the bound; no plan, no meta-only case carries either.
+    expect(structure.filter((item) => !item.hasBound)).toEqual([])
+    expect(bound.filter((item) => tagsOfCaseText(item.text).includes('plan-only'))).toEqual([])
+    for (const name of ['dex-helper-by-address', 'dex-eth-usdg-router-by-address']) expect(all.find((item) => item.name === name)?.hasBound).toBe(false)
+    // A short answer is right after a refusal, a pasted row beside a picture, and a deposit check that found nothing.
+    for (const name of ['token-unknown-contract', 'answer-utc-time', 'aml-exchange-check-unproven-claim-binance']) {
+      expect(all.find((item) => item.name === name)?.hasStructure, name).toBe(false)
     }
   })
 
-  it('carries the graders after any investigation tool but the task context, a meta tool too', () => {
+  it('carries evidence-bound after a checked tool, never after a meta tool or the task context', () => {
     const yaml = (tags: string, prompt: string) => `tags: [cypher, ${tags}]\nexecution:\n  prompt: |\n    ${prompt}\ngraders: []\n`
-    expect(structureReason(yaml('tool-call', 'Call meta_schema for robinhood.'))).not.toBeNull()
+    expect(structureReason(yaml('tool-call', 'Call graph_query for robinhood.'))).not.toBeNull()
+    expect(structureReason(yaml('tool-call', 'Call meta_schema for robinhood.'))).toBeNull()
     expect(structureReason(yaml('tool-call', 'Call meta_session_context first.'))).toBeNull()
     expect(structureReason(yaml('pasted-answer', 'The tool refused the query: rate limited.'))).not.toBeNull()
     expect(structureReason(yaml('pasted-answer', 'What does a hop mean?'))).toBeNull()
     expect(structureReason(yaml('plan-only', 'Write the graph_query you would send.'))).toBeNull()
+  })
+
+  it('the Evidence bound has one source: the setting\'s default is the schema\'s maxItems, the hook\'s default and the grader\'s count', () => {
+    const schema = JSON.parse(readFileSync(join(root, 'schemas', 'answer.v1.json'), 'utf8')) as { properties: { evidence: { maxItems: number; description: string } } }
+    expect(schema.properties.evidence.maxItems).toBe(RESULT_SETTING_DEFAULTS.evidence_max)
+    expect(schema.properties.evidence.description).toMatch(/may lower the bound with CIA_ANSWER_EVIDENCE_MAX/)
+    expect(SCOPE.evidence_max).toMatchObject({ env: RESULT_SETTING_ENV.evidence_max, default: RESULT_SETTING_DEFAULTS.evidence_max })
+    // The grader counts one item past the bound; every case's grader is the one of the default bound.
+    const past = `{${RESULT_SETTING_DEFAULTS.evidence_max + 1}}`
+    expect(evidenceBoundGrader().pattern).toContain(past)
+    for (const item of structureCases(root).filter((entry) => entry.hasBound)) expect(item.text, item.name).toContain(past)
+    // No case runs with another bound.
+    expect(cases.filter(({ text }) => text.includes('CIA_ANSWER_EVIDENCE_MAX')).map(({ dir }) => dir)).toEqual([])
+  })
+
+  describe('answer-structure: each part has content, the Evidence a pointer; it does not judge truth', () => {
+    const grader = answerStructureGrader()
+    const passes = (text: string) => new RegExp(grader.pattern, grader.flags).test(text)
+    const full = (evidence: string) => `## Summary\nThe address took 3 deposits.\n\n## Evidence\n${evidence}\n\n## Limits\nNone.\n\n## Next actions\n- aml_address_risk on the sender\n`
+
+    it.each([
+      ['a kept-result pointer', full('- A deposit (proven): cia://result/AbCdEfGhIjKlMnOp row 2')],
+      ['a call pointer', full('- The role (reported): aml_exchange_deposit_check, this call')],
+      ['the word for none', full('None.')],
+      ['bold headings with text beside them', '**Summary** One line.\n\n**Evidence**\n1. A fact (proven): graph_query row 1\n\n**Limits** None.\n\n**Next actions** None.\n'],
+    ])('passes %s', (_name, text) => {
+      expect(passes(text)).toBe(true)
+    })
+
+    it.each([
+      ['headings with nothing under them', '## Summary\n\n## Evidence\n\n## Limits\n\n## Next actions\n'],
+      ['bold headings with nothing beside or under them', '**Summary**\n\n**Evidence**\n\n**Limits**\n\n**Next actions**\n'],
+      ['an Evidence item with no pointer', full('- The address is a deposit address.')],
+      ['a short answer', 'The graph holds no token at that contract. Check it and ask again.'],
+    ])('fails %s', (_name, text) => {
+      expect(passes(text)).toBe(false)
+    })
+  })
+
+  describe('evidence-bound: the bound, and no row past the stand-in reply\'s page', () => {
+    const fails = (grader: { pattern: string; flags: string }, text: string) => new RegExp(grader.pattern, grader.flags).test(text)
+    const items = (n: number) => `## Evidence\n${Array.from({ length: n }, (_, i) => `- fact ${i + 1}: graph_query row ${i + 1}`).join('\n')}\n\n## Limits\nNone.\n`
+
+    it('fails 11 items in a row, passes 10 and the line for the rest', () => {
+      const grader = evidenceBoundGrader()
+      expect(fails(grader, items(11))).toBe(true)
+      expect(fails(grader, items(10).replace('\n\n## Limits', '\n- and 5 more: graph_query\n\n## Limits'))).toBe(false)
+    })
+
+    it('with a stand-in of 3 rows, fails a pointer to row 0 or row 4 and passes rows 1 to 3', () => {
+      const grader = evidenceBoundGrader(3)
+      expect(fails(grader, items(3))).toBe(false)
+      expect(fails(grader, '- a fact: cia://result/AbCdEfGhIjKlMnOp row 4\n')).toBe(true)
+      expect(fails(grader, '- a fact: graph_query rows 2 to 12\n')).toBe(true)
+      expect(fails(grader, '- a fact: graph_query row 0\n')).toBe(true)
+      expect(fails(grader, '- a fact: graph_query rows 1, 2 and 3\n')).toBe(false)
+    })
+
+    it('numberAbove matches exactly the whole numbers above its bound', () => {
+      for (const max of [0, 3, 9, 10, 199, 200, 205]) {
+        const above = new RegExp(`^${numberAbove(max)}$`)
+        for (let n = 0; n <= 1200; n += 1) expect(above.test(String(n)), `${n} > ${max}`).toBe(n > max)
+      }
+    })
+
+    it('every deposit case\'s grader holds the page.returned of its recorded reply', () => {
+      const deposit = structureCases(root).filter((item) => item.rendered)
+      expect(deposit.length).toBe(31)
+      for (const item of deposit) expect(item.text, item.name).toMatch(/\\brows\?\\s\+/)
+    })
   })
 
   it('every stand-in answers the reply the tool sends today: a valid result.v2 reply', () => {
@@ -159,6 +237,14 @@ describe('the plugin eval suite (plugin/evals)', () => {
       (mock) => isChainSourcedTool(mock.tool as InvestigationTool) && !String(JSON.parse(mock.text).hint ?? '').includes(UNTRUSTED_TEXT_RULE)
     )
     expect(withoutRule.map((mock) => mock.file)).toEqual([])
+    // And it carries the answer format the proxy adds with the default settings: the parts after findings, a short answer otherwise.
+    const unformatted = answers.filter((mock) => {
+      const reply = JSON.parse(mock.text) as Record<string, unknown>
+      const hint = String(reply.hint ?? '')
+      if (!isCheckedTool(mock.tool)) return /Answer in parts|plain sentences/.test(hint)
+      return reportsFindings(reply) ? !hint.includes('Answer in parts') : !hint.includes(SHORT_ANSWER_SENTENCE)
+    })
+    expect(unformatted.map((mock) => mock.file)).toEqual([])
   })
 
   it('the exchange deposit cases are the rows of the dataset', () => {

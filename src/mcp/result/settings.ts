@@ -5,7 +5,7 @@
  *   CIA_RESULT_PAGE_ROWS         whole number 10..1000          default 200
  *   CIA_RESULT_STORE_MAX         whole number 1..500            default 50
  *   CIA_RESULT_STORE_MAX_BYTES   whole number 1048576..1073741824 (1 MiB..1 GiB), default 134217728 (128 MiB)
- *   CIA_ANSWER_EVIDENCE_MAX      whole number 1..50             default 10
+ *   CIA_ANSWER_EVIDENCE_MAX      whole number 1..10             default 10 (may be lowered, never raised)
  *   CIA_ANSWER_HINT              on | off                       default on
  *
  * A value outside its range never falls back to the default: a typo in a
@@ -25,6 +25,7 @@
  */
 
 import { randomBytes } from 'node:crypto'
+import { EVIDENCE_MAX_DEFAULT, EVIDENCE_MAX_ENV, EVIDENCE_MAX_MIN } from './answer.js'
 
 export const LOCAL_RESULTS = ['on', 'resource', 'off'] as const
 export type LocalResults = (typeof LOCAL_RESULTS)[number]
@@ -79,7 +80,8 @@ const NUMBER_SETTINGS = {
     max: 1_073_741_824,
     fallback: 134_217_728,
   },
-  evidence_max: { env: 'CIA_ANSWER_EVIDENCE_MAX', min: 1, max: 50, fallback: 10 },
+  // One source with the answer format: 10 by default, a deployment may lower it, never raise it.
+  evidence_max: { env: EVIDENCE_MAX_ENV, min: EVIDENCE_MAX_MIN, max: EVIDENCE_MAX_DEFAULT, fallback: EVIDENCE_MAX_DEFAULT },
 } as const satisfies Record<string, NumberSetting>
 
 /** The environment variable of each setting, by its key. */
