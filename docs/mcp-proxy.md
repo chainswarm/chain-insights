@@ -189,6 +189,30 @@ The npm package ships both formats as JSON Schema (draft 2020-12):
 Schema itself) and `schemas/answer.v1.json` (the parts of an answer). In an
 install they are `node_modules/chain-insights/schemas/`.
 
+### The eval coverage file
+
+The package ships `eval-coverage/coverage.json`: for each investigation tool
+it offers, how many eval cases prove it. In an install it is
+`node_modules/chain-insights/eval-coverage/coverage.json`. Its format is
+`schemas/eval-coverage.v2.json`.
+
+- `version` is the package version the count was made at. It always equals
+  the installed package's version.
+- `tools` holds one row per tool, sorted by name. Account tools are left out.
+- `proof` is the number of eval cases that prove the tool: `calls` (the case
+  calls the tool and reads its recorded answer), plus `reads` (the case reads
+  a recorded answer of the tool pasted into the question), plus `plans` (the
+  case's answer must name the tool in its plan). `evm` and `bittensor` split
+  the proving cases by chain family.
+- A tool with `proof` 0 has no eval case yet. `tools_without_proof` lists
+  them.
+- `named_only` counts cases that name the tool but do not prove it.
+  `skills` lists the skills whose text names the tool, `door_of` the skills
+  that open with it.
+
+A maintainer rewrites the file with `npm run eval:coverage -- count`; a unit
+test fails while the committed file differs from that count.
+
 ## Local Tools
 
 | Tool                         | Purpose                                                                              |

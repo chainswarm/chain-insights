@@ -13,7 +13,8 @@
 #      The base is origin/main, or RELEASE_GATE_BASE_REF. On the base itself
 #      nothing changed and the gate is skipped, as the workflow skipped it
 #      outside a pull request.
-#   5. the package contents: `npm pack`, list the tarball, remove it
+#   5. the package contents: `npm pack`, list the tarball, remove it, and
+#      fail when the eval coverage file or its schema is not in it
 #
 # dist/ is shared with ci/t1.sh, so the whole run holds .ci/dist.lock; the two
 # tiers take turns when the driver starts them together.
@@ -63,5 +64,12 @@ echo "build: package contents"
 package_file="$(npm pack --silent | tail -n1)"
 tar -tf "$package_file" | tee "$out/pack-contents.txt"
 rm "$package_file"
+# The per-tool eval coverage an install reads (docs/mcp-proxy.md).
+for shipped in package/eval-coverage/coverage.json package/schemas/eval-coverage.v2.json; do
+  if ! grep -qx "$shipped" "$out/pack-contents.txt"; then
+    echo "build: $shipped is missing from the package" >&2
+    exit 1
+  fi
+done
 
 echo "build: clean"

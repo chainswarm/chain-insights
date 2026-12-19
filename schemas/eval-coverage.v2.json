@@ -1,0 +1,126 @@
+{
+  "$id": "eval-coverage.coverage.v2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The file eval-coverage/coverage.json of the npm package: for each investigation tool the package offers, how many eval cases prove it, counted at the package version it names. A tool with proof 0 has no eval case yet.",
+  "properties": {
+    "eval_cases": {
+      "description": "The eval cases the count read.",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "schema": {
+      "const": "eval-coverage.coverage.v2",
+      "type": "string"
+    },
+    "tools": {
+      "description": "Every investigation tool the package offers, sorted by name. Account tools are left out.",
+      "items": {
+        "additionalProperties": false,
+        "description": "One investigation tool and its proof count.",
+        "properties": {
+          "bittensor": {
+            "description": "Proving cases about Bittensor.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "calls": {
+            "description": "Cases that call the tool and read its recorded answer.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "door_of": {
+            "description": "The skills that name the tool as their door.",
+            "items": {
+              "pattern": "^chain-insights-[\\w-]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "evm": {
+            "description": "Proving cases about an EVM chain.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "named_only": {
+            "description": "Cases that name the tool but do not prove it.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "plans": {
+            "description": "Cases whose answer must name the tool in its plan.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "proof": {
+            "description": "The eval cases that prove the tool: calls + reads + plans. 0 means no eval case proves the tool yet.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reads": {
+            "description": "Cases that read a recorded answer of the tool pasted into the question.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skills": {
+            "description": "The skills of the package whose text names the tool.",
+            "items": {
+              "pattern": "^chain-insights-[\\w-]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tool": {
+            "description": "The tool name, as the MCP server lists it.",
+            "pattern": "^\\w+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "proof",
+          "calls",
+          "reads",
+          "plans",
+          "evm",
+          "bittensor",
+          "named_only",
+          "skills",
+          "door_of"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "tools_without_proof": {
+      "description": "The tools whose proof is 0, sorted by name.",
+      "items": {
+        "pattern": "^\\w+$",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "version": {
+      "description": "The package version the count was made at.",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "eval_cases",
+    "tools",
+    "tools_without_proof"
+  ],
+  "title": "Eval coverage of the Chain Insights tools",
+  "type": "object"
+}

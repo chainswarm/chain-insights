@@ -212,6 +212,13 @@ export function readTrackedFiles(tree: string, listFile: string | null): Tracked
     throw new Error('cannot read the tree: ' + tree)
   }
 }
+/** The version of package.json at the root of the tree. */
+export function readPackageVersion(tree: string): string {
+  const file = join(tree, 'package.json')
+  const version = readInput(file, () => JSON.parse(read(file)) as { version?: unknown }).version
+  if (typeof version !== 'string') throw new Error('cannot read the tree: ' + file)
+  return version
+}
 export function readCheckpoint(tree: string): ReadCheckpoint {
   const file = join(tree, 'eval-coverage/checkpoint.json')
   try {

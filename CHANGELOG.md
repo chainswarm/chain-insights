@@ -4,6 +4,17 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.115.2] - 2026-12-19
+
+### Added
+
+- The package ships `eval-coverage/coverage.json`: for each investigation
+  tool it offers, how many eval cases prove it (`proof`), counted at the
+  package version the file names. A tool with `proof` 0 has no eval case yet.
+  Its format is `schemas/eval-coverage.v2.json`. `npm run eval:coverage --
+  count` rewrites it, and a unit test fails while it is stale or names
+  another version. See [docs/mcp-proxy.md](docs/mcp-proxy.md#the-eval-coverage-file).
+
 ## [0.115.1] - 2026-12-19
 
 ### Changed

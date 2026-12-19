@@ -3,7 +3,8 @@
 // schemas/result.v2.json, the tool replies (src/mcp/result/json-schema.ts),
 // schemas/answer.v1.json, the answer format (src/mcp/result/answer.ts), and
 // plugin/hooks/answer-scope.json, the scope of that format the Stop hook and
-// the eval graders read (the same file).
+// the eval graders read (the same file), and schemas/eval-coverage.v2.json,
+// the file eval-coverage/coverage.json (src/eval-coverage/published.ts).
 //
 //   npm run schemas:write
 //
@@ -24,10 +25,14 @@ const { RESULT_SCHEMA_FILE, resultJsonSchemaText } = await import(
 const { ANSWER_SCHEMA_FILE, ANSWER_SCOPE_FILE, answerJsonSchemaText, answerScopeText } = await import(
   pathToFileURL(join(root, 'src', 'mcp', 'result', 'answer.ts')).href
 )
+const { PUBLISHED_COVERAGE_SCHEMA_FILE, publishedJsonSchemaText } = await import(
+  pathToFileURL(join(root, 'src', 'eval-coverage', 'published.ts')).href
+)
 for (const [name, text] of [
   [RESULT_SCHEMA_FILE, resultJsonSchemaText()],
   [ANSWER_SCHEMA_FILE, answerJsonSchemaText()],
   [ANSWER_SCOPE_FILE, answerScopeText()],
+  [PUBLISHED_COVERAGE_SCHEMA_FILE, publishedJsonSchemaText()],
 ]) {
   const file = join(root, name)
   mkdirSync(dirname(file), { recursive: true })

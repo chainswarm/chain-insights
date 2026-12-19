@@ -1,6 +1,8 @@
 // The two schema files the npm package ships, schemas/result.v2.json and
 // schemas/answer.v1.json, equal what the code writes today, byte for byte,
 // and the answer format holds its bounds for a plain JSON Schema checker too.
+// The third, schemas/eval-coverage.v2.json, is held by
+// tests/eval-coverage-published.test.ts with the file it describes.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
