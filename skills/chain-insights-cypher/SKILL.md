@@ -292,9 +292,40 @@ A topology link is a lifetime summary of a pair, and a facts row is one event. T
 
 ### Baskets: is this a basket, and what does it trade
 
-A basket is one token that holds several others. How to tell a basket, read what
-it trades and name its factory is in [references/baskets.md](references/baskets.md).
-Read it before answering a question about a basket.
+A basket is known by two facts, and either one answers "is this a basket": the word `Basket` in its own `labels`, or the basket factory having created it. The word comes from the factory's creations, so it reaches every basket the factory made, old or new.
+
+Is this address a basket? One read, anchored on the address:
+
+```cypher
+USE topology
+MATCH (a:Address {address: "0x844e7f539ec3e90391b35843001e8624bef6eb83"})
+RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels LIMIT 1
+```
+
+The factory's own children are the other read. A row means the factory created the address:
+
+```cypher
+USE topology
+MATCH (f:Address {address: "0xe78b036bd6da158cd61a3dac3f67e18f62ecddfd"})-[d:DEPLOYED_CONTRACT]->(p:Address {address: "0x844e7f539ec3e90391b35843001e8624bef6eb83"})
+RETURN p.address AS address, d.block_height AS block_height, d.tx_id AS tx_id LIMIT 1
+```
+
+What does a basket trade? The stock tokens move between the router and the basket. Read one day of the pair on `USE facts`. A deposit has the router as sender, a redemption has the basket as sender. Each transaction lists its stock tokens in near-equal USD values:
+
+```cypher
+USE facts
+MATCH (r:Address {address: "0xb672a5d825f82dea8574711d1da696fcc48d2ae0"})-[t:TRANSFER]->(b:Address {address: "0x844e7f539ec3e90391b35843001e8624bef6eb83"}) WHERE t.block_date = "2026-10-20"
+RETURN t.tx_id AS tx_id, t.asset_contract AS asset_contract, t.asset_symbol AS asset_symbol, t.amount_usd AS amount_usd LIMIT 50
+```
+
+For redemptions, flip the arrow. To see every token the pair ever moved in one read, use the `TRANSFERRED` links of the pair on topology (Tokens: one link per sender, receiver and token, above). Read `behind_transfers` on `Head` first: while it is large, those links are missing and the answer is empty, so use the facts day instead.
+
+How to answer:
+
+- "Is this a basket?" Say yes when the word `Basket` is there or the factory created it. Name the factory in full. If neither holds, say it is not one the factory made, and do not call it a basket.
+- "What is in it?" The graph shows the stock tokens that moved between the basket and the router, not a balance. Say "the stock tokens it takes in and pays out", name each by its full contract, and never write a symbol you have not read. Say that the rows show the day you read, one deposit or one redemption each, and that a lifetime link is a total.
+- "Who created these tokens?" The factory. List its children with a `DEPLOYED_CONTRACT` read anchored on the factory, with a literal `LIMIT`. Never scan `a.labels` for `Basket` with no anchor; ask the factory's children, or the `:Protocol` mark beside an anchor.
+- "Which baskets went through the router on a day?" A facts read needs both addresses, so never send one with the router alone: the server refuses it. List the factory's children first (above), then send one `graph_query_batch` of the facts day, one query per basket and direction (router to basket, basket to router), each with its own `id`.
 
 ### Judgement marks: scams, victims and trails
 
@@ -367,9 +398,56 @@ An older card (`card_version` below 4) carries older marks. The graph served tod
 
 ### Behaviour kinds: busy accounts and their operator groups
 
-The `behaviour_kind` values, their plain words and the operator groups are in
-[references/behaviour-kinds.md](references/behaviour-kinds.md). Read it before
-answering a question about a busy account, a bot or an operator group.
+A busy account can carry `behaviour_kind`: how it behaves, from a rule over one week of its own on-chain counts. The rule reads accounts with 200 or more payers plus receivers in the week that no other label names. Every other address has none. The kind goes when the account goes quiet. It is a counted fact about the account, not a model's guess: never call it inferred.
+
+A behaviour kind describes automation or volume, it is not a risk signal by itself; say so, and never present it as an accusation.
+
+Say the kind in its plain words, never the constant alone:
+
+| Kind | Say |
+| --- | --- |
+| `SWAP_BOT_FARM_WALLET` | one wallet of a swap-bot farm: takes funds from hundreds of brand-new wallets, swaps through a router, pays hundreds of other brand-new wallets |
+| `DEX_TRADER_BOT` | an automated trader: most of its transfers touch pools or routers and it swaps hundreds of times a week |
+| `VOLUME_RING_HUB` | the hub of a volume ring: pays a standing set of its own wallets, which pay it back |
+| `WALLET_FARM_CONTROLLER` | funds hundreds of brand-new wallets in a burst and sweeps them back |
+| `FIXED_AMOUNT_DISTRIBUTOR` | pays one fixed amount to hundreds of wallets that never pay back |
+| `MIXER_LOOP_HUB` | collects from wallets that withdrew from a mixer and pays wallets that deposit into one |
+| `PAYOUT_DESK` | payers and receivers are different people, active almost every hour of the week: the shape of a payment desk |
+
+`behaviour_group` is `<behaviour_kind>:<first payer address>`: 3 or more accounts of one kind whose first ever payer is that address, one operator's wallets. It is absent when the account is in no group, and never there without the kind.
+
+How to answer:
+
+- A trader bot is no scammer. A user who asks "is this bot a scam" gets the kind in plain words, the sentence above, and the judgement marks of the address: a scam is a `:Malicious` mark with its `malicious_claims` and `case_judgements`, never a behaviour kind.
+- `MIXER_LOOP_HUB` is a pattern of payments around a mixer, not proof of laundering. Say what the account does, and name a laundering trail only when a `case_judgements` entry with the role `mule` says so.
+- A kind is no mark and no word in `labels`. A judgement mark on the same address is read and said on its own.
+- When the first payer of a group is an exchange wallet (`is_exchange`), a `:Pool` or a `:Protocol` contract, the group is the accounts it funded first, not one operator: say that, and send no members read.
+
+What kind is this address, and in which group? One read, anchored on the address:
+
+```cypher
+USE topology
+MATCH (a:Address {address: "0x1111111111111111111111111111111111111111"})
+RETURN a.address AS address, labels(a) AS node_labels, a.labels AS labels, a.behaviour_kind AS behaviour_kind, a.behaviour_group AS behaviour_group, a.malicious_claims AS malicious_claims, a.case_judgements AS case_judgements LIMIT 1
+```
+
+Its group mates, or the members of a group someone names: the first payer is the address after the colon in `behaviour_group`. Read the payer first, anchored on it:
+
+```cypher
+USE topology
+MATCH (p:Address {address: "0x2222222222222222222222222222222222222222"})
+RETURN p.address AS address, labels(p) AS node_labels, p.labels AS labels, p.is_exchange AS is_exchange, p.degree_out AS receivers LIMIT 1
+```
+
+Then its receivers that carry the group, anchored on the payer. Every member's first payment came from it, so each member is one of its receivers. Write the group in full, the kind and the 42-character address:
+
+```cypher
+USE topology
+MATCH (p:Address {address: "0x2222222222222222222222222222222222222222"})-[f:FLOWED_TO]->(b:Address) WHERE NOT p:Pool AND b.behaviour_group = "DEX_TRADER_BOT:0x2222222222222222222222222222222222222222"
+RETURN p.address AS from_address, b.address AS to_address, f.amount_usd_sum AS amount_usd_sum, f.tx_count AS tx_count, f.first_seen_timestamp AS first_seen_timestamp, f.last_seen_timestamp AS last_seen_timestamp, p.labels AS from_labels, b.labels AS to_labels, p.is_exchange AS from_is_exchange, b.is_exchange AS to_is_exchange ORDER BY f.first_seen_timestamp LIMIT 25
+```
+
+When 25 rows come back, say there may be more members. Never write `MATCH (a:Address) WHERE a.behaviour_kind = ...` or a `WHERE` on `behaviour_group` with no address: neither is a mark, the read has no anchor and the server refuses it. A question for every account of one kind gets the same answer as a whole-chain search: ask for an address, a group or its first payer.
 
 ## Topology
 
@@ -900,11 +978,137 @@ In a batch, send again only the members that came back `capacity`.
 ## Name the columns for a picture
 
 Claude Desktop and the Codex app draw a `graph_query` answer from its column
-names: a graph needs `from_address` and `to_address` in every row, a time
-series a time column with number columns and no address, anything else is a
-table. The optional graph columns and the three time series shapes are in
-[references/pictures.md](references/pictures.md). Claude Code draws nothing and
-shows the rows as text.
+names. Choose the picture by the question, then alias the `RETURN` columns.
+
+| The question                                         | Picture     | The columns                                                     |
+| ---------------------------------------------------- | ----------- | --------------------------------------------------------------- |
+| Who sent to whom, money flows, routes, counterparties | Graph       | `from_address` and `to_address` in every row                     |
+| How something changed over time                      | Time series | a `day`, `date`, `hour`, `week`, `month` or `*_timestamp` column, number columns, no address in any value, 3 or more times |
+| A list, a lookup, the details of one thing           | Table       | anything else                                                   |
+
+A graph holds up to 5,000 addresses, and the investigator can load more by
+double-clicking an address. It also reads these optional columns:
+`amount_usd_sum`, `tx_count`, `first_seen_timestamp`, `last_seen_timestamp`,
+`link_kind`, `from_labels`, `to_labels`, `from_is_exchange` and
+`to_is_exchange`. A recipe that draws a graph returns all of them: a column
+the query leaves out shows as "Unavailable" in the drawn link. A graph is the newest-links read of
+one address, receivers or senders, in Graph searches. Claude Code draws
+nothing and shows the rows as text.
+
+### Time series
+
+`USE facts` reads one pair on one day, and does not group. Three shapes are
+served: two for a pair, on `USE facts`, and one for the balance of one
+address, on `USE chain`.
+
+Within one day, the transfers of a known pair, one point per transfer:
+
+```gql
+USE facts
+MATCH (a:Address {address: "0xcaf681a66d020601342297493863e78c959e5cb2"})-[t:TRANSFER]->(b:Address {address: "0x97bf35f2603357d0be4dcd081ceccdbc9f9c2cc5"})
+WHERE t.block_date = "2026-10-07"
+RETURN t.block_timestamp AS block_timestamp, t.amount_usd AS amount_usd
+LIMIT 200
+```
+
+Across days, send `graph_query_batch` with one query per day, 3 to 20 days.
+Each query's `id` is its day, `"YYYY-MM-DD"`, and returns one total row. The
+view joins the days into one series; a refused day is a gap.
+
+```json
+{"network": "robinhood", "queries": [
+  {"id": "2026-10-05", "query": "USE facts MATCH (a:Address {address: \"<from>\"})-[t:TRANSFER]->(b:Address {address: \"<to>\"}) WHERE t.block_date = \"2026-10-05\" RETURN count(t) AS tx_count, sum(t.amount_usd) AS amount_usd_sum"},
+  {"id": "2026-10-06", "query": "… the same, t.block_date = \"2026-10-06\" …"},
+  {"id": "2026-10-07", "query": "… the same, t.block_date = \"2026-10-07\" …"}
+]}
+```
+
+Never group by day (`RETURN t.block_date AS day, count(t)`) and never name
+several days in one read (`block_date IN [...]`): both are refused. A literal
+column such as `RETURN "2026-10-07" AS day` does not parse.
+
+A row that names its ends `src`, `dst` or `address` draws no graph. Alias them `from_address` and `to_address`.
+
+#### Balance over time of one address
+
+"Show the balance of 0x… over time", "its balance changes": this is a
+`USE chain` read. Never use topology or facts for it, and never send
+`graph_query` once per day. One batch draws one chart.
+
+What the chain gives:
+
+- `a.balance` is the native coin, ETH, in wei: the smallest unit. One ETH is
+  10^18 wei. The value is decimal text.
+- No layer serves a token balance. When the user asks about tokens, say so.
+- A batch holds at most `chain_admission.batch_max` chain reads. More are
+  refused with `chain_batch_too_large`. So one chart holds at least 3
+  points and at most `chain_admission.batch_max`.
+- A second batch draws a second chart, not more points. Send one batch.
+
+Pick the days, the newest last, as many as `chain_admission.batch_max`:
+
+- The user names a window: spread the days across it, its last day last.
+- No window: one day a week back from today, today last.
+
+The steps:
+
+1. Read the head. Call its height `H` and its time `T`.
+
+```cypher
+USE chain MATCH (h:Head) RETURN h.block_height, h.block_timestamp
+```
+
+2. Read one block near the oldest day. A block is about a tenth of a
+   second, so guess `H - days back x 864000`. Call its height `h0` and its
+   time `T0`. The block time drifts by hours over a month, so never skip
+   this read.
+
+```cypher
+USE chain MATCH (b:Block {block_height: 61184414}) RETURN b.block_height, b.block_timestamp
+```
+
+3. Work out the blocks per day: `B = (H - h0) x 86400000 / (T - T0)`.
+4. For each day, take the last millisecond of that UTC day: midnight plus
+   86,399,999. Call it `E`. Its block is `H - (T - E) x B / 86400000`,
+   rounded to a whole block.
+5. For today, and for any block less than
+   `chain_admission.at_block_min_depth` blocks below `H`, leave `at_block`
+   out. That point reads the newest block.
+6. Send one `graph_query_batch`. Each query's `id` is its day,
+   `"YYYY-MM-DD"`. Each query returns `a.balance` and nothing else. An
+   address or a `day` column in the row breaks the chart into tabs.
+
+A worked batch, for one address over four weeks. Today is the last day,
+so it has no `at_block`.
+
+| `id`         | `query` |
+| ------------ | ------- |
+| `2026-09-13` | `USE chain MATCH (a:Address {address: "0x31a817802ee183eb8b13167ffe24bd28dcc6f30c", at_block: 62367679}) RETURN a.balance` |
+| `2026-09-20` | `USE chain MATCH (a:Address {address: "0x31a817802ee183eb8b13167ffe24bd28dcc6f30c", at_block: 68335414}) RETURN a.balance` |
+| `2026-09-27` | `USE chain MATCH (a:Address {address: "0x31a817802ee183eb8b13167ffe24bd28dcc6f30c", at_block: 74303150}) RETURN a.balance` |
+| `2026-10-04` | `USE chain MATCH (a:Address {address: "0x31a817802ee183eb8b13167ffe24bd28dcc6f30c", at_block: 80270885}) RETURN a.balance` |
+| `2026-10-11` | `USE chain MATCH (a:Address {address: "0x31a817802ee183eb8b13167ffe24bd28dcc6f30c"}) RETURN a.balance` |
+
+Each row is one member of `queries`:
+
+```json
+{"network": "robinhood", "queries": [
+  {"id": "2026-09-13", "query": "<the query of 2026-09-13>"},
+  {"id": "2026-09-20", "query": "<the query of 2026-09-20>"},
+  {"id": "2026-09-27", "query": "<the query of 2026-09-27>"},
+  {"id": "2026-10-04", "query": "<the query of 2026-10-04>"},
+  {"id": "2026-10-11", "query": "<the query of 2026-10-11>"}
+]}
+```
+
+Each day answers one row, such as `{"balance": "9674936629657651",
+"balance_eth": "0.009674936629657651"}`: the wei and its ETH twin. The view
+joins the days into one series.
+
+Answer in ETH from the `balance_eth` twin: `9674936629657651` wei is about
+0.00967 ETH. Never divide the wei by head and never print it. Say each point is the ETH held at the end of that UTC day, and
+today's point is now. A flat line at zero is an answer: the address held no
+ETH on those days. Say that only ETH is shown.
 
 ## Answer format (answer.v1)
 

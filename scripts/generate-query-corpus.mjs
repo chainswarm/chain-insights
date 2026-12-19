@@ -26,7 +26,7 @@
 // hashed bundle without stable per-module paths). Regenerate with
 // `npm run corpus:generate`; tests/query-corpus.test.ts fails CI when
 // builders drift from the committed corpus.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -176,8 +176,7 @@ const RULES_VERSION = '1'
 
 // Every Markdown file of every shipped skill: the core skill, then each
 // protocol skill, SKILL.md first. A protocol skill keeps its queries in a
-// reference page beside SKILL.md or in its references/ folder, and those
-// queries are admit cases too.
+// reference page beside SKILL.md, and those queries are admit cases too.
 const { publicSkillNames } = await import(join(repoRoot, 'src/skill-refresh.ts'))
 const SKILLS = publicSkillNames(join(repoRoot, 'skills')).flatMap((name) => [
   `skills/${name}/SKILL.md`,
@@ -185,18 +184,11 @@ const SKILLS = publicSkillNames(join(repoRoot, 'skills')).flatMap((name) => [
     .filter((file) => file.endsWith('.md') && file !== 'SKILL.md')
     .sort()
     .map((file) => `skills/${name}/${file}`),
-  ...(existsSync(join(repoRoot, 'skills', name, 'references'))
-    ? readdirSync(join(repoRoot, 'skills', name, 'references'))
-        .filter((file) => file.endsWith('.md'))
-        .sort()
-        .map((file) => `skills/${name}/references/${file}`)
-    : []),
 ])
 // The id of a skill example: skill-<skill>-<n> for SKILL.md, and
 // skill-<skill>-<page>-<n> for a page beside it.
 const skillCaseId = (skill, i) => {
-  const [, dir, ...rest] = skill.split('/')
-  const file = rest.at(-1)
+  const [, dir, file] = skill.split('/')
   const name = dir.replace(/^chain-insights-/, '')
   const page = file === 'SKILL.md' ? '' : `${file.replace(/\.md$/, '')}-`
   return `skill-${name}-${page}${i + 1}`
