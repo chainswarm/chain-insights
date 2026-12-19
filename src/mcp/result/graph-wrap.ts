@@ -13,7 +13,8 @@
  * Read tolerantly: a key of `facts` cia does not name passes unread; a column
  * meaning outside cia's words is `unknown` with the server's word. Column
  * meanings come from the server only. A server that sends no `columns` gives
- * every column `unknown` and `columns_source: "none"`. cia marks only its own
+ * every column `unknown` and `columns_source: "none"`; a row key the server
+ * did not explain is still a column, `unknown` and `source: rows`. cia marks only its own
  * twins (`<column>_utc`, `<column>_eth`) as `source: cia`.
  */
 
@@ -106,8 +107,13 @@ function readQuery(raw: RawGraphQuery, id: string | null, errorDetail: ErrorDeta
   const rows = serverRows.map(withTwins)
   const twins = new Set(serverRows.flatMap((row, index) => twinKeys(row, rows[index] ?? row)))
   const served = Array.isArray(raw.columns) ? raw.columns.map(readServerColumn).filter((column): column is Column => column !== null) : null
-  // A server that sent no meanings: the columns come from the row keys, never claimed as the server's.
-  const serverColumns: Column[] = served ?? [...new Set(serverRows.flatMap((row) => Object.keys(row)))].map((name) => ({ name, meaning: 'unknown', source: 'rows' }))
+  // A row key the server did not explain (it sent no meanings, or only some) is a column read from the rows,
+  // meaning unknown: never dropped, never claimed as the server's.
+  const explained = new Set((served ?? []).map((column) => column.name))
+  const fromRows: Column[] = [...new Set(serverRows.flatMap((row) => Object.keys(row)))]
+    .filter((name) => !explained.has(name))
+    .map((name) => ({ name, meaning: 'unknown', source: 'rows' }))
+  const serverColumns: Column[] = [...(served ?? []), ...fromRows]
   const named = new Set(serverColumns.map((column) => column.name))
   const twinColumns: Column[] = [...twins]
     .filter((name) => !named.has(name))

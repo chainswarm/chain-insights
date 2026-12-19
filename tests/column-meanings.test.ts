@@ -65,6 +65,29 @@ describe('the server\'s meanings', () => {
       { name: 'b', meaning: 'unknown', source: 'rows' },
     ])
   })
+
+  it('a server that explains only some columns: every row key it skipped stays a column, meaning unknown, source rows', () => {
+    const served = [
+      { name: 'a', meaning: 'address', source: 'server' },
+      { name: 'b', meaning: 'count', source: 'server' },
+    ]
+    const row = { a: '0x0000000000000000000000000000000000000001', b: 2, extra: 'x', last_seen_timestamp: 1760000000000 }
+    const single = replyOf('graph_query', { query: { results: [row], count: 1, columns: served } })
+    const batch = replyOf('graph_query_batch', { queries: [{ id: 'q', ok: true, results: [row], count: 1, columns: served }] })
+    const member = (batch.body.members as Array<Record<string, unknown>>)[0] as Record<string, unknown>
+    for (const body of [single.body, member]) {
+      expect(body.columns_source).toBe('server')
+      expect(body.columns).toEqual([
+        { name: 'a', meaning: 'address', source: 'server' },
+        { name: 'b', meaning: 'count', source: 'server' },
+        { name: 'extra', meaning: 'unknown', source: 'rows' },
+        { name: 'last_seen_timestamp', meaning: 'unknown', source: 'rows' },
+        { name: 'last_seen_timestamp_utc', meaning: 'time', source: 'cia' },
+      ])
+    }
+    expect(checkReply('graph_query', single)).toEqual({ ok: true })
+    expect(checkReply('graph_query_batch', batch)).toEqual({ ok: true })
+  })
 })
 
 describe('asking for them', () => {

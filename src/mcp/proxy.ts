@@ -1087,7 +1087,18 @@ function sanitizeStructuredValue(value: unknown): unknown {
 // The remote result _meta passes through, MCP Apps keys (ui, ui/resourceUri)
 // included. Only the old graph-report envelope (chainInsights.graph) is dropped.
 /** The `_meta` keys under the proxy's own prefix that only the proxy sets. */
-const PROXY_OWNED_META_KEYS: readonly string[] = [VIEW_URL_META_KEY]
+export const PROXY_OWNED_META_KEYS: readonly string[] = [VIEW_URL_META_KEY]
+/** The `structuredContent` keys only the proxy sets: the browser link of a drawn answer (withViewUrl). */
+export const PROXY_OWNED_STRUCTURED_KEYS: readonly string[] = ['view_url']
+/**
+ * The local tools whose answer is an upstream tool's answer, by the upstream
+ * tool's name. With every upstream tool the proxy serves under its own name,
+ * these are the tools whose answer leaves through fromUpstream.
+ */
+export const UPSTREAM_ANSWERED_TOOLS = {
+  meta_usage_status: 'usage_status',
+  meta_subscription_status: 'subscription_status',
+} as const
 
 function sanitizeRemoteMeta(metaValue: RemoteToolResult['_meta']): RemoteToolResult['_meta'] {
   if (!metaValue || typeof metaValue !== 'object' || Array.isArray(metaValue)) return undefined
@@ -1106,6 +1117,28 @@ function sanitizeRemoteMeta(metaValue: RemoteToolResult['_meta']): RemoteToolRes
   return Object.keys(meta).length > 0 ? (meta as RemoteToolResult['_meta']) : undefined
 }
 
+function withoutProxyOwnedKeys(structuredContent: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!structuredContent) return undefined
+  const kept = { ...structuredContent }
+  for (const key of PROXY_OWNED_STRUCTURED_KEYS) delete kept[key]
+  return kept
+}
+
+/**
+ * The one exit of an answer received from the upstream server: every key the
+ * proxy owns is dropped from its `_meta` and from its `structuredContent`, in
+ * every results mode and on an error. Only the proxy sets them afterwards
+ * (the browser link). Every place that returns or reads an upstream answer for
+ * the host goes through here.
+ */
+function fromUpstream(result: RemoteToolResult): RemoteToolResult {
+  return {
+    ...result,
+    structuredContent: isRecord(result.structuredContent) ? withoutProxyOwnedKeys(result.structuredContent) : undefined,
+    _meta: sanitizeRemoteMeta(result._meta),
+  }
+}
+
 // Raw graph arrays and app_data are stripped from the aml_* answers only, the
 // graph-report tools of the old viewer. Every other answer (graph_query,
 // graph_query_batch) keeps its structuredContent exactly as the hosted server
@@ -1114,13 +1147,14 @@ function stripsGraphPayload(toolName: string): boolean {
   return toolName.startsWith('aml_')
 }
 
-function normalizeRemoteToolResult(toolName: string, result: RemoteToolResult) {
+function normalizeRemoteToolResult(toolName: string, received: RemoteToolResult) {
+  const result = fromUpstream(received)
   const normalized = {
     content: result.content ?? [],
     structuredContent: stripsGraphPayload(toolName)
       ? sanitizeStructuredContentForGraphPayload(result.structuredContent)
       : result.structuredContent,
-    _meta: sanitizeRemoteMeta(result._meta),
+    _meta: result._meta,
     isError: result.isError,
   }
   // Every graph reply carries the two answer rules in its hint (src/mcp/answer-hint.ts)
@@ -2079,13 +2113,13 @@ export async function createProxy(): Promise<void> {
             isError: true,
           }
         }
-        if (!remoteToolNames.has('usage_status')) {
+        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.meta_usage_status)) {
           return jsonTextResult(primitiveBackendUsageStatus(graphMcpEndpoint))
         }
-        const result = (await remoteClient.callTool({
-          name: 'usage_status',
+        const result = fromUpstream((await remoteClient.callTool({
+          name: UPSTREAM_ANSWERED_TOOLS.meta_usage_status,
           arguments: {},
-        })) as RemoteToolResult
+        })) as RemoteToolResult)
         const structuredContent = isRecord(result.structuredContent)
           ? withFreeTierHint({ ...result.structuredContent, tool: 'meta_usage_status' })
           : undefined
@@ -2152,7 +2186,7 @@ export async function createProxy(): Promise<void> {
             )
           )
         }
-        if (!remoteToolNames.has('subscription_status')) {
+        if (!remoteToolNames.has(UPSTREAM_ANSWERED_TOOLS.meta_subscription_status)) {
           return jsonTextResult(
             unavailableSubscriptionStatus(
               graphMcpEndpoint,
@@ -2167,10 +2201,10 @@ export async function createProxy(): Promise<void> {
           remoteStatusTool,
           subscriptionStatusNeedsWallet(remoteStatusTool) ? await localSubscriptionWalletAddress() : null
         )
-        const result = (await remoteClient.callTool({
-          name: 'subscription_status',
+        const result = fromUpstream((await remoteClient.callTool({
+          name: UPSTREAM_ANSWERED_TOOLS.meta_subscription_status,
           arguments: statusArguments,
-        })) as RemoteToolResult
+        })) as RemoteToolResult)
         if (result.isError === true) {
           const firstText = Array.isArray(result.content)
             ? result.content.find(
@@ -2495,7 +2529,7 @@ export async function createProxy(): Promise<void> {
                 graphTool === 'graph_query_batch'
                   ? await withBusyMemberRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
                   : await withBusyRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
-              serverMeta = sanitizeRemoteMeta((answer as RemoteToolResult)._meta)
+              serverMeta = fromUpstream(answer as RemoteToolResult)._meta
               return answer
             },
           })

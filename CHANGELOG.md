@@ -24,6 +24,24 @@ All notable changes to Chain Insights are recorded here.
   browser link rides in the call result's `_meta` under
   `chain-insights/view_url`, never in the reply; a cursor read carries none.
 
+### Fixed
+
+- No answer the graph server sends can carry the proxy's own browser link.
+  The proxy drops `chain-insights/view_url` from the `_meta`, and `view_url`
+  from the reply, of every answer it passes on. This covers
+  `meta_usage_status`, `meta_subscription_status`, the graph reads and every
+  other server tool, in every `CIA_LOCAL_RESULTS` mode and on an error.
+- A `graph_query_batch` reply reports findings only when a member without an
+  error returned rows. One empty member and one timed-out member now ask for
+  a short answer, from the hint and from the plugin's answer check alike.
+- When the server explains only some columns, every other row key is still a
+  column: meaning `unknown`, `source: rows`.
+- The plugin's answer check reads a field name however it is written:
+  `Rules_Word` and `rules\_word` are `rules_word`. Outside the pointer that
+  starts an Evidence item, a field name of the turn's replies is sent back
+  for plain words. A part starts only at a heading line of the five parts: a
+  bold line such as `**Evidence notes**` inside Limits opens no part.
+
 ## [0.114.6] - 2026-12-18
 
 ### Added
