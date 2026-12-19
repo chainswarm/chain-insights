@@ -8,11 +8,18 @@ import { describe, expect, it } from 'vitest'
 import { MEANINGS, RESULT_SCHEMA } from '../src/mcp/result/core.js'
 import { VIEW_URL_META_KEY } from '../src/mcp/view-switch.js'
 
+/** The Chain Insights UI commit the shipped view is built from, and its size in bytes. */
+const VIEW_COMMIT = '49b1a87fffdf9c0062dfc0f81f1182189374a8b5'
+const VIEW_BYTES = 596_809
+
 const view = readFileSync(join(import.meta.dirname, '..', 'src', 'mcp', 'apps', 'claude-view.html'), 'utf8')
 
 describe('the shipped view file', () => {
-  it('names the commit it was built from on its first line', () => {
+  it('names the commit it was built from on its first line: the pinned one, at its pinned size', () => {
     expect(view.split('\n')[0]).toMatch(/^<!-- Chain Insights UI [0-9a-f]{40} \(npm run build:claude-view\);/)
+    // The view that takes a browser link only from its own view server. A refresh changes both pins.
+    expect(view.split('\n')[0]).toContain(`Chain Insights UI ${VIEW_COMMIT} `)
+    expect(Buffer.byteLength(view, 'utf8')).toBe(VIEW_BYTES)
   })
 
   it('reads chain-insights.result.v2 and the link key chain-insights/view_url', () => {
