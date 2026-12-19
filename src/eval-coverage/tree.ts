@@ -68,7 +68,7 @@ function servedTools(tree: string) {
       .filter(Boolean)
       .map(resolveName)
   }
-  const hidden = new Set(localSet('APP_ONLY_LOCAL_TOOL_NAMES'))
+  const hidden = new Set([...localSet('APP_ONLY_LOCAL_TOOL_NAMES'), ...notOfferedTools(tree)])
   const local = localSet('LOCAL_TOOL_NAMES').filter((name) => !hidden.has(name))
   const required = /const PUBLIC_MCP_TOOL_REQUIRED_ARGS[^=]*=\s*\{([^}]*)\}/.exec(visibility)
   if (!required) throw new Error('missing tool arguments')
@@ -88,6 +88,14 @@ function servedTools(tree: string) {
 function declaredOutputSchemas(tree: string): Set<string> {
   const proxy = read(join(tree, 'src/mcp/proxy.ts'))
   return new Set([...proxy.matchAll(/outputSchema:[^\n]*/g)].flatMap((match) => [...match[0].matchAll(/TOOL_RESULT_SCHEMAS\.(\w+)/g)].map((name) => name[1] ?? '')))
+}
+
+/** The tools the tree does not offer yet: NOT_OFFERED_TOOLS of core.ts. A tree without it has none. */
+function notOfferedTools(tree: string): string[] {
+  const file = join(tree, 'src/mcp/result/core.ts')
+  if (!existsSync(file)) return []
+  const list = /export const NOT_OFFERED_TOOLS = \[([^\]]*)\]/.exec(read(file))?.[1] ?? ''
+  return [...list.matchAll(/'(\w+)'/g)].map((match) => match[1] ?? '')
 }
 
 /** The tools that have a tool family: the keys of TOOL_FAMILY. A tree without the file has none. */

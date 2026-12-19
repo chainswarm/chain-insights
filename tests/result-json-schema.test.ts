@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { INVESTIGATION_TOOLS } from '../src/mcp/result/core.js'
+import { NOT_OFFERED_TOOLS, OFFERED_INVESTIGATION_TOOLS } from '../src/mcp/result/core.js'
 import { RESULT_SCHEMA_FILE, resultJsonSchema, resultJsonSchemaText } from '../src/mcp/result/json-schema.js'
 import { toolRuleTexts, toolRules } from '../src/mcp/result/tools.js'
 
@@ -18,11 +18,12 @@ describe('schemas/result.v2.json', () => {
     expect(committed).toBe(resultJsonSchemaText())
   })
 
-  it('holds one definition per tool and the core, each tool with its rules in their JSON Schema form', () => {
+  it('holds one definition per offered tool and the core, each tool with its rules in their JSON Schema form, and none for a tool not offered', () => {
     const doc = resultJsonSchema() as { $id: string; $defs: Record<string, { allOf?: unknown[]; additionalProperties: boolean }> }
     expect(doc.$id).toBe('chain-insights.result.v2')
-    expect(Object.keys(doc.$defs)).toEqual(expect.arrayContaining(['core', 'Page', 'ErrorDetail', ...INVESTIGATION_TOOLS]))
-    for (const tool of INVESTIGATION_TOOLS) {
+    expect(Object.keys(doc.$defs)).toEqual(expect.arrayContaining(['core', 'Page', 'ErrorDetail', ...OFFERED_INVESTIGATION_TOOLS]))
+    for (const tool of NOT_OFFERED_TOOLS) expect(doc.$defs[tool], tool).toBeUndefined()
+    for (const tool of OFFERED_INVESTIGATION_TOOLS) {
       expect(doc.$defs[tool]!.additionalProperties).toBe(false)
       // Every rule of the tool, each part of its native form, stands in allOf.
       expect(doc.$defs[tool]!.allOf).toEqual(toolRules(tool).flatMap((rule) => rule.native))

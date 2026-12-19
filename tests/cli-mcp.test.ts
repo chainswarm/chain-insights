@@ -1035,6 +1035,28 @@ describe('cia mcp call - a tool error is the server answering', () => {
     })
   })
 
+  it.each(['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'])(
+    '%s is not offered: the command answers as for an unknown tool and sends nothing to the endpoint',
+    async (tool) => {
+      mockClientCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'remote' }] })
+
+      const printed = await runCiaToTheEnd(
+        'mcp',
+        'call',
+        tool,
+        'network=robinhood',
+        'wallet=0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
+      )
+
+      expect(exitSpy).toHaveBeenCalledWith(1)
+      expect(printed).toBe(
+        `Unknown MCP tool "${tool}". Run \`cia mcp tools --refresh\` to list available tools.`
+      )
+      expect(mockClientConnect).not.toHaveBeenCalled()
+      expect(mockClientCallTool).not.toHaveBeenCalled()
+    }
+  )
+
   it('graph_expand stays refused at the terminal and points at graph_query', async () => {
     const printed = await runCiaToTheEnd(
       'mcp',

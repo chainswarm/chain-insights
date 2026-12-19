@@ -35,7 +35,14 @@
  */
 
 import * as z from 'zod'
-import { INVESTIGATION_TOOLS, TOOL_FAMILY, isInvestigationTool, type InvestigationTool } from './core.js'
+import {
+  INVESTIGATION_TOOLS,
+  NOT_OFFERED_TOOLS,
+  OFFERED_INVESTIGATION_TOOLS,
+  TOOL_FAMILY,
+  isInvestigationTool,
+  type InvestigationTool,
+} from './core.js'
 
 export const ANSWER_SCHEMA = 'chain-insights.answer.v1' as const
 export const ANSWER_SCHEMA_FILE = 'schemas/answer.v1.json'
@@ -49,8 +56,11 @@ export const ANSWER_SCOPE_PARTS = ['Summary', 'Verdict', 'Evidence', 'Limits', '
 /** The tools whose answer has a Verdict: the tool's own word, never one the model chose. */
 export const RISK_TOOLS = ['aml_address_risk', 'aml_token_risk', 'aml_transaction_risk'] as const satisfies readonly InvestigationTool[]
 
-/** The investigation tools that are not meta tools: an answer after one of them is checked. */
-export const CHECKED_TOOLS = INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] !== 'meta')
+/** The offered investigation tools that are not meta tools: an answer after one of them is checked. */
+export const CHECKED_TOOLS = OFFERED_INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] !== 'meta')
+
+/** A tool an answer may point at or send the user to: an offered one (NOT_OFFERED_TOOLS of core.ts). */
+const OfferedToolSchema = z.enum(INVESTIGATION_TOOLS).exclude([...NOT_OFFERED_TOOLS])
 
 /** The setting of the Evidence bound: 10 by default; a deployment may lower it, never raise it. */
 export const EVIDENCE_MAX_ENV = 'CIA_ANSWER_EVIDENCE_MAX'
@@ -77,7 +87,7 @@ export const KeptPointerSchema = z
 /** A pointer to a row of a reply that is not kept: the call and the row number in that reply. */
 export const CallPointerSchema = z
   .object({
-    tool: z.enum(INVESTIGATION_TOOLS),
+    tool: OfferedToolSchema,
     arguments: z.record(z.string(), z.unknown()),
     row: z.number().int().min(1).nullable(),
   })
@@ -93,7 +103,7 @@ export const EvidenceSchema = z
 
 export const NextActionSchema = z
   .object({
-    tool: z.enum(INVESTIGATION_TOOLS),
+    tool: OfferedToolSchema,
     arguments: z.record(z.string(), z.unknown()),
     why: z.string().min(1),
   })

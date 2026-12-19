@@ -1138,7 +1138,7 @@ words.
      `graph_query row 3` when nothing is kept;
    - a dedicated tool (a risk screen, a deposit check, a trade read): the
      tool and the field it read, `aml_exchange_deposit_check: body.word`, or the
-     tool and a row of its rows, `trade_smart_flow row 2`.
+     tool and a row of its rows, `trade_volume_origin row 2`.
    A sentence with no pointer is no Evidence item. Never copy a row, and
    never write a hash or a row key. A count or a sum over many rows is one item. Past the bound, one
    line, "and N more", with the resource or the call, never a cursor to page

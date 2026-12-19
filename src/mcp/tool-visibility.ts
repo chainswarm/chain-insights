@@ -1,4 +1,5 @@
 import { McpToolError, formatMcpToolError } from './print-result.js'
+import { NOT_OFFERED_TOOLS, isOfferedTool } from './result/core.js'
 
 export const HIDDEN_REMOTE_TOOL_NAMES = new Set([
   'topup',
@@ -20,6 +21,9 @@ export const HIDDEN_REMOTE_TOOL_NAMES = new Set([
   'help',
   ['money', '_flows_between_exchanges'].join(''),
   'address_connection_risk',
+  // Not offered yet (src/mcp/result/core.ts): never passed through, even when
+  // the graph endpoint lists them.
+  ...NOT_OFFERED_TOOLS,
 ])
 
 export const PUBLIC_MCP_TOOL_REQUIRED_ARGS: Record<string, string[]> = {
@@ -88,7 +92,14 @@ export function visibleRemoteTools<T extends { name: string; _meta?: Record<stri
   return tools.filter((tool) => !isHiddenRemoteToolName(tool.name) && !isAppOnlyTool(tool))
 }
 
+/** What `cia mcp call` prints for a tool that does not exist. */
+export function unknownMcpToolMessage(tool: string): string {
+  return `Unknown MCP tool "${tool}". Run \`cia mcp tools --refresh\` to list available tools.`
+}
+
 export function assertPublicMcpToolName(name: string): void {
+  // A tool not offered yet is answered as a tool that does not exist.
+  if (!isOfferedTool(name)) throw new Error(unknownMcpToolMessage(name))
   if (!isHiddenRemoteToolName(name)) return
   const replacement =
     name === 'network_capabilities'
@@ -113,7 +124,7 @@ export function formatMcpCallError(tool: string, err: unknown): string {
   if (err instanceof McpToolError && err.errorDetail) return formatMcpToolError(err)
   const message = err instanceof Error ? err.message : String(err)
   if (/\bunknown tool\b|\btool\b.*\bnot found\b/i.test(message)) {
-    return `Unknown MCP tool "${tool}". Run \`cia mcp tools --refresh\` to list available tools.`
+    return unknownMcpToolMessage(tool)
   }
   return message
 }

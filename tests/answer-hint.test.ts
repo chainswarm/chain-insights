@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { ANSWER_HINT, FLOW_GAP_HINT, withAnswerHint, withAnswerHintResult } from '../src/mcp/answer-hint.js'
 import { installToolLogging } from '../src/mcp/proxy.js'
 import { CHECKED_TOOLS, SHORT_ANSWER_SENTENCE, answerFormatSentence, pointerPattern, isCheckedTool, reportsFindings, verdictOf, withAnswerFormat } from '../src/mcp/result/answer.js'
-import { INVESTIGATION_TOOLS, type InvestigationTool } from '../src/mcp/result/core.js'
+import { OFFERED_INVESTIGATION_TOOLS, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { readPackagedSkillRules } from '../src/skill-refresh.js'
 import { fitRecording, rawRecordings } from './helpers/recorded-replies.js'
@@ -77,7 +77,8 @@ describe('the answer format in every reply\'s hint', () => {
     }
     console.log(`answer_hint=on replies=${fitted.length} full=${counts.full} short=${counts.short} none=${counts.none} wrong=${wrong.length}`)
     expect(fitted.length).toBeGreaterThan(70)
-    expect(counts.full).toBeGreaterThan(20)
+    // The recorded replies of the tools not offered yet ask for no format: they count as none.
+    expect(counts.full).toBeGreaterThan(15)
     expect(counts.short).toBeGreaterThan(5)
     expect(counts.none).toBeGreaterThan(10)
     expect(wrong).toEqual([])
@@ -150,7 +151,7 @@ describe('the answer format in every reply\'s hint', () => {
     const rules = readPackagedSkillRules(join(import.meta.dirname, '..', 'skills'))
     const families = ['graph_', 'aml_', 'trade_', 'dex_']
     for (const family of families) expect(rules).toContain(`\`${family}*\``)
-    const byFamily = INVESTIGATION_TOOLS.filter((tool) => families.some((family) => tool.startsWith(family)))
+    const byFamily = OFFERED_INVESTIGATION_TOOLS.filter((tool) => families.some((family) => tool.startsWith(family)))
     expect([...byFamily].sort()).toEqual([...CHECKED_TOOLS].sort())
   })
 

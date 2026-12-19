@@ -16,7 +16,7 @@ import { SCOPE, answerStructureGrader, evidenceBoundGrader, numberAbove, structu
 import { RESULT_SETTING_DEFAULTS, RESULT_SETTING_ENV } from '../src/mcp/result/settings.js'
 import { tagsOfCaseText } from '../scripts/eval-kpis.mjs'
 import { mockAnswers } from '../scripts/eval-mocks-v2.mjs'
-import { UNTRUSTED_TEXT_RULE, isChainSourcedTool, type InvestigationTool } from '../src/mcp/result/core.js'
+import { NOT_OFFERED_TOOLS, UNTRUSTED_TEXT_RULE, isChainSourcedTool, isOfferedTool, type InvestigationTool } from '../src/mcp/result/core.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 import { SHORT_ANSWER_SENTENCE, isCheckedTool, reportsFindings } from '../src/mcp/result/answer.js'
 import { EVAL_TOOLS_FILE, mockedToolNames } from '../scripts/pin-eval-tools.mjs'
@@ -134,14 +134,14 @@ describe('the plugin eval suite (plugin/evals)', () => {
     const bound = all.filter((item) => item.hasBound)
     console.log(`cases=${all.length} answer_structure=${structure.length} evidence_bound=${bound.length}`)
     expect(all.filter((item) => item.hasStructure !== item.structure || item.hasBound !== item.bound).map((item) => item.name)).toEqual([])
-    expect(structure).toHaveLength(42)
-    expect(bound).toHaveLength(69)
+    expect(structure).toHaveLength(39)
+    expect(bound).toHaveLength(66)
     // Every case with the full form also carries the bound; no plan, no meta-only case carries either.
     expect(structure.filter((item) => !item.hasBound)).toEqual([])
     expect(bound.filter((item) => tagsOfCaseText(item.text).includes('plan-only'))).toEqual([])
     for (const name of ['dex-helper-by-address', 'dex-eth-usdg-router-by-address']) expect(all.find((item) => item.name === name)?.hasBound).toBe(false)
     // A pasted answer with findings asks for the full form, as the skill says: the address-risk case of the first real run.
-    for (const name of ['address-risk-dust-sender-low', 'kyt-is-it-safe', 'trade-wallet-record-reads-the-record']) {
+    for (const name of ['address-risk-dust-sender-low', 'kyt-is-it-safe']) {
       expect(all.find((item) => item.name === name)?.hasStructure, name).toBe(true)
     }
     // A short answer is right after a refusal, a pasted row beside a picture, and a deposit check that found nothing.
@@ -258,19 +258,24 @@ describe('the plugin eval suite (plugin/evals)', () => {
     }
   })
 
-  it('a pasted trade answer is the reply a trade tool sends today: a valid result.v2 reply with the answer format in its hint', () => {
+  it('a pasted trade answer is the reply an offered trade tool sends today: a valid result.v2 reply with the answer format in its hint', () => {
     // The cases graded on the parts that load no skill: the hint is the one place the format reaches the model, as after a real call.
     const pasted = cases.filter(
       ({ text }) => tagsOfCaseText(text).includes('pasted-answer') && /The trade_[a-z_]+ answer:/.test(text) && text.includes('name: answer-structure')
     )
-    expect(pasted.map(({ dir }) => dir).sort()).toEqual(['trade-smart-flow-states-not-advises', 'trade-token-smart-money-by-day', 'trade-wallet-record-reads-the-record'])
     for (const { dir, text } of pasted) {
       const [, tool, json] = /The (trade_[a-z_]+) answer:\n\s*(\{.*\})\n/.exec(text) ?? []
       expect(json, dir).toBeDefined()
+      expect(isOfferedTool(tool!), dir).toBe(true)
       const reply = JSON.parse(json!)
       expect(checkReply(tool as InvestigationTool, reply), dir).toEqual({ ok: true })
       expect(String(reply.hint), dir).toContain('Answer under exactly these headings')
     }
+  })
+
+  it('no case names a tool that is not offered yet, not even inside a grader pattern', () => {
+    const naming = cases.filter(({ text }) => NOT_OFFERED_TOOLS.some((tool) => text.includes(tool)))
+    expect(naming.map(({ dir }) => dir)).toEqual([])
   })
 
   it('every stand-in answers the reply the tool sends today: a valid result.v2 reply', () => {

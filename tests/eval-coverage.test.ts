@@ -107,6 +107,18 @@ it('counts the tools with no declared output schema and the tools in no tool fam
   expect(coverage.tools_without_family).toEqual(['graph_query_batch'])
   expect(coverage.counts).toMatchObject({ tools_without_output_schema: 1, tools_without_family: 1 })
 })
+it('counts no tool of NOT_OFFERED_TOOLS as served, though LOCAL_TOOL_NAMES names it', async () => {
+  const { root, put } = smallTree()
+  const { readTree } = await import('../src/eval-coverage/tree.js')
+  put(
+    'src/mcp/proxy.ts',
+    `export const LOCAL_TOOL_NAMES = new Set(['meta_dex_lookup','meta_help','trade_wallet_record','view'])
+ export const APP_ONLY_LOCAL_TOOL_NAMES = new Set(['view'])`
+  )
+  put('src/mcp/result/core.ts', `export const NOT_OFFERED_TOOLS = [\n  'trade_wallet_record',\n] as const`)
+  const parts = await readTree(root)
+  expect([...parts.tools].sort()).toEqual(['graph_query', 'graph_query_batch', 'meta_dex_lookup', 'meta_help'])
+})
 it('separates skill gaps, proof gaps, account tools and two doors', async () => {
   const { root, put, caseFile } = smallTree()
   put(caseFile, { ...sample, graders: [...sample.graders, call('graph_query')] })

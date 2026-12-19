@@ -1,7 +1,7 @@
 /**
  * The published schema file of `chain-insights.result.v2`: JSON Schema
  * 2020-12, `$id` `chain-insights.result.v2`, one definition per tool under
- * `$defs`, one for the shared core keys, and one per shared part (`Page`,
+ * `$defs` (each offered tool: NOT_OFFERED_TOOLS of core.ts is left out), one for the shared core keys, and one per shared part (`Page`,
  * `ErrorDetail`, ...). It is made from the zod schemas
  * of this folder by scripts/write-schemas.mjs and ships as
  * schemas/result.v2.json in the npm package.
@@ -18,7 +18,7 @@
 import * as z from 'zod'
 import * as core from './core.js'
 import * as bodies from './bodies.js'
-import { INVESTIGATION_TOOLS, RESULT_SCHEMA, coreShape, type InvestigationTool } from './core.js'
+import { INVESTIGATION_TOOLS, OFFERED_INVESTIGATION_TOOLS, RESULT_SCHEMA, coreShape, type InvestigationTool } from './core.js'
 import { TOOL_RESULT_SCHEMAS, ifThen, toolRules, type JsonSchemaPart } from './tools.js'
 
 export const RESULT_SCHEMA_FILE = 'schemas/result.v2.json'
@@ -121,7 +121,8 @@ export function resultJsonSchema(): Json {
   const named = sharedSchemas()
   const coreSchema = z.object(coreShape).strict()
   const all = new Map<z.ZodType, string>([...named, [coreSchema, 'core']])
-  for (const tool of INVESTIGATION_TOOLS) all.set(TOOL_RESULT_SCHEMAS[tool], tool)
+  // One definition per offered tool: a tool of NOT_OFFERED_TOOLS (core.ts) is not published.
+  for (const tool of OFFERED_INVESTIGATION_TOOLS) all.set(TOOL_RESULT_SCHEMAS[tool], tool)
   const registry = z.registry<{ id: string }>()
   for (const [schema, id] of all) registry.add(schema, { id })
   const out = z.toJSONSchema(registry, {

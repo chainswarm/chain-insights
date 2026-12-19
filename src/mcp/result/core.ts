@@ -51,6 +51,32 @@ export const INVESTIGATION_TOOLS = [
 ] as const
 export type InvestigationTool = (typeof INVESTIGATION_TOOLS)[number]
 
+/**
+ * The tools cia does not offer yet: the one place that decides it. Their code
+ * and reply shape stay in the tree, but the proxy registers none of them,
+ * passes none through from the graph endpoint, and `cia mcp call` answers a
+ * call to one as to a tool that does not exist. Every published list of tools
+ * (the answer scope, the answer and result schema files, the eval graders)
+ * leaves them out. They wait for the server to serve the trading record.
+ */
+export const NOT_OFFERED_TOOLS = [
+  'trade_smart_flow',
+  'trade_token_smart_money',
+  'trade_wallet_record',
+] as const satisfies readonly InvestigationTool[]
+export type NotOfferedTool = (typeof NOT_OFFERED_TOOLS)[number]
+export type OfferedTool = Exclude<InvestigationTool, NotOfferedTool>
+
+/** False for a tool of NOT_OFFERED_TOOLS; true for every other name. */
+export function isOfferedTool(name: string): boolean {
+  return !(NOT_OFFERED_TOOLS as readonly string[]).includes(name)
+}
+
+/** The investigation tools cia offers: INVESTIGATION_TOOLS without NOT_OFFERED_TOOLS. */
+export const OFFERED_INVESTIGATION_TOOLS: readonly OfferedTool[] = INVESTIGATION_TOOLS.filter(
+  (tool): tool is OfferedTool => isOfferedTool(tool)
+)
+
 /** The family of each investigation tool, fixed: query 2, meta 8, judgement 5, trade 8. */
 export const TOOL_FAMILY = {
   graph_query: 'query',

@@ -30,12 +30,15 @@ All notable changes to Chain Insights are recorded here.
   native TAO. No endpoint offers it yet, and `cia subscription buy --help`
   no longer lists it. A subscription is bought with $CIA.
 - The README shows the new banner.
+- `trade_smart_flow`, `trade_token_smart_money` and `trade_wallet_record` are
+  no longer offered until the server serves the trading record they read.
+  The proxy does not list them and answers a call to one as to an unknown
+  tool, and so does `cia mcp call`. The README, the proxy guide, the
+  stability list, the answer scope and the published schema files leave
+  them out.
 
 ### Known gaps
 
-- No skill covers the trade tools yet. In the release evals an answer from
-  `trade_token_smart_money` or `trade_wallet_record` can miss the reply
-  parts, or read more into a record than it holds.
 - The token risk skill does not yet say that a token whose pools were not
   read has no pool finding.
 

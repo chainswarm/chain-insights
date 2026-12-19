@@ -36,6 +36,28 @@ describe('aml_address_risk is a local tool of the proxy, and address_risk stays 
   })
 })
 
+describe('the tools not offered yet are hidden everywhere a tool is listed or called', () => {
+  it.each(['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'])(
+    '%s: no remote listing passes it, and a call is refused as an unknown tool',
+    (name) => {
+      expect(isHiddenRemoteToolName(name)).toBe(true)
+      expect(visibleRemoteTools([{ name }, { name: 'graph_query' }]).map((tool) => tool.name)).toEqual([
+        'graph_query',
+      ])
+      expect(() => assertPublicMcpToolName(name)).toThrow(
+        `Unknown MCP tool "${name}". Run \`cia mcp tools --refresh\` to list available tools.`
+      )
+    }
+  )
+
+  it('keeps the two trade tools that are served', () => {
+    for (const name of ['trade_volume_origin', 'trade_subnet_activity']) {
+      expect(isHiddenRemoteToolName(name)).toBe(false)
+      expect(() => assertPublicMcpToolName(name)).not.toThrow()
+    }
+  })
+})
+
 describe('MCP CLI error guidance', () => {
   it('admits the session context fields for local validation', () => {
     expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['meta_session_context']).toEqual([
