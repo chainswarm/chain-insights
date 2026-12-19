@@ -14,16 +14,24 @@ node bin/cli.js --help
 
 ## Adding AML Tools
 
-Six AML tools live in the Chain Insights layer today, all local tools of the
-MCP proxy: `aml_evm_deployer_screen` returns facts about who is behind a token or
-a wallet, never a score, `aml_exchange_deposit_check` says whether an
-address is an exchange deposit and into which hot wallet it was swept, and
-`aml_address_risk` gives one address's risk word with every reason, the risk
-model's score and its risky partners, as facts with no verdict, and
-`aml_evm_token_risk` gives the same for a token or a pool, with its founder,
-factory, gas wallets and pools beside it, `aml_transaction_risk` gives every
-party of one mined transaction its word and names the party that raised the
-transaction's word, and `trade_evm_volume_origin` says who made a token's trading
+Seven AML tools live in the Chain Insights layer today, all local tools of
+the MCP proxy. Each returns facts, never a verdict:
+
+- `aml_address_risk`: one address's risk word with every reason, the risk
+  model's score and its risky partners.
+- `aml_transaction_risk`: every party of one mined transaction with its word,
+  and the party that raised the transaction's word.
+- `aml_exchange_deposit_check`: whether an address is an exchange deposit, and
+  into which hot wallet it was swept.
+- `aml_top_counterparties`: the biggest receivers or senders of one address
+  over a window.
+- `aml_bridge_top_wallets`: the wallets that used a bridge the most over a
+  window.
+- `aml_evm_token_risk`: the same as `aml_address_risk` for a token or a pool,
+  with its founder, factory, gas wallets and pools beside it.
+- `aml_evm_deployer_screen`: who is behind a token or a wallet, never a score.
+
+`trade_evm_volume_origin`, a trade tool, says who made a token's trading
 volume and who is net buying it, by wallet kind.
 
 When adding a tool, document:

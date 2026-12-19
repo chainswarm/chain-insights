@@ -2,8 +2,9 @@
 
 **Summary.** Chain Insights is pre-1.0. The surfaces listed here are the ones
 you can build on. Everything else may change without notice. When a guaranteed
-surface must change, we deprecate first, announce in the CHANGELOG, and keep
-the old behavior for at least one minor release when technically possible.
+surface must change, the CHANGELOG announces it. Before 1.0 a tool rename may
+land in one minor release with no alias (see "Tool renames before 1.0"). From
+1.0 the old behavior keeps working for at least one minor release.
 
 ## Guaranteed surfaces
 
@@ -46,11 +47,13 @@ The proxy exposes the following public MCP tools.
 - `account_wallet_topup`
 - `account_subscription_topup`
 
-`graph_expand` is the twentieth tool the proxy registers. The view calls it
+`graph_expand` is the twenty-sixth tool the proxy registers. The view calls it
 when you click in a picture; hosts keep it out of the model's tool list. It
 is not part of the public surface.
 
-Tool names are contract. Removing or renaming one is a deprecation event.
+Tool names are contract. Removing or renaming one is announced in the
+CHANGELOG. Before 1.0 a rename follows "Tool renames before 1.0" below; from
+1.0 it is a deprecation event.
 Tool _arguments_ may grow additively at any time; existing argument names and
 meanings are stable.
 
@@ -68,7 +71,21 @@ are contract. Unknown keys in config files are ignored, never errors.
 - Experimental or hidden flags, even if visible in `--help` output marked
   experimental.
 
+## Tool renames before 1.0
+
+Before 1.0 a tool may be renamed in one minor release with no alias:
+
+1. The old name stops working in that release. It is an unknown tool, and a
+   call to it answers with its new name ("renamed to `<new>`"), from the MCP
+   server and from `cia mcp call` alike.
+2. The CHANGELOG entry of that release carries the old to new table.
+
+0.115.0 renamed twelve tools this way, to the convention
+`<type>_<chain family>_<what>`.
+
 ## How deprecation works
+
+From 1.0, and before 1.0 for every surface but a tool rename:
 
 1. The CHANGELOG announces the deprecation in the release that introduces it.
 2. Where possible, the old behavior keeps working for at least one minor

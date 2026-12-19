@@ -130,6 +130,39 @@ describe('README and docs match the CLI and the proxy', () => {
     for (const t of inReadme) expect(HIDDEN_REMOTE_TOOL_NAMES.has(t), `${t} is hidden`).toBe(false)
   })
 
+  it('the README holds one table per tool type, in order, each tool once under its own type', () => {
+    const section = readme.split('### What You Can Do Today')[1]?.split('\n## ')[0] ?? ''
+    const types = ['Graph', 'Meta', 'AML', 'DEX', 'Trade', 'Account']
+    expect([...section.matchAll(/^#### (.+)$/gm)].map((m) => m[1])).toEqual(types)
+    const names: string[] = []
+    for (const [index, part] of section.split(/^#### .+$/m).slice(1).entries()) {
+      const inTable = [...part.matchAll(/^\| `([a-z_]+)`/gm)].map((m) => m[1] ?? '')
+      expect(inTable.length, types[index]).toBeGreaterThan(0)
+      for (const name of inTable) expect(name.split('_')[0], name).toBe(types[index]!.toLowerCase())
+      names.push(...inTable)
+    }
+    expect(new Set(names).size).toBe(names.length)
+    expect(names.sort()).toEqual(servedTools)
+  })
+
+  it('every spelled-out count of the public tools equals the code', () => {
+    // Counts from 20 to 39, the range the surface sits in; outside it the test says so.
+    const units = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+    const nth = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth']
+    const tens = { 2: ['twenty', 'twentieth'], 3: ['thirty', 'thirtieth'] } as Record<number, [string, string]>
+    const spell = (n: number, ordinal: boolean) => {
+      const [word, wordth] = tens[Math.floor(n / 10)] ?? ['', '']
+      expect(word, `a count of ${n} is outside 20 to 39`).not.toBe('')
+      if (n % 10 === 0) return ordinal ? wordth : word
+      return `${word}-${(ordinal ? nth : units)[n % 10]}`
+    }
+    const count = servedTools.length
+    expect(doc('docs/acceptance/mcp.md')).toContain(`Returns the ${spell(count, false)} public tool names`)
+    expect(doc('docs/stability.md')).toContain(`\`graph_expand\` is the ${spell(count + 1, true)} tool the proxy registers`)
+    const listed = /Returns the [a-z-]+ public tool names \(([^)]*)\)/.exec(doc('docs/acceptance/mcp.md'))?.[1] ?? ''
+    expect(listed.split(', ').sort()).toEqual(servedTools)
+  })
+
   it('docs/stability.md promises exactly the public tool surface', () => {
     expect(bulletNames(doc('docs/stability.md'), '### MCP tool names')).toEqual(servedTools)
   })

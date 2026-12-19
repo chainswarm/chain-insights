@@ -2144,6 +2144,73 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
   }
 
+  it('an old tool name over tools/call answers with its new name and never reaches the server', async () => {
+    const { RENAMED_TOOLS } = await import('../src/mcp/tool-names.js')
+    const { unknownMcpToolMessage } = await import('../src/mcp/tool-visibility.js')
+    const renamed = Object.entries(RENAMED_TOOLS)
+    expect(renamed.length).toBeGreaterThan(0)
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    // The graph endpoint lists every old name too: none of them may pass through.
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+      ...renamed.map(([old]) => ({ name: old, description: old })),
+    ])
+    const callTool = vi.fn()
+    const remote = remoteDouble(callTool)
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    vi.mocked(Client).mockImplementationOnce(function () {
+      return remote.client
+    } as never)
+    const actual = await vi.importActual<typeof import('@modelcontextprotocol/sdk/server/mcp.js')>(
+      '@modelcontextprotocol/sdk/server/mcp.js'
+    )
+    let real: InstanceType<typeof actual.McpServer> | undefined
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    vi.mocked(McpServer).mockImplementationOnce(function (
+      ...args: ConstructorParameters<typeof actual.McpServer>
+    ) {
+      real = new actual.McpServer(...args)
+      real.connect = vi.fn().mockResolvedValue(undefined)
+      return real
+    } as never)
+
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    await createProxy()
+
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+    const { Client: RealClient } = await vi.importActual<typeof import('@modelcontextprotocol/sdk/client/index.js')>(
+      '@modelcontextprotocol/sdk/client/index.js'
+    )
+    const [hostSide, proxySide] = InMemoryTransport.createLinkedPair()
+    await real!.server.connect(proxySide)
+    const host = new RealClient({ name: 'host', version: '1' })
+    await host.connect(hostSide)
+
+    const listed = (await host.listTools()).tools.map((tool) => tool.name)
+    for (const [old, now] of renamed) {
+      expect(listed, old).not.toContain(old)
+      expect(listed, now).toContain(now)
+      const answer = (await host.callTool({ name: old, arguments: {} })) as {
+        isError?: boolean
+        content: Array<{ type: string; text?: string }>
+      }
+      expect(answer.isError, old).toBe(true)
+      expect(answer.content).toEqual([{ type: 'text', text: unknownMcpToolMessage(old) }])
+      expect(answer.content[0]?.text).toContain(`renamed to \`${now}\``)
+    }
+    const never = (await host.callTool({ name: 'no_such_tool', arguments: {} })) as {
+      isError?: boolean
+      content: Array<{ type: string; text?: string }>
+    }
+    expect(never.isError).toBe(true)
+    expect(never.content).toEqual([{ type: 'text', text: unknownMcpToolMessage('no_such_tool') }])
+    expect(never.content[0]?.text).not.toContain('renamed')
+    const sent = callTool.mock.calls.map(([request]) => (request as { name?: string }).name)
+    for (const [old] of renamed) expect(sent, old).not.toContain(old)
+    await host.close()
+  })
+
   it('serves the views itself: tools/list and resources/read on the wire match the design, with no remote resource call', async () => {
     // The view as it will draw result.v2 (src/mcp/view-switch.ts on).
     viewSwitch.on = true
@@ -2602,7 +2669,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const unknown = JSON.stringify(
       await request(3, 'tools/call', { name: 'no_such_tool', arguments: { network: 'robinhood' } })
     )
-    expect(unknown).toMatch(/no_such_tool not found/)
+    // The same words as `cia mcp call` (unknownMcpToolMessage), never the SDK's own.
+    expect(unknown).toContain('Unknown MCP tool \\"no_such_tool\\". Run `cia mcp tools --refresh` to list available tools.')
     let id = 4
     for (const name of NOT_OFFERED_TOOLS) {
       const answer = JSON.stringify(

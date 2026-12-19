@@ -103,6 +103,37 @@ export function unknownMcpToolMessage(tool: string): string {
   return `Unknown MCP tool "${tool}". Run \`cia mcp tools --refresh\` to list available tools.`
 }
 
+type CallHandler = (request: { params?: { name?: unknown } }, extra: unknown) => Promise<unknown>
+type ToolCallReply = { isError?: boolean; content?: Array<{ type?: string; text?: unknown }> }
+
+/** True for the words the MCP SDK answers a call to a tool it does not hold with. */
+function isSdkUnknownToolText(name: string, text: string): boolean {
+  const words = `Tool ${name} not found`
+  return text === words || text === `MCP error -32602: ${words}`
+}
+
+/**
+ * Makes the server's `tools/call` answer an unknown tool as `cia mcp call`
+ * does: an old name of a renamed tool names its new one
+ * (unknownMcpToolMessage). The tool list stays as it is: no old name is listed
+ * or served. Call it once, after every tool is registered. The SDK keeps its
+ * request handlers in a private map; without that map the SDK's own words
+ * stay (tests/mcp-proxy.test.ts pins the message).
+ */
+export function answerUnknownToolsByName(server: { server: object }): void {
+  const handlers = (server.server as { _requestHandlers?: Map<string, CallHandler> })._requestHandlers
+  const original = handlers?.get('tools/call')
+  if (!handlers || !original) return
+  handlers.set('tools/call', async (request, extra) => {
+    const reply = (await original(request, extra)) as ToolCallReply
+    const name = request.params?.name
+    const text = reply?.content?.length === 1 ? reply.content[0]?.text : undefined
+    if (reply?.isError !== true || typeof name !== 'string' || typeof text !== 'string') return reply
+    if (!isSdkUnknownToolText(name, text)) return reply
+    return { content: [{ type: 'text', text: unknownMcpToolMessage(name) }], isError: true }
+  })
+}
+
 export function assertPublicMcpToolName(name: string): void {
   // A tool not offered yet, or an old name of a renamed tool, is answered as a
   // tool that does not exist.

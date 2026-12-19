@@ -13,7 +13,10 @@ All notable changes to Chain Insights are recorded here.
   `meta`, `aml`, `dex`, `trade`, `account`), and the family word (`evm` or
   `bittensor`) is there only when the thing exists on one family only. Twelve
   tools are renamed. An old name is an unknown tool, with no alias: a call to
-  one is refused, and the error names the new name.
+  one is refused, and the error names the new name. The MCP server and
+  `cia mcp call` answer every unknown tool with the same words.
+  Before 1.0 a rename lands in one minor release with no alias; from 1.0 the
+  old name keeps working for one minor release ([docs/stability.md](docs/stability.md)).
 
   | Old name                   | New name                          |
   | -------------------------- | --------------------------------- |

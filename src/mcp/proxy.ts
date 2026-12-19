@@ -27,6 +27,7 @@ import {
   HIDDEN_REMOTE_TOOL_NAMES,
   PUBLIC_MCP_TOOL_ALLOWED_ARGS,
   PUBLIC_MCP_TOOL_REQUIRED_ARGS,
+  answerUnknownToolsByName,
   isAppOnlyTool,
 } from './tool-visibility.js'
 import { PaymentRequiredError } from './client.js'
@@ -2672,6 +2673,9 @@ export async function createProxy(): Promise<void> {
 
   // The kept results, on the host's own session (cia://result/{id}, cia://result/{id}/raw).
   if (resultStore !== null) registerResultResources(server, resultStore)
+
+  // An unknown tool, an old name included, is answered as `cia mcp call` answers it.
+  answerUnknownToolsByName(server)
 
   // Connect to stdio transport — after this line, stdout belongs to MCP
   const transport = new StdioServerTransport()
