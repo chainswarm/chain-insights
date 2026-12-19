@@ -253,6 +253,8 @@ export const NotReadSchema = z
     code,
     reason: z.string().min(1),
     address: z.string().optional(),
+    /** How many blocks the refused family was behind the head, when the server's refusal said so. */
+    blocks_behind: z.number().int().min(0).optional(),
   })
   .strict()
 export type NotRead = z.infer<typeof NotReadSchema>

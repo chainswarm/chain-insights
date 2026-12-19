@@ -357,6 +357,7 @@ export const TOP_COUNTERPARTIES_PLACES = {
   counterparties: 'body',
   candidates_read: 'body',
   complete: 'core',
+  not_read: 'not_read',
   hint: 'core',
 } as const satisfies Placements<AmlTopCounterpartiesResult>
 
@@ -372,7 +373,7 @@ const topCounterparties: ToolBuilder = {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: null,
         through_block: null,
-        not_read: [],
+        not_read: notReadOf(ctx, raw.not_read),
         page: pageOf(rows.length, null, raw.complete === false),
         hint: text(raw.hint),
         body: {

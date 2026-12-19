@@ -16,6 +16,7 @@
  * adds a note. It never fails the tool.
  */
 
+import { withColumnsMeta } from './columns-meta.js'
 import { findNetworkCapability, mirrorGraphNetworkCapabilities } from './capabilities.js'
 import type { NetworkCapability } from './capabilities.js'
 import {
@@ -354,10 +355,10 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     await pace()
     let answer: GraphQueryAnswer
     try {
-      answer = (await client.callTool({
+      answer = (await client.callTool(withColumnsMeta({
         name: 'graph_query',
         arguments: { network, query },
-      })) as GraphQueryAnswer
+      }))) as GraphQueryAnswer
     } catch (err) {
       return fail(label, err instanceof Error ? err.message : String(err), haltOfError(err))
     }

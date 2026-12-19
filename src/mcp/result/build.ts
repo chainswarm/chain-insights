@@ -267,8 +267,22 @@ export function notReadOf(ctx: BuildContext, raw: unknown): Json[] {
       throw new BuildRefused(`not_read.${index}`, 'a part not read with no part, code or reason')
     }
     const at = text(address) ?? text(pool)
-    return { part, code, reason, ...(at === null ? {} : { address: at }) }
+    const behind = blocksBehind(code, reason)
+    return { part, code, reason, ...(at === null ? {} : { address: at }), ...(behind === null ? {} : { blocks_behind: behind }) }
   })
+}
+
+/**
+ * The blocks a refused family was behind, read from the server's own words
+ * ("the dex family is 9975422 blocks behind the head"), or null when the
+ * refusal is no family_behind or names no number.
+ */
+export function blocksBehind(code: string, reason: string): number | null {
+  if (code !== 'family_behind') return null
+  const match = /\b(\d[\d,]*)\s+blocks?\s+behind\b/.exec(reason)
+  if (!match) return null
+  const value = Number(match[1]!.replace(/,/g, ''))
+  return Number.isSafeInteger(value) ? value : null
 }
 
 // ---------------------------------------------------------------------------

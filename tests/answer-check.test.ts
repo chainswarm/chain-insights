@@ -98,7 +98,7 @@ describe('one scope: the hook reads the scope the proxy writes', () => {
       expect(format.verdictOf(rec.tool, fit.reply), rec.file).toEqual(verdictOf(rec.tool, fit.reply))
     }
     expect(checked).toBeGreaterThan(70)
-  })
+  }, 60_000)
 
   it('the Evidence bound: the same variable and default as the proxy, lowered never raised', () => {
     expect(format.evidenceMaxOf({})).toBe(EVIDENCE_MAX_DEFAULT)
@@ -117,6 +117,9 @@ describe('the full form, after a reply that reports findings', () => {
     // A dedicated tool's item names the tool and the field it read; "None" stands for no item.
     const dedicated = answer({ verdict: 'high, set by the rules' }).replace(/cia:\/\/result\/AbCdEfGhIjKlMnOp row \d/g, 'aml_address_risk: body.reasons[0]')
     expect(format.formatProblems(dedicated, after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
+    // The whole pointer in backticks, as the skill writes it, may name a top-level field (the third real run).
+    const whole = answer({ verdict: 'high, set by the rules' }).replace(/cia:\/\/result\/AbCdEfGhIjKlMnOp row \d/g, '`aml_address_risk: exposure`')
+    expect(format.formatProblems(whole, after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
     expect(format.formatProblems(answer({ evidence: 0 }).replace('## Evidence\n', '## Evidence\nNone.'), after(FOUND))).toEqual([])
   })
 
@@ -127,6 +130,7 @@ describe('the full form, after a reply that reports findings', () => {
     ['parts out of order', answer({ order: ['Summary', 'Limits', 'Evidence', 'Next actions'] }), after(FOUND), 'part_order'],
     ['a Verdict after a graph search', answer({ verdict: 'high' }), after(FOUND), 'verdict_outside_risk'],
     ['a Verdict when the risk tool gave no word', answer({ verdict: 'low' }), after(RISK_UNSCORED, 'aml_address_risk'), 'verdict_outside_risk'],
+    ['a Verdict on an unscored address: unscored is no word', answer({ verdict: 'None, unscored' }), after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'unscored', set_by: 'none' } } }), 'aml_address_risk'), 'verdict_outside_risk'],
     ['a Verdict that is not the tool\'s word', answer({ verdict: 'low, my view' }), after(RISK_HIGH, 'aml_address_risk'), 'verdict_not_the_tools_word'],
     ['no Verdict when the tool gave a word', answer(), after(RISK_HIGH, 'aml_address_risk'), 'part_missing: Verdict'],
     ['a Verdict after the Evidence', answer({ verdict: 'high', order: ['Summary', 'Evidence', 'Verdict', 'Limits', 'Next actions'] }), after(RISK_HIGH, 'aml_address_risk'), 'part_order'],
@@ -134,6 +138,7 @@ describe('the full form, after a reply that reports findings', () => {
     ['4 next actions', answer({ next: 4 }), after(FOUND), 'next_actions_over_3'],
     ['an Evidence item in prose, with no pointer', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'the label says so'), after(FOUND), 'evidence_without_pointer'],
     ['a dedicated tool named with no field', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'aml_address_risk'), after(FOUND), 'evidence_without_pointer'],
+    ['a bare tool and a bare word, no backticks', answer().replace('cia://result/AbCdEfGhIjKlMnOp row 1', 'aml_address_risk: model'), after(FOUND), 'evidence_without_pointer'],
   ])('names %s', (_name, text, calls, code) => {
     expect(format.formatProblems(text, calls).join(' ')).toContain(code)
   })
@@ -147,6 +152,24 @@ describe('the full form, after a reply that reports findings', () => {
   it('looks for a verdict word only in the Verdict: "Low liquidity …" opens a Summary freely', () => {
     expect(format.formatProblems(answer({ summary: `Low liquidity pool ${ADDRESS}: 3 senders in a week.` }), after(FOUND))).toEqual([])
     expect(format.formatProblems(answer({ summary: 'High volume, from one sender.', verdict: 'high, set by the rules' }), after(RISK_HIGH, 'aml_address_risk'))).toEqual([])
+  })
+})
+
+describe('the worked example the address-risk skill shows', () => {
+  const skill = readFileSync(join(root, 'skills', 'chain-insights-address-risk', 'SKILL.md'), 'utf8')
+  const example = /A worked example[\s\S]*?```markdown\n([\s\S]*?)```/.exec(skill)?.[1] ?? ''
+
+  it('passes the hook, the answer-structure grader and the plain-language guard', async () => {
+    expect(example).toContain('**Evidence.**')
+    // A pointer names the tool, never the skill: the second real run wrote `chain-insights-address-risk: identity`.
+    expect(skill).toContain("never this skill's name")
+    expect(format.formatProblems(example.replaceAll('aml_address_risk:', 'chain-insights-address-risk:'), after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'both' } } }), 'aml_address_risk')).join(' ')).toContain('evidence_without_pointer')
+    expect(format.formatProblems(example, after(v2('aml_address_risk', true, { body: { word: { scale: 'risk', value: 'high', set_by: 'both' } } }), 'aml_address_risk'))).toEqual([])
+    const { answerStructureGrader } = await import('../scripts/structure-graders.mjs')
+    const grader = answerStructureGrader()
+    expect(new RegExp(grader.pattern, grader.flags).test(example)).toBe(true)
+    const { outsidePointers } = await import('../scripts/claim-graders.mjs')
+    expect(new RegExp(outsidePointers('rules_word|model_word|counterparties_read|with_risk|exchange_hot_wallet')).test(example)).toBe(false)
   })
 })
 

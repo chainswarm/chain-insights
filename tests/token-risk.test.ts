@@ -481,10 +481,26 @@ describe('aml_token_risk: a token', () => {
     expect(structured.pools).toEqual([])
     const reason = 'family_behind: the dex family is 400000 blocks behind'
     expect(structured.not_read).toEqual([
-      { part: 'pool_parties', code: 'family_behind', reason },
-      { part: 'pools', code: 'family_behind', reason },
+      { part: 'pool_parties', code: 'family_behind', reason, blocks_behind: 400_000 },
+      { part: 'pools', code: 'family_behind', reason, blocks_behind: 400_000 },
     ])
     expect(structured.founder?.address).toBe(FOUNDER)
+  })
+
+  it('a pool search the server refuses for a family behind: the v2 reply names it with the blocks behind, pools_found stays null, the hint never says no pools', async () => {
+    const refusal = 'Query execution failed: family_behind: the dex family is 9975422 blocks behind the head, above the search limit 100000. Admitted families: interactions, smart_accounts.'
+    const graph = fakeGraph(
+      tokenAnswers({
+        providers_added: { id: 'providers_added', ok: false, error: refusal },
+        providers_removed: { id: 'providers_removed', ok: false, error: refusal },
+        first_adders: { id: 'first_adders', ok: false, error: refusal },
+      })
+    )
+    const { reply } = readV2(await handleAmlTokenRisk({ network: 'robinhood', address: TOKEN }, deps(graph)))
+    const pools = (reply.not_read as Array<Record<string, unknown>>).filter((entry) => entry.part === 'pools')
+    expect(pools).toEqual([{ part: 'pools', code: 'family_behind', reason: refusal, blocks_behind: 9_975_422 }])
+    expect(((reply.body as { detail: Record<string, unknown> }).detail).pools_found).toBeNull()
+    expect(String(reply.hint)).not.toMatch(/no pools?\b/i)
   })
 
   it('names every other part that did not answer, and a batch that failed whole', async () => {

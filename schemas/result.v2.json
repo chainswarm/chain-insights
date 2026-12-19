@@ -380,6 +380,11 @@
         "address": {
           "type": "string"
         },
+        "blocks_behind": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "code": {
           "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"

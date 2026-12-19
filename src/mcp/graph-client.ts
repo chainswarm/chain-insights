@@ -1,3 +1,5 @@
+import { withColumnsMeta } from './columns-meta.js'
+
 export type ToolCaller = {
   callTool(input: { name: string; arguments: Record<string, unknown> }): Promise<unknown>
 }
@@ -87,10 +89,10 @@ export async function callGraphQueryBatch(
     args['per_query_timeout_seconds'] = input.perQueryTimeoutSeconds
   }
 
-  const response = await input.client.callTool({
+  const response = await input.client.callTool(withColumnsMeta({
     name: 'graph_query_batch',
     arguments: args,
-  })
+  }))
 
   return normalizeChainInsightsResult(response)
 }

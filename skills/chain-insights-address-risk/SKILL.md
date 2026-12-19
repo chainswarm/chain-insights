@@ -23,7 +23,12 @@ hold even when it cannot load:
 
 For a successful lookup, give a short answer in the parts of `answer.v1`
 (the full rule: "Answer format (answer.v1)" in `chain-insights-cypher`). Use
-plain language. Show raw JSON only if the user requests it.
+exactly these five headings, in this order, and no other heading: an
+explanation (why the word is medium, what the twin means) goes inside the
+Summary or the Evidence. Use plain language: a field name or a code
+(`rules_word`, `counterparties_read`, `exchange_hot_wallet`) never stands in
+a sentence; say it in words, and name the field only in the pointer that
+ends an Evidence item. Show raw JSON only if the user requests it.
 
 1. **Summary.** Name the network and full address. Give the service and
    wallet role when known. Never open with the risk word.
@@ -32,7 +37,10 @@ plain language. Show raw JSON only if the user requests it.
    remains unknown.
 3. **Evidence.** Explain what labels establish and what the model
    predicts separately. Cite the sources the result supplies. End each item
-   with the field it stands on, `aml_address_risk: body.reasons[0]`. If the
+   with its pointer in backticks: the tool, in lower case, and the path of
+   the field it stands on in the answer you read,
+   `aml_address_risk: risk.reasons[0]`. The tool is `aml_address_risk` also
+   when you read a pasted result or an excerpt; never this skill's name. If the
    rules found no risk and the model gave no score, say both. When
    available, give the number of counterparties checked and how many were
    flagged. Limit the conclusion to that sample.
@@ -40,6 +48,28 @@ plain language. Show raw JSON only if the user requests it.
    skipped or incomplete, explain the gap. Never turn missing data into a
    zero.
 5. **Next actions.** A next check when it would answer the user's question.
+
+A worked example, for an address the rules mark as an impersonator and the
+model also reads high:
+
+```markdown
+**Summary.** On Robinhood Chain, 0x9e2d4c6b8a0f1e3d5c7b9a2f4e6d8c0b1a3f5e7d
+is marked as an impersonator: it copies the first and last characters of
+real addresses to catch mistaken payments.
+
+**Verdict.** High, set by both the rules and the model.
+
+**Evidence.**
+- The label is impersonation, with proven standing. `aml_address_risk: risk.reasons[0]`
+- The model reads it high on its own. That is a prediction that agrees with the label. `aml_address_risk: model.level`
+- Of 20 counterparties read, 2 are flagged. This covers that sample only. `aml_address_risk: exposure.with_risk`
+
+**Limits.**
+- The address has more links than the 20 read, so the sample may miss others.
+
+**Next actions.**
+- `aml_top_counterparties` on the address, to see who paid it.
+```
 
 If the lookup failed or the address was not found, lead with that
 outcome. Do not assign a risk word from missing results.
@@ -111,7 +141,9 @@ Two questions stay apart. How sure are we: the reason's `standing`, and its
   from 0 to 1. The reason's level is the `shown_level` after that loss.
 - When `uncertain_points` is above 0, say so in plain words: "reached
   through one point the trace could not see through, so it is shown
-  medium". Say the label's own level beside it.
+  medium". Say the label's own level beside it. Then the link to the label
+  is less certain in every part of the answer, the Limits included: never
+  call the address a known or proven thief or mule.
 - `labels` in the answer lists each malicious label once: its kind, its own
   `level` before any loss, and its `trail` when it has one.
 - An address with several labels takes the highest level among them.

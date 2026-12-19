@@ -286,6 +286,19 @@ describe('aml_top_counterparties: the call', () => {
     expect(out.hint).not.toContain('send the same call again')
   })
 
+  it('names a refused day read in not_read with the server code and the blocks behind; the link stays at_most', async () => {
+    const { deps } = harness([row(9, '5000', BEFORE_WINDOW)])
+    deps.graphQueryBatch = async (batch) => ({
+      structuredContent: { facts: { queries: batch.queries.map(({ id }) => ({ id, ok: false, error: 'family_behind: the money family is 2400000 blocks behind the head, above the search limit 100000.' })) } },
+      isError: false,
+    })
+    const out = await call(deps)
+    expect(out.body.rows).toEqual([expect.objectContaining({ address: addr(9), basis: 'at_most' })])
+    expect(out.reply.not_read).toEqual([
+      { part: 'day_reads', code: 'family_behind', reason: 'family_behind: the money family is 2400000 blocks behind the head, above the search limit 100000.', address: addr(9), blocks_behind: 2_400_000 },
+    ])
+  })
+
   it('leaves a link at_most when its day read fails', async () => {
     const { deps } = harness([row(9, '5000', BEFORE_WINDOW)])
     deps.graphQueryBatch = async () => {

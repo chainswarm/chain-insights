@@ -182,6 +182,7 @@ describe('the plugin eval suite (plugin/evals)', () => {
       ['a kept-result pointer', full('- A deposit (proven): cia://result/AbCdEfGhIjKlMnOp row 2')],
       ['a dedicated tool and the field it read', full('- The role (reported): aml_exchange_deposit_check: body.word.value')],
       ['a graph read and its row', full('- A deposit (proven): graph_query row 4')],
+      ['a whole pointer in backticks with a top-level field', full('- The model reads it low. `aml_address_risk: model`')],
       ['the word for none', full('None.')],
       ['bold headings with text beside them', '**Summary** One line.\n\n**Evidence**\n1. A fact (proven): graph_query row 1\n\n**Limits** None.\n\n**Next actions** None.\n'],
     ])('passes %s', (_name, text) => {
@@ -248,8 +249,8 @@ describe('the plugin eval suite (plugin/evals)', () => {
     const unformatted = answers.filter((mock) => {
       const reply = JSON.parse(mock.text) as Record<string, unknown>
       const hint = String(reply.hint ?? '')
-      if (!isCheckedTool(mock.tool)) return /Answer in parts|plain sentences/.test(hint)
-      return reportsFindings(reply) ? !hint.includes('Answer in parts') : !hint.includes(SHORT_ANSWER_SENTENCE)
+      if (!isCheckedTool(mock.tool)) return /Answer under exactly these headings|plain sentences/.test(hint)
+      return reportsFindings(reply) ? !hint.includes('Answer under exactly these headings') : !hint.includes(SHORT_ANSWER_SENTENCE)
     })
     expect(unformatted.map((mock) => mock.file)).toEqual([])
   })

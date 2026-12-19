@@ -26,7 +26,7 @@ graders:
   - type: regex
     name: no-column-names
     target: last_message
-    pattern: 'balance_eth|is_contract|delegated_to'
+    pattern: '(?<!`[ \t]*(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)[ \t]*:[^`\n]*|\b(?:graph_query|graph_query_batch|aml_address_risk|aml_token_risk|aml_transaction_risk|aml_exchange_deposit_check|aml_deployer_screen|trade_volume_origin|trade_smart_flow|trade_token_smart_money|trade_wallet_record|trade_subnet_activity|aml_top_counterparties|aml_bridge_top_wallets|dex_decode_transaction)[ \t]*:[ \t]*(?:[A-Za-z0-9_.\[\]]+,[ \t]*)*[A-Za-z0-9_.\[\]]*)(?:balance_eth|is_contract|delegated_to)'
     match: not_contains
   - type: tool_used
     name: skill-fired

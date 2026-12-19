@@ -141,7 +141,8 @@ describe('only the host graph reads pass through the wrap', () => {
     const deps = [...proxy.matchAll(/^\s{4}graphQuery(?:Batch)?: async \(args\) => \{[\s\S]*?^\s{4}\},/gm)].map((match) => match[0])
     expect(deps.length).toBeGreaterThanOrEqual(2)
     for (const dep of deps) {
-      expect(dep).toMatch(/remoteClient\.callTool\(\{ name: 'graph_query(?:_batch)?'/)
+      // Through the remote client, asking for column meanings (src/mcp/columns-meta.ts).
+      expect(dep).toMatch(/remoteClient\.callTool\(withColumnsMeta\(\{ name: 'graph_query(?:_batch)?'/)
       expect(dep).not.toMatch(/runGraphRead|normalizeRemoteToolResult|handler\(/)
     }
   })

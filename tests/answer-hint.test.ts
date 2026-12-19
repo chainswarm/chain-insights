@@ -68,7 +68,7 @@ describe('the answer format in every reply\'s hint', () => {
       const short = hint.includes(SHORT_ANSWER_SENTENCE)
       const kind = !isCheckedTool(tool) || reply.error_detail !== null ? 'none' : reportsFindings(reply) ? 'full' : 'short'
       counts[kind] += 1
-      const ok = kind === 'full' ? full && !short : kind === 'short' ? short && !full : !full && !short && !/Answer in parts/.test(hint)
+      const ok = kind === 'full' ? full && !short : kind === 'short' ? short && !full : !full && !short && !/Answer under exactly these headings/.test(hint)
       if (!ok) wrong.push(`${file}: ${kind}`)
       // A Verdict is asked for only when a risk tool gave a word.
       if (hint.includes('Verdict') !== (verdictOf(tool, reply) !== null && kind === 'full')) wrong.push(`${file}: verdict`)
@@ -113,10 +113,12 @@ describe('the answer format in every reply\'s hint', () => {
     expect(sentence).toContain('at most 4 items')
     expect(sentence).toContain('Verdict (the tool\'s word "high", set by rules)')
     // A dedicated tool's item names the tool and the field it read; a graph read's, the result and its row.
-    expect(sentence).toContain('"aml_address_risk: body.reasons[0]"')
-    expect(answerFormatSentence(null, 10, 'graph_query')).toContain('"cia://result/<id> row 3" from page.resource')
+    expect(sentence).toContain('`aml_address_risk: body.reasons[0]`')
+    expect(answerFormatSentence(null, 10, 'graph_query')).toContain('`cia://result/<id> row 3` from page.resource')
+    expect(sentence).toContain('no other heading')
+    expect(sentence).toContain('A field name stands only inside a pointer')
     for (const tool of CHECKED_TOOLS) {
-      const examples = [...answerFormatSentence(null, 10, tool).matchAll(/"([^"]*)"/g)].map((match) => match[1]!).filter((text) => !text.includes('<'))
+      const examples = [...answerFormatSentence(null, 10, tool).matchAll(/`([^`]*)`/g)].map((match) => match[1]!).filter((text) => !text.includes('<'))
       expect(examples.length, tool).toBeGreaterThan(0)
       for (const example of examples) expect(new RegExp(pointerPattern()).test(example), `${tool}: ${example}`).toBe(true)
     }
@@ -158,8 +160,12 @@ describe('the answer format in every reply\'s hint', () => {
       const server = { registerTool: (_name: string, _config: unknown, handler: (args: unknown, extra: unknown) => Promise<unknown>) => void handlers.push(handler) }
       const logger = { filePath: '', info: async () => {}, error: async () => {} }
       installToolLogging(server as never, logger as never, { call: async () => {} } as never, { answer_hint, evidence_max: 7 })
-      const reply = fitted.find((item) => item.tool === 'aml_token_risk' && verdictOf(item.tool, item.reply) !== null)?.reply
-      ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_token_risk', {}, async () => asResult(reply ?? {}))
+      // The recorded risk replies are all unscored: one is given the word high, as a scored address has.
+      const recorded = fitted.find((item) => item.tool === 'aml_token_risk' && reportsFindings(item.reply))!
+      const body = recorded.reply.body as { word: Record<string, unknown> }
+      const reply = { ...recorded.reply, body: { ...body, word: { ...body.word, value: 'high', set_by: 'rules' } } }
+      expect(verdictOf('aml_token_risk', reply)).toEqual({ word: 'high', set_by: 'rules' })
+      ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_token_risk', {}, async () => asResult(reply))
       return (await handlers[0]!({}, {})) as { structuredContent: { hint: string | null } }
     }
     expect(String((await run('on')).structuredContent.hint)).toMatch(/Verdict .*at most 7 items/)

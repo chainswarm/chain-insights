@@ -5,6 +5,7 @@ import { EVIDENCE_MAX_DEFAULT, withAnswerFormat, type AnswerFormatSettings } fro
 import { registerResultResources } from './result/doors.js'
 import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
 import { VIEW_URL_META_KEY, graphViewOn } from './view-switch.js'
+import { withColumnsMeta } from './columns-meta.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -1563,7 +1564,7 @@ export async function createProxy(): Promise<void> {
   }, async args =>
     handleDexDecodeTransaction(args, async (name, arguments_, signal) => {
       await ensureRemote()
-      return remoteClient.callTool({ name, arguments: arguments_ }, undefined, {signal})
+      return remoteClient.callTool(withColumnsMeta({ name, arguments: arguments_ }), undefined, {signal})
     })
   )
 
@@ -1579,8 +1580,8 @@ export async function createProxy(): Promise<void> {
       const call = (requestArgs: Record<string, unknown>) =>
         withRateLimitRetry(() =>
           options
-            ? remoteClient.callTool({ name: 'graph_query_batch', arguments: requestArgs }, undefined, options)
-            : remoteClient.callTool({ name: 'graph_query_batch', arguments: requestArgs })
+            ? remoteClient.callTool(withColumnsMeta({ name: 'graph_query_batch', arguments: requestArgs }), undefined, options)
+            : remoteClient.callTool(withColumnsMeta({ name: 'graph_query_batch', arguments: requestArgs }))
         ) as Promise<BatchResult>
       return (await withBusyMemberRetry(args, call)) as BatchAnswer
     },
@@ -1627,8 +1628,8 @@ export async function createProxy(): Promise<void> {
       const options = remoteToolRequestOptions('graph_query')
       return (await withRateLimitRetry(() =>
         options
-          ? remoteClient.callTool({ name: 'graph_query', arguments: args }, undefined, options)
-          : remoteClient.callTool({ name: 'graph_query', arguments: args })
+          ? remoteClient.callTool(withColumnsMeta({ name: 'graph_query', arguments: args }), undefined, options)
+          : remoteClient.callTool(withColumnsMeta({ name: 'graph_query', arguments: args }))
       )) as GraphAnswer
     },
     graphQueryBatch: dexDependencies.graphQueryBatch,
@@ -2244,7 +2245,7 @@ export async function createProxy(): Promise<void> {
     graphQuery: async (args) => {
       const options = remoteToolRequestOptions('graph_query')
       return (await withRateLimitRetry(() =>
-        remoteClient.callTool({ name: 'graph_query', arguments: args }, undefined, options)
+        remoteClient.callTool(withColumnsMeta({ name: 'graph_query', arguments: args }), undefined, options)
       )) as GraphQueryAnswer
     },
     describeFailure: (err) => remoteCallFailureText('graph_query', err),
@@ -2481,8 +2482,8 @@ export async function createProxy(): Promise<void> {
               const callRemote = (requestArgs: Record<string, unknown>) =>
                 withRateLimitRetry(() =>
                   requestOptions
-                    ? remoteClient.callTool({ name: graphTool, arguments: requestArgs }, undefined, requestOptions)
-                    : remoteClient.callTool({ name: graphTool, arguments: requestArgs })
+                    ? remoteClient.callTool(withColumnsMeta({ name: graphTool, arguments: requestArgs }), undefined, requestOptions)
+                    : remoteClient.callTool(withColumnsMeta({ name: graphTool, arguments: requestArgs }))
                 )
               // A batch's chain_busy members are resent by the proxy (src/mcp/batch-busy-retry.ts).
               const answer =
@@ -2557,8 +2558,8 @@ export async function createProxy(): Promise<void> {
         const callRemote = (requestArgs: Record<string, unknown>) =>
           withRateLimitRetry(() =>
             requestOptions
-              ? remoteClient.callTool({ name: tool.name, arguments: requestArgs }, undefined, requestOptions)
-              : remoteClient.callTool({ name: tool.name, arguments: requestArgs })
+              ? remoteClient.callTool(withColumnsMeta({ name: tool.name, arguments: requestArgs }), undefined, requestOptions)
+              : remoteClient.callTool(withColumnsMeta({ name: tool.name, arguments: requestArgs }))
           )
         // A batch's chain_busy members are resent by the proxy (src/mcp/batch-busy-retry.ts).
         const result =

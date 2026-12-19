@@ -47,6 +47,7 @@ import { EXCHANGE_ROLES, exchangeRoleRead } from './graph-schema.js'
 import { withoutHeldRoleWord } from './held-role-word.js'
 import { isEpochMs, utcText } from './timestamp-text.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
+import { memberRefusal } from './row-values.js'
 import { answered as toolAnswered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_EXCHANGE_DEPOSIT_CHECK_TOOL = 'aml_exchange_deposit_check' as const
@@ -174,6 +175,8 @@ export interface AmlExchangeDepositCheckResult {
   swept: Sweep[]
   /** The behaviour counts; null when the graph holds no node for the address. */
   behaviour: DepositBehaviour | null
+  /** The behaviour reads that did not answer, with the server's code and words: their counts are null, never zero. */
+  not_read?: Array<{ part: string; code: string; reason: string }>
   /** What the counts show that a deposit address does not do. Empty for a deposit, and when nothing shows. */
   does_not_fit_deposit: string[]
   /** How any deposit address behaves: the same text in every answer, for a host asked what makes one. */
@@ -363,6 +366,17 @@ export function behaviourFromMembers(members: Map<string, Member>): DepositBehav
   }
 }
 
+/** The behaviour reads, by member id: each one that did not answer leaves its counts null. */
+export const BEHAVIOUR_READS = ['paid_by', 'paid', 'swapped', 'approved'] as const
+
+/** The behaviour reads that did not answer, named with the server's code and words. */
+export function behaviourNotRead(members: Map<string, Member>): Array<{ part: string; code: string; reason: string }> {
+  return BEHAVIOUR_READS.filter((id) => !answered(members.get(id))).map((id) => ({
+    part: `behaviour.${id}`,
+    ...memberRefusal(id, members.get(id)),
+  }))
+}
+
 /** "5000 or more" at the cap, else the number. */
 function countText(count: number): string {
   return count >= BEHAVIOUR_COUNT_CAP ? `${BEHAVIOUR_COUNT_CAP} or more` : String(count)
@@ -486,6 +500,7 @@ export function depositCheckFromMembers(
     labels,
     swept: sweeps,
     behaviour: found ? behaviour : null,
+    ...(found && behaviourNotRead(members).length > 0 ? { not_read: behaviourNotRead(members) } : {}),
     does_not_fit_deposit: found && !isDeposit && !role ? doesNotFitDeposit(behaviour) : [],
     deposit_profile: EXCHANGE_DEPOSIT_BEHAVIOUR,
     ...(guess

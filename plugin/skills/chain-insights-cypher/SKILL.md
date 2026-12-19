@@ -1117,9 +1117,12 @@ ETH on those days. Say that only ETH is shown.
 The parts are for an answer that reports findings. After a `graph_*`,
 `aml_*`, `trade_*` or `dex_*` tool (never after a `meta_*` tool), when the
 last such reply found something, answer in these parts, each a heading
-(`## Summary` or `**Summary**`) with something under it, in this order. The
+(`## Summary` or `**Summary**`) with something under it, in this order, and
+no other heading: an explanation goes inside the Summary or the Evidence. The
 rules above (full addresses, tokens are not dollars, no query text in
 replies) hold inside every part: the parts add structure and remove no rule.
+A field name stands only inside a pointer; say everything else in plain
+words.
 
 1. **Summary.** 1 or 2 lines: the subject in full and what was found.
 2. **Verdict.** Only when a risk screen (of an address, a token or a
@@ -1129,7 +1132,8 @@ replies) hold inside every part: the parts add structure and remove no rule.
 3. **Evidence.** At most `CIA_ANSWER_EVIDENCE_MAX` items, 10 by default (a
    deployment may lower it, never raise it): one fact each, with its
    standing (proven, reported, predicted or unknown) and a pointer to its
-   proof, written in one of these forms:
+   proof at the end of the item, in backticks, the tool in lower case,
+   written in one of these forms:
    - a graph read: the result and its row, counted from 1:
      `cia://result/<id> row 3` from the reply's `page.resource`, or
      `graph_query row 3` when nothing is kept;

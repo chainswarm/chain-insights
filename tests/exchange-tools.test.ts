@@ -420,6 +420,19 @@ describe('aml_exchange_deposit_check', () => {
     expect(structured.hint).toContain('2 addresses paid it (1 of them exchange wallets)')
   })
 
+  it('a refused behaviour read is named in not_read with the server code and the blocks behind, never a silent null', async () => {
+    const { result } = await check([
+      nodeMember({ address: DEPOSIT, labels: [], exchange_role: null }),
+      sweptMember([]),
+      { id: 'paid_by', ok: false, error: 'family_behind: the money family is 2400000 blocks behind the head, above the search limit 100000.' },
+      { id: 'paid', ok: true, results: [{ receivers: 5, receivers_exchange: 0 }] },
+    ])
+    const { reply } = readV2(result)
+    expect(reply.not_read).toEqual(
+      expect.arrayContaining([{ part: 'behaviour.paid_by', code: 'family_behind', reason: 'family_behind: the money family is 2400000 blocks behind the head, above the search limit 100000.', blocks_behind: 2_400_000 }])
+    )
+  })
+
   it('a behaviour read that fails leaves its counts null and the check still answers', async () => {
     const { result, structured } = await check([
       nodeMember({ address: DEPOSIT, labels: [], exchange_role: null }),

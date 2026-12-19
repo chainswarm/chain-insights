@@ -117,6 +117,9 @@ async function withGraphMcpClient<T>(
   // one, so unattended scheduled CLI runs also write to the action log.
   const { installActionLogging } = await import('./mcp/action-log.js')
   installActionLogging(client)
+  // Every graph read of the CLI asks for column meanings, as the proxy's do (src/mcp/columns-meta.ts).
+  const { installColumnsMeta } = await import('./mcp/columns-meta.js')
+  installColumnsMeta(client as unknown as import('./mcp/columns-meta.js').ColumnsClient)
   try {
     return await fn(client, config)
   } catch (err) {

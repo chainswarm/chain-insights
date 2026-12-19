@@ -178,6 +178,7 @@ export const DEPOSIT_CHECK_PLACES = {
   labels: 'detail',
   swept: 'detail',
   behaviour: 'detail',
+  not_read: 'not_read',
   does_not_fit_deposit: 'body',
   deposit_profile: 'detail',
   inferred: 'detail',
@@ -328,7 +329,7 @@ const depositCheck: ToolBuilder = {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: foundOf(raw),
         through_block: null,
-        not_read: [],
+        not_read: notReadOf(ctx, raw.not_read),
         page: pageOf(0, null, false),
         hint: text(raw.hint),
         body: {

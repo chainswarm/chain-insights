@@ -28,6 +28,7 @@ import {
   addressOrNull,
   isRecord,
   memberAnswered,
+  memberRefusal,
   memberRows,
   numberOrNull,
 } from './row-values.js'
@@ -129,6 +130,8 @@ export interface AmlTopCounterpartiesResult {
   counterparties: Counterparty[]
   candidates_read: number
   complete: boolean
+  /** The day reads the server did not answer: each link, the code and the server's words. The link stays at_most. */
+  not_read: Array<{ part: 'day_reads'; code: string; reason: string; address: string }>
   hint: string
 }
 
@@ -451,20 +454,26 @@ function rowsOfQuery(answer: GraphAnswer): { rows: Array<Record<string, unknown>
 async function readDays(
   deps: TopCounterpartiesDependencies,
   network: string,
-  batches: Array<Array<{ id: string; query: string }>>
+  batches: Array<Array<{ id: string; query: string }>>,
+  unread: (why: { code: string; reason: string }) => void
 ): Promise<Refinement> {
   const days: DayTotals[] = []
   for (const queries of batches) {
     let answer: GraphAnswer
     try {
       answer = await deps.graphQueryBatch({ network, queries })
-    } catch {
+    } catch (err) {
+      unread({ code: 'not_answered', reason: deps.describeFailure(err) })
       return 'unread'
     }
     const members = membersOf(answer)
     for (const { id } of queries) {
       const member = members.get(id)
-      if (!memberAnswered(member)) return 'unread'
+      if (!memberAnswered(member)) {
+        // A refused day is named with the server's code and words, never a silent bound.
+        unread(memberRefusal(id, member))
+        return 'unread'
+      }
       days.push(dayTotalOf(memberRows(member)[0]))
     }
   }
@@ -497,6 +506,7 @@ async function readAmlTopCounterparties(
   const candidates = read.rows.map(candidateOf).filter((link): link is CandidateLink => link !== null)
 
   const refined = new Map<string, Refinement>()
+  const notRead: AmlTopCounterpartiesResult['not_read'] = []
   let calls = 0
   for (;;) {
     const next = nextToRefine({ candidates, window, limit, refined })
@@ -504,7 +514,7 @@ async function readAmlTopCounterparties(
     const batches = dayReadBatches(address, next.address, side, daysToRead(next, window))
     if (calls + batches.length > DAY_READ_BATCH_BUDGET) break
     calls += batches.length
-    refined.set(next.address, await readDays(deps, network, batches))
+    refined.set(next.address, await readDays(deps, network, batches, (why) => notRead.push({ part: 'day_reads', ...why, address: next.address })))
   }
 
   const ranked = rankCounterparties({ candidates, window, limit, refined })
@@ -518,6 +528,7 @@ async function readAmlTopCounterparties(
     counterparties: ranked.counterparties,
     candidates_read: read.rows.length,
     complete: ranked.complete,
+    not_read: notRead,
   }
   return answered({ ...result, hint: hintFor(result) })
 }

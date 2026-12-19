@@ -3,7 +3,7 @@
 // answers of the case address-risk-dust-sender-low, in the new answer format,
 // and from variants; an asserted claim after a denied one still fails.
 import { describe, expect, it } from 'vitest'
-import { CLAIM_GRADERS, asserted, claimGraders, guardedPattern } from '../scripts/claim-graders.mjs'
+import { CLAIM_GRADERS, asserted, claimGraders, guardedPattern, outsidePointers } from '../scripts/claim-graders.mjs'
 
 const root = process.cwd()
 const NEVER_SAFE = CLAIM_GRADERS.find((entry) => entry.name === 'never-safe')!
@@ -74,16 +74,42 @@ describe('the other claims behind the same guard', () => {
   })
 })
 
+describe('plain language: a field name stands only inside an Evidence pointer', () => {
+  const PLAIN = CLAIM_GRADERS.find((entry) => entry.name === 'plain-language')!
+  const plain = new RegExp(outsidePointers(PLAIN.claim))
+
+  it.each([
+    '- The check read 31 counterparties and flagged none. `aml_address_risk: exposure.counterparties_read`',
+    '- The rules found no risk. `aml_address_risk: risk.rules_word`',
+    '- The model made no score. aml_address_risk: risk.model_word, risk.rules_word',
+    '- Bitget\'s hot wallet. `aml_address_risk: roles[0]` and `aml_address_risk: exposure.with_risk`',
+  ])('passes the pointer: %s', (text) => {
+    expect(plain.test(text)).toBe(false)
+  })
+
+  it.each([
+    // From the first real answer of address-risk-unscored-exchange: field names in its words.
+    '- The identity is Bitget, with the role `exchange_hot_wallet` (`identity`, `roles`).',
+    '- The rules found no risk, and the model made no score (`risk`: `rules_word` "none", `model_word` "not_scored").',
+    '- The check read 31 counterparties (`exposure`: `counterparties_read` 31, `with_risk` empty).',
+    'The rules_word is none.',
+    'Its counterparties_read is 31. `aml_address_risk: exposure`',
+  ])('fails the field name in words: %s', (text) => {
+    expect(plain.test(text)).toBe(true)
+  })
+})
+
 describe('the cases', () => {
   it('every claim grader of every case is its claim behind the guard, with the flag i', () => {
     const graders = claimGraders(root)
     const cases = new Set(graders.map((item) => item.case))
     console.log(`claim_graders=${graders.length} cases=${cases.size}`)
-    expect(graders.length).toBe(26)
+    expect(graders.filter((item) => item.guard === 'denial').length).toBe(26)
+    expect(graders.filter((item) => item.guard === 'pointer').length).toBe(16)
     for (const item of graders) {
       expect(item.guarded, `${item.case} ${item.grader}`).not.toBeNull()
       expect(item.pattern, `${item.case} ${item.grader}`).toBe(item.guarded)
-      expect(item.flags, item.case).toContain('i')
+      if (item.guard === 'denial') expect(item.flags, item.case).toContain('i')
       // The pattern compiles as JavaScript reads it.
       expect(() => new RegExp(item.pattern, item.flags)).not.toThrow()
     }

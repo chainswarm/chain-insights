@@ -182,7 +182,7 @@ export function reportsFindings(reply: unknown): boolean {
 }
 
 /** The words that are no verdict: a risk tool that gave one of them gave no word. */
-const NO_WORDS = ['none', 'unknown']
+const NO_WORDS = ['none', 'unknown', 'unscored']
 
 /** The word a risk tool gave and who set it, or null: the only Verdict an answer may state. */
 export function verdictOf(tool: string, reply: unknown): { readonly word: string; readonly set_by: string | null } | null {
@@ -203,21 +203,24 @@ const GRAPH_TOOLS = ['graph_query', 'graph_query_batch']
  */
 export function pointerPattern(): string {
   const tools = CHECKED_TOOLS.join('|')
-  // A field path: in backticks, or with at least one step (`labels`, risk.reasons[0]); a bare word is prose.
+  // A field path: in backticks, or with at least one step (`labels`, risk.reasons[0]); a bare word with no backticks is prose.
   const step = '(?:\\.[a-z_][a-z0-9_]*|\\[\\d+\\])'
   const field = `(?:\`[a-z_][a-z0-9_]*${step}*\`|[a-z_][a-z0-9_]*${step}+)`
   return [
     'cia://result/[A-Za-z0-9_-]{16}\\s+rows?\\s+\\d+',
     `\\b(?:${tools})\\b\\s+rows?\\s+\\d+`,
     `\\b(?:${tools})\\b\\s*:\\s*${field}`,
+    // The whole pointer in backticks, as the skills write it: the tool and any field, top-level too.
+    `\`(?:${tools})\\s*:\\s*[a-z_][a-z0-9_]*${step}*\``,
   ].join('|')
 }
 
 /** The pointer clause of the hint: the form this tool's evidence takes. */
 function pointerClause(tool: string): string {
+  const field = isInvestigationTool(tool) && TOOL_FAMILY[tool] === 'judgement' ? 'body.reasons[0]' : 'body.sums'
   return GRAPH_TOOLS.includes(tool)
-    ? `a pointer: the result and its row ("cia://result/<id> row 3" from page.resource, or "${tool} row 3" when nothing is kept)`
-    : `a pointer: the tool and the field it read ("${tool}: <field>", such as "${tool}: ${isInvestigationTool(tool) && TOOL_FAMILY[tool] === 'judgement' ? 'body.reasons[0]' : 'body.sums'}"), or "${tool} row 3" for a row of its rows`
+    ? `ending with its pointer in backticks, the result and its row: \`cia://result/<id> row 3\` from page.resource, or \`${tool} row 3\` when nothing is kept`
+    : `ending with its pointer in backticks, the tool and the field it read: \`${tool}: ${field}\`, or \`${tool} row 3\` for a row of its rows`
 }
 
 /** The hint sentence of a reply that reports findings: the parts, the bound, the Verdict only with a word. */
@@ -228,9 +231,10 @@ export function answerFormatSentence(
 ): string {
   const verdictPart = verdict === null ? '' : `Verdict (the tool's word "${verdict.word}"${verdict.set_by ? `, set by ${verdict.set_by}` : ''}), `
   return (
-    `Answer in parts, each a heading, in this order: Summary (1 or 2 lines: the subject in full and what was found), ${verdictPart}` +
-    `Evidence (at most ${evidenceMax} items, each a fact with its standing and ${pointerClause(tool)}; never a copied row), ` +
-    `Limits (each part not read, each cut page; ${NONE_WORD} when all was read), Next actions (0 to ${NEXT_ACTIONS_MAX}, each naming a tool; ${NONE_WORD} when there is none).`
+    `Answer under exactly these headings, in this order, and no other heading: Summary (1 or 2 lines: the subject in full and what was found), ${verdictPart}` +
+    `Evidence (at most ${evidenceMax} items, each a fact with its standing, ${pointerClause(tool)}; never a copied row), ` +
+    `Limits (each part not read, each cut page; ${NONE_WORD} when all was read), Next actions (0 to ${NEXT_ACTIONS_MAX}, each naming a tool; ${NONE_WORD} when there is none). ` +
+    'A field name stands only inside a pointer; say everything else in plain words.'
   )
 }
 

@@ -896,6 +896,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
           network: 'bittensor',
           per_query_timeout_seconds: 120,
         }),
+        _meta: { 'chain-insights/columns': true },
       },
       undefined,
       expect.objectContaining({
@@ -1015,6 +1016,39 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(JSON.stringify(cypherStart)).not.toContain('\n')
     expect(JSON.stringify(entries)).not.toContain('should-not-leak')
     expect(JSON.stringify(entries)).toContain('[redacted]')
+  })
+
+  it('asks the graph server for column meanings on every upstream graph read: graph_query, graph_query_batch and a dedicated tool\'s read', async () => {
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'graph_query', description: 'Federated graph query' },
+      { name: 'graph_query_batch', description: 'Federated graph query batch' },
+    ])
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const clientInstance = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+    const serverInstance = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    clientInstance.callTool.mockResolvedValue({
+      content: [{ type: 'text', text: 'rows' }],
+      structuredContent: { schema: 'chain-insights.result.v1', facts: { query: { results: [] }, queries: [] } },
+      isError: false,
+    })
+    await findToolHandler(serverInstance, 'graph_query')({ network: 'robinhood', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' })
+    await findToolHandler(serverInstance, 'graph_query_batch')({ network: 'robinhood', queries: [{ id: 'q1', query: 'USE chain MATCH (h:Head) RETURN h.behind_money' }] })
+    await findToolHandler(serverInstance, 'trade_wallet_record')({ network: 'robinhood', wallet: '0x190c049439f4b3a7abe7c09891a9b6f0809477e0' })
+    // The view's click read too.
+    await findToolHandler(serverInstance, 'graph_expand')({ network: 'robinhood', from: '0xc4a21f9d6485fc5893dd4a491b320a83daf4da1d', to: '0x7e3702e9dfaa847f9829a258f1e26fa431160662', day: '2026-07-10' })
+    const graphCalls = clientInstance.callTool.mock.calls.filter(([params]) => ['graph_query', 'graph_query_batch'].includes((params as { name: string }).name))
+    expect(graphCalls.length).toBeGreaterThanOrEqual(4)
+    for (const [params] of graphCalls) {
+      expect((params as { _meta?: Record<string, unknown> })._meta, JSON.stringify(params).slice(0, 120)).toMatchObject({ 'chain-insights/columns': true })
+    }
+    // No other tool asks.
+    for (const [params] of clientInstance.callTool.mock.calls.filter(([p]) => !['graph_query', 'graph_query_batch'].includes((p as { name: string }).name))) {
+      expect((params as { _meta?: Record<string, unknown> })._meta?.['chain-insights/columns']).toBeUndefined()
+    }
   })
 
   it('graph_query waits out a one-second rate limit and answers from the second send', async () => {
