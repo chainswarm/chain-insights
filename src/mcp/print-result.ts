@@ -1,3 +1,4 @@
+import { withLayerNotes } from './layer-correction.js'
 import { withTimestampTextResult } from './timestamp-text.js'
 
 export interface McpTextResult {
@@ -40,6 +41,8 @@ export class McpToolError extends Error {
 export interface McpPrintOptions {
   tool?: string
   json?: boolean
+  /** The layer corrections (src/mcp/layer-correction.ts): in the reply's `hint` with `json`, else lines above the answer. The caller says them beside an error. */
+  notes?: readonly string[]
 }
 
 // What a switched-off or lagging chain layer means for the caller, in the line
@@ -236,10 +239,11 @@ export function withGraphTwins(result: McpTextResult, tool?: string): McpTextRes
 }
 
 export function printMcpTextContent(result: McpTextResult, options: McpPrintOptions = {}): void {
+  const notes = options.notes ?? []
   result = withGraphTwins(result, options.tool)
-  const texts = (result.content ?? [])
-    .filter((item) => item.type === 'text')
-    .map((item) => item.text ?? '')
+  const textsOf = (reply: McpTextResult) => (reply.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '')
+  const plain = textsOf(result)
+  const texts = options.json && !result.isError ? textsOf(withLayerNotes(result, notes)) : plain
 
   if (result.isError) {
     throw new McpToolError(
@@ -248,6 +252,9 @@ export function printMcpTextContent(result: McpTextResult, options: McpPrintOpti
     )
   }
 
+  // With --json a reply that is no JSON object cannot hold the notes: they go to stderr, never into the output.
+  if (!options.json) notes.forEach((note) => console.log(note))
+  else if (texts.every((text, index) => text === plain[index])) notes.forEach((note) => console.error(note))
   for (const text of texts) console.log(formatMcpTextContent(text, options.tool, options))
 }
 

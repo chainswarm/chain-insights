@@ -138,6 +138,8 @@ for a specific period.
 A graph query goes to one of three layers. Name the layer at the start of the
 query: `USE topology`, `USE facts` or `USE chain`.
 
+When the server refuses a query only because of its layer word and the right layer admits it, the refusal's `example` is your own query with that word corrected. `graph_query`, each member of `graph_query_batch` and `cia mcp call` then send that query once, and the `hint` of the reply opens with "Layer corrected from topology to facts." The server reads the corrected word, so the time limit, the limits and the cost of the new layer apply. Any other refusal is returned as it came.
+
 Route by what the question names: an address, a pair with a day, a transaction or a block. Topology searches outward from an address, while facts and chain look up one known thing.
 
 1. I know an address and want its links, senders, receivers, hops or a route: `USE topology`, anchored on that address.

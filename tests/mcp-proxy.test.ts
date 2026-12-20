@@ -1051,6 +1051,78 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     }
   })
 
+  type Refusal = { code: string; rule: string; class: string; fix: string; example: string }
+  type HintReply = { content: { text: string }[]; structuredContent: { hint: string | null; error_detail: Refusal | null; body: { members: { id: string; rows: unknown[]; error_detail: Refusal | null }[] } | null } }
+  const wrongLayer = (example: string, change: Partial<Refusal> = {}): Refusal => ({ code: 'invalid_scope', rule: 'wrong_layer', class: 'refused', fix: '`TRANSFER` is on USE facts.', example, ...change })
+  const rawReply = (facts: Record<string, unknown>, error_detail?: Refusal) => {
+    const structuredContent = { schema: 'chain-insights.result.v1', hint: null, facts, ...(error_detail ? { error_detail } : {}) }
+    return { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent, isError: error_detail !== undefined }
+  }
+  const WRONG = 'USE topology MATCH (a:Address {address: "0x1"})\n  -[t:TRANSFER]->(b) RETURN t.tx_id'
+  const RIGHT = WRONG.replace('topology', 'facts')
+  const LAYER_NOTE = 'Layer corrected from topology to facts. The time limit and the cost of facts apply.'
+
+  async function layerProxy() {
+    vi.stubEnv('CIA_ANSWER_HINT', 'off')
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([{ name: 'graph_query', description: 'q' }, { name: 'graph_query_batch', description: 'b' }])
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    vi.unstubAllEnvs()
+    const { callTool } = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+    const server = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    const ask = async (tool: string, args: Record<string, unknown>) => {
+      const reply = (await findToolHandler(server, tool)({ network: 'robinhood', ...args })) as HintReply
+      expect(JSON.parse(reply.content[0].text)).toEqual(reply.structuredContent)
+      return reply.structuredContent
+    }
+    return { callTool, ask, sent: () => callTool.mock.calls.map(([call]) => (call as { arguments: Record<string, unknown> }).arguments) }
+  }
+
+  it.each<[what: string, first: Refusal, second: Refusal | null, sends: number]>([
+    ['the query itself under another layer word: sent once', wrongLayer(RIGHT), null, 2],
+    ['refused again with a new correction: that refusal, no third send', wrongLayer(RIGHT), wrongLayer(WRONG, { rule: 'second' }), 2],
+    ['a sample with another address', wrongLayer(RIGHT.replace('0x1', '0x2')), null, 1],
+    ['other whitespace', wrongLayer(RIGHT.replace('\n ', '')), null, 1],
+    ['the same query', wrongLayer(WRONG), null, 1],
+    ['a word that is no layer', wrongLayer(WRONG.replace('topology', 'archive')), null, 1],
+    ['no example, as an older server', wrongLayer(''), null, 1],
+    ['a timeout', wrongLayer(RIGHT, { code: 'query_timeout', class: 'killed' }), null, 1],
+    ['a busy layer', wrongLayer(RIGHT, { code: 'topology_busy', class: 'capacity' }), null, 1],
+    ['a payment refusal', wrongLayer(RIGHT, { code: 'payment_required' }), null, 1],
+    ['a malformed key', wrongLayer(RIGHT, { code: 'chain_key_invalid' }), null, 1],
+  ])('graph_query and the example of a refusal: %s', async (_what, first, second, sends) => {
+    const { callTool, ask, sent } = await layerProxy()
+    callTool.mockResolvedValueOnce(rawReply({}, first)).mockResolvedValue(second ? rawReply({}, second) : rawReply({ query: { results: [{ n: 1 }], count: 1 } }))
+    const { hint, error_detail } = await ask('graph_query', { query: WRONG })
+    expect(sent().map(({ query }) => query)).toEqual([WRONG, RIGHT].slice(0, sends))
+    expect(error_detail?.rule ?? null).toBe(sends === 1 ? first.rule : (second?.rule ?? null))
+    if (sends === 1) expect(hint).toBeNull()
+    else expect(hint?.startsWith(LAYER_NOTE)).toBe(true)
+  })
+
+  it('graph_query_batch sends only the members whose refusal offers their own query, once, and keeps the rest when that breaks off', async () => {
+    const { callTool, ask, sent } = await layerProxy()
+    const other = 'USE topology MATCH (a:Address) RETURN a.address'
+    const queries = [{ id: 'ok', query: other }, { query: WRONG }, { id: 'sample', query: WRONG }]
+    const refused = (id: string, error_detail: Refusal) => ({ id, ok: false, results: [], error: 'invalid_scope', error_detail })
+    const first = rawReply({ queries: [{ id: 'ok', ok: true, results: [{ n: 1 }] }, refused('q2', wrongLayer(RIGHT)), refused('sample', wrongLayer(other))] })
+    callTool.mockResolvedValueOnce(first).mockResolvedValueOnce(rawReply({ queries: [{ id: 'q2', ok: true, results: [{ n: 2 }] }] }))
+    const reply = await ask('graph_query_batch', { queries })
+    expect(sent().map((args) => args.queries)).toEqual([queries, [{ id: 'q2', query: RIGHT }]])
+    expect(reply.body?.members.map(({ id, rows, error_detail }) => [id, rows, error_detail?.code])).toEqual([['ok', [{ n: 1 }], undefined], ['q2', [{ n: 2 }], undefined], ['sample', [], 'invalid_scope']])
+    expect(reply.hint?.startsWith(`[q2] ${LAYER_NOTE}`)).toBe(true)
+
+    for (const breakOff of [() => Promise.reject(new Error('fetch failed')), () => Promise.resolve(rawReply({ queries: [] }))]) {
+      callTool.mockResolvedValueOnce(first).mockImplementationOnce(breakOff)
+      const broken = await ask('graph_query_batch', { queries })
+      expect(broken.body?.members.map(({ rows }) => rows.length)).toEqual([1, 0, 0])
+      expect(broken.hint?.startsWith('[q2] The query was sent once more on facts and no answer came back. It may have been billed.')).toBe(true)
+    }
+  })
+
   it('graph_query waits out a one-second rate limit and answers from the second send', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce(null)

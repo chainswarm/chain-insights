@@ -824,6 +824,33 @@ describe('cia mcp call — real command passes the request timeout', () => {
     expect(options?.maxTotalTimeout).toBeGreaterThan(100_000)
   })
 
+  it('sends the layer correction of a refusal once, and keeps --json valid whatever the key order', async () => {
+    const query = 'USE topology MATCH (a)-[t:TRANSFER]->(b) RETURN t.tx_id'
+    const example = query.replace('topology', 'facts')
+    const note = 'Layer corrected from topology to facts. The time limit and the cost of facts apply.'
+    const row = { query: { results: [{ tx_id: '0x1' }], count: 1 } }
+    const refusal = { isError: true, content: [{ type: 'text', text: 'invalid_scope: wrong layer' }], structuredContent: { error_detail: { code: 'invalid_scope', rule: 'wrong_layer', class: 'refused', fix: '', example } } }
+    const exit = vi.mocked(process.exit).mockImplementation((() => undefined) as unknown as typeof process.exit)
+    // A text of null: the second send breaks off.
+    const REPLIES: [flags: string[], text: string | null, out: string, err: string][] = [
+      [['--json'], JSON.stringify({ facts: row, hint: null, tool: 'graph_query' }), JSON.stringify({ facts: row, hint: note, tool: 'graph_query' }, null, 2), ''],
+      [['--json'], '[1]', '[\n  1\n]', note],
+      [[], JSON.stringify({ tool: 'graph_query', facts: row }), `${note}\nTool: graph_query\nRows: 1\n\nResults:\ntx_id\n-----\n0x1`, ''],
+      [[], null, '', `${note}\nthe stream closed`],
+    ]
+    for (const [flags, text, out, err] of REPLIES) {
+      for (const mock of [mockClientCallTool, mockClientClose, vi.mocked(console.log), vi.mocked(console.error), exit]) mock.mockClear()
+      mockClientCallTool.mockResolvedValueOnce(refusal)
+      if (text === null) mockClientCallTool.mockRejectedValueOnce(new Error('the stream closed'))
+      else mockClientCallTool.mockResolvedValueOnce({ content: [{ type: 'text', text }], structuredContent: { tool: 'graph_query', hint: null, facts: row } })
+      await runCia('mcp', 'call', ...flags, 'graph_query', 'network=robinhood', `query=${query}`)
+      expect(mockClientCallTool.mock.calls.map(([call]) => call.arguments.query)).toEqual([query, example])
+      const printed = (stream: typeof console.log) => vi.mocked(stream).mock.calls.map((call) => call.join(' ')).join('\n')
+      if (text === null) await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+      expect([printed(console.log), printed(console.error)]).toEqual([out, err])
+    }
+  })
+
   it('any other tool keeps the one-argument call', async () => {
     await runCia('mcp', 'call', 'wallet-risk', 'address=0x1234', 'chain=ethereum')
 
