@@ -1330,6 +1330,8 @@ mcpCommand.addCommand(
     .argument('<tool>', 'Tool name to call')
     .argument('[args...]', 'Key=value arguments (e.g. address=0x1234... network=robinhood)')
     .action(async (tool: string, rawArgs: string[], opts: { json?: boolean }) => {
+      // What the layer correction did (src/mcp/layer-correction.ts): said beside an error too.
+      let notes: readonly string[] = []
       try {
         const { parseMcpCallArgs } = await import('./mcp/call-args.js')
         const { assertPublicMcpToolName, validatePublicMcpToolArguments } =
@@ -1643,16 +1645,25 @@ mcpCommand.addCommand(
           // is rewritten to the column the server has, as the proxy does (src/mcp/timestamp-text.ts).
           const { withoutUtcProperties } = await import('./mcp/timestamp-text.js')
           args = withoutUtcProperties(tool, args)
-          const result = requestOptions
-            ? await client.callTool({ name: tool, arguments: args }, undefined, requestOptions)
-            : await client.callTool({ name: tool, arguments: args })
+          const { withLayerCorrection } = await import('./mcp/layer-correction.js')
+          const result = await withLayerCorrection(
+            args,
+            (sent) =>
+              requestOptions
+                ? client.callTool({ name: tool, arguments: sent }, undefined, requestOptions)
+                : client.callTool({ name: tool, arguments: sent }),
+            (_answered, said) => {
+              notes = said
+            }
+          )
           printMcpTextContent(
             result as { content?: Array<{ type: string; text?: string }>; isError?: boolean },
-            { tool, json: opts.json }
+            { tool, json: opts.json, notes }
           )
         })
       } catch (err) {
         const { formatMcpCallError } = await import('./mcp/tool-visibility.js')
+        notes.forEach((note) => console.error(note))
         console.error(formatMcpCallError(tool, err))
         process.exit(1)
       }

@@ -33,7 +33,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function membersOf(result: BatchResult): Member[] | null {
+/** The members of a batch reply; null for any other reply. */
+export function membersOf(result: BatchResult): Member[] | null {
   const facts = isRecord(result.structuredContent) ? result.structuredContent.facts : undefined
   const queries = isRecord(facts) ? facts.queries : undefined
   return Array.isArray(queries) && queries.every(isRecord) ? (queries as Member[]) : null
@@ -66,8 +67,7 @@ function recount(batch: Record<string, unknown>, members: Member[]): Record<stri
 
 /**
  * Replaces the busy members of `first` with the answers `again` carries for
- * the same ids, and recounts the batch envelope. The text block is rebuilt
- * from the structured content so the two never disagree.
+ * the same ids.
  */
 export function mergeBatchAnswers(first: BatchResult, again: BatchResult): BatchResult {
   const members = membersOf(first)
@@ -75,6 +75,14 @@ export function mergeBatchAnswers(first: BatchResult, again: BatchResult): Batch
   if (!members || !fresh) return first
   const byId = new Map(fresh.map((m) => [String(m.id), m]))
   const merged = members.map((m) => (isBusyMember(m) && byId.has(String(m.id)) ? byId.get(String(m.id))! : m))
+  return withMembers(first, merged)
+}
+
+/**
+ * A batch reply with `merged` in place of its members, the envelope recounted
+ * and the text block rebuilt, so the two never disagree.
+ */
+export function withMembers(first: BatchResult, merged: Member[]): BatchResult {
   const structured = first.structuredContent as Record<string, unknown>
   const facts = structured.facts as Record<string, unknown>
   const batch = isRecord(facts.batch) ? recount(facts.batch, merged) : facts.batch

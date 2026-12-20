@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- A graph query under the wrong layer word (`USE topology`, `USE facts`,
+  `USE chain`) is sent once more under the right one when the server's refusal
+  offers it, in `graph_query`, `graph_query_batch` and `cia mcp call`. The
+  reply says it in `hint`. With an older graph server nothing changes: its
+  refusals offer no corrected query.
+
 ### Fixed
 
 - The `chain-insights-cypher` skill header is valid YAML. Its description held

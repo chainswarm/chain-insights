@@ -83,6 +83,7 @@ import { GRAPH_OPTIONAL_COLUMNS, flowsRecipeReturn } from './graph-row-columns.j
 import { GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE } from './judgement-marks.js'
 import { BEHAVIOUR_HINT, GRAPH_QUERY_BEHAVIOUR_SENTENCE } from './behaviour-kinds.js'
 import { connectFresh, connectRemote } from './remote-connect.js'
+import { withLayerCorrection, withLayerNotes } from './layer-correction.js'
 import { withTimestampTextResult, withoutUtcProperties } from './timestamp-text.js'
 import { FLOW_GAP_TOOL_GUIDANCE, withAnswerHintResult } from './answer-hint.js'
 import { addressInputDescription } from './network-address.js'
@@ -2496,8 +2497,10 @@ export async function createProxy(): Promise<void> {
     if (tool.name === 'graph_query' || tool.name === 'graph_query_batch') {
       const graphTool = tool.name
       const graphHandler = async (args: unknown) => {
-        const normalizedArgs = withoutUtcProperties(graphTool, normalizeRemoteToolArguments(graphTool, args))
-        const failed = (text: string) => toolReplyOf(graphFailureReply(graphTool, normalizedArgs, text))
+        // The query that was answered, and what the reply says when the server corrected its layer (src/mcp/layer-correction.ts).
+        let normalizedArgs = withoutUtcProperties(graphTool, normalizeRemoteToolArguments(graphTool, args))
+        let notes: readonly string[] = []
+        const failed = (text: string) => withLayerNotes(toolReplyOf(graphFailureReply(graphTool, normalizedArgs, text)), notes)
         const validationError = validateKnownPublicToolArguments(graphTool, normalizedArgs)
         if (validationError) return failed(validationError)
         // The server never sees the cursor: a cursor is read from this machine, or refused.
@@ -2531,15 +2534,20 @@ export async function createProxy(): Promise<void> {
                     : remoteClient.callTool(withColumnsMeta({ name: graphTool, arguments: requestArgs }))
                 )
               // A batch's chain_busy members are resent by the proxy (src/mcp/batch-busy-retry.ts).
-              const answer =
-                graphTool === 'graph_query_batch'
-                  ? await withBusyMemberRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
-                  : await withBusyRetry(serverArgs, (a) => callRemote(a) as Promise<BatchResult>)
+              const retryBusy = graphTool === 'graph_query_batch' ? withBusyMemberRetry : withBusyRetry
+              const answer = await withLayerCorrection(
+                serverArgs,
+                (sent) => retryBusy(sent, (a) => callRemote(a) as Promise<BatchResult>),
+                (answered, said) => {
+                  normalizedArgs = answered
+                  notes = said
+                }
+              )
               serverMeta = fromUpstream(answer as RemoteToolResult)._meta
               return answer
             },
           })
-          const decided = toolReplyOf(outcome.decision)
+          const decided = withLayerNotes(toolReplyOf(outcome.decision), notes)
           const reply = serverMeta === undefined ? decided : { ...decided, _meta: serverMeta }
           // A drawn answer gets its browser link, on the id its rows are kept under, while the
           // view draws result.v2 (src/mcp/view-switch.ts). A cursor read never takes over the view.
