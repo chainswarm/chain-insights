@@ -2,12 +2,13 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { expect, it } from 'vitest'
 import { CURRENT_PUBLISHER } from '../src/gamma/identity.js'
-import { reconcile, type ObservedCall } from '../src/gamma/wallet/finality.js'
+import { canExtend, reconcile, type ObservedCall } from '../src/gamma/wallet/finality.js'
 import { approve, validateApproval } from '../src/gamma/wallet/approval.js'
 import {
   parseOrder,
   decide,
   decideFunding,
+  permitsTransfer,
   formatReview,
   parsePolicy,
   type PurchaseInput,
@@ -103,6 +104,24 @@ it('counts prior exposure and transfer fees before the only funding prompt and n
   expect(decideFunding(facts.policy, 6_120_000n).kind).toBe('reserved')
   expect(decideFunding(before, 27_700_000n).kind).toBe('fund')
   expect(decideFunding(before, 27_700_001n).kind).toBe('refused')
+  const phone = { balance: 100_000_000n, estimate: 104_319n, nonce: 0, pendingNonce: 0 }
+  expect(permitsTransfer(before, 6_920_000n, phone)).toBe(true)
+  for (const change of [
+    { estimate: 0n },
+    { estimate: 500_001n },
+    { pendingNonce: 1 },
+    { nonce: 1 },
+    { balance: 7_419_999n },
+  ]) {
+    expect(permitsTransfer(before, 6_920_000n, { ...phone, ...change })).toBe(false)
+  }
+  expect(permitsTransfer(before, 28_500_001n, phone)).toBe(false)
+  expect(permitsTransfer(facts.policy, 6_920_000n, phone)).toBe(false)
+  const submitted = { ...facts.policy, mint }
+  expect(canExtend(facts.policy, mint.height, submitted)).toBe(true)
+  expect(canExtend(facts.policy, mint.height + 1, submitted)).toBe(false)
+  expect(canExtend(submitted, mint.height, facts.policy)).toBe(false)
+  expect(canExtend(facts.policy, mint.height, { ...submitted, ledger: randomUUID() })).toBe(false)
   for (const changed of [
     { ...policy, owner: wallet.payer },
     { ...policy, source: wallet.owner },

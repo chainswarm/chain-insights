@@ -193,22 +193,51 @@ async function observations(api: ApiPromise, p: Policy, w: WalletAddresses, heig
   return { height, hash: hash.toHex(), parent: block.header.parentHash.toHex(), calls }
 }
 
+export const MAX_HISTORY = 150
+
+/** A new reservation can reuse the scanned prefix only if its anchor is not behind it. */
+export function canExtend(previous: Policy, height: number, next: Policy): boolean {
+  if (
+    !previous.fund ||
+    !next.fund ||
+    previous.ledger !== next.ledger ||
+    previous.owner !== next.owner ||
+    previous.source !== next.source ||
+    previous.fund.terms_digest !== next.fund.terms_digest ||
+    previous.fund.height !== next.fund.height
+  )
+    return false
+  for (const phase of ['mint', 'spend'] as const) {
+    const before = previous[phase]?.call_hash
+    const order = next[phase]
+    if (before && before !== order?.call_hash) return false
+    if (!before && order?.call_hash && order.height < height) return false
+  }
+  return true
+}
+
 /** Scan only the approved half-hour. Retain the verified prefix during one command. */
 export function history(api: ApiPromise, wallet: WalletAddresses) {
-  let previous: { height: number; hash: string; key: string } | undefined
+  let previous: { height: number; hash: string; policy: Policy } | undefined
   let calls: ObservedCall[] = []
   return async (p: Policy, state: State): Promise<Evidence> => {
     if (!p.fund) return reconcile(p, wallet, state, [])
     const start = p.fund.height
-    const key = [p.fund.terms_digest, p.mint?.call_hash, p.spend?.call_hash].join('/')
-    if (start > state.height || state.height - start > 150)
+    if (start > state.height || state.height - start > MAX_HISTORY)
       throw new GammaError('This order needs a longer history check. Do not send another payment.')
-    if (previous && (previous.height > state.height || previous.key !== key)) {
+    if (
+      previous &&
+      (previous.height > state.height || !canExtend(previous.policy, previous.height, p))
+    ) {
       previous = undefined
       calls = []
     }
     if (!previous)
-      previous = { height: start, hash: (await api.rpc.chain.getBlockHash(start)).toHex(), key }
+      previous = {
+        height: start,
+        hash: (await api.rpc.chain.getBlockHash(start)).toHex(),
+        policy: p,
+      }
     while (previous.height < state.height) {
       const first: number = previous.height + 1
       const blocks: Awaited<ReturnType<typeof observations>>[] = await Promise.all(
@@ -219,7 +248,7 @@ export function history(api: ApiPromise, wallet: WalletAddresses) {
       for (const block of blocks) {
         if (block.parent !== previous.hash) throw conflicting()
         calls.push(...block.calls)
-        previous = { height: block.height, hash: block.hash, key }
+        previous = { height: block.height, hash: block.hash, policy: p }
       }
     }
     if (previous.hash !== state.hash) throw conflicting()

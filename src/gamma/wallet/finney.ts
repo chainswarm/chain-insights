@@ -10,6 +10,7 @@ import {
   TRIAL_PAYMENT,
   type Conversion,
   type Position,
+  type TransferEstimate,
 } from './purchase.js'
 import type { Signer, WalletAddresses } from './vault.js'
 
@@ -270,6 +271,44 @@ export async function fee(api: ApiPromise, snap: Snapshot, wallet: WalletAddress
   preview.signFake(who, signingOptions(api, snap.state, call))
   const estimate = await api.rpc.payment.queryInfo.raw(preview.toHex(), snap.state.hash)
   return feeInfo.parse(estimate).partialFee
+}
+
+/** Only public account state and unsigned standard transfer estimates. The phone signs separately. */
+export async function estimateTransfer(
+  api: ApiPromise,
+  snap: Snapshot,
+  source: string,
+  recipient: string,
+  amount: bigint
+): Promise<TransferEstimate> {
+  const who = account.parse((await snap.at.query.system.account(source)).toJSON())
+  if (who.data.reserved || who.data.frozen || amount <= 0n || amount >= PILOT_CAP)
+    throw new GammaError('Cannot confirm the available TAO. Do not send funds.')
+  const [pending, keep, allow] = await Promise.all([
+    api.rpc.system.accountNextIndex(source),
+    ...[
+      api.tx.balances.transferKeepAlive(recipient, amount),
+      api.tx.balances.transferAllowDeath(recipient, amount),
+    ].map(async (preview) => {
+      preview.signFake(source, {
+        blockHash: snap.state.hash,
+        genesisHash: api.genesisHash,
+        era: api.registry.createType('ExtrinsicEra', { current: snap.state.height, period: 32 }),
+        nonce: who.nonce,
+        runtimeVersion: api.runtimeVersion,
+        tip: 0,
+      })
+      const cost = await api.rpc.payment.queryInfo.raw(preview.toHex(), snap.state.hash)
+      return feeInfo.parse(cost).partialFee
+    }),
+  ] as const)
+  if (!keep || !allow) throw new GammaError('Cannot confirm the phone fee. Do not send funds.')
+  return {
+    balance: who.data.free,
+    estimate: keep > allow ? keep : allow,
+    nonce: who.nonce,
+    pendingNonce: pending.toNumber(),
+  }
 }
 
 /** Prepare once. Persist the hash locally and remotely before calling the sender. */

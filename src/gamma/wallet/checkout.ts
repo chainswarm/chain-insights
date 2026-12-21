@@ -16,6 +16,7 @@ import { recordOrder, withOrderLock, type OrderRecord } from './files.js'
 import { history } from './finality.js'
 import {
   conversionQuote,
+  estimateTransfer,
   fee,
   signCall,
   snapshot,
@@ -30,6 +31,7 @@ import {
   formatReview,
   KEEP_ALIVE,
   PILOT_CAP,
+  permitsTransfer,
   TRIAL_PAYMENT,
   type Policy,
   type RequestAmount,
@@ -79,13 +81,15 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       (await fee(api, snap, wallet, serviceCall)) !== 0n
     )
       throw new GammaError(closed)
+    const source = await estimateTransfer(api, snap, policy.source, wallet.owner, plan.amount)
+    if (!permitsTransfer(policy, plan.amount, source)) throw new GammaError(closed)
     const terms = {
       phase: 'fund' as const,
       height,
       amount: plan.amount.toString(),
       fee_rao: policy.transferFee.toString(),
     }
-    const digest = termsDigest(wallet, policy, { ...terms, hash, quote })
+    const digest = termsDigest(wallet, policy, { ...terms, hash, quote, phoneFee: source.estimate })
     const verified = await claim(policy, { ...terms, terms_digest: digest, call_hash: '' })
     const latest = verified.snap.state
     if (
@@ -104,7 +108,16 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     })
     if (check.input > quote.input || check.fee !== quote.fee || check.output < TRIAL_PAYMENT)
       throw changed()
-    return { wallet, policy, quote, amount: plan.amount, block: height }
+    const repeated = await estimateTransfer(
+      api,
+      verified.snap,
+      policy.source,
+      wallet.owner,
+      plan.amount
+    )
+    if (!permitsTransfer(policy, plan.amount, repeated) || repeated.estimate !== source.estimate)
+      throw changed()
+    return { wallet, policy, quote, amount: plan.amount, block: height, phoneFee: source.estimate }
   }
 
   async function review({ policy, snap }: View, request: RequestAmount): Promise<Review> {
@@ -154,6 +167,27 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       if (result[phase] !== 'unknown') break
     }
     throw new GammaError(uncertain)
+  }
+
+  // Finney may finalize the conversion just before the service sees that block.
+  // Wait only on reads. Never repeat a reservation or payment to resolve reader lag.
+  async function awaitDeposit(policy: Policy, state: Snapshot['state'], until: number) {
+    for (const delay of [0, 3_000, 6_000]) {
+      if (Date.now() + delay >= until) break
+      if (delay) await wait(delay)
+      const current = await readAccount(endpoint, wallet, saved)
+      if (!samePolicy(policy, current.policy)) throw changed()
+      const report = current.report
+      if (report.finalized_height >= state.height) {
+        const snap = await snapshot(api, wallet)
+        await verifyOffer(api, snap.state, report)
+        if (snap.state.deposit !== state.deposit) throw changed()
+        return
+      }
+    }
+    throw new GammaError(
+      'Gamma was deposited. The service has not confirmed the deposit yet. Check cia credits status before buying credit.'
+    )
   }
 
   async function execute(
@@ -221,6 +255,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     )
     if (!spend) return minted
     process.stderr.write('Gamma received. Checking the service payment…\n')
+    await awaitDeposit(minted.policy, minted.state, approval.until)
     const verifySpend = async (v: View) => {
       const offer = await review(v, { kind: 'spend', amount: spend })
       if (

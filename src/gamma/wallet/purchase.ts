@@ -177,6 +177,27 @@ export function decideFunding(policy: Policy, input: bigint) {
   return { kind: 'fund', amount } as const
 }
 
+export type TransferEstimate = {
+  balance: bigint
+  estimate: bigint
+  nonce: number
+  pendingNonce: number
+}
+
+/** The first pilot transfer must fit the customer's balance and the entire reserved budget. */
+export function permitsTransfer(policy: Policy, amount: bigint, source: TransferEstimate) {
+  return (
+    !policy.fund &&
+    source.nonce === 0 &&
+    source.pendingNonce === 0 &&
+    source.estimate > 0n &&
+    source.estimate <= policy.transferFee &&
+    amount > policy.mintFee &&
+    amount + policy.transferFee + policy.prior <= PILOT_CAP &&
+    amount + policy.transferFee + KEEP_ALIVE <= source.balance
+  )
+}
+
 // A finalized conversion may satisfy the requested spend after a restart. A
 // missing response never makes the original operation safe to send again.
 export function decide(input: PurchaseInput): Decision {
