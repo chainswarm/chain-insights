@@ -10,6 +10,8 @@
  * agent what to do with that class.
  */
 
+import { mayResubmitGraphCall } from '../gamma/transport.js'
+
 /** The longest wait the proxy holds a call for before it sends it once more. */
 export const MAX_RETRY_WAIT_MS = 10_000
 /** The wait when the endpoint names none. The skills say at least 5 seconds. */
@@ -52,7 +54,7 @@ export async function withRateLimitRetry<T>(
     return await call()
   } catch (err) {
     const wait = rateLimitWaitMs(err)
-    if (wait === null || wait > MAX_RETRY_WAIT_MS) throw err
+    if (wait === null || wait > MAX_RETRY_WAIT_MS || !mayResubmitGraphCall()) throw err
     await sleep(wait)
     return await call()
   }

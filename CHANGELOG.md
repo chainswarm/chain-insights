@@ -4,6 +4,16 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-21
+
+### Added
+
+- On a service with Gamma enabled, use `cia login --gamma` to sign in with
+  your browser wallet. Run `cia gamma balance` to see your unspent deposit
+  and prepaid query credit. Run `cia logout` to end this device's session.
+- Gamma retries keep the original request ID. The client never switches
+  a Gamma request to an automatic USDC payment.
+
 ### Fixed
 
 - The `chain-insights-cypher` skill header is valid YAML. Its description held

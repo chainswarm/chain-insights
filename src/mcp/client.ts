@@ -1,8 +1,20 @@
 import { wrapFetchWithPaymentFromConfig } from '@x402/fetch'
-import { ExactEvmScheme } from '@x402/evm'
+import { ExactEvmScheme, type ClientEvmSigner } from '@x402/evm'
 import { UptoEvmScheme, type UptoEvmSchemeConfigByChainId } from '@x402/evm/upto/client'
 import { privateKeyToAccount } from 'viem/accounts'
 import type { InvestigatorConfig } from '../config/schema.js'
+import { DEFAULT_GRAPH_MCP_ENDPOINT } from '../config/mcp-endpoint.js'
+import { GammaError } from '../gamma/identity.js'
+import { readGammaAccess } from '../gamma/session.js'
+import {
+  assertGraphOpen,
+  claimGraphRoute,
+  decideGammaWallet,
+  gammaSelected,
+  requireOrdinaryWallet,
+  sendGammaRequest,
+  stopGraphOperation,
+} from '../gamma/transport.js'
 import {
   prepareWalletForPaidCalls,
   resolveMaxAutoApprovalUnits,
@@ -258,7 +270,8 @@ function describePaymentRequirement(response: Response, payerAddress?: string): 
 function createPaymentFailureReportingFetch(
   baseFetch: FetchLike,
   payerAddress?: string,
-  paymentWallet?: { address: `0x${string}`; privateKey: `0x${string}` }
+  paymentWallet?: { address: `0x${string}`; privateKey: `0x${string}` },
+  beforeApproval?: () => Promise<void>
 ): FetchLike {
   const reportingFetch = (async (input: FetchInput, init?: FetchInit) => {
     const response = await baseFetch(input, init)
@@ -268,9 +281,11 @@ function createPaymentFailureReportingFetch(
       if (!isAutoApprovableBaseUsdc(requirement)) {
         throw new PaymentRequiredError(describePermit2ApprovalNeededError(requirement))
       }
+      await beforeApproval?.()
       try {
         await prepareWalletForPaidCalls({
           account: paymentWallet,
+          ...(beforeApproval ? { beforeApproval } : {}),
           // The endpoint dictates requirement.amountUnits; cap it so a hostile
           // endpoint cannot drive an unbounded Permit2 approval / wallet drain.
           maxApprovalUnits: resolveMaxAutoApprovalUnits(),
@@ -279,6 +294,7 @@ function createPaymentFailureReportingFetch(
             : { minimumApprovalUnits: requirement.amountUnits }),
         })
       } catch (err) {
+        if (err instanceof GammaError) throw err
         throw new PaymentRequiredError(
           'Payment setup is not ready yet. Run `cia wallet ready` and try again. ' +
             `${(err as Error).message}`
@@ -305,13 +321,41 @@ function createPaymentFailureReportingFetch(
  * @param privateKey - 0x-prefixed EVM private key (decrypted from wallet.json)
  * @returns A fetch-compatible function that auto-handles HTTP 402 payment challenges
  */
-export function createMcpFetchClient(privateKey: `0x${string}`, authToken?: string, baseFetch: FetchLike = fetch) {
+export function createMcpFetchClient(
+  privateKey: `0x${string}`,
+  authToken?: string,
+  baseFetch: FetchLike = fetch
+) {
+  return walletPaymentFetch(privateKey, authToken, baseFetch)
+}
+
+function walletPaymentFetch(
+  privateKey: `0x${string}`,
+  authToken: string | undefined,
+  baseFetch: FetchLike,
+  beforeApproval?: () => Promise<void>
+) {
   const account = privateKeyToAccount(privateKey)
+  // A login may finish while the payment library is reading a challenge.
+  const payer: ClientEvmSigner = account
+  const signer: ClientEvmSigner = beforeApproval
+    ? {
+        ...account,
+        async signTypedData(message) {
+          await beforeApproval()
+          return payer.signTypedData(message)
+        },
+        async signTransaction(transaction) {
+          await beforeApproval()
+          return account.signTransaction(transaction)
+        },
+      }
+    : account
   // Shared across both networks: evmSchemeOptions() is keyed by chain ID, so
   // it only supplies an RPC URL for Robinhood Chain (4663) and leaves Base
   // (8453) exactly as before (no RPC configured — gas-sponsored approval
   // stays unavailable there too, unchanged from prior behavior).
-  const uptoScheme = new UptoEvmScheme(account, evmSchemeOptions())
+  const uptoScheme = new UptoEvmScheme(signer, evmSchemeOptions())
   const paymentFetch = wrapFetchWithPaymentFromConfig(
     createAssetPreferenceReorderingFetch(
       createWalletProofFetch(account, baseFetch),
@@ -325,7 +369,7 @@ export function createMcpFetchClient(privateKey: `0x${string}`, authToken?: stri
         },
         {
           network: 'eip155:8453', // Base Mainnet — only supported chain in v1
-          client: new ExactEvmScheme(account),
+          client: new ExactEvmScheme(signer),
         },
         {
           network: ROBINHOOD_NETWORK, // Robinhood Chain — Permit2-only (upto scheme), same client instance
@@ -334,10 +378,12 @@ export function createMcpFetchClient(privateKey: `0x${string}`, authToken?: stri
       ],
     }
   )
-  const reportingFetch = createPaymentFailureReportingFetch(paymentFetch, account.address, {
-    address: account.address,
-    privateKey,
-  })
+  const reportingFetch = createPaymentFailureReportingFetch(
+    paymentFetch,
+    account.address,
+    { address: account.address, privateKey },
+    beforeApproval
+  )
   return authToken ? createHeaderFetch(authToken, reportingFetch) : reportingFetch
 }
 
@@ -371,13 +417,13 @@ export function resolveGraphMcpEndpoint(
  * The stored wallet's key, or null when no wallet exists or its key is public.
  * A public key signs no payment and no wallet proof: anyone could sign as it.
  */
-export async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
+export async function usableWalletPrivateKey(purpose: 'payment' | 'allowance' = 'payment'): Promise<`0x${string}` | null> {
   const { isWalletConfigured, decryptKey } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const privateKey = (await decryptKey()) as `0x${string}`
   const { isPrivateKeyPublic, PUBLIC_KEY_WALLET_TEXT } = await import('../wallet/known-keys.js')
   if (isPrivateKeyPublic(privateKey)) {
-    if (!publicKeyWarned) {
+    if (purpose === 'payment' && !publicKeyWarned) {
       publicKeyWarned = true
       process.stderr.write(`[chain-insights] ${PUBLIC_KEY_WALLET_TEXT} It is not used.\n`)
     }
@@ -388,10 +434,82 @@ export async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
 let publicKeyWarned = false
 
 export async function createConfiguredGraphMcpFetch(
+  config: Pick<InvestigatorConfig, 'graphMcpAuthToken' | 'graphMcpMode'> &
+    Partial<Pick<InvestigatorConfig, 'graphMcpEndpoint'>>,
+  session?: ProxySession
+): Promise<FetchLike> {
+  const endpoint = config.graphMcpEndpoint?.trim() ?? DEFAULT_GRAPH_MCP_ENDPOINT
+  // A proxy can outlive a login or logout. Never cache the browser session.
+  let ordinary = (await gammaSelected()) ? undefined : await ordinaryGraphFetch(config, session)
+  const configured: FetchLike = async (input, init) => {
+    try {
+      assertGraphOpen()
+      const access = await readGammaAccess(endpoint)
+      if (access.kind !== 'unselected') ordinary = undefined
+      claimGraphRoute(access)
+      if (access.kind === 'unselected') {
+        ordinary ??= await ordinaryGraphFetch(config, session)
+        try {
+          return await ordinary(input, init)
+        } catch (error) {
+          // A signing library can rewrap the refusal as a generic payment error.
+          await requireOrdinaryWallet()
+          throw error
+        }
+      }
+      const request = new Request(input, init)
+      // Context sharing is a separate opt-in POST. It never gets a login or wallet proof.
+      if (request.method === 'POST' && request.url === new URL('/session/context', endpoint).href) {
+        return await sessionFetch(fetch, session)(request.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: await request.text(),
+          signal: request.signal,
+          redirect: 'error',
+          credentials: 'omit',
+        })
+      }
+      if (request.url !== new URL(endpoint).href)
+        throw new GammaError('This destination does not accept a Gamma session.')
+      return await sendGammaRequest(request, sessionFetch(access.fetch, session), gammaAllowanceProof)
+    } catch (error) {
+      if (error instanceof GammaError) stopGraphOperation(error)
+      throw error
+    }
+  }
+  return Object.assign(configured, ordinary)
+}
+
+/** Reuse the subscription identity for the same host-bound proof. No payment scheme gets this signer. */
+async function gammaAllowanceProof(baseFetch: FetchLike): Promise<FetchLike> {
+  const account = await usableWalletPrivateKey('allowance')
+    .then((key) => key ? privateKeyToAccount(key) : null)
+    .catch(() => undefined)
+  const choice = decideGammaWallet({
+    kind: 'allowance',
+    wallet: account === undefined ? 'unavailable' : account === null ? 'absent' : 'available',
+  })
+  if (choice.kind === 'blocked') throw new GammaError(choice.message)
+  if (choice.kind === 'installation-proof') return freeTierProofFetch(baseFetch)
+  if (!account) throw new GammaError('Cannot prove your subscription allowance.')
+  return createWalletProofFetch(
+    { address: account.address, signMessage: account.signMessage },
+    baseFetch
+  )
+}
+
+async function ordinaryGraphFetch(
   config: Pick<InvestigatorConfig, 'graphMcpAuthToken' | 'graphMcpMode'>,
   session?: ProxySession
 ): Promise<FetchLike> {
-  const baseFetch = sessionFetch(fetch, session)
+  await requireOrdinaryWallet()
+  // Check again inside x402, including its signed resends and the first challenge.
+  const baseFetch = sessionFetch(async (input, init) => {
+    await requireOrdinaryWallet()
+    const response = await fetch(input, init)
+    if (response.status === 402) await requireOrdinaryWallet()
+    return response
+  }, session)
   const authToken = config.graphMcpMode === 'debug' ? config.graphMcpAuthToken?.trim() : undefined
   if (config.graphMcpMode === 'debug' && !authToken) {
     throw new Error(
@@ -409,7 +527,7 @@ export async function createConfiguredGraphMcpFetch(
   }
 
   return privateKey
-    ? createMcpFetchClient(privateKey, undefined, baseFetch)
+    ? walletPaymentFetch(privateKey, undefined, baseFetch, requireOrdinaryWallet)
     : createPaymentFailureReportingFetch(await freeTierProofFetch(baseFetch))
 }
 

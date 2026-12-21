@@ -7,6 +7,7 @@ import { formatUnits } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { z } from 'zod'
 import { loadConfig } from '../config/index.js'
+import { requireOrdinaryWallet } from '../gamma/transport.js'
 import { resolveGraphMcpEndpoint } from '../mcp/client.js'
 import { createWalletProofFetch } from '../mcp/wallet-proof.js'
 import { assertWalletKeyNotPublic, getWalletAccount } from '../wallet/tools.js'
@@ -142,7 +143,8 @@ export async function purchase(
   account: string,
   dir: string,
   ask: Prompt,
-  post: Post
+  post: Post,
+  beforeTransfer?: () => Promise<void>
 ) {
   let q: Quote
   if (action.kind === 'buy') {
@@ -186,6 +188,7 @@ export async function purchase(
       throw new Error('The service did not confirm the payer signature.')
     }
     await save(consentPath, consent)
+    await beforeTransfer?.()
     if (Date.parse(q.expires_at) > Date.now()) {
       process.stderr.write(
         'Send exactly ' +
@@ -233,20 +236,23 @@ export async function purchase(
 }
 
 export async function runTaoPurchase(action: Action) {
+  await requireOrdinaryWallet()
   if (!process.stdin.isTTY)
     throw new Error('TAO purchases require a terminal and your external Bittensor wallet.')
   const wallet = await getWalletAccount()
   assertWalletKeyNotPublic(wallet)
   const origin = new URL(resolveGraphMcpEndpoint(await loadConfig())).origin
   const fetchWithProof = createWalletProofFetch(privateKeyToAccount(wallet.privateKey), fetch)
-  const post: Post = (path, body) =>
-    fetchWithProof(new URL('/subscription/tao/' + path, origin), {
+  const post: Post = async (path, body) => {
+    await requireOrdinaryWallet()
+    return fetchWithProof(new URL('/subscription/tao/' + path, origin), {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
+  }
   const scope = createHash('sha256').update(origin).digest('hex')
   const dir = join(
     homedir(),
@@ -262,8 +268,12 @@ export async function runTaoPurchase(action: Action) {
       action,
       wallet.address,
       dir,
-      async (text) => (await rl.question(text)).trim(),
-      post
+      async (text) => {
+        await requireOrdinaryWallet()
+        return (await rl.question(text)).trim()
+      },
+      post,
+      requireOrdinaryWallet
     )
   } finally {
     rl.close()

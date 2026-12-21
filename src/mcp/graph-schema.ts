@@ -28,6 +28,7 @@ import {
 } from './address-card.js'
 import { BEHAVIOUR_SCHEMA_NOTE } from './behaviour-kinds.js'
 import { PaymentRequiredError } from './client.js'
+import { assertGraphOpen } from '../gamma/transport.js'
 import { CONTRACT_READ_PROPERTIES } from './contract-read.js'
 import { refusalText, type GraphQueryAnswer } from './flows.js'
 import { loadGraphSchemaCache, saveGraphSchemaCache } from './graph-schema-cache.js'
@@ -360,6 +361,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
         arguments: { network, query },
       }))) as GraphQueryAnswer
     } catch (err) {
+      assertGraphOpen(err)
       return fail(label, err instanceof Error ? err.message : String(err), haltOfError(err))
     }
     const block = answerQuery(answer ?? {})
@@ -408,6 +410,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       }
     }
   } catch (err) {
+    assertGraphOpen(err)
     if (err instanceof GraphSchemaError) throw err
     fail('network capabilities', err instanceof Error ? err.message : String(err), haltOfError(err))
   }

@@ -20,6 +20,8 @@
  *   connects again on the next graph call instead of answering dead forever.
  */
 
+import { GammaError } from '../gamma/identity.js'
+
 export type RemoteTransport = 'streamable_http' | 'sse'
 
 /** The least of an MCP client this module needs: connect, and close what a failed connect left attached. */
@@ -108,6 +110,10 @@ export async function connectRemote(options: RemoteConnectOptions): Promise<Remo
       await log('remote.connect', { transport: 'streamable_http', endpoint: options.endpoint, attempt })
       return { connected: true, transport: 'streamable_http', retryable: false, attempts: attempt }
     } catch (err) {
+      // Re-read the login on the next tool call. Never try another transport on a Gamma refusal.
+      if (err instanceof GammaError) {
+        return { connected: false, retryable: true, transport: null, attempts: attempt, message: err.message }
+      }
       lastErr = err
       lastStatus = httpStatusOf(err)
       await log('remote.connect_failed', {

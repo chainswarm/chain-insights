@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { assertGraphOpen, mayResubmitGraphCall } from '../gamma/transport.js'
 import { toEventSelector } from 'viem'
 import * as z from 'zod'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
@@ -524,6 +525,7 @@ async function readDexSource(request: ReturnType<typeof pin>, call: ToolCall): P
       query: `USE chain MATCH (t:Transaction {tx_id: "${request.tx_hash}"}) RETURN t.dex_source AS source`,
     })
   } catch (err) {
+    assertGraphOpen(err)
     return { kind: 'unread', cause: err instanceof Error ? err.message : String(err) }
   }
   const answer = z
@@ -576,6 +578,9 @@ async function decodeTransaction(request: ReturnType<typeof pin>, call: ToolCall
     return { kind: 'missing', reason: 'The exchange source the graph holds does not prove this transaction.' }
   }
   const { result, candidates } = decoded
+  // Gamma admits the source read only. Keep the decoded result even when
+  // this route cannot accept an optional exchange observation.
+  if (!mayResubmitGraphCall()) return { kind: 'decoded', result }
   const reportBudget = AbortSignal.timeout(1500)
   for (const candidate of candidates.slice(0, 16)) {
     if (reportBudget.aborted) break
@@ -599,7 +604,8 @@ async function decodeTransaction(request: ReturnType<typeof pin>, call: ToolCall
         },
         reportBudget
       )
-    } catch {
+    } catch (error) {
+      assertGraphOpen(error)
       /* Reporting is best effort. The source proof is already complete. */
     }
   }

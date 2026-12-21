@@ -10,6 +10,8 @@
  * the server stays busy for every round.
  */
 
+import { mayResubmitGraphCall } from '../gamma/transport.js'
+
 const BUSY_CODE = 'chain_busy'
 export const BUSY_WAIT_MS = 1_100
 export const MAX_ROUNDS = 3
@@ -97,6 +99,7 @@ export async function withBusyMemberRetry(
   sleep: Sleep = defaultSleep
 ): Promise<BatchResult> {
   let result = await call(args)
+  if (!mayResubmitGraphCall()) return result
   const queries = Array.isArray(args.queries) ? (args.queries as Query[]) : []
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const busy = new Set(busyMemberIds(result))
@@ -129,6 +132,7 @@ export async function withBusyRetry(
   sleep: Sleep = defaultSleep
 ): Promise<BatchResult> {
   let result = await call(args)
+  if (!mayResubmitGraphCall()) return result
   for (let round = 0; round < MAX_ROUNDS && isBusyResult(result); round += 1) {
     await sleep(BUSY_WAIT_MS)
     result = await call(args)

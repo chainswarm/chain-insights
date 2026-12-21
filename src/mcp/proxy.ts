@@ -6,7 +6,8 @@ import { registerResultResources } from './result/doors.js'
 import { graphFailureReply, runGraphRead } from './result/graph-wrap.js'
 import { VIEW_URL_META_KEY, graphViewOn } from './view-switch.js'
 import { withColumnsMeta } from './columns-meta.js'
-import { NOT_OFFERED_TOOLS, isOfferedTool } from './result/core.js'
+import { NOT_OFFERED_TOOLS, isInvestigationTool, isOfferedTool } from './result/core.js'
+import { errorReply, settleReply } from './result/build.js'
 import { TOOL_RESULT_SCHEMAS } from './result/tools.js'
 import { readFileSync } from 'node:fs'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -19,6 +20,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ContentBlock, GetPromptResult } from '@modelcontextprotocol/sdk/types.js'
 import * as z from 'zod'
 import type { InvestigatorConfig } from '../config/schema.js'
+import { GammaError } from '../gamma/identity.js'
+import { GammaReceiptOnly } from '../gamma/receipt.js'
+import { requireOrdinaryWallet, withGraphOperation } from '../gamma/transport.js'
 import { PACKAGE_VERSION, RELEASE_CHANNEL } from '../version.js'
 import type { McpTool } from './schema-cache.js'
 import { rateLimitedResult, withRateLimitRetry } from './rate-limit.js'
@@ -553,6 +557,7 @@ function fallbackGraphPrimitiveTools(): McpTool[] {
  * public. Reads the address only; nothing is signed or sent.
  */
 async function localTopupWalletAddress(): Promise<string | null> {
+  await requireOrdinaryWallet()
   const { isWalletConfigured } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const { getWalletAccount } = await import('../wallet/tools.js')
@@ -566,6 +571,7 @@ async function localTopupWalletAddress(): Promise<string | null> {
 
 /** The local wallet address for an older server that still asks for it; null when none. */
 async function localSubscriptionWalletAddress(): Promise<string | null> {
+  await requireOrdinaryWallet()
   try {
     const { getWalletAccount } = await import('../wallet/tools.js')
     return (await getWalletAccount()).address
@@ -677,6 +683,23 @@ function outputInvalidPaths(result: unknown): string | null {
   return isRecord(detail) && detail.code === 'output_invalid' && typeof detail.rule === 'string' ? detail.rule : null
 }
 
+/** A terminal receipt explains the missing result. It never becomes a row or a reason to run more queries. */
+export function decideGammaToolReply(name: string, args: unknown, error: unknown) {
+  if (!(error instanceof GammaError)) throw error
+  const receipt = error instanceof GammaReceiptOnly ? error.receipt : undefined
+  const input = isRecord(args) ? args : {}
+  const result = isInvestigationTool(name)
+    ? toolReplyOf(settleReply(name, input, errorReply(name, input, {
+        code: receipt ? 'gamma_receipt' : 'gamma_stopped',
+        class: 'refused',
+        rule: 'gamma',
+        fix: error.message,
+        example: '',
+      }), []))
+    : { isError: true, content: [{ type: 'text', text: error.message }] }
+  return receipt ? { ...result, _meta: { gamma_receipt: receipt } } : result
+}
+
 /** Logs every tool call to the action log: start, end, a throw, and a reply sent as output_invalid. Exported for its test. */
 export function installToolLogging(
   server: McpServer,
@@ -713,7 +736,9 @@ export function installToolLogging(
         })
       }
       try {
-        const result = withAnswerFormat(await runCollectingServed(served, async () => handler(args, extra)), name, answerFormat)
+        const answer = await withGraphOperation(() => runCollectingServed(served, async () => handler(args, extra)))
+          .catch((error) => decideGammaToolReply(name, args, error))
+        const result = withAnswerFormat(answer, name, answerFormat)
         const isError = isRecord(result) && result.isError === true
         await logger.info('tool.end', {
           tool: name,
@@ -887,6 +912,7 @@ type RemoteToolResult = {
  * tool and by the money-flow reads.
  */
 function remoteCallFailureText(toolName: string, err: unknown): string {
+  if (err instanceof GammaError) return err.message
   if (err instanceof PaymentRequiredError) return err.message
   const msg = (err as Error).message ?? String(err)
   if (/\b402\b/.test(msg) || msg.toLowerCase().includes('payment')) {
@@ -1408,6 +1434,7 @@ export async function createProxy(): Promise<void> {
   }
   async function paymentRefusal(toolName: string, err: unknown): Promise<PaymentRefusal> {
     const text = remoteCallFailureText(toolName, err)
+    if (err instanceof GammaError) return { text, payment: false, spent: false }
     if (err instanceof PaymentRequiredError && err.globalLimit)
       return { text, payment: true, spent: err.globalLimit === 'units' }
     const isPayment =
@@ -2263,6 +2290,7 @@ export async function createProxy(): Promise<void> {
     },
     async () => {
       try {
+        await requireOrdinaryWallet()
         const { formatWalletBalanceResult, getWalletAccount, getWalletBalanceResult } =
           await import('../wallet/tools.js')
         const account = await getWalletAccount()
@@ -2316,12 +2344,12 @@ export async function createProxy(): Promise<void> {
     viewServerStart ??= startViewServer({
       store: resultStore,
       html: readClaudeViewHtml,
-      runTool: async (name, args) => {
+      runTool: (name, args) => withGraphOperation(async () => {
         if (name === GRAPH_EXPAND_TOOL) return runGraphExpand(args)
         // The page's free-credits meter; it costs nothing and takes no arguments.
         if (name === 'account_usage_status') return readUsageStatus()
         throw new Error(`The browser page cannot call ${name}`)
-      },
+      }).catch((error) => decideGammaToolReply(name, args, error)),
       log: (event, fields) => {
         void logger.info(event, fields)
         if (event === 'view.server.started') {

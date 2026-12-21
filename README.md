@@ -332,6 +332,21 @@ cut off. When you see `truncated: true`:
 - Page through results with `SKIP` to fetch the next batch.
 - Add a tighter `WHERE` filter before raising the limit.
 
+## Gamma account commands
+
+Gamma access is restricted. It requires a service that supports Gamma and
+an eligible Bittensor hotkey. These commands do not make a payment.
+
+| Command | What it does |
+|---|---|
+| `cia login --gamma` | Opens your browser for wallet approval. Your Bittensor keys stay in the wallet. |
+| `cia gamma balance` | Shows your unspent deposit separately from available, held and used query credit. |
+| `cia logout` | Ends the Gamma session on this device. |
+
+Spending Gamma is final. You can use this credit for Chain Insights queries
+only. You can’t withdraw it. A failed Gamma query never triggers an
+automatic USDC payment.
+
 <a id="subscription-in-cia"></a>
 
 ## Subscription
