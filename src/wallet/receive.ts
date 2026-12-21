@@ -7,9 +7,8 @@ import { generateQrSvg, qrTerminalText, terminalMatrix } from './mcp-proxy/qr.js
 import { copyAddressScript, escapeHtml, walletCard } from './topup-card.js'
 import { topupText } from './topup-text.js'
 
-type Receive = { address: string; feeLimit: string } & (
-  | { asset: 'TAO'; amount: string; source: string }
-  | { asset: 'Gamma'; call: string; hotkey: string; command: string }
+type Receive = { address: string; balance: string | null } & (
+  { asset: 'TAO' } | { asset: 'Gamma'; call: string; hotkey: string; command: string }
 )
 
 const copyScript =
@@ -47,62 +46,43 @@ export function receiveView(request: Receive, url?: string) {
   const qr = qrFor(request)
   const gamma = request.asset === 'Gamma'
   const network = gamma ? 'Bittensor (Finney, SN134)' : 'Bittensor (Finney)'
-  const amount = gamma ? '1 Gamma' : request.amount + ' TAO'
-  const next = gamma ? 'cia credits buy --gamma 1' : 'cia credits buy --usd 1 --pay-with tao'
-  const limit = request.feeLimit + ' TAO'
-  const sender = gamma ? '' : request.source.slice(0, 6) + '…' + request.source.slice(-6)
-  const instruction = gamma
-    ? 'Check both destinations in Polkadot.js. Sign once.'
-    : 'Send this exact amount once from ' + sender + '.'
-  const text = [
-    topupText({
-      token: request.asset,
-      address: request.address,
-      network,
-      url,
-      qr: qr.terminal,
-      ...(gamma ? { hotkey: request.hotkey } : {}),
-    }),
-    'Send:       ' + amount,
-    'Max fee:    ' + limit,
-    '',
-    instruction,
-    ...(gamma ? [request.command] : []),
-    'After deposit: ' + next,
-  ].join('\n')
-
+  const text = topupText({
+    token: request.asset,
+    address: request.address,
+    network,
+    url,
+    qr: qr.terminal,
+    ...(gamma ? { hotkey: request.hotkey } : {}),
+  })
   const card = walletCard({
     logo: 'data:image/png;base64,' + logoPng.toString('base64'),
     background: 'data:image/png;base64,' + bgPatternPng.toString('base64'),
-    subtitle: gamma ? 'Deposit Gamma on Bittensor SN134' : 'Fund your wallet with TAO on Bittensor',
-    badge: network + ' &middot; ' + request.asset,
+    subtitle: gamma ? 'Deposit 1 Gamma on Bittensor' : 'Fund your wallet with TAO on Bittensor',
+    badge: gamma ? 'Bittensor SN134 &middot; Gamma' : 'Bittensor Network &middot; TAO',
     qrSvg: qr.svg,
     address: request.address,
-    hint: gamma ? 'Coldkey · also include the hotkey below' : undefined,
-    styles: `
-  .qr svg { max-width: 100%; width: 264px; height: auto; }
-  .address, code { overflow-wrap: anywhere; }
-  .address-hint, .hint, .badge, .subtitle, .balance-line { color: #b6b8bf; }
-  .balance-line { margin-bottom: 12px; }
-  .hint { margin-top: 8px; }
-  code, a { color: #f2dda6; user-select: all; }
+    hint: gamma ? 'Coldkey · use both destinations' : undefined,
+    styles: gamma
+      ? `  .qr svg { max-width: 100%; width: 264px; height: auto; }
+  .address { cursor: text; }
+  a { color: #f2dda6; }
   details { margin-top: 12px; font-size: 13px; overflow-wrap: anywhere; }
   summary { cursor: pointer; margin-bottom: 8px; }
-  ${gamma ? '.address { cursor: text; }' : ''}
-`,
+`
+      : undefined,
   })
-  const transfer = gamma
+  const destinations = gamma
     ? `<div class="address-wrap"><div class="address">${escapeHtml(request.hotkey)}</div>
        <div class="address-hint">Hotkey</div></div>
-       <a href="${escapeHtml(qr.url!)}" target="_blank" rel="noreferrer">Review in Polkadot.js ↗</a>
+       <a href="${escapeHtml(qr.url!)}" target="_blank" rel="noreferrer">Review 1 Gamma in Polkadot.js ↗</a>
        <details><summary>Transfer with btcli</summary><code>${escapeHtml(request.command)}</code></details>`
-    : `<details><summary>Sending wallet · ${escapeHtml(sender)}</summary><code>${escapeHtml(request.source)}</code></details>`
-  const html = `${card}
-  <p class="balance-line">Send exactly <span class="amount">${escapeHtml(amount)}</span><br>
-  Maximum transfer fee <span class="gas">${escapeHtml(limit)}</span></p>
-  ${transfer}
-  <p class="hint">${gamma ? 'Check both destinations and sign once.' : 'Send once from the wallet above.'}</p>
-  <p class="hint">After deposit, buy query credit<br><code>${next}</code></p>
+    : ''
+  const balance =
+    request.balance === null
+      ? 'Unavailable'
+      : '<span class="amount" id="bal">' + escapeHtml(request.balance) + '</span> ' + request.asset
+  const html = `${card}  <p class="balance-line" id="balLine">Current balance: ${balance}</p>
+  ${destinations}
 </div>
 ${gamma ? '' : '<script>' + copyScript + '</script>'}
 </body></html>`

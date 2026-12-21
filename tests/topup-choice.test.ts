@@ -29,13 +29,7 @@ function scan(text: string) {
   return jsQR(pixels, side, side)?.data
 }
 const address = '5' + 'x'.repeat(47)
-const tao = {
-  asset: 'TAO',
-  address,
-  amount: '0.0071',
-  feeLimit: '0.003',
-  source: '5' + 'y'.repeat(47),
-} as const
+const tao = { asset: 'TAO', address, balance: '0.0071' } as const
 
 it('uses the Base receive card and terminal labels for TAO without a checkout report', () => {
   const view = receiveView(tao)
@@ -45,16 +39,14 @@ it('uses the Base receive card and terminal labels for TAO without a checkout re
   expect(view.text).toContain('Network:    Bittensor (Finney)')
   expect(view.text).toContain('Token:      TAO')
   for (const part of [view.text, view.html]) {
-    expect(part).toContain('0.0071 TAO')
-    expect(part).toContain('0.003 TAO')
-    expect(part).toContain('cia credits buy --usd 1 --pay-with tao')
     expect(part).not.toMatch(
-      /Quote at block|Total reserved|From your phone|Mint fee|Fee reserve|Phone estimate|<pre>/i
+      /\bfee\b|sending wallet|send exactly|reserve|after deposit|credits buy|quote at block|phone|<pre>/i
     )
   }
-  expect(view.text.split('0.0071 TAO')).toHaveLength(2)
-  expect(view.text).not.toContain(tao.source)
-  expect(view.html).toContain(tao.source)
+  expect(view.text.trimEnd().endsWith('Token:      TAO')).toBe(true)
+  expect(view.html).toContain('Current balance:')
+  expect(view.html).toContain('0.0071</span> TAO')
+  expect(receiveView({ ...tao, balance: null }).html).toContain('Unavailable')
   expect(view.html).toContain('Click to copy address')
   expect(view.html).toContain('Fund your wallet with TAO on Bittensor')
   expect(view.html).not.toContain('fetchBal')
@@ -72,7 +64,7 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
     call,
     address,
     hotkey: '5' + 'z'.repeat(47),
-    feeLimit: '0.003',
+    balance: '0',
     command: '<check>',
   })
   const url =
@@ -83,11 +75,11 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   expect(gamma.html).toContain('&lt;check&gt;')
   expect(gamma.html).toContain('<svg')
   expect(gamma.html).toContain('class="card"')
-  expect(gamma.html).toContain('Review in Polkadot.js')
+  expect(gamma.html).toContain('Review 1 Gamma in Polkadot.js')
   expect(gamma.html).not.toContain('Click to copy address')
-  expect(gamma.text).toContain('1 Gamma')
+  expect(gamma.html).toContain('1 Gamma')
   expect(gamma.text).toContain('Hotkey:')
-  expect(gamma.text).toContain('cia credits buy --gamma 1')
+  expect(gamma.text).not.toMatch(/credits buy|fee|btcli/)
   expect(scan(receiveView(tao).text)).toBe(address)
   expect(() =>
     receiveView({
@@ -95,22 +87,23 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
       call: '0x',
       address,
       hotkey: address,
-      feeLimit: '0.003',
+      balance: '0',
       command: '',
     })
   ).toThrow()
 })
 
-it('requires a terminal before preparing TAO funding', async () => {
-  const descriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY')
-  try {
-    Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: false })
-    const { topup } = await import('../src/gamma/wallet/cli.js')
-    await expect(topup(false)).rejects.toThrow('interactive terminal')
-  } finally {
-    if (descriptor) Object.defineProperty(process.stdin, 'isTTY', descriptor)
-    else Reflect.deleteProperty(process.stdin, 'isTTY')
-  }
+it('uses exactly the Base wallet theme, including logo, pattern and balance colors', async () => {
+  const { generateArtifactHtml } = await import('../src/wallet/topup-server.js')
+  const base = generateArtifactHtml('0x' + '1'.repeat(40), 'http://localhost:4500')
+  const styles = (page: string) =>
+    page
+      .split('<style>')[1]
+      .split('</style>')[0]
+      .replace(/url\('[^']*'\)/g, 'url(background)')
+  const page = receiveView(tao).html
+  expect(styles(page)).toBe(styles(base))
+  expect(page.match(/data:image\/png;base64,iVBOR/g)).toHaveLength(2)
 })
 
 it('prints the QR and instructions without opening a page with --no-open', async () => {
@@ -120,7 +113,7 @@ it('prints the QR and instructions without opening a page with --no-open', async
     await showReceive(tao, false)
     expect(output).toHaveBeenCalledTimes(1)
     expect(scan(output.mock.calls[0][0])).toBe(address)
-    expect(output.mock.calls[0][0]).toContain('0.003 TAO')
+    expect(output.mock.calls[0][0]).not.toMatch(/fee|file:|credits buy/i)
   } finally {
     output.mockRestore()
   }
@@ -139,3 +132,33 @@ it('reopens a self-contained TAO page without a server or a second transfer requ
   expect((await receivePage(tao)).href).toBe(url.href)
   expect(await readFile(url, 'utf8')).toBe(page)
 })
+
+it('can reopen TAO twice without a session, quote or purchase record', async () => {
+  const { mkdtemp, mkdir, writeFile, readdir, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { newSpendingWallet } = await import('../src/wallet/recovery.js')
+  const home = await mkdtemp(join(tmpdir(), 'receive-tao-'))
+  try {
+    const dir = join(home, '.chain-insights')
+    await mkdir(dir, { mode: 0o700 })
+    const wallet = await newSpendingWallet()
+    await writeFile(join(dir, 'wallet.json'), JSON.stringify(wallet), { mode: 0o600 })
+    const run = () =>
+      execFileSync(
+        process.execPath,
+        ['bin/cli.js', 'wallet', 'topup', '--asset', 'tao', '--no-open'],
+        {
+          env: { ...process.env, HOME: home },
+          timeout: 8000,
+          encoding: 'utf8',
+        }
+      )
+    const first = run()
+    expect(run()).toBe(first)
+    expect(first).toContain('Wallet:     ' + scan(first))
+    expect(await readdir(join(dir, 'bittensor'))).toEqual([])
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}, 20000)

@@ -142,8 +142,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     return view({ ...p, [record.phase]: record })
   }
 
-  async function funding() {
-    const { policy, snap } = await view()
+  async function funding({ policy, snap }: View) {
     const { height, hash, free, deposit, ownerNonce, payerNonce } = snap.state
     if (
       saved ||
@@ -370,7 +369,11 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
   }
 
   async function buy(request: RequestAmount) {
-    const initial = await review(await view(), request)
+    const current = await view()
+    if (request.kind === 'credit' && !current.snap.state.free && !current.snap.state.deposit) {
+      return { funding: await funding(current) }
+    }
+    const initial = await review(current, request)
     const approval = approve(initial, wallet, Date.now())
     process.stderr.write(formatReview(initial, approval.until) + '\n\n')
     observe({
@@ -409,9 +412,9 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     if ((await fee(api, snap, wallet, serviceCall)) !== 0n) throw new GammaError(closed)
     const preview = await gammaTransferPreview(api, snap, wallet, policy.source)
     const command = gammaInstructions(wallet, policy, snap.state, preview.fee)
-    return { command, call: preview.call, transferFee: policy.transferFee }
+    return { command, call: preview.call, deposit: snap.state.deposit }
   }
-  return { funding, gammaFunding, buy }
+  return { gammaFunding, buy }
 }
 
 async function run<T>(
@@ -430,9 +433,6 @@ async function run<T>(
   )
 }
 
-export function prepareFunding(customer: Customer) {
-  return run(customer, (order) => order.funding())
-}
 export function buyCredit(customer: Customer, request: RequestAmount) {
   return run(customer, (order) => order.buy(request))
 }

@@ -134,6 +134,16 @@ export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
   }
 }
 
+// Address display needs only a public account read. No subnet or payment checks.
+export function readTaoBalance(address: string) {
+  return withFinney(async (api) => {
+    if (api.genesisHash.toHex() !== FINNEY.network_genesis) throw new GammaError('Wrong network.')
+    const head = await api.rpc.chain.getFinalizedHead()
+    const value = await api.query.system.account.at(head, address)
+    return account.parse(value.toJSON()).data.free
+  })
+}
+
 export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promise<Snapshot> {
   const hash = await api.rpc.chain.getFinalizedHead()
   const [at, header] = await Promise.all([api.at(hash), api.rpc.chain.getHeader(hash)])

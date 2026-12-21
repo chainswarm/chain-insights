@@ -3,7 +3,7 @@ import type { CheckReadiness } from './checkout.js'
 import { gammaTopupInfo, topupInfo } from '../../wallet/balance.js'
 import { showReceive } from '../../wallet/receive.js'
 import { GammaError } from '../identity.js'
-import { addresses, checkEndpoint, closed, connect, readAccount } from './account.js'
+import { addresses, checkEndpoint, connect, readAccount } from './account.js'
 import {
   activate,
   finishOrder,
@@ -74,53 +74,20 @@ export async function restore(from: string) {
   })
 }
 
-export async function topup(json = false, checkReadiness?: CheckReadiness, openBrowser = true) {
+export async function topup(json = false, openBrowser = true) {
+  const address = (await requireWallet()).owner.address
   if (json) {
-    // Metadata only. A machine never requests the customer's only funding allocation.
-    console.log(JSON.stringify(topupInfo((await requireWallet()).owner.address), null, 2))
+    console.log(JSON.stringify(topupInfo(address), null, 2))
     return
   }
-  requireTerminal()
-  const { graphMcpEndpoint: endpoint } = await loadConfig()
-  const data = await requireWallet()
-  const wallet = addresses(data)
-  try {
-    checkEndpoint(endpoint)
-    const { snapshot, withFinney } = await import('./finney.js')
-    if (!(await withFinney(async (api) => (await snapshot(api, wallet)).state.eligible)))
-      throw new GammaError(closed)
-  } catch (error) {
-    if (!(error instanceof GammaError)) throw error
-    console.log(identity(wallet) + '\n\n' + closed)
-    return
-  }
-  const { prepareFunding } = await import('./checkout.js')
-  const { amount, policy, quote, block, phoneFee, digest } = await prepareFunding({
-    data,
-    endpoint,
-    passphrase: await unlockLocal(data),
-    checkReadiness,
-  })
-  await showReceive(
-    {
-      asset: 'TAO',
-      address: wallet.owner,
-      amount: decimal(amount),
-      feeLimit: decimal(policy.transferFee),
-      source: policy.source,
-    },
-    openBrowser
-  )
-  observe({
-    kind: 'funding',
-    digest,
-    input: quote.input,
-    estimated: quote.output,
-    fee: quote.fee,
-    phone: phoneFee,
-    allocation: amount,
-    block,
-  })
+  // The receiving address and QR work even when Finney is unreachable.
+  const balance = openBrowser
+    ? await import('./finney.js')
+        .then(({ readTaoBalance }) => readTaoBalance(address))
+        .then(decimal)
+        .catch(() => null)
+    : null
+  await showReceive({ asset: 'TAO', address, balance }, openBrowser)
 }
 
 export async function purchase(
@@ -135,10 +102,38 @@ export async function purchase(
   const { graphMcpEndpoint: endpoint } = await loadConfig()
   checkEndpoint(endpoint)
   const { buyCredit } = await import('./checkout.js')
-  const { state } = await buyCredit(
+  const result = await buyCredit(
     { data, endpoint, passphrase: await unlockLocal(data), checkReadiness },
     request
   )
+  if ('funding' in result) {
+    const { amount, policy, quote, block, phoneFee, digest, wallet } = result.funding
+    console.log(
+      [
+        'Chain Insights  ·  Buy $1.00 of query credit',
+        '',
+        'From:       ' + policy.source,
+        'To:         ' + wallet.owner,
+        'Send:       ' + decimal(amount) + ' TAO',
+        'Max fee:    ' + decimal(policy.transferFee) + ' TAO',
+        '',
+        'Open the QR with cia wallet topup --asset tao. Send the exact amount once.',
+        'After deposit, run cia credits buy --usd 1 --pay-with tao to review the purchase.',
+      ].join('\n')
+    )
+    observe({
+      kind: 'funding',
+      digest,
+      input: quote.input,
+      estimated: quote.output,
+      fee: quote.fee,
+      phone: phoneFee,
+      allocation: amount,
+      block,
+    })
+    return
+  }
+  const { state } = result
   console.log(
     [
       request.kind === 'mint'
@@ -245,14 +240,21 @@ export async function gammaTopup(json = false, openBrowser = true) {
   }
   requireTerminal()
   const { prepareGammaFunding } = await import('./checkout.js')
-  const { command, call, transferFee } = await prepareGammaFunding({
+  const { command, call, deposit } = await prepareGammaFunding({
     endpoint,
     data,
     passphrase: await unlockLocal(data),
   })
   const { owner, payer } = addresses(data)
-  await showReceive({
-    asset: 'Gamma', address: owner, hotkey: payer,
-    command, call, feeLimit: decimal(transferFee),
-  }, openBrowser)
+  await showReceive(
+    {
+      asset: 'Gamma',
+      address: owner,
+      hotkey: payer,
+      command,
+      call,
+      balance: decimal(deposit),
+    },
+    openBrowser
+  )
 }

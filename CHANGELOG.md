@@ -8,7 +8,8 @@ All notable changes to Chain Insights are recorded here.
 
 ### Fixed
 
-- Reopen an unfunded TAO top-up with the same address and amount. Time spent waiting to send no longer consumes the payment verification window when the chain confirms the wallet was empty.
+- `cia wallet topup --asset tao` shows the QR, receiving address and public balance without creating an order. Reopen it any time.
+- `cia credits buy` handles funding details. The payment verification window excludes time the wallet was verifiably empty.
 - TAO and Gamma open local QR pages. The command exits without leaving a web server running.
 
 ## [0.120.1] - 2026-12-21
