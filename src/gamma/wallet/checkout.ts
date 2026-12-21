@@ -14,7 +14,7 @@ import { approve, termsDigest, validateApproval, type Approval } from './approva
 import { reserve, type Reservation } from './device.js'
 import { observe } from './events.js'
 import { finishOrder, recordOrder, withOrderLock, type OrderRecord } from './files.js'
-import { history } from './finality.js'
+import { history, historyEnd } from './finality.js'
 import {
   conversionQuote,
   estimateTransfer,
@@ -58,19 +58,60 @@ const changed = () =>
   new GammaError('The quote or payment state changed. Check cia credits status before continuing.')
 const serviceCall: Call = { phase: 'spend', amount: TRIAL_PAYMENT }
 
-/** Every conversion or standalone spend must pass this checkout gate before reservation. */
-export function verifyCheckout(
-  approval: Approval,
-  current: Review,
-  wallet: WalletAddresses,
-  now: number,
+type PaymentReservation = Reservation & { phase: Call['phase'] }
+type ReservationReview = Readonly<{
+  approval: Approval
+  wallet: WalletAddresses
+  current: Review
   anchor: string
-): Approval {
-  if (anchor !== approval.position.hash || !validateApproval(approval, current, wallet, now)) {
+  // Only for the second leg of a single, approved conversion and purchase.
+  converted?: { original: Review; height: number; deposit: bigint }
+}>
+
+function checkedCall(order: ReservationReview): Call {
+  const { approval, current, wallet, anchor, converted } = order
+  const quoted = converted?.original ?? current
+  if (
+    !current.policy.fund ||
+    anchor !== approval.position.hash ||
+    !validateApproval(approval, { ...quoted, position: current.position }, wallet, Date.now()) ||
+    (converted &&
+      (!quoted.conversion ||
+        current.conversion ||
+        current.spend !== quoted.spend ||
+        current.deposit !== converted.deposit ||
+        current.deposit < quoted.conversion.minimum ||
+        current.position.height < converted.height ||
+        !samePolicy(current.policy, { ...quoted.policy, mint: current.policy.mint }) ||
+        current.policy.mint?.terms_digest !== approval.digest))
+  ) {
     observe({ kind: 'rejected', digest: approval.digest })
     throw changed()
   }
-  return approval
+  historyEnd(current.policy.fund.height, current.position.height, 'purchase')
+  const conversion = current.conversion
+  if (conversion) return { phase: 'mint', input: conversion.input, minimum: conversion.minimum }
+  if (current.spend !== TRIAL_PAYMENT) throw changed()
+  return serviceCall
+}
+
+/** The only entry to a payment reservation. Construct the exact call from the
+ * rechecked offer. No write can be requested before all terms match. */
+export async function reserveCheckout<T>(
+  order: ReservationReview,
+  commit: (record: PaymentReservation) => Promise<T>
+) {
+  const call = checkedCall(order)
+  const { current, approval } = order
+  const record: PaymentReservation = {
+    phase: call.phase,
+    amount: (call.phase === 'mint' ? call.input : call.amount).toString(),
+    fee_rao: (call.phase === 'mint' ? current.policy.mintFee : 0n).toString(),
+    height: current.position.height,
+    terms_digest: approval.digest,
+    call_hash: '',
+  }
+  return { call, record, held: await commit(record) }
 }
 
 function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null) {
@@ -201,7 +242,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     for (const delay of [14_000, 18_000, 20_000]) {
       await wait(delay)
       const snap = await snapshot(api, wallet)
-      const result = await trace(policy, snap.state)
+      const result = await trace(policy, snap.state, 'status')
       if (result[phase] === 'final') {
         if (!saved || saved.phase !== phase || !(await finishOrder(saved, policy, result)))
           throw new GammaError(uncertain)
@@ -234,24 +275,31 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     )
   }
 
-  async function execute(p: Policy, call: Call, validate: (v: View) => Promise<Approval>) {
-    const { phase } = call
-    const fresh = await view(p)
-    const approval = await validate(fresh)
-    const reserveCall: Reservation = {
-      phase,
-      amount: (call.phase === 'mint' ? call.input : call.amount).toString(),
-      fee_rao: (phase === 'mint' ? p.mintFee : 0n).toString(),
-      height: fresh.snap.state.height,
-      terms_digest: approval.digest,
-      call_hash: '',
+  async function execute(
+    p: Policy,
+    request: RequestAmount,
+    approval: Approval,
+    converted?: ReservationReview['converted']
+  ) {
+    const recheck = async (v: View): Promise<ReservationReview> => {
+      const current = await review(v, request)
+      const anchor = (await api.rpc.chain.getBlockHash(approval.position.height)).toHex()
+      return { approval, current, wallet, anchor, converted }
     }
-    const ready = async (step: 'reserve' | 'sign' | 'attach' | 'submit') => {
+    const ready = async (phase: Call['phase'], step: 'reserve' | 'sign' | 'attach' | 'submit') => {
       await checkReadiness?.(phase, step, approval.digest)
       if (Date.now() >= approval.until) throw changed()
     }
-    await ready('reserve')
-    const held = await claim(p, reserveCall)
+    const fresh = await view(p)
+    const {
+      call,
+      record: reserveCall,
+      held,
+    } = await reserveCheckout(await recheck(fresh), async (record) => {
+      await ready(record.phase, 'reserve')
+      return claim(p, record)
+    })
+    const { phase } = call
     observe({
       kind: 'reserved',
       phase,
@@ -262,9 +310,9 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       anchor: fresh.snap.state.hash,
     })
     // The new reservation is ours. Revalidate its exact pre-reservation state before signing.
-    await validate({ policy: p, snap: held.snap })
+    checkedCall(await recheck({ policy: p, snap: held.snap }))
     const role = phase === 'mint' ? 'owner' : 'payer'
-    await ready('sign')
+    await ready(phase, 'sign')
     const signed = await withSigner(data, passphrase, role, (signer) => {
       if (Date.now() >= approval.until) throw changed()
       return Promise.resolve(signCall(api, held.snap, wallet, call, signer))
@@ -278,12 +326,12 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     }
     await recordOrder(savedOrder)
     observe({ kind: 'saved', phase, hash: signed.hash })
-    await ready('attach')
+    await ready(phase, 'attach')
     const linked = await claim(held.policy, record)
     saved = savedOrder
     observe({ kind: 'attached', phase, hash: signed.hash })
-    await validate({ policy: p, snap: linked.snap })
-    await ready('submit')
+    checkedCall(await recheck({ policy: p, snap: linked.snap }))
+    await ready(phase, 'submit')
     await signed.send()
     return { policy: linked.policy, state: await settled(linked.policy, phase) }
   }
@@ -311,37 +359,17 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       throw new GammaError('Cancelled. Nothing was submitted.')
     }
     observe({ kind: 'approved', digest: approval.digest })
-    const recheck = async (v: View) => {
-      const current = await review(v, request)
-      const anchor = (await api.rpc.chain.getBlockHash(approval.position.height)).toHex()
-      return verifyCheckout(approval, current, wallet, Date.now(), anchor)
-    }
     const { policy, conversion, spend } = initial
-    if (!conversion) return execute(policy, serviceCall, recheck)
-    process.stderr.write('Checking the Gamma conversion on Finney…\n')
-    const minted = await execute(
-      policy,
-      { phase: 'mint', input: conversion.input, minimum: conversion.minimum },
-      recheck
-    )
-    if (!spend) return minted
+    if (conversion) process.stderr.write('Checking the Gamma conversion on Finney…\n')
+    const first = await execute(policy, request, approval)
+    if (!conversion || !spend) return first
     process.stderr.write('Gamma received. Checking the service payment…\n')
-    await awaitDeposit(minted.policy, minted.state, approval.until)
-    const verifySpend = async (v: View) => {
-      const offer = await review(v, { kind: 'spend', amount: spend })
-      if (
-        offer.conversion ||
-        offer.spend !== spend ||
-        offer.deposit !== minted.state.deposit ||
-        offer.deposit < conversion.minimum ||
-        offer.position.height < minted.state.height ||
-        v.policy.mint?.terms_digest !== approval.digest ||
-        Date.now() >= approval.until
-      )
-        throw changed()
-      return approval
-    }
-    return execute(minted.policy, serviceCall, verifySpend)
+    await awaitDeposit(first.policy, first.state, approval.until)
+    return execute(first.policy, { kind: 'spend', amount: spend }, approval, {
+      original: initial,
+      height: first.state.height,
+      deposit: first.state.deposit,
+    })
   }
   return { funding, buy }
 }

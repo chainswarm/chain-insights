@@ -3,7 +3,7 @@ import type { EventRecord } from '@polkadot/types/interfaces'
 import { CURRENT_PUBLISHER, FINNEY, GammaError } from '../identity.js'
 import type { Reservation } from './device.js'
 import type { State } from './finney.js'
-import { MINIMUM_MINT, type Evidence, type Policy } from './purchase.js'
+import { PAYMENT_ERA, MINIMUM_MINT, type Evidence, type Policy } from './purchase.js'
 import type { WalletAddresses } from './vault.js'
 
 export type ObservedCall = {
@@ -216,9 +216,13 @@ export function canExtend(previous: Policy, height: number, next: Policy): boole
   return true
 }
 
-/** Status may revisit a completed window. A purchase must see every finalized block to the head. */
+/** Stop new reservations and signatures a full transaction lifetime before tracking ends.
+ * Settlement and status keep scanning the original window through the last possible inclusion. */
 export function historyEnd(start: number, finalized: number, purpose: 'status' | 'purchase') {
-  if (start > finalized || (purpose !== 'status' && finalized - start > MAX_HISTORY))
+  if (
+    start > finalized ||
+    (purpose === 'purchase' && finalized - start > MAX_HISTORY - PAYMENT_ERA)
+  )
     throw new GammaError('This order needs a longer history check. Do not send another payment.')
   return Math.min(finalized, start + MAX_HISTORY)
 }

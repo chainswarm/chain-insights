@@ -7,6 +7,7 @@ import { CURRENT_PUBLISHER, FINNEY, GammaError } from '../identity.js'
 import {
   KEEP_ALIVE,
   MINIMUM_MINT,
+  PAYMENT_ERA,
   PILOT_CAP,
   TRIAL_PAYMENT,
   type Conversion,
@@ -260,7 +261,7 @@ function signingOptions(api: ApiPromise, state: State, call: Call) {
   return {
     blockHash: state.hash,
     genesisHash: api.genesisHash,
-    era: api.registry.createType('ExtrinsicEra', { current: state.height, period: 32 }),
+    era: api.registry.createType('ExtrinsicEra', { current: state.height, period: PAYMENT_ERA }),
     nonce: call.phase === 'mint' ? state.ownerNonce : state.payerNonce,
     runtimeVersion: api.runtimeVersion,
     tip: 0,
@@ -297,7 +298,10 @@ export async function estimateTransfer(
       preview.signFake(source, {
         blockHash: snap.state.hash,
         genesisHash: api.genesisHash,
-        era: api.registry.createType('ExtrinsicEra', { current: snap.state.height, period: 32 }),
+        era: api.registry.createType('ExtrinsicEra', {
+          current: snap.state.height,
+          period: PAYMENT_ERA,
+        }),
         nonce: who.nonce,
         runtimeVersion: api.runtimeVersion,
         tip: 0,

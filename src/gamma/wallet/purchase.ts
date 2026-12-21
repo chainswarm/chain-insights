@@ -5,6 +5,8 @@ import { FINAL_SPEND_WARNING } from '../warning.js'
 import { hex32, type Reservation } from './device.js'
 import type { WalletAddresses } from './vault.js'
 
+// Every new signature must expire inside the bounded history scanned by credit status.
+export const PAYMENT_ERA = 32
 export const KEEP_ALIVE = 500n
 export const ONE = 1_000_000_000n
 export const MINIMUM_MINT = ONE / 10n

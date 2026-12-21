@@ -9,7 +9,7 @@ import {
   type ObservedCall,
 } from '../src/gamma/wallet/finality.js'
 import { completedOrder } from '../src/gamma/wallet/files.js'
-import { verifyCheckout } from '../src/gamma/wallet/checkout.js'
+import { reserveCheckout } from '../src/gamma/wallet/checkout.js'
 import { approve, validateApproval } from '../src/gamma/wallet/approval.js'
 import {
   parseOrder,
@@ -219,6 +219,11 @@ it('counts one finalized phone transfer and only the exact successful calls, fee
   const evidence = reconcile(full, wallet, final, complete)
   expect(evidence).toEqual({ fund: 'final', mint: 'final', spend: 'final' })
   expect(historyEnd(fund.height, final.height, 'purchase')).toBe(final.height)
+  expect(historyEnd(fund.height, fund.height + 118, 'purchase')).toBe(fund.height + 118)
+  for (const elapsed of [119, 149, 150, 151]) {
+    expect(() => historyEnd(fund.height, fund.height + elapsed, 'purchase')).toThrow(/history/)
+  }
+  expect(historyEnd(fund.height, fund.height + 150, 'status')).toBe(fund.height + 150)
   expect(historyEnd(fund.height, 5_000, 'status')).toBe(fund.height + 150)
   expect(() => historyEnd(fund.height, 5_000, 'purchase')).toThrow(/history/)
   expect(() => historyEnd(fund.height, fund.height - 1, 'status')).toThrow()
@@ -266,7 +271,7 @@ it('counts one finalized phone transfer and only the exact successful calls, fee
   }
 })
 
-it('binds confirmation to the account, order, fees, deadline and quote across finalized blocks', () => {
+it('binds confirmation to the account, order, fees, deadline and quote across finalized blocks', async () => {
   const review = decide(facts)
   if (review.kind !== 'review') throw new Error('Review missing')
   const approval = approve(review, wallet, 500)
@@ -278,10 +283,30 @@ it('binds confirmation to the account, order, fees, deadline and quote across fi
       501
     )
   ).toBe(true)
-  expect(verifyCheckout(approval, review, wallet, 501, review.position.hash)).toBe(approval)
-  expect(() => verifyCheckout(approval, review, wallet, 501, '0x' + '1'.repeat(64))).toThrow(
-    /changed/
-  )
+  const approved = approve(review, wallet, Date.now())
+  const pending = { approval: approved, wallet, current: review, anchor: review.position.hash }
+  const accepted: string[] = []
+  const commit = async (item: { terms_digest: string }) => {
+    accepted.push(item.terms_digest)
+    return item
+  }
+  const result = await reserveCheckout(pending, commit)
+  expect(result.record).toEqual({
+    phase: 'mint',
+    height: review.position.height,
+    amount: '6120000',
+    fee_rao: '800000',
+    terms_digest: approved.digest,
+    call_hash: '',
+  })
+  expect(result.call).toEqual({
+    phase: 'mint',
+    input: facts.conversion!.input,
+    minimum: facts.conversion!.minimum,
+  })
+  await expect(
+    reserveCheckout({ ...pending, anchor: '0x' + '1'.repeat(64) }, commit)
+  ).rejects.toThrow(/changed/)
   expect(validateApproval(approval, review, { ...wallet, payer: address() }, 501)).toBe(false)
   expect(validateApproval(approval, review, wallet, approval.until)).toBe(false)
   for (const changed of [
@@ -290,12 +315,43 @@ it('binds confirmation to the account, order, fees, deadline and quote across fi
     { deposit: 1n },
     { policy: { ...review.policy, ledger: randomUUID() } },
     { policy: { ...review.policy, mintFee: 200n } },
+    { conversion: { ...facts.conversion!, input: facts.conversion!.input + 1n } },
     { conversion: { ...facts.conversion!, output: 1_006_982_880n } },
     { conversion: { ...facts.conversion!, fee: 2n } },
   ]) {
     expect(validateApproval(approval, { ...review, ...changed }, wallet, 501)).toBe(false)
-    expect(() =>
-      verifyCheckout(approval, { ...review, ...changed }, wallet, 501, review.position.hash)
-    ).toThrow(/changed/)
+    await expect(
+      reserveCheckout({ ...pending, current: { ...review, ...changed } }, commit)
+    ).rejects.toThrow(/changed/)
   }
+  const deposit = facts.conversion!.output
+  const next = {
+    ...review,
+    conversion: null,
+    deposit,
+    position: { ...review.position, height: 425 },
+    policy: { ...review.policy, mint: { ...mint, height: 423, terms_digest: approved.digest } },
+  }
+  const converted = { original: review, height: 424, deposit }
+  const second = { ...pending, current: next, converted }
+  const resultAfterMint = await reserveCheckout(second, commit)
+  expect(resultAfterMint.call).toEqual({ phase: 'spend', amount: review.spend })
+  expect(resultAfterMint.record).toEqual({
+    phase: 'spend',
+    height: 425,
+    amount: '1000000000',
+    fee_rao: '0',
+    terms_digest: approved.digest,
+    call_hash: '',
+  })
+  for (const changed of [
+    { deposit: deposit + 1n },
+    { policy: { ...next.policy, ledger: randomUUID() } },
+    { spend: 0n },
+  ]) {
+    await expect(
+      reserveCheckout({ ...second, current: { ...next, ...changed } }, commit)
+    ).rejects.toThrow(/changed/)
+  }
+  expect(accepted).toEqual([approved.digest, approved.digest])
 })
