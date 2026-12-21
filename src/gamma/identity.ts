@@ -4,7 +4,6 @@ import {
   STAGING_GRAPH_MCP_ENDPOINT,
 } from '../config/mcp-endpoint.js'
 import { isSs58Key } from '../mcp/network-address.js'
-import { testServiceOrigin } from './seams.js'
 
 // A changed destination requires an explicit client update before new spends.
 export const CURRENT_PUBLISHER = '5GzwfES3peBuoZ9tdSj21vaemYBgCFwzVdKhKpih7itZGhB6'
@@ -19,12 +18,11 @@ const network = {
   netuid: z.literal(FINNEY.netuid),
   registration: z.literal(FINNEY.registration),
 }
-/** The service that takes prepaid sign-ins: production, or a loopback service in a test. */
-export const WALLET_ORIGIN = testServiceOrigin() ?? new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin
-/** Plain HTTP is allowed only for the loopback test service. */
-const secure = (url: URL) => url.protocol === 'https:' || url.origin === testServiceOrigin()
+/** The service that takes prepaid sign-ins. */
+export const WALLET_ORIGIN = new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin
+const secure = (url: URL) => url.protocol === 'https:'
 const originSchema = z
-  .enum([...new Set([WALLET_ORIGIN, new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin, new URL(STAGING_GRAPH_MCP_ENDPOINT).origin])])
+  .enum([WALLET_ORIGIN, new URL(STAGING_GRAPH_MCP_ENDPOINT).origin])
   .brand<'GammaOrigin'>()
 type GammaOrigin = z.infer<typeof originSchema>
 
