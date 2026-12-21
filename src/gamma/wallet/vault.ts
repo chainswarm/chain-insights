@@ -67,13 +67,8 @@ function manifest(wallet: Pick<WalletEnvelope, 'genesis' | 'version' | Role>) {
   return Buffer.from(JSON.stringify(fields))
 }
 
-export async function createWallet(passphrase: string): Promise<WalletEnvelope> {
-  requirePassphrase(passphrase)
-  await cryptoWaitReady()
-  const owner = generate()
-  let payer: KeyringPair | undefined
+function protect(owner: KeyringPair, payer: KeyringPair, passphrase: string): WalletEnvelope {
   try {
-    payer = generate()
     const base = {
       version: 1,
       genesis: FINNEY.network_genesis,
@@ -88,9 +83,45 @@ export async function createWallet(passphrase: string): Promise<WalletEnvelope> 
     }
   } catch {
     throw new GammaError('Could not protect this wallet. No funding address was created.')
+  }
+}
+
+export async function createWallet(passphrase: string, phrase?: string): Promise<WalletEnvelope> {
+  requirePassphrase(passphrase)
+  await cryptoWaitReady()
+  const owner = phrase === undefined ? generate() : keyring().addFromMnemonic(phrase)
+  let payer: KeyringPair | undefined
+  try {
+    payer = phrase === undefined ? generate() : keyring().addFromUri(phrase + '//cia//gamma//0')
+    return protect(owner, payer, passphrase)
   } finally {
     owner.lock()
     payer?.lock()
+  }
+}
+
+/** An imported password is only for opening the original backup. Never store it on a device. */
+export async function rewrapWallet(data: unknown, previous: string, next: string) {
+  requirePassphrase(next)
+  const original = await inspectWallet(data)
+  await verifyRecovery(original, previous)
+  const owner = keyring().addFromJson(original.owner)
+  const payer = keyring().addFromJson(original.payer)
+  try {
+    owner.unlock(previous)
+    payer.unlock(previous)
+    const result = protect(owner, payer, next)
+    if (
+      result.owner.address !== original.owner.address ||
+      result.payer.address !== original.payer.address
+    )
+      throw new GammaError('Unexpected recovery address.')
+    return result
+  } catch {
+    throw new GammaError('Could not protect the restored wallet. Keep the original backup.')
+  } finally {
+    owner.lock()
+    payer.lock()
   }
 }
 

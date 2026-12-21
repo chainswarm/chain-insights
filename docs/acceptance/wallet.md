@@ -10,9 +10,14 @@
 ### Run
 
 ```bash
-# Create a wallet and confirm the backup
-printf 'BACKED UP\n' | cia wallet create
-# Expected: Shows the private key in a warning panel, then creates wallet.json
+# Use a private terminal. Write down all 24 words and type BACKED UP.
+cia wallet create
+# Check the EVM and Bittensor addresses.
+cia wallet address
+cia wallet address --asset tao
+# On another device, enter the phrase at the hidden prompt.
+cia wallet restore
+# Verify both addresses match. No backup file is needed.
 
 # Verify the generated wallet file
 ls -la ~/.chain-insights/wallet.json
@@ -23,7 +28,7 @@ cia wallet ready
 # Expected: Returns wallet address, network (Base), token (USDC), amount, or funding guidance
 
 # Verify wallet structure
-cat ~/.chain-insights/wallet.json | jq '.salt, .iv, .tag, .data'
+jq -e '(.salt | length) == 32 and (.iv | length) == 24 and (.tag | length) == 32 and (.data | length) > 0' ~/.chain-insights/wallet.json
 # Expected: Hex-encoded salt (32 chars), iv (24 chars), tag (32 chars), data (variable)
 
 # Test wallet balance (MCP tool)
@@ -55,7 +60,7 @@ ADDR2=$(cia wallet import 0xaaaa... --force | grep -o '0x[a-fA-F0-9]\{40\}' | he
 ### Expected
 
 - Wallet creation does not persist until `BACKED UP` is entered
-- Wallet creation displays the private key only during creation and explains the encrypted storage path
+- Wallet creation shows one phrase only in an interactive terminal and protects both local accounts
 - Wallet import creates encrypted wallet.json with 0o600 permissions
 - Wallet structure contains salt, iv, tag, data fields
 - Wallet ready returns address, network, token, amount

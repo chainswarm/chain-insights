@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { execFileSync, execSync, spawn, spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { execFileSync, execSync, spawnSync } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
@@ -13,30 +11,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { LINKED_TEXT } from '../src/wallet/free-key-link.js'
 
 const srcCli = join(process.cwd(), 'src', 'cli.ts')
 const tsxLoader = join(process.cwd(), 'node_modules', 'tsx', 'dist', 'loader.mjs')
 const cliBin = join(process.cwd(), 'bin', 'cli.js')
 const cli = `node ${JSON.stringify(cliBin)}`
-
-/** Runs node with the arguments and stdin, without blocking this process (a local stand-in server must answer meanwhile). */
-function runWithInput(
-  args: string[],
-  input: string,
-  env: NodeJS.ProcessEnv
-): Promise<{ status: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { env })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
-    child.on('error', reject)
-    child.on('close', (status) => resolve({ status, stdout, stderr }))
-    child.stdin.end(input)
-  })
-}
 
 const commandHelpPaths: string[][] = [
   [],
@@ -102,7 +81,7 @@ const incompleteCommandCases: Array<{ args: string[]; usage: string }> = [
     usage: 'Usage: cia config set [options] <key> <value>',
   },
   { args: ['wallet', 'backup'], usage: 'Usage: cia wallet backup [options]' },
-  { args: ['wallet', 'restore'], usage: 'Usage: cia wallet restore [options]' },
+  { args: ['wallet', 'restore', '--from'], usage: 'Usage: cia wallet restore [options]' },
   { args: ['gamma', 'buy'], usage: 'Usage: cia gamma buy [options]' },
   { args: ['wallet', 'import'], usage: 'Usage: cia wallet import [options] <private-key>' },
   {
@@ -439,65 +418,37 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(out).toContain('topup')
   })
 
-  it('wallet create requires explicit backup confirmation before persisting', () => {
+  it('refuses piped backup confirmations before showing a recovery phrase or activating an account', () => {
     const home = mkdtempSync(join(tmpdir(), 'chain-insights-wallet-create-'))
     try {
-      const result = spawnSync(
-        process.execPath,
-        ['--import', tsxLoader, srcCli, 'wallet', 'create'],
-        {
+      for (const action of ['create', 'restore']) {
+        const result = spawnSync(process.execPath, ['--import', tsxLoader, srcCli, 'wallet', action], {
           encoding: 'utf8',
-          input: 'NO\n',
+          input: 'BACKED UP\n',
           env: { ...process.env, HOME: home, NO_COLOR: '1' },
-        }
-      )
-      expect(result.status).toBe(1)
-      expect(result.stderr).toContain('BACK UP YOUR PRIVATE KEY NOW')
-      expect(result.stderr).toContain('Type BACKED UP to continue')
-      expect(result.stderr).toContain('Wallet creation cancelled')
-      expect(existsSync(join(home, '.chain-insights', 'wallet.json'))).toBe(false)
+        })
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain('interactive terminal')
+        expect(result.stdout).toBe('')
+        expect(result.stderr).not.toContain('Private key:')
+        expect(result.stderr).not.toContain('Type BACKED UP')
+        expect(existsSync(join(home, '.chain-insights', 'wallet.json'))).toBe(false)
+        expect(existsSync(join(home, '.chain-insights', 'bittensor', 'wallet.json'))).toBe(false)
+      }
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
   })
 
-  it('wallet create stores the wallet only after backup confirmation, then links the free-tier key', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'chain-insights-wallet-create-'))
-    // A local stand-in for the graph endpoint: the free-tier link goes here,
-    // never to the hosted server.
-    const links: { url: string; body: string }[] = []
-    const server = createServer((request, response) => {
-      let body = ''
-      request.on('data', (chunk) => (body += chunk))
-      request.on('end', () => {
-        links.push({ url: request.url ?? '', body })
-        response.writeHead(request.url === '/free-key/link' ? 204 : 404)
-        response.end()
-      })
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`
-    try {
-      const result = await runWithInput(
-        ['--import', tsxLoader, srcCli, 'wallet', 'create'],
-        'BACKED UP\n',
-        { ...process.env, HOME: home, NO_COLOR: '1', CHAIN_INSIGHTS_GRAPH_MCP_ENDPOINT: endpoint }
-      )
-      expect(result.status).toBe(0)
-      expect(result.stderr).toContain('BACK UP YOUR PRIVATE KEY NOW')
-      expect(result.stderr).toMatch(/Type BACKED UP to continue:[\s\S]*> \n$/)
-      expect(result.stdout).toContain('Wallet created: 0x')
-      expect(result.stdout).toContain('Encrypted local copy:')
-      expect(result.stdout).toContain(LINKED_TEXT)
-      expect(result.stdout).toContain('Next: cia wallet ready')
-      expect(existsSync(join(home, '.chain-insights', 'wallet.json'))).toBe(true)
-      expect(links.map((link) => link.url)).toEqual(['/free-key/link'])
-      const wallet = /Wallet created: (0x[0-9a-fA-F]{40})/.exec(result.stdout)?.[1]
-      expect(JSON.parse(links[0]!.body).wallet).toBe(wallet?.toLowerCase())
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-      rmSync(home, { recursive: true, force: true })
-    }
+  it('keeps an existing account and refuses mismatched restores, even if the other account is missing', async () => {
+    const { decideSetup } = await import('../src/wallet/setup.js')
+    expect(decideSetup('create', 'missing', 'missing')).toEqual({ kind: 'activate', keep: 'none' })
+    expect(decideSetup('create', 'different', 'missing')).toEqual({ kind: 'activate', keep: 'evm' })
+    expect(decideSetup('create', 'missing', 'different')).toEqual({ kind: 'activate', keep: 'bittensor' })
+    expect(decideSetup('restore', 'same', 'missing')).toEqual({ kind: 'activate', keep: 'evm' })
+    expect(decideSetup('restore', 'different', 'missing').kind).toBe('blocked')
+    expect(decideSetup('restore', 'missing', 'different').kind).toBe('blocked')
+    expect(decideSetup('create', 'different', 'different').kind).toBe('blocked')
   })
 
   it('wallet --help exposes a user-facing wallet import command', () => {

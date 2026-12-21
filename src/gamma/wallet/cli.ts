@@ -2,10 +2,18 @@ import { loadConfig } from '../../config/index.js'
 import { qrTerminalText } from '../../wallet/mcp-proxy/qr.js'
 import { GammaError } from '../identity.js'
 import { addresses, checkEndpoint, closed, readAccount } from './account.js'
-import { exportBackup, installWallet, readWallet, requireWallet, withOrderLock } from './files.js'
-import { askBackupPath, askPassphrase, requireTerminal } from './prompt.js'
+import {
+  activate,
+  openBackup,
+  preparePrivateSettings,
+  requireWallet,
+  saveBackup,
+  withOrderLock,
+} from './files.js'
+import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
+import { protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
 import { decimal, parseOrder, PILOT_CAP, TRIAL_PAYMENT, type Evidence } from './purchase.js'
-import type { WalletAddresses } from './vault.js'
+import type { WalletAddresses, WalletEnvelope } from './vault.js'
 
 import { observe } from './events.js'
 
@@ -28,23 +36,51 @@ export async function nativeBalance() {
 }
 
 function identity(wallet: WalletAddresses) {
-  return [
-    'Network:     Bittensor (Finney)',
-    'Wallet:      ' + wallet.owner,
-    'Spending ID: ' + wallet.payer,
-  ].join('\n')
+  return ['Network:     Bittensor (Finney)', 'Wallet:      ' + wallet.owner].join('\n')
+}
+
+function recoveryInstructions(wallet: WalletEnvelope, file: string) {
+  console.log(
+    [
+      '',
+      'Back up your Bittensor wallet',
+      '',
+      'Encrypted file      ' + file,
+      'Password manager    ' + recoveryLabel(wallet),
+      '',
+      'Copy the file somewhere safe. Save the recovery code from your',
+      'system password manager separately. You need both on a new device.',
+      'Keep both private.',
+      '',
+    ].join('\n')
+  )
 }
 
 export async function backup(out: string) {
   requireTerminal()
-  await exportBackup(out, await askPassphrase())
-  console.log('Encrypted backup verified. Keep the file and passphrase separate.')
+  const wallet = await requireWallet()
+  await saveBackup(wallet, out, await unlockLocal(wallet))
+  console.log('Encrypted backup verified.')
+  recoveryInstructions(wallet, out)
 }
+
 export async function restore(from: string) {
   requireTerminal()
-  const wallet = addresses(await installWallet('restore', from, await askPassphrase()))
-  console.log('Wallet restored. Check your public addresses.\n\n' + identity(wallet))
-  console.log('\nRun cia login --gamma to sign in on this device.')
+  await preparePrivateSettings()
+  const original = await openBackup(from)
+  const known = await savedCode(original)
+  let local
+  if (known === null) {
+    local = await protectDevice({ wallet: original, password: await askRecovery() })
+  } else {
+    // A previous setup may have stopped before backup confirmation.
+    recoveryInstructions(original, from)
+    await confirmBackup()
+    local = { wallet: original, code: known }
+  }
+  await activate(local.wallet, local.code)
+  console.log('Wallet restored. Check your public address.\n\n' + identity(addresses(local.wallet)))
+  console.log('\nKeep the original backup. Run cia login --gamma to sign in on this device.')
 }
 
 export async function topup(json = false) {
@@ -67,17 +103,7 @@ export async function topup(json = false) {
   }
   requireTerminal()
   const { graphMcpEndpoint: endpoint } = await loadConfig()
-  let data = await readWallet()
-  let passphrase: string | undefined
-  if (!data) {
-    process.stderr.write(
-      'Create a Bittensor wallet for CIA. If you have a backup, cancel and use cia wallet restore --asset tao --from <file>.\n'
-    )
-    const destination = await askBackupPath()
-    passphrase = await askPassphrase('create')
-    data = await installWallet('new', destination, passphrase)
-    console.log('Wallet created. Encrypted backup verified.\n')
-  }
+  const data = await requireWallet()
   const wallet = addresses(data)
   console.log(identity(wallet))
   try {
@@ -94,7 +120,7 @@ export async function topup(json = false) {
   const { amount, policy, quote, block, phoneFee, digest } = await prepareFunding({
     data,
     endpoint,
-    passphrase: passphrase ?? (await askPassphrase()),
+    passphrase: await unlockLocal(data),
   })
   console.log(
     [
@@ -147,7 +173,10 @@ export async function purchase(options: Parameters<typeof parseOrder>[0]) {
   const { graphMcpEndpoint: endpoint } = await loadConfig()
   checkEndpoint(endpoint)
   const { buyCredit } = await import('./checkout.js')
-  const { state } = await buyCredit({ data, endpoint, passphrase: await askPassphrase() }, request)
+  const { state } = await buyCredit(
+    { data, endpoint, passphrase: await unlockLocal(data) },
+    request
+  )
   console.log(
     [
       request.kind === 'mint'

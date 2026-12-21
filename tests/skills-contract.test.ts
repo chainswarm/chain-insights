@@ -174,6 +174,9 @@ describe('shipped Chain Insights skills contract', () => {
     expect(cypher).toContain('graph_query')
     expect(cypher).toContain('cia mcp call graph_query')
     for (const command of [
+      'cia wallet create',
+      'cia wallet restore',
+      '24-word recovery phrase',
       'cia wallet topup --asset tao',
       'cia credits status',
       'cia gamma balance',

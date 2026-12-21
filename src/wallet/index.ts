@@ -11,13 +11,15 @@ export function walletPath(): string {
   return path.join(os.homedir(), '.chain-insights', 'wallet.json')
 }
 
-// Derive a 32-byte key from the machine identity (hostname + username) and a
-// random per-wallet salt. The salt prevents precomputation attacks across wallets.
-function deriveKey(salt: Buffer): Buffer {
-  return crypto.scryptSync(`${os.hostname()}:${os.userInfo().username}`, salt, 32)
+// Phrase-based wallets use the OS credential store. Earlier wallets keep their original binding.
+function deriveKey(salt: Buffer, secret?: string): Buffer {
+  return crypto.scryptSync(secret ?? `${os.hostname()}:${os.userInfo().username}`, salt, 32)
 }
 
+type DeviceProtection = { id: string; secret: string }
+
 interface WalletData {
+  device?: string
   salt: string
   iv: string
   tag: string
@@ -37,15 +39,19 @@ export function walletAddressFromPrivateKey(privateKey: string): Address {
 
 /**
  * Encrypts a private key and writes it to ~/.chain-insights/wallet.json.
- * Uses AES-256-GCM with a machine-identity-derived key and a random per-wallet salt.
+ * Uses AES-256-GCM and a fresh per-wallet salt.
  * File is written with 0o600 permissions (owner read/write only).
  *
  * @param privateKey - The EVM private key to encrypt (0x-prefixed)
  */
-export async function encryptKey(privateKey: string): Promise<void> {
+export async function encryptKey(
+  privateKey: string,
+  device?: DeviceProtection,
+  replace = false
+): Promise<void> {
   const normalizedPrivateKey = normalizeWalletPrivateKey(privateKey)
   const salt = crypto.randomBytes(16)
-  const key = deriveKey(salt)
+  const key = deriveKey(salt, device?.secret)
   const iv = crypto.randomBytes(12)
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
 
@@ -55,6 +61,7 @@ export async function encryptKey(privateKey: string): Promise<void> {
   const tag = cipher.getAuthTag()
 
   const walletData: WalletData = {
+    ...(device ? { device: device.id } : {}),
     salt: salt.toString('hex'),
     iv: iv.toString('hex'),
     tag: tag.toString('hex'),
@@ -63,12 +70,17 @@ export async function encryptKey(privateKey: string): Promise<void> {
 
   const p = walletPath()
   await mkdir(path.dirname(p), { recursive: true })
-  await writeFile(p, JSON.stringify(walletData, null, 2) + '\n', { mode: 0o600 })
+  await writeFile(p, JSON.stringify(walletData, null, 2) + '\n', {
+    mode: 0o600,
+    flag: device && !replace ? 'wx' : 'w',
+    flush: true,
+  })
 }
 
 export interface SetWalletPrivateKeyOptions {
   /** Overwrite an existing wallet. The previous ciphertext is backed up first. */
   force?: boolean
+  device?: DeviceProtection
 }
 
 /**
@@ -130,7 +142,7 @@ export async function setWalletPrivateKey(
     await backupExistingWallet()
   }
 
-  await encryptKey(normalizedPrivateKey)
+  await encryptKey(normalizedPrivateKey, options.device, options.force)
   return address
 }
 
@@ -193,7 +205,14 @@ export async function decryptKey(): Promise<string> {
   try {
     const stored = JSON.parse(raw) as WalletData
     const salt = Buffer.from(stored.salt, 'hex')
-    const key = deriveKey(salt)
+    let secret: string | undefined
+    if (stored.device !== undefined) {
+      const { deviceSecret } = await import('../gamma/wallet/keychain.js')
+      const value = await deviceSecret(stored.device)
+      if (!value) throw new Error('Locked')
+      secret = value
+    }
+    const key = deriveKey(salt, secret)
     const iv = Buffer.from(stored.iv, 'hex')
     const tag = Buffer.from(stored.tag, 'hex')
     const encrypted = Buffer.from(stored.data, 'hex')
@@ -206,6 +225,10 @@ export async function decryptKey(): Promise<string> {
 
     return decrypted.toString('utf8')
   } catch {
+    if (raw.includes('"device"'))
+      throw new Error(
+        'Wallet decryption failed. Unlock your system password manager. Keep your recovery phrase private.'
+      )
     throw new Error(
       'Wallet decryption failed. If you changed your hostname or username, re-import it with `cia wallet import <private-key>`.'
     )

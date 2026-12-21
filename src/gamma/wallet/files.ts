@@ -7,7 +7,7 @@ import { lock } from 'proper-lockfile'
 import { z } from 'zod'
 import { GammaError } from '../identity.js'
 import { parseJson } from '../http.js'
-import { createWallet, inspectWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
+import { inspectWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
 
 const MAX_BYTES = 16_384
 const owned = (uid: number) => typeof process.getuid === 'function' && uid === process.getuid()
@@ -38,6 +38,24 @@ async function safeDirectory(path: string) {
   ) {
     throw new GammaError('Choose a directory you own, with no links or shared write access.')
   }
+}
+
+/** Older installations inherited a group-writable umask. Only tighten CIA's own directory on user setup. */
+export async function preparePrivateSettings() {
+  const name = settings()
+  await mkdir(name, { recursive: true, mode: 0o700 })
+  if ((await realpath(name)) !== name)
+    throw new GammaError('Use a CIA settings directory without links.')
+  const dir = await open(name, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+  try {
+    const stat = await dir.stat()
+    if (!owned(stat.uid) || stat.mode & 0o002)
+      throw new GammaError('Check the owner and permissions of your CIA settings directory.')
+    if (stat.mode & 0o020) await dir.chmod(stat.mode & 0o755)
+  } finally {
+    await dir.close()
+  }
+  await safeDirectory(name)
 }
 
 async function prepare() {
@@ -135,7 +153,8 @@ export async function readWallet() {
 
 export async function requireWallet() {
   const wallet = await readWallet()
-  if (!wallet) throw new GammaError('Set up your native wallet with cia wallet topup --asset tao.')
+  if (!wallet)
+    throw new GammaError('Run cia wallet create to set up your EVM and Bittensor accounts.')
   return wallet
 }
 
@@ -148,28 +167,34 @@ async function checkedCopy(wallet: WalletEnvelope, file: string, passphrase: str
   }
 }
 
-/** Backup first. A failed or interrupted copy can never replace an existing wallet. */
-export async function installWallet(source: 'new' | 'restore', path: string, passphrase: string) {
+async function unoccupied() {
+  if (await readWallet())
+    throw new GammaError('A Bittensor wallet already exists. Run cia wallet address --asset tao.')
+}
+
+export async function openBackup(path: string) {
   try {
-    if (await readWallet())
-      throw new GammaError('A native wallet already exists. Nothing was replaced.')
-    const file = await backupPath(path)
-    const wallet =
-      source === 'new' ? await createWallet(passphrase) : await inspectWallet(await read(file))
-    if (source === 'new') await checkedCopy(wallet, file, passphrase)
-    else await verifyRecovery(wallet, passphrase)
-    await checkedCopy(wallet, local(), passphrase)
-    return wallet
+    await unoccupied()
+    return await inspectWallet(await read(await backupPath(path)))
   } catch (error) {
     fileError(error)
   }
 }
 
-export async function exportBackup(path: string, passphrase: string) {
+export async function saveBackup(wallet: WalletEnvelope, path: string, code: string) {
   try {
-    const wallet = await requireWallet()
-    await verifyRecovery(wallet, passphrase)
-    await checkedCopy(wallet, await backupPath(path), passphrase)
+    await checkedCopy(wallet, await backupPath(path), code)
+  } catch (error) {
+    fileError(error)
+  }
+}
+
+/** Only activate after recovery succeeds. Never overwrite another device's local wallet. */
+export async function activate(wallet: WalletEnvelope, code: string) {
+  try {
+    await unoccupied()
+    await verifyRecovery(wallet, code)
+    await checkedCopy(wallet, local(), code)
   } catch (error) {
     fileError(error)
   }

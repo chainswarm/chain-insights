@@ -8,12 +8,12 @@ Tests: tests/wallet.test.ts, tests/wallet-tools.test.ts
 
 ## Purpose
 
-Manages encrypted EVM private key storage for x402 micropayments on Chain Insights Graph tools. Creates or imports private keys, encrypts with a machine-identity-derived key (hostname + username + random salt), stores at ~/.chain-insights/wallet.json (0o600 permissions), decrypts for payment operations, and provides wallet account/balance tools for MCP clients.
+CIA creates EVM and Bittensor accounts from one 24-word recovery phrase. The system password manager protects a fresh local encryption secret. Earlier EVM accounts keep their existing storage and original recovery method.
 
 ## Reads
 
 - **~/.chain-insights/wallet.json:** Encrypted wallet data (salt, iv, tag, data fields)
-- **Machine identity:** os.hostname(), os.userInfo().username for key derivation
+- **Local unlocking.** Use the system password manager for new wallets. Older EVM keys use their original machine identity.
 - **Private key input:** Generated locally by `cia wallet create` or provided by the user through `cia wallet import`
 
 ## Writes
@@ -26,41 +26,41 @@ Manages encrypted EVM private key storage for x402 micropayments on Chain Insigh
 
 ```mermaid
 flowchart TB
-  A[cia wallet create or import] --> B[Generate or validate private key]
+  A[cia wallet create or restore] --> B[Derive EVM and Bittensor keys]
+  B --> T[Protect both Bittensor roles with the device key]
+  A1[cia wallet import] --> C
   B --> C[Generate random salt]
-  C --> D[Derive key from hostname+username+salt]
+  C --> D[Derive local key using device secret and salt]
   D --> E[Generate random IV]
   E --> F[AES-256-GCM encrypt]
   F --> G[Write wallet.json with 0o600]
 
   H[Payment operation] --> I[Read wallet.json]
   I --> J[Parse salt, iv, tag, data]
-  J --> K[Derive key from hostname+username+salt]
+  J --> K[Derive local key using device secret and salt]
   K --> L[AES-256-GCM decrypt]
   L --> M[Return private key]
   M --> N[Sign x402 transaction]
 
-  O[Machine change] --> P[Decryption fails]
-  P --> Q[Error: re-import required]
+  O[New device] --> P[cia wallet restore]
+  P --> Q[Check both public addresses]
 ```
 
 ## Invariants
 
 - **0x-prefixed 64-char hex:** Private keys must be /^0x[0-9a-fA-F]{64}$/ (viem validation)
 - **AES-256-GCM:** Encryption algorithm with authenticated encryption (GCM tag verification)
-- **Machine-identity key:** scrypt with salt (hostname:username || salt) prevents precomputation across wallets
-- **Per-wallet salt:** Random 16-byte salt stored in wallet.json (derived from same machine identity reuses salt)
-- **File permissions:** wallet.json written with mode 0o600 (owner read/write only)
-- **No password derivation:** Key comes from machine identity, not user password (convenience for single-user machines)
-- **Decryption binds to machine:** Hostname or username change breaks decryption (must re-import)
-- **Address derivation:** Public address derived from private key via viem privateKeyToAccount()
+- A 24-word English phrase restores every newly created account. CIA never persists it.
+- EVM uses `m/44'/60'/0'/0/0`. Bittensor uses the sr25519 root for receiving TAO and `//cia//gamma//0` for spending Gamma.
+- A fresh device secret protects the local keys. Each encrypted key has a fresh salt. Wallet files are private to the user.
+- An existing account keeps its original backup. A new phrase cannot reproduce an unrelated imported key.
 
 ## Run
 
 ```bash
 # Create a new wallet (CLI)
 cia wallet create
-# → Displays the private key once, requires `BACKED UP`, then encrypts and stores it
+# Record the recovery phrase and type BACKED UP.
 
 # Import wallet (CLI)
 cia wallet import 0x1234...cdef (example 64-hex private key)
@@ -88,7 +88,7 @@ ls -la ~/.chain-insights/wallet.json
 # Should show -rw------- (0o600)
 
 # Test wallet structure
-cat ~/.chain-insights/wallet.json | jq '.salt, .iv, .tag, .data'
+jq -e '(.salt | length) == 32 and (.iv | length) == 24 and (.tag | length) == 32 and (.data | length) > 0' ~/.chain-insights/wallet.json
 # Should contain hex-encoded salt (32 chars), iv (24 chars), tag (32 chars), data (variable)
 
 # Test decryption

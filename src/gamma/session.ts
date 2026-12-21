@@ -245,8 +245,9 @@ export async function loginGamma(
       const local = wallet?.data ?? (await (await import('./wallet/files.js')).requireWallet())
       const login = beginDevice(endpoint, data, local.payer.address, publisher)
       await check(login)
+      if (!wallet) (await import('./wallet/prompt.js')).requireTerminal()
       const password =
-        wallet?.passphrase ?? (await (await import('./wallet/prompt.js')).askPassphrase())
+        wallet?.passphrase ?? (await (await import('./wallet/keychain.js')).unlockLocal(local))
       return withSigner(local, password, 'payer', (key) => connectDevice(login, key))
     }
     const signInBrowser = async () => {

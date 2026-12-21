@@ -1049,65 +1049,10 @@ program
   .description('Manage the local Base USDC and Bittensor TAO wallets')
   .addCommand(
     createCliCommand('create')
-      .description('Generate a new local Base payment wallet')
-      .option(
-        '--replace',
-        'Replace a wallet whose key is public (the old file is backed up next to wallet.json)'
-      )
-      .action(async (opts: { replace?: boolean }) => {
-        try {
-          const {
-            assertStoredWalletReplaceable,
-            isWalletConfigured,
-            replacePublicWallet,
-            setWalletPrivateKey,
-            storedWalletKeyIsPublic,
-            walletPath,
-          } = await import('./wallet/index.js')
-          const { createInterface } = await import('node:readline/promises')
-          const { formatWalletBackupWarning, generateWalletPrivateKey, isWalletBackupConfirmed } =
-            await import('./wallet/create.js')
-
-          if (opts.replace === true) {
-            await assertStoredWalletReplaceable()
-          } else if (await isWalletConfigured()) {
-            throw new Error(
-              (await storedWalletKeyIsPublic()) === true
-                ? "A payment wallet already exists, and its key is public: anything sent to it is taken within seconds. Run `cia wallet create --replace`."
-                : 'A payment wallet already exists. Run `cia wallet address` to view it or use `cia wallet import <private-key> --force` to replace it.'
-            )
-          }
-
-          const privateKey = generateWalletPrivateKey()
-          const color = process.stderr.isTTY === true && process.env['NO_COLOR'] === undefined
-          process.stderr.write(`${formatWalletBackupWarning(privateKey, { color })}\n`)
-          const prompt = createInterface({ input: process.stdin, output: process.stderr })
-          let answer: string
-          try {
-            answer = await prompt.question('> ')
-          } finally {
-            prompt.close()
-          }
-          process.stderr.write('\n')
-          if (!isWalletBackupConfirmed(answer)) {
-            throw new Error('Wallet creation cancelled. The wallet was not saved.')
-          }
-
-          const address =
-            opts.replace === true
-              ? await replacePublicWallet(privateKey)
-              : await setWalletPrivateKey(privateKey)
-          if (opts.replace === true) {
-            console.log('The old wallet file is backed up next to ~/.chain-insights/wallet.json')
-          }
-          console.log(`Wallet created: ${address}`)
-          console.log(`Encrypted local copy: ${walletPath()}`)
-          await linkAfterWalletSaved()
-          console.log('Next: cia wallet ready')
-        } catch (err) {
-          console.error((err as Error).message)
-          process.exit(1)
-        }
+      .description('Create one wallet for EVM and Bittensor with a single recovery phrase')
+      .option('--replace', 'Replace a public EVM key and keep a backup of the old wallet file')
+      .action(async (options: { replace?: boolean }) => {
+        await (await import('./wallet/setup.js')).setupWallet(options.replace ? 'replace' : 'create')
       })
   )
   .addCommand(
@@ -1273,12 +1218,16 @@ program
   )
   .addCommand(
     createCliCommand('restore')
-      .description('Restore a Bittensor wallet on a new device')
-      .addOption(nativeAsset())
-      .requiredOption('--from <file>', 'Read an encrypted wallet backup')
-      .action(async (options: { from: string }) =>
-        (await import('./gamma/wallet/cli.js')).restore(options.from)
-      )
+      .description('Restore EVM and Bittensor from your 24 recovery words')
+      .addOption(new Option('--asset <asset>', 'Restore an older Bittensor file').choices(['tao']))
+      .option('--from <file>', 'Use an older encrypted Bittensor backup with --asset tao')
+      .action(async (options: { from?: string; asset?: string }) => {
+        if (options.asset === undefined && options.from === undefined)
+          return (await import('./wallet/setup.js')).setupWallet('restore')
+        if (options.asset !== 'tao' || !options.from)
+          throw new Error('To restore a file, use cia wallet restore --asset tao --from <file>.')
+        await (await import('./gamma/wallet/cli.js')).restore(options.from)
+      })
   )
 
 registerSubscriptionCommands(program, createCliCommand)

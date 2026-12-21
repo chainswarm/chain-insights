@@ -8,9 +8,11 @@ All notable changes to Chain Insights are recorded here.
 
 ### Added
 
-- The restricted Gamma pilot lets you prepare a separate Bittensor
-  wallet, verify an encrypted backup and restore it on another device.
-  Run `cia wallet topup --asset tao`. Base USDC stays the default.
+- `cia wallet create` now creates EVM and Bittensor accounts together.
+  Restore a new wallet with `cia wallet restore` and your 24 words.
+  Keep the original backup for any older account.
+- Run `cia wallet topup --asset tao` for the restricted Gamma pilot.
+  Base USDC stays the default.
 - Sign in with your local wallet. Review a conversion with `cia gamma buy`
   or a prepaid query purchase with `cia credits buy`. Check an interrupted
   order with `cia credits status`. Only you can approve a purchase.

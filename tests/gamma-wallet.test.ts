@@ -4,6 +4,7 @@ import { FINNEY } from '../src/gamma/identity.js'
 import {
   createWallet,
   inspectWallet,
+  rewrapWallet,
   verifyRecovery,
   withSigner,
 } from '../src/gamma/wallet/vault.js'
@@ -38,3 +39,47 @@ it('rejects swapped, modified, weak or unrelated wallet material before funding'
   ])
     await expect(inspectWallet(damaged)).rejects.toThrow(/wallet|backup/i)
 }, 15000)
+
+it('moves an earlier backup to device protection without changing either address or the original', async () => {
+  const prior = randomBytes(24).toString('base64')
+  const next = randomBytes(32).toString('hex')
+  const backup = await createWallet(prior)
+  const before = JSON.stringify(backup)
+  const expected = await verifyRecovery(backup, prior)
+  await expect(rewrapWallet(backup, next, prior)).rejects.toThrow(/unlock/)
+  const local = await rewrapWallet(backup, prior, next)
+  expect(JSON.stringify(backup) === before).toBe(true)
+  expect(await verifyRecovery(local, next)).toEqual(expected)
+  expect(local.owner.encoded !== backup.owner.encoded).toBe(true)
+  expect(local.payer.encoded !== backup.payer.encoded).toBe(true)
+  await expect(verifyRecovery(local, prior)).rejects.toThrow(/unlock/)
+}, 30000)
+
+it('restores EVM, Bittensor and its distinct spending role from one phrase with no file', async () => {
+  const { createPhrase, recoverFromPhrase } = await import('../src/wallet/recovery.js')
+  const { mnemonicToAccount } = await import('viem/accounts')
+  const { Keyring } = await import('@polkadot/keyring')
+  const { walletAddressFromPrivateKey } = await import('../src/wallet/index.js')
+  const words = createPhrase()
+  expect(words.split(' ')).toHaveLength(24)
+  const first = await recoverFromPhrase(words)
+  const other = await recoverFromPhrase(words.split(' ').join('   '))
+  expect(first.evm === other.evm).toBe(true)
+  expect(walletAddressFromPrivateKey(first.evm)).toBe(mnemonicToAccount(words).address)
+  const a = await verifyRecovery(first.wallet, first.code)
+  const b = await verifyRecovery(other.wallet, other.code)
+  expect(a).toEqual(b)
+  const ring = new Keyring({ type: 'sr25519', ss58Format: 42 })
+  expect(a.owner).toBe(ring.addFromMnemonic(words).address)
+  expect(a.payer).toBe(ring.addFromUri(words + '//cia//gamma//0').address)
+  expect(first.code === other.code).toBe(false)
+  expect(JSON.stringify(first.wallet).includes(words)).toBe(false)
+  for (const bad of [
+    '',
+    words.split(' ').slice(0, 23).join(' '),
+    words + '//other',
+    'absent '.repeat(24),
+  ]) {
+    await expect(recoverFromPhrase(bad)).rejects.toThrow(/phrase/)
+  }
+}, 25000)

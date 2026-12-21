@@ -1584,7 +1584,7 @@ Paid x402 mode:
 cia config set graphMcpEndpoint https://mcp.chain-insights.ai/
 cia debug off
 cia wallet create
-# Save the private key, then type BACKED UP when prompted.
+# Write down all 24 recovery words, then type BACKED UP.
 cia wallet topup
 cia wallet ready
 ```

@@ -142,11 +142,14 @@ The one case without the tool is at the end, Shell without the tool.
    user's wallet, payments not credited yet included. Never tell the user
    to send $CIA by hand to any other address: it is not credited.
 
-   The restricted Gamma pilot uses a separate Bittensor wallet in CIA.
-   Only the user can approve a purchase in a terminal.
-   `cia wallet topup --asset tao` prepares the wallet and requires an
-   encrypted backup. If funding is closed, stop. Never request a passphrase
-   or backup. Never run setup or payment commands.
+   The restricted Gamma pilot uses the Bittensor account of the CIA wallet.
+   Only the user can approve a purchase or run `cia wallet create`
+   or `cia wallet restore` in a private terminal.
+   A new wallet has one 24-word recovery phrase for EVM and Bittensor.
+   Keep the original backup for any older account. Never request recovery
+   words, private keys, passwords or files. Never create or restore a wallet.
+   The user runs `cia wallet topup --asset tao` in a private terminal.
+   If funding is closed, stop. Never run setup or payment commands.
    Buying Gamma leaves it in the wallet. Spending it on Chain Insights
    buys prepaid queries. The credit cannot be withdrawn. CIA and
    Investigator draw from the same credit. No subscription starts.

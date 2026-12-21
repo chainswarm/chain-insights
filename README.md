@@ -338,10 +338,11 @@ Gamma buys prepaid query credit in a restricted pilot on Bittensor subnet 134.
 **Wait for CIA to show a funding amount and QR code.** If the service is
 unavailable, keep your TAO in your current wallet.
 
-1. Run `cia wallet topup --asset tao` in your terminal. CIA creates a
-   separate wallet on first use. Choose a new backup file and a passphrase.
-   CIA verifies the encrypted backup. Keep the two separate.
-2. When funding opens for your wallet, check the address and fee limit.
+1. Run `cia wallet create` once. Write down the 24 recovery words in order
+   and type `BACKED UP`. With a new wallet, the same words recover your
+   EVM and Bittensor accounts. No backup file is required.
+2. Run `cia wallet topup --asset tao`. When funding opens for your wallet,
+   check the address and fee limit.
    Scan the QR code in your phone wallet. It contains only the address.
    Enter the exact TAO amount shown by CIA and send once on Finney.
 3. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
@@ -377,7 +378,20 @@ finalized and the service payment as **Not requested**, you can review
 
 Replace `FILE` with the encrypted backup path and `AMOUNT` with the
 TAO amount to convert before fees. Only you can approve a purchase.
-An agent can use existing credit. Never share your passphrase or backup.
+An agent can use existing credit. Never give an agent your recovery words.
+
+### Restore a wallet
+
+Run `cia wallet restore` in your own terminal. Enter the 24 words at the
+hidden prompt. Check the EVM and Bittensor addresses before funding. Keep
+the words private. Never pass them as a command argument or send them in chat.
+
+If you already had an EVM wallet, CIA keeps it when adding Bittensor. A new
+phrase cannot recover an older account. Keep its original backup. For an
+earlier Bittensor file, use `cia wallet restore --asset tao --from FILE`.
+
+CIA protects local keys with your system password manager. On Linux this
+requires an unlocked Secret Service collection.
 
 `cia wallet topup` still opens your usual top-up page. `cia subscription topup`
 still shows your Robinhood Chain wallet for $CIA.
@@ -463,11 +477,10 @@ Create a local payment wallet when paid access is needed:
 cia wallet create
 ```
 
-The command shows the private key once in a clearly marked warning panel.
-Save it in a secure password manager or offline backup, then type `BACKED UP`
-to finish. The encrypted local copy is stored at
-`~/.chain-insights/wallet.json`. Continue with `cia wallet ready` when you are
-ready to enable paid access.
+Write down the 24 recovery words in order. Type `BACKED UP` to finish.
+For a new wallet, this one phrase restores both EVM and Bittensor with
+`cia wallet restore`. CIA saves encrypted keys locally. Continue with
+`cia wallet ready` to prepare Base payments.
 
 Example queries. Direct topology:
 
