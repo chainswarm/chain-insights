@@ -353,27 +353,50 @@ const orderRecord = z.strictObject({
   totalBefore: z.string().regex(/^(0|[1-9]\d{0,29})$/),
 })
 
-/** The signed call of this wallet that has no final answer yet. A broken file is an error, never "none". */
+/** A damaged record this old is set aside: its call's era ended long ago, and the next plan reads the real balances. */
+const DAMAGED_AFTER_MS = 3_600_000
+
+/**
+ * The signed call of this wallet that has no final answer yet. Called under the wallet lock.
+ * A damaged or unreadable record is never "none" while it is young; after an hour it is set
+ * aside as `damaged-…` so it cannot lock buying for ever.
+ */
 export async function readRecord(owner: string): Promise<OrderRecord | null> {
-  const raw = await read(record(owner)).catch(fileError)
-  if (raw === null) return null
-  const parsed = orderRecord.safeParse(raw)
-  if (!parsed.success)
-    throw new GammaError(
-      'The record of your last payment cannot be read. Do not pay again. Keep the file ' +
-        record(owner) +
-        ' and ask Chain Insights support.'
-    )
-  return parsed.data
+  const path = record(owner)
+  try {
+    const raw = await read(path)
+    if (raw === null) return null
+    const parsed = orderRecord.safeParse(raw)
+    if (parsed.success) return parsed.data
+  } catch {
+    // Unreadable: decided below by the age of the file.
+  }
+  const stat = await lstat(path).catch(() => null)
+  if (!stat) return null
+  const age = Date.now() - stat.mtimeMs
+  if (age >= DAMAGED_AFTER_MS) {
+    await rename(path, join(directory(), 'damaged-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID() + '.json')).catch(fileError)
+    await syncDirectory(path)
+    return null
+  }
+  const at = new Date(stat.mtimeMs + DAMAGED_AFTER_MS).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  throw new GammaError(
+    'The record of your last payment cannot be read. Do not pay again. Check `cia credits status` after ' + at + '.'
+  )
 }
 
-/** Written and synced before the call is sent. Never overwrites an unresolved record. */
+/**
+ * Written and synced before the call is sent. Published by one rename under the held wallet lock,
+ * so a kill leaves either no record or the whole record. Never overwrites an unresolved record.
+ */
 export async function writeRecord(owner: string, value: OrderRecord) {
   const path = record(owner)
-  const temp = path + '.' + randomUUID()
+  const temp = path + '.' + randomUUID() + '.new'
   try {
+    if (await lstat(path).catch(() => null))
+      throw new GammaError('A payment of this wallet is not final yet. Do not pay again. Check `cia credits status`.')
     await exclusiveWrite(temp, orderRecord.parse(value))
-    await link(temp, path)
+    await rename(temp, path)
     await syncDirectory(path)
   } catch (error) {
     fileError(error)

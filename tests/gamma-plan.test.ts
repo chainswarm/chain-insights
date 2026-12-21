@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import {
   BLOCKED_TEXT,
   blockedText,
+  earlierPaymentWent,
+  earlierText,
   ERA,
   fitApproval,
   NANO,
@@ -30,7 +32,7 @@ const view: ChainView = {
   runtime: true,
   price: 160n * NANO,
 }
-const ctx: Context = { owner, now: 1_000_000, accepting: true, defaultEndpoint: true, recordUnknown: false }
+const ctx: Context = { owner, now: 1_000_000, accepting: true, defaultEndpoint: true, recordUnknown: false, serviceTime: 1_000_000 }
 const fees = { assign: 100_000n, mint: 200_000n, spend: 0n }
 const five = parseUsd('5')
 const quote = (target: bigint) => q((target * 101n) / 160n / 100n + 1n, target)
@@ -64,9 +66,13 @@ it('uses the deposit, then the loose Gamma, then mints the rest, and refuses eac
     plan({ view: { ...view, ...partial }, ctx: { ...ctx, ...context }, cents: five, quote: q(31_200_000n, 5n * NANO), fees: { ...fees, ...extra } })
   expect(refused({}, { defaultEndpoint: false })).toEqual({ kind: 'blocked', reason: 'endpoint_custom' })
   expect(refused({ runtime: false })).toEqual({ kind: 'blocked', reason: 'network_changed' })
-  // The clock is compared first: 10 minutes off either way is the clock, never old data.
-  expect(refused({ time: ctx.now - 600_000 })).toEqual({ kind: 'blocked', reason: 'clock_wrong', minutes: 10 })
-  expect(refused({ time: ctx.now + 600_000 })).toEqual({ kind: 'blocked', reason: 'clock_wrong', minutes: 10 })
+  // The clock is compared first, and named only when the block and our service both disagree with it.
+  const late = { serviceTime: ctx.now - 600_000 }
+  expect(refused({ time: ctx.now - 600_000 }, late)).toEqual({ kind: 'blocked', reason: 'clock_wrong', minutes: 10 })
+  expect(refused({ time: ctx.now + 600_000 }, { serviceTime: ctx.now + 600_000 })).toEqual({ kind: 'blocked', reason: 'clock_wrong', minutes: 10 })
+  // A lagging node alone is old data, not the clock.
+  expect(refused({ time: ctx.now - 600_000 })).toEqual({ kind: 'blocked', reason: 'stale_block' })
+  expect(refused({ time: ctx.now - 600_000 }, { serviceTime: null })).toEqual({ kind: 'blocked', reason: 'stale_block' })
   expect(blockedText({ reason: 'clock_wrong', minutes: 10 })).toBe(
     'The clock of this computer is wrong by about 10 minutes. Nothing was sent. Set the clock, then run `cia credits buy` again.'
   )
@@ -92,7 +98,13 @@ it('clears a record only on a final answer or an unused nonce after its era, and
   // The next day: the call can no longer land, old blocks are gone, another device moved the nonce.
   const nextDay = 100 + 7_200
   expect(settle(record, { finalized: nextDay, included: null, total: 7n + 5n * NANO })).toBe('paid')
+  expect(settle(record, { finalized: nextDay, included: null, total: 7n + 5n * NANO - 1n })).toBe('not_paid')
   expect(settle(record, { finalized: nextDay, included: null, total: 7n })).toBe('not_paid')
+  expect(earlierText(record, 'paid')).toBe('Your earlier payment of $5.00 went through.')
+  expect(earlierPaymentWent(record, 'paid') && earlierPaymentWent(record, 'final')).toBe(true)
+  for (const outcome of ['final', 'failed', 'unknown', 'cleared', 'paid', 'not_paid'] as const)
+    for (const phase of ['assign', 'mint', 'spend'] as const)
+      expect(earlierText({ ...record, phase }, outcome)).toMatch(/^Your earlier /)
   for (const phase of ['assign', 'mint'] as const)
     expect(settle({ ...record, phase }, { finalized: nextDay, included: null, total: 7n })).toBe('cleared')
   const next = plan({ view, ctx, cents: five, quote: q(31_200_000n, 5n * NANO), fees })
@@ -103,9 +115,14 @@ it('clears a record only on a final answer or an unused nonce after its era, and
   const margin = plan({ view, ctx, cents: five, quote: { priced: 34_000_000n, input: 34_340_000n, output: 5n * NANO, minimum: 5n * NANO }, fees })
   expect(margin).toMatchObject({ kind: 'ready', tao: 34_340_000n })
   // A slightly worse later quote sends the approved TAO with the same minimum, never more.
-  const fitted = fitApproval(next, 31_000_000n)
+  const margined = plan({ view, ctx, cents: five, quote: { priced: 30_900_000n, input: 31_209_000n, output: 5n * NANO, minimum: 5n * NANO }, fees })
+  const fitted = fitApproval(margined, 31_000_000n)
   expect(fitted).toMatchObject({ tao: 31_000_000n, steps: [{ kind: 'mint', input: 31_000_000n, minimum: 5n * NANO }, { kind: 'spend' }] })
-  expect(withinApproval({ tao: 31_000_000n, fee: 250_000n, cents: five }, { tao: 0n, fee: 0n }, fitted)).toBe(true)
+  // The raw new fee estimate is held against the approved limit, not again times 1.25.
+  expect(withinApproval({ tao: 31_000_000n, fee: 200_000n, cents: five }, { tao: 0n, fee: 0n }, fitted)).toBe(true)
+  expect(withinApproval({ tao: 31_000_000n, fee: 199_999n, cents: five }, { tao: 0n, fee: 0n }, fitted)).toBe(false)
+  // A new price that itself exceeds the budget is never capped into a doomed mint.
+  expect(fitApproval(margined, 30_000_000n)).toBe(margined)
 })
 
 it('shows one review: what you get, the most TAO, the fees and the sender', () => {
@@ -123,5 +140,11 @@ it('shows one review: what you get, the most TAO, the fees and the sender', () =
       '',
       'This payment is final. The credit is for Chain Insights queries and cannot be withdrawn.',
     ].join('\n')
+  )
+  // With the 1 % mint margin, the extra Gamma stays in the deposit and the review says so.
+  const margin = plan({ view: { ...view, loose: 2n * NANO }, ctx, cents: five, quote: { priced: 18_750_000n, input: 18_937_500n, output: 3n * NANO, minimum: 3n * NANO }, fees })
+  if (margin.kind !== 'ready') throw new Error('expected ready')
+  expect(reviewText(margin, owner, view.price)).toContain(
+    'From:        ' + owner + '\n\nAbout $0.03 stays as Gamma in your deposit for your next purchase.\n\nThis payment is final.'
   )
 })

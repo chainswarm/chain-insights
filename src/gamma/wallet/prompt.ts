@@ -142,3 +142,16 @@ export async function askRecovery() {
 export async function confirmPayment() {
   return (await ask('Type yes to continue: ', 'visible')).trim().toLowerCase() === 'yes'
 }
+
+/** A Base private key from a hidden prompt in a terminal, else the first line of stdin. */
+export async function readPrivateKey() {
+  if (process.stdin.isTTY) return (await ask('Base private key (hidden): ', 'private')).trim()
+  const chunks: Buffer[] = []
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.from(chunk))
+    if (Buffer.concat(chunks).length > 4096) break
+  }
+  const key = Buffer.concat(chunks).toString('utf8').split('\n')[0]?.trim() ?? ''
+  if (!key) throw new GammaError('Give the Base private key at the hidden prompt or on stdin.')
+  return key
+}

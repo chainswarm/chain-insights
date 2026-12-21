@@ -4,9 +4,12 @@ import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
 import * as z from 'zod'
 import { PACKAGE_VERSION } from '../src/version.js'
 import { factsReadViolations } from './support/facts-contract.js'
+// These tests start the CLI. A busy machine needs more than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 })
 
 function retiredName(head: string, tail: string): string {
   return `${head}${tail}`

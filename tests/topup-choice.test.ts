@@ -55,6 +55,9 @@ it('prints the same terminal text on every rail: title, inverted QR, URL, wallet
     'Token:      TAO',
     'Press Ctrl+C to stop the top-up server.',
   ])
+  const gammaText = topupText(topupFacts('gamma', owner), url, '')
+  expect(gammaText.split('\n')[0]).toBe('Chain Insights  ·  Subnet 134 Gamma on Bittensor')
+  expect(gammaText).toContain('Token:      Subnet 134 Gamma\nSend to this address only, without a hotkey.')
   expect(topupText(topupFacts('cia', '0x' + '1'.repeat(40)), url, '').split('\n')[0]).toBe(
     'Chain Insights  ·  $CIA on Robinhood Chain'
   )

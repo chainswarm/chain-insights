@@ -167,7 +167,8 @@ export function confirmDevice(login: Device, raw: unknown, now: number) {
     result.data.hotkey !== expected.hotkey ||
     result.data.publisher !== expected.publisher ||
     result.data.expires_at <= now ||
-    result.data.expires_at > now + 900
+    // 15 minutes, plus the 5 minutes of clock difference the service accepts.
+    result.data.expires_at > now + 900 + 300
   ) {
     throw new GammaError('Chain Insights did not confirm the sign-in of this wallet. Nothing was charged. Try again.')
   }

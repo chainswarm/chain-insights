@@ -4,6 +4,7 @@ import {
   STAGING_GRAPH_MCP_ENDPOINT,
 } from '../config/mcp-endpoint.js'
 import { isSs58Key } from '../mcp/network-address.js'
+import { testServiceOrigin } from './seams.js'
 
 // A changed destination requires an explicit client update before new spends.
 export const CURRENT_PUBLISHER = '5GzwfES3peBuoZ9tdSj21vaemYBgCFwzVdKhKpih7itZGhB6'
@@ -18,14 +19,17 @@ const network = {
   netuid: z.literal(FINNEY.netuid),
   registration: z.literal(FINNEY.registration),
 }
+/** The service that takes prepaid sign-ins: production, or a loopback service in a test. */
+export const WALLET_ORIGIN = testServiceOrigin() ?? new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin
+/** Plain HTTP is allowed only for the loopback test service. */
+const secure = (url: URL) => url.protocol === 'https:' || url.origin === testServiceOrigin()
 const originSchema = z
-  .enum([new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin, new URL(STAGING_GRAPH_MCP_ENDPOINT).origin])
+  .enum([...new Set([WALLET_ORIGIN, new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin, new URL(STAGING_GRAPH_MCP_ENDPOINT).origin])])
   .brand<'GammaOrigin'>()
 type GammaOrigin = z.infer<typeof originSchema>
 
 export class GammaError extends Error {}
 
-export const WALLET_ORIGIN = new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin
 
 /** Match the whole configured endpoint before asking a local wallet to sign. */
 export function isWalletEndpoint(endpoint: string) {
@@ -39,7 +43,7 @@ export function gammaOrigin(endpoint: string): GammaOrigin {
   if (
     !url ||
     !origin.success ||
-    url.protocol !== 'https:' ||
+    !secure(url) ||
     url.username ||
     url.password ||
     url.search ||
@@ -90,7 +94,7 @@ export class GammaCredential {
   request(input: Parameters<typeof fetch>[0], init?: RequestInit): Request {
     const request = new Request(input, { ...init, credentials: 'omit', redirect: 'error' })
     const target = new URL(request.url)
-    if (target.protocol !== 'https:' || target.origin !== this.origin)
+    if (!secure(target) || target.origin !== this.origin)
       throw new GammaError('This prepaid sign-in belongs to another service. Run `cia logout`.')
     for (const header of [
       'X-MCP-Debug-Token',

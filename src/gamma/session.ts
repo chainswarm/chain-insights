@@ -179,7 +179,7 @@ export async function readGammaAccess(endpoint: string): Promise<GammaAccess> {
   return { kind: 'active', session, fetch: send }
 }
 
-/** Stop using prepaid credit on this device. The credit stays with the wallet. */
+/** Stop using prepaid credit on this device. The credit stays with the wallet. Works on a broken setting. */
 export async function logoutGamma(): Promise<void> {
   await changeSelection(async (state) => {
     if (state?.kind === 'prepaid') {
@@ -190,8 +190,8 @@ export async function logoutGamma(): Promise<void> {
           .then((response) => response.body?.cancel())
           .catch(() => undefined)
       }
-      await osCredentials.forget(state.session).catch(() => undefined)
     }
+    await osCredentials.forgetAll().catch(() => undefined)
     await saveSelection(null)
-  })
+  }, true)
 }

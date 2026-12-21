@@ -82,8 +82,11 @@ export type Step =
   | { kind: 'assign'; amount: bigint }
   | { kind: 'mint'; input: bigint; minimum: bigint }
   | { kind: 'spend'; amount: bigint }
-/** A planned step with the most its network fee may cost. */
-export type Planned = Step & { readonly fee: bigint }
+/** A planned step: `fee` is the most its network fee may cost, `estimate` today's estimate. */
+export type Planned = (Step | (Extract<Step, { kind: 'mint' }> & { readonly priced: bigint })) & {
+  readonly fee: bigint
+  readonly estimate: bigint
+}
 export type Steps = readonly [Planned, ...Planned[]]
 
 export type Blocked =
@@ -106,8 +109,12 @@ export type Plan =
       gamma: bigint
       /** The most TAO the mint takes, rao. */
       tao: bigint
-      /** The most all fees cost, rao. */
+      /** The most all fees cost, rao: 1.25 times the estimate. */
       fee: bigint
+      /** Today's fee estimate of all steps, rao. */
+      estimate: bigint
+      /** Gamma that stays in the deposit after the spend, nano (the mint margin and a whole assign). */
+      leftover: bigint
       cents: Cents
     }>
   | Readonly<{ kind: 'short'; have: bigint; need: bigint }>
@@ -121,6 +128,8 @@ export type Context = Readonly<{
   defaultEndpoint: boolean
   /** An earlier signed call of this wallet has no final answer yet. */
   recordUnknown: boolean
+  /** The Date of our service's reply, ms: the second opinion on the local clock. */
+  serviceTime: number | null
 }>
 
 /** What the deposit and the loose Gamma cover, and what a mint must add. Pure. */
@@ -139,13 +148,22 @@ export function shortfall(view: ChainView, cents: Cents) {
   return { assign, mint: rest === 0n ? 0n : rest > MIN_GAMMA ? rest : MIN_GAMMA }
 }
 
+/** Minutes the local clock is off, when the block and our service both say so. Else null. */
+export function clockError(view: Pick<ChainView, 'time'>, ctx: Pick<Context, 'now' | 'serviceTime'>) {
+  const block = ctx.now - view.time
+  if (Math.abs(block) <= CLOCK_MS || ctx.serviceTime === null) return null
+  const service = ctx.now - ctx.serviceTime
+  if (Math.abs(service) <= CLOCK_MS || Math.sign(service) !== Math.sign(block)) return null
+  return Math.max(1, Math.round(Math.abs(service) / 60_000))
+}
+
 function blocked(view: ChainView, ctx: Context): Blocked | null {
   if (!ctx.defaultEndpoint) return 'endpoint_custom'
   if (!view.runtime) return 'network_changed'
-  // The clock comes first: a wrong clock must not read as old Bittensor data.
-  if (Math.abs(ctx.now - view.time) > CLOCK_MS) return 'clock_wrong'
-  // A block up to 4 minutes "ahead" is a clock a little slow, which the service accepts.
-  if (ctx.now - view.time > STALE_MS) return 'stale_block'
+  // The clock comes first: a wrong clock must not read as old Bittensor data. Only when the block
+  // and our service both disagree with it is it the clock; a lagging node alone is old data.
+  if (clockError(view, ctx) !== null) return 'clock_wrong'
+  if (Math.abs(ctx.now - view.time) > CLOCK_MS || ctx.now - view.time > STALE_MS) return 'stale_block'
   if (!ctx.accepting || !view.open) return 'service_closed'
   if (view.unfinalized || ctx.recordUnknown) return 'payment_pending'
   if (view.slot && view.slot.owner !== ctx.owner) return 'slot_taken'
@@ -165,24 +183,24 @@ export function plan(input: {
   fees: Fees
 }): Plan {
   const { view, ctx, cents, quote } = input
-  const fees = { assign: feeLimit(input.fees.assign), mint: feeLimit(input.fees.mint), spend: input.fees.spend }
+  const raw = input.fees
+  const fees = { assign: feeLimit(raw.assign), mint: feeLimit(raw.mint), spend: raw.spend }
   const reason = blocked(view, ctx)
-  if (reason === 'clock_wrong')
-    return { kind: 'blocked', reason, minutes: Math.max(1, Math.round(Math.abs(ctx.now - view.time) / 60_000)) }
+  if (reason === 'clock_wrong') return { kind: 'blocked', reason, minutes: clockError(view, ctx) ?? 1 }
   if (reason) return { kind: 'blocked', reason }
   const need = gammaFor(cents)
   const { assign, mint } = shortfall(view, cents)
   if (mint > 0n && (!quote || quote.minimum !== mint || quote.output < mint || quote.priced <= 0n || quote.input < quote.priced))
     throw new GammaError('Cannot price the Gamma for this purchase. Nothing was sent.')
   const steps: Planned[] = []
-  if (assign > 0n) steps.push({ kind: 'assign', amount: assign, fee: fees.assign })
+  if (assign > 0n) steps.push({ kind: 'assign', amount: assign, fee: fees.assign, estimate: raw.assign })
   if (mint > 0n && quote) {
     // The chain values the mint's TAO at TaoUsdPrice. Refuse a pool far worse than that price.
     if (quote.priced * view.price * 100n > quote.output * NANO * PRICE_LIMIT_PERCENT)
       return { kind: 'blocked', reason: 'price_too_high' }
-    steps.push({ kind: 'mint', input: quote.input, minimum: quote.minimum, fee: fees.mint })
+    steps.push({ kind: 'mint', input: quote.input, minimum: quote.minimum, priced: quote.priced, fee: fees.mint, estimate: raw.mint })
   }
-  steps.push({ kind: 'spend', amount: need, fee: fees.spend })
+  steps.push({ kind: 'spend', amount: need, fee: fees.spend, estimate: raw.spend })
   // The payment key holds no TAO: a spend that costs a fee cannot be paid.
   const fee = (assign > 0n ? fees.assign : 0n) + (mint > 0n ? fees.mint : 0n)
   if (fees.spend !== 0n || fee > FEE_LIMIT) return { kind: 'blocked', reason: 'fee_too_high' }
@@ -190,12 +208,17 @@ export function plan(input: {
   const cost = tao + fee + (fee > 0n ? KEEP_ALIVE : 0n)
   if (cost > view.tao) return { kind: 'short', have: view.tao, need: cost }
   const held = (view.slot?.balance ?? 0n) + assign
+  // The mint's output grows with its margin: about output × input / priced.
+  const minted = mint > 0n && quote ? (quote.output * quote.input) / quote.priced : 0n
+  const leftover = held + minted > need ? held + minted - need : 0n
   return {
     kind: 'ready',
     steps: steps as [Planned, ...Planned[]],
     gamma: held < need ? held : need,
     tao,
     fee,
+    estimate: (assign > 0n ? raw.assign : 0n) + (mint > 0n ? raw.mint : 0n),
+    leftover,
     cents,
   }
 }
@@ -206,6 +229,9 @@ export function plan(input: {
  */
 export function fitApproval(next: Plan, budget: bigint): Plan {
   if (next.kind !== 'ready' || next.tao <= budget) return next
+  const mint = next.steps.find((step) => step.kind === 'mint')
+  // Only when the new price itself fits the budget; else the mint would be doomed: price changed.
+  if (!mint || !('priced' in mint) || mint.priced > budget) return next
   const steps = next.steps.map((step) => (step.kind === 'mint' ? { ...step, input: budget } : step))
   return { ...next, steps: steps as [Planned, ...Planned[]], tao: budget }
 }
@@ -220,7 +246,8 @@ export function withinApproval(
     next.kind === 'ready' &&
     next.cents === approved.cents &&
     used.tao + next.tao <= approved.tao &&
-    used.fee + next.fee <= approved.fee
+    // The raw new estimate against the approved limit: the 1.25 margin is not applied twice.
+    used.fee + next.estimate <= approved.fee
   )
 }
 
@@ -268,13 +295,36 @@ export function settle(record: OrderRecord, seen: Seen): Outcome {
     return seen.included.ok ? 'final' : 'failed'
   }
   if (record.phase !== 'spend') return 'cleared'
-  return seen.total > BigInt(record.totalBefore) ? 'paid' : 'not_paid'
+  return seen.total >= BigInt(record.totalBefore) + BigInt(record.amount) ? 'paid' : 'not_paid'
 }
 
-export const EARLIER_TEXT: Partial<Record<Outcome, string>> = {
-  paid: 'Your earlier payment went through.',
-  not_paid: 'Your earlier payment did not go through. Nothing was paid.',
-  failed: 'Your earlier payment was refused by Bittensor. Only its network fee was used.',
+/** What an earlier record came to. Total over every outcome: nothing is cleared silently. */
+export function earlierText(record: OrderRecord, outcome: Outcome): string {
+  const amount = BigInt(record.amount)
+  const step =
+    record.phase === 'spend'
+      ? 'payment of ' + usd(amount / (NANO / 100n))
+      : record.phase === 'mint'
+        ? 'purchase of Gamma for ' + tao(amount, 'up')
+        : 'move of ' + gamma(amount) + ' into your deposit'
+  switch (outcome) {
+    case 'final':
+    case 'paid':
+      return 'Your earlier ' + step + ' went through.'
+    case 'not_paid':
+      return 'Your earlier ' + step + ' did not go through. Nothing was paid.'
+    case 'failed':
+      return 'Your earlier ' + step + ' was refused by Bittensor. Only its network fee was used.'
+    case 'cleared':
+      return 'Your earlier ' + step + ' has ended. Any Gamma it bought or moved stays in your deposit.'
+    case 'unknown':
+      return 'Your earlier ' + step + ' is not final yet. Do not pay again. Check it with `cia credits status` in a few minutes.'
+  }
+}
+
+/** After this, a new purchase needs a new command: the customer sees the earlier payment first. */
+export function earlierPaymentWent(record: OrderRecord, outcome: Outcome) {
+  return record.phase === 'spend' && (outcome === 'final' || outcome === 'paid')
 }
 
 // ---- Text ----
@@ -348,6 +398,9 @@ export function reviewText(ready: Extract<Plan, { kind: 'ready' }>, from: string
     ...pays.map((line, index) => (index ? screen.row('', line) : screen.row('You pay', line))),
     screen.row('Fees', ready.fee > 0n ? tao(ready.fee, 'up') + ' at most' : 'none'),
     screen.row('From', from),
+    ...(ready.leftover >= NANO / 100n
+      ? ['', 'About ' + usd(ready.leftover / (NANO / 100n)) + ' stays as Gamma in your deposit for your next purchase.']
+      : []),
     '',
     'This payment is final. The credit is for Chain Insights queries and cannot be withdrawn.',
   ].join('\n')

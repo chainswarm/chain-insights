@@ -49,6 +49,8 @@ const RAILS: Record<
     decimals: number | null
     /** Base and Robinhood Chain pay gas in ETH. */
     gasNote?: string
+    /** One line under the balance. */
+    note?: string
     refreshMs: number
   }
 > = {
@@ -79,9 +81,10 @@ const RAILS: Record<
     refreshMs: 12_000,
   },
   'bittensor-gamma': {
-    subtitle: 'Fund your wallet with Gamma on Bittensor',
-    badge: 'Bittensor Network &middot; Gamma',
+    subtitle: 'Fund your wallet with Subnet 134 Gamma on Bittensor',
+    badge: 'Bittensor Network &middot; Subnet 134 Gamma',
     currency: 'Gamma',
+    note: 'Send to this address only, without a hotkey.',
     balanceField: 'balance_gamma',
     decimals: null,
     refreshMs: 12_000,
@@ -288,7 +291,8 @@ export function generateArtifactHtml(
   const gas = text.gasNote
     ? `<br>Gas balance: <span class="gas" id="gas">--</span><span> ETH</span><br>${text.gasNote}`
     : ''
-  return `${card}  <p class="balance-line" id="balLine">Current balance: <span class="amount" id="bal">--</span><span> ${text.currency}</span>${gas}</p>
+  const note = text.note ? `<br>${text.note}` : ''
+  return `${card}  <p class="balance-line" id="balLine">Current balance: <span class="amount" id="bal">--</span><span> ${text.currency}</span>${gas}${note}</p>
 </div>
 <script>
 // MCP Apps protocol handshake for the wallet top-up page.

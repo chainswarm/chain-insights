@@ -6,7 +6,7 @@ import { readCredit, TEXT, type CreditRead } from '../session.js'
 import { activate, openBackup, readRecord, requireWallet, saveBackup, withWalletChange, withWalletLock } from './files.js'
 import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
-import { EARLIER_TEXT, gamma, parseUsd, tao, type OrderRecord } from './plan.js'
+import { gamma, parseUsd, tao, type OrderRecord } from './plan.js'
 import type { WalletEnvelope } from './vault.js'
 
 export async function nativeAddress() {
@@ -64,15 +64,21 @@ export async function purchase(options: { usd: string }) {
   const wallet = await requireWallet()
   const { graphMcpEndpoint: endpoint } = await loadConfig()
   const { buyCredit } = await import('./buy.js')
-  const credit = await buyCredit({ endpoint, wallet, passphrase: await unlockLocal(wallet) }, cents)
-  if (!credit) {
+  const result = await buyCredit({ endpoint, wallet, passphrase: await unlockLocal(wallet) }, cents)
+  if (result.kind === 'earlier') {
+    console.log(
+      [result.text, 'Nothing new was sent. Check your credit with `cia credits status`. To buy more, run `cia credits buy` again.'].join('\n')
+    )
+    return
+  }
+  if (result.kind === 'waiting') {
     console.log('Payment finalized. The credit appears within a few minutes. Check it with `cia credits status`.')
     return
   }
   console.log(
     [
       'Payment finalized. Prepaid credit is now used for graph queries on this device.',
-      screen.row('Available', dollars(credit.remaining_usd)),
+      screen.row('Available', dollars(result.credit.remaining_usd)),
       'Next: cia workflows',
     ].join('\n')
   )
@@ -132,8 +138,9 @@ export async function creditStatus(json = false) {
           deposit: view.slot?.owner === addresses.owner ? view.slot.balance : 0n,
           height: view.height,
           hash: view.hash,
-          record: earlier.outcome === 'unknown' ? earlier.record : await readRecord(addresses.owner),
-          earlier: (earlier.outcome && EARLIER_TEXT[earlier.outcome]) ?? null,
+          record: earlier?.outcome === 'unknown' ? earlier.record : await readRecord(addresses.owner),
+          // The pending record is shown on the Payment row; every other outcome gets its line.
+          earlier: earlier && earlier.outcome !== 'unknown' ? earlier.text : null,
         }
       })
     ),

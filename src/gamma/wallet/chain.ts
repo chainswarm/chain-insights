@@ -13,10 +13,16 @@ import {
   type Step,
 } from './plan.js'
 import type { Signer, WalletAddresses } from './vault.js'
+import { testBittensorNode } from '../seams.js'
 
 // The Bittensor adapter. Reads only finalized blocks. A failed read throws; it never means "none".
 // The second node is used only when the first cannot connect, never in the middle of a purchase.
-const NODES = ['wss://entrypoint-finney.opentensor.ai:443', 'wss://bittensor-finney.api.onfinality.io/public-ws']
+const FINNEY_NODES = ['wss://entrypoint-finney.opentensor.ai:443', 'wss://bittensor-finney.api.onfinality.io/public-ws']
+/** The nodes cia reads. A test may replace them with one loopback node (CIA_TEST_BITTENSOR_NODE). */
+function nodes() {
+  const local = testBittensorNode()
+  return local ? [local] : FINNEY_NODES
+}
 const SUBNET = FINNEY.netuid
 const CATALOG = new URL('/services.json', WALLET_ORIGIN).toString()
 const unreachable = 'Could not reach Bittensor. Your wallet is unchanged. Try again.'
@@ -80,22 +86,40 @@ async function connect(node: string) {
   }
 }
 
-export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
-  let link: Awaited<ReturnType<typeof connect>> = null
-  for (const node of NODES) {
-    link = await connect(node)
-    if (link) break
+/** One connection. `reconnect` opens a new one to the same node: a purchase never switches nodes. */
+export type Link = Readonly<{ api: ApiPromise; reconnect: () => Promise<ApiPromise> }>
+
+export async function withFinney<T>(run: (api: ApiPromise, link: Link) => Promise<T>) {
+  let open: Awaited<ReturnType<typeof connect>> = null
+  let node = ''
+  for (const candidate of nodes()) {
+    open = await connect(candidate)
+    node = candidate
+    if (open) break
   }
-  if (!link) throw new GammaError(unreachable)
-  try {
-    if (link.api.genesisHash.toHex() !== FINNEY.network_genesis)
+  if (!open) throw new GammaError(unreachable)
+  const opened = [open]
+  const check = (api: ApiPromise) => {
+    if (api.genesisHash.toHex() !== FINNEY.network_genesis)
       throw new GammaError('This node is not the Bittensor main network. Nothing was sent.')
-    return await run(link.api)
+    return api
+  }
+  const link: Link = {
+    api: open.api,
+    async reconnect() {
+      const next = await connect(node)
+      if (!next) throw new GammaError(unreachable)
+      opened.push(next)
+      return check(next.api)
+    },
+  }
+  try {
+    return await run(check(open.api), link)
   } catch (error) {
     if (error instanceof GammaError) throw error
     throw new GammaError(unreachable)
   } finally {
-    await link.ws.disconnect().catch(() => undefined)
+    for (const item of opened) await item.ws.disconnect().catch(() => undefined)
   }
 }
 

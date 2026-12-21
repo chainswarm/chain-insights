@@ -16,7 +16,7 @@ const discovery = [
   '', 'network', 'workflow', ...CIA_WORKFLOWS.map(({ name }) => 'workflow ' + name),
   'debug', 'debug on', 'access-key', 'access-key set', 'setup', 'config', 'config get', 'config set',
   'mining', 'mining show', 'mining bind', 'mining path', 'mining delete',
-  'wallet', 'wallet import', 'wallet topup', 'subscription', 'subscription buy',
+  'wallet', 'wallet topup', 'subscription', 'subscription buy',
   'subscription resume', 'credits', 'credits buy', 'mcp', 'mcp call',
 ]
 const actions = [
@@ -24,7 +24,7 @@ const actions = [
   'access-key clear', 'access-key status', 'setup claude-code', 'setup claude',
   'setup claude-desktop', 'setup codex', 'setup chatgpt', 'setup hermes',
   'config reset', 'mining on', 'mining off', 'mining list', 'privacy', 'privacy forget',
-  'wallet create', 'wallet address', 'wallet balance', 'wallet approval', 'wallet ready',
+  'wallet create', 'wallet import', 'wallet address', 'wallet balance', 'wallet approval', 'wallet ready',
   'wallet backup', 'wallet restore', 'wallet link', 'wallet unlink', 'subscription topup',
   'subscription status', 'logout', 'credits use', 'credits status', 'mcp networks', 'mcp tools',
 ]

@@ -1091,14 +1091,18 @@ program
   )
   .addCommand(
     createCliCommand('import')
-      .description('Import a Base private key; --force replaces the current one')
-      .argument('<private-key>', '0x-prefixed EVM private key')
+      .description('Import a Base private key from a hidden prompt or stdin; --force replaces the current one')
+      // A key typed as an argument lands in the shell history. It still works, but no text shows it.
+      .allowExcessArguments(true)
       .option(
         '--force',
         'Replace an existing wallet (the previous key is backed up next to wallet.json)'
       )
-      .action(async (privateKey: string, opts: { force?: boolean }) => {
+      .action(async (opts: { force?: boolean }, command: Command) => {
         try {
+          const { readPrivateKey } = await import('./gamma/wallet/prompt.js')
+          if (command.args.length > 1) throw new Error('Give one private key.')
+          const privateKey = command.args[0] ?? (await readPrivateKey())
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
           const address = await setWalletPrivateKey(privateKey, { force: opts.force })

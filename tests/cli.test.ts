@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+
+// These tests start the CLI. A busy machine needs more than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 })
 import { execFileSync, execSync, spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -330,7 +333,7 @@ describe('CLI scaffold (FOUND-02)', () => {
       expect(result.stdout).toBe('')
       expect(result.stderr).toMatch(expected)
     }
-  }, 15000)
+  }, 20_000)
 
   it.each(commandHelpPaths.map((path) => [path.join(' ') || '<root>', path] as const))(
     '%s --help is a registered command path with usable help',

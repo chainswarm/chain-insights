@@ -17,14 +17,15 @@ All notable changes to Chain Insights are recorded here.
 - A record of each signed call is written before it is sent. `cia credits status` finds it on Bittensor, tells whether an earlier payment went through, and never pays twice.
 - The prepaid sign-in renews by itself in the terminal and in the MCP proxy. A test key set with `cia access-key set` wins over prepaid credit.
 - After a charged prepaid query CIA prints one line: `Prepaid credit used: $0.01`. The request ID is printed only when the result is not confirmed.
-- `cia wallet create` adds a missing Bittensor key and keeps the Base key and address. `cia wallet import --force` works without a terminal again and keeps a backup of the old file.
+- `cia wallet create` adds a missing Bittensor key and keeps the Base key and address. `cia wallet import --force` works without a terminal again and keeps a backup of the old file. `cia wallet import` reads the key from a hidden prompt or stdin; a key given as an argument still works.
+- The prepaid sign-in is kept in a private file beside `wallet.json`, on every system and in containers, instead of the kernel keyring. A purchase checks that it can keep it before it asks for the yes.
 - One balance layout for every wallet, one confirmation style (yes for money, BACKED UP for new keys, REPLACE beside the new addresses, [y/N] for the rest), no prompt time limit. Keys are named Base private key and Bittensor private key.
 - Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia logout`.
 - `cia wallet balance` never asks a question; only `cia wallet link` offers to replace another device.
 - The subscription help no longer offers TAO; `cia subscription resume` works by name only.
 
 - One top-up for USDC, $CIA, TAO and Gamma. `cia wallet topup --asset usdc|tao|gamma` and `cia subscription topup` print the same terminal text and open the same page on one localhost port. The page shows the address with a copy button and a live balance, and stays open until Ctrl+C.
-- TAO and Gamma share the Bittensor address. The Gamma page shows loose Gamma plus your deposit. The TAO and Gamma balances refresh every 12 seconds over one Bittensor connection.
+- TAO and Gamma share the Bittensor address. The Gamma top-up is named Subnet 134 Gamma on the page and in the terminal, with one line: "Send to this address only, without a hotkey." The Gamma page shows loose Gamma plus your deposit. The TAO and Gamma balances refresh every 12 seconds over one Bittensor connection.
 - `--json` on every top-up prints `wallet_address`, `network`, `token`, `asset` and, where they exist, `chain_id`, `token_contract` and `gas_token`, then exits. It starts no server and opens no browser. `topup_url` is no longer printed. TAO now reports `network` as `Bittensor`.
 - `--no-open` starts the page without opening a browser. `--no-open` without `--asset` is an error; `--json` alone still means USDC.
 - A top-up needs no login and checks no purchase, payment history or selected payment method, also in the chat top-up tools. `cia subscription topup` works while prepaid credit is selected.

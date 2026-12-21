@@ -33,7 +33,7 @@ export async function replyCode(response: Response): Promise<ServiceCode | null>
 }
 
 export type Reply =
-  | { ok: true; body: unknown }
+  | { ok: true; body: unknown; date: number | null }
   | { ok: false; status: number; code: ServiceCode | null; retryAfter: number | null }
 
 /** Seconds from a Retry-After header: a number or an HTTP date. Null when absent or unreadable. */
@@ -79,7 +79,8 @@ export async function request(
   const text = await response.text()
   if (text.length > 65_536) throw new GammaError('Chain Insights sent an answer cia cannot read. Try again.')
   try {
-    return { ok: true, body: parseJson(text) }
+    const date = Date.parse(response.headers.get('Date') ?? '')
+    return { ok: true, body: parseJson(text), date: Number.isNaN(date) ? null : date }
   } catch {
     throw new GammaError('Chain Insights sent an answer cia cannot read. Try again.')
   }
@@ -109,17 +110,23 @@ const pricing = z.object({
   withdrawable: z.literal(false),
 })
 
-/** `accepting_payments` of the service's own listing, with its price. A purchase reads nothing else. */
-export async function acceptingPayments(origin: string): Promise<boolean> {
+/**
+ * `accepting_payments` of the service's own listing, with its price, and the Date of its reply
+ * (the second opinion on the local clock). A purchase reads nothing else of the service.
+ */
+export async function serviceListing(origin: string): Promise<{ accepting: boolean; time: number | null }> {
   const [directory, prices] = await Promise.all([request(origin + '/services.json'), request(origin + '/pricing.json')])
-  if (!directory.ok || !prices.ok) return false
+  if (!directory.ok) return { accepting: false, time: null }
   const parsed = listing(origin).safeParse(directory.body)
-  return (
-    parsed.success &&
-    parsed.data.accepting_payments &&
-    parsed.data.pilot === undefined &&
-    pricing.safeParse(prices.body).success
-  )
+  return {
+    time: directory.date,
+    accepting:
+      prices.ok &&
+      parsed.success &&
+      parsed.data.accepting_payments &&
+      parsed.data.pilot === undefined &&
+      pricing.safeParse(prices.body).success,
+  }
 }
 
 const usd = z.string().regex(/^(0|[1-9]\d{0,28})\.\d{2,9}$/)

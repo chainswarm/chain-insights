@@ -35,7 +35,7 @@ describe('the reviewed table and its served copy', () => {
       encoding: 'utf8',
     })
     expect(out).toContain('rows: 89 served, 0 refused')
-    expect(out).toContain('registry/robinhood.json up to date, registry version 9')
+    expect(out).toContain('registry/robinhood.json up to date, registry version 10')
   })
 
   it('fails on a hand edit of the served copy, naming both versions', () => {
@@ -49,7 +49,7 @@ describe('the reviewed table and its served copy', () => {
     const { ok, lines } = checkRegistry(join(dir, 'robinhood.md'))
     expect(ok).toBe(false)
     expect(lines.join('\n')).toMatch(
-      /the file gives registry version 9, the committed copy says registry version 1/
+      /the file gives registry version 10, the committed copy says registry version 1/
     )
   })
 
@@ -82,7 +82,7 @@ describe('the served copy', () => {
     expect(registry.schema).toBe('chain-insights.dex-registry.v1')
     expect(registry.network).toBe('robinhood')
     expect(registry.recorded_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(registry.registry_version).toBe(9)
+    expect(registry.registry_version).toBe(10)
     expect(registry.rows).toHaveLength(43)
   })
 

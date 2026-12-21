@@ -17,7 +17,7 @@ you are willing to spend. Anyone who can read the file can use the keys.
   Bittensor private key and public addresses. An imported Base key can stand
   alone; `cia wallet create` adds the missing Bittensor key and keeps it.
 - Earlier encrypted wallets and explicitly exported backups remain readable.
-- On Linux the kernel keyring holds the 15-minute prepaid sign-in.
+- `~/.chain-insights/gamma-tokens/` (0700) holds the 15-minute prepaid sign-in, one 0600 file per sign-in. A purchase proves it can save, read and remove a probe there before it asks for the yes.
 
 ## Writes
 

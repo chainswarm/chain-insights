@@ -57,14 +57,17 @@ export function topupFacts(asset: TopupAsset, address: string): TopupFacts {
 
 /** The terminal text of every top-up: title, QR, URL, wallet, network, token. */
 export function topupText(facts: TopupFacts, url: string, qr: string): string {
+  // Gamma lives on one subnet. A transfer that names a hotkey lands outside this wallet's reach.
+  const token = facts.token === 'Gamma' ? 'Subnet 134 Gamma' : facts.token
   return [
-    'Chain Insights  ·  ' + facts.token + ' on ' + facts.network,
+    'Chain Insights  ·  ' + token + ' on ' + facts.network,
     '',
     qr,
     'Top-up URL: ' + url,
     'Wallet:     ' + facts.wallet_address,
     'Network:    ' + facts.network,
-    'Token:      ' + facts.token,
+    'Token:      ' + token,
+    ...(facts.token === 'Gamma' ? ['Send to this address only, without a hotkey.'] : []),
     'Press Ctrl+C to stop the top-up server.',
   ].join('\n')
 }

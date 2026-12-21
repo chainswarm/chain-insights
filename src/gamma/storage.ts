@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -55,19 +55,30 @@ export async function saveSelection(value: GammaSelection): Promise<void> {
   }
 }
 
-/** Serialize sign-ins, renewals and sign-outs across the CLI and the MCP proxy. */
-export async function changeSelection<T>(change: (state: GammaSelection) => Promise<T>): Promise<T> {
+/**
+ * Serialize sign-ins, renewals and sign-outs across the CLI and the MCP proxy. Parallel tool calls
+ * wait their turn. `tolerant`: an unreadable setting reads as none (only `cia logout` uses it).
+ */
+export async function changeSelection<T>(
+  change: (state: GammaSelection) => Promise<T>,
+  tolerant = false
+): Promise<T> {
   let release: (() => Promise<void>) | undefined
   try {
     const { lock } = await import('proper-lockfile')
     const file = marker()
     await mkdir(dirname(file), { recursive: true, mode: 0o700 })
-    release = await lock(file, { realpath: false, stale: 30_000 })
+    release = await lock(file, {
+      realpath: false,
+      stale: 30_000,
+      retries: { retries: 40, factor: 1.3, minTimeout: 50, maxTimeout: 1_000 },
+    })
   } catch {
     throw new GammaError('Another cia command is changing prepaid credit. Try again in a minute.')
   }
   try {
-    return await change(await readSelection())
+    const state = tolerant ? await readSelection().catch(() => null) : await readSelection()
+    return await change(state)
   } finally {
     await release()
   }
@@ -75,30 +86,80 @@ export async function changeSelection<T>(change: (state: GammaSelection) => Prom
 
 type Handle = Pick<GammaSession, 'origin' | 'attempt'>
 
-async function entry(handle: Handle) {
-  const { AsyncEntry } = await import('@napi-rs/keyring')
-  // A short-lived device sign-in. On Linux it stays in the session keyring, not the desktop store.
-  return new AsyncEntry('Chain Insights Gamma ' + handle.origin, handle.attempt, {
-    linux: { store: 'keyutils' },
+// The 15-minute sign-in token: one 0600 file per sign-in in a 0700 folder beside wallet.json,
+// which already holds the private keys in plain text. One store for every system and container.
+function tokens() {
+  return join(homedir(), '.chain-insights', 'gamma-tokens')
+}
+const tokenFile = (attempt: string) => {
+  if (!/^[a-z0-9-]{1,80}$/.test(attempt)) throw new GammaError('This prepaid sign-in cannot be stored.')
+  return join(tokens(), attempt)
+}
+
+async function writeToken(attempt: string, value: string) {
+  await mkdir(tokens(), { recursive: true, mode: 0o700 })
+  await chmod(tokens(), 0o700)
+  const file = tokenFile(attempt)
+  const temp = file + '.' + randomUUID() + '.new'
+  try {
+    await writeFile(temp, value, { flag: 'wx', mode: 0o600, flush: true })
+    await rename(temp, file)
+  } finally {
+    await rm(temp, { force: true })
+  }
+}
+
+async function readToken(attempt: string): Promise<string | null> {
+  const file = tokenFile(attempt)
+  const stat = await lstat(file).catch((error) => {
+    if (error.code === 'ENOENT') return null
+    throw error
   })
+  if (!stat) return null
+  if (!stat.isFile() || stat.mode & 0o077 || stat.size > 256)
+    throw new GammaError('The prepaid sign-in file in ~/.chain-insights is not private. Run `cia logout`.')
+  return readFile(file, 'utf8')
 }
 
 export const osCredentials = {
   async read(session: GammaSession): Promise<GammaCredential | null> {
-    const value = await (await entry(session)).getPassword()
+    const value = await readToken(session.attempt)
     return value === null ? null : new GammaCredential(session, value)
   },
   async save(grant: GammaCredential): Promise<void> {
-    const item = await entry(grant)
     await grant.save({
       async setPassword(value) {
-        await item.setPassword(value)
-        if ((await item.getPassword()) !== value)
+        await writeToken(grant.attempt, value)
+        if ((await readToken(grant.attempt)) !== value)
           throw new GammaError('Could not keep the prepaid sign-in on this device. Try again.')
       },
     })
   },
   async forget(session: Handle): Promise<void> {
-    await (await entry(session)).deleteCredential()
+    await rm(tokenFile(session.attempt), { force: true })
   },
+  /** Every sign-in of this device, also when the setting cannot be read. */
+  async forgetAll(): Promise<void> {
+    await rm(tokens(), { recursive: true, force: true })
+  },
+}
+
+/**
+ * Prove the store before a purchase asks for its yes: save, read and forget a probe. A customer
+ * must never pay and then be unable to keep the sign-in. Returns the reason, or null.
+ */
+export async function probeTokenStore(): Promise<string | null> {
+  const attempt = 'probe-' + randomUUID()
+  const value = 'probe-' + randomUUID()
+  try {
+    await writeToken(attempt, value)
+    if ((await readToken(attempt)) !== value) return 'the saved sign-in could not be read back'
+    await rm(tokenFile(attempt))
+    if ((await readToken(attempt)) !== null) return 'the saved sign-in could not be removed'
+    return null
+  } catch (error) {
+    await rm(tokenFile(attempt), { force: true }).catch(() => undefined)
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+    return code ? 'the folder ~/.chain-insights refused it (' + code + ')' : (error as Error).message
+  }
 }

@@ -235,7 +235,7 @@ describe('public private keys are refused (src/wallet/known-keys.ts)', () => {
     const kept = privateTestKey('kept')
     await encryptKey(kept)
     await expect(setWalletPrivateKey(privateTestKey('new'))).rejects.toThrow(
-      'then run `cia wallet import <private-key> --force`'
+      'then run `cia wallet import --force`'
     )
     expect(await decryptKey()).toBe(kept)
     expect(await backups()).toHaveLength(0)

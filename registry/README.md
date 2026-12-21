@@ -24,7 +24,7 @@ Centralized exchanges have their own folder, [exchanges/](#centralized-exchanges
 
 | File | Rows served | Why |
 |---|---|---|
-| [robinhood.md](robinhood.md) | 89 | registry version 9, recorded 2026-11-19 |
+| [robinhood.md](robinhood.md) | 89 | registry version 10, recorded 2026-12-22 |
 | [robinhood.json](robinhood.json) | 43 exchanges | the served copy of `robinhood.md`, never edited by hand |
 
 A change to the rows merged on `main` reaches every running proxy within one

@@ -115,7 +115,7 @@ export async function setWalletPrivateKey(
       throw new GammaError(
         'A payment wallet already exists' +
           which +
-          '. Back it up with `cia wallet backup`, then run `cia wallet import <private-key> --force`.'
+          '. Back it up with `cia wallet backup`, then run `cia wallet import --force`.'
       )
     }
     const value = current?.kind === 'local'

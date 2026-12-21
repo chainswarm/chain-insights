@@ -91,8 +91,9 @@ export function mayResubmitGraphCall(): boolean {
 export async function gammaSelected(): Promise<boolean> {
   const scope = operation.getStore()
   if (scope?.route?.kind === 'gamma' || scope?.retry || scope?.stopped) return true
+  // Only prepaid credit counts. A purchase waiting for its credit keeps the other methods.
   return readSelection().then(
-    (value) => value !== null,
+    (value) => value?.kind === 'prepaid',
     () => true
   )
 }

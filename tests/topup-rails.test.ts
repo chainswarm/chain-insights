@@ -37,7 +37,7 @@ describe('one top-up page for USDC, $CIA, TAO and Gamma', () => {
     await stopTopupServer()
   })
 
-  it('serves all four rails from one page: only the rail text differs, the gas line only on EVM', async () => {
+  it('serves all four rails from one page: only the rail text differs, the gas line only on EVM, the hotkey line only on Gamma', async () => {
     const { generateArtifactHtml } = await import('../src/wallet/mcp-proxy/topup-server.js')
     const url = 'http://localhost:4500'
     const gas = (note: string) =>
@@ -52,8 +52,9 @@ describe('one top-up page for USDC, $CIA, TAO and Gamma', () => {
         gas('Robinhood Chain ETH is used for the buy transaction gas.')],
       'bittensor-tao': [OWNER, 'class="address narrow"', 'Fund your wallet with TAO on Bittensor', 'Bittensor Network &middot; TAO',
         '<span> TAO</span>', 'balance_tao', 'DECIMALS = null', '12000'],
-      'bittensor-gamma': [OWNER, 'class="address narrow"', 'Fund your wallet with Gamma on Bittensor', 'Bittensor Network &middot; Gamma',
-        '<span> Gamma</span>', 'balance_gamma', 'DECIMALS = null', '12000'],
+      'bittensor-gamma': [OWNER, 'class="address narrow"', 'Fund your wallet with Subnet 134 Gamma on Bittensor', 'Bittensor Network &middot; Subnet 134 Gamma',
+        '<span> Gamma</span>', 'balance_gamma', 'DECIMALS = null', '12000',
+        '<br>Send to this address only, without a hotkey.'],
     } as const
     const skeleton = (rail: keyof typeof text) => {
       let page = generateArtifactHtml(text[rail][0], url, rail).replace(/<svg[\s\S]*?<\/svg>/, '<qr>')
