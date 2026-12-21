@@ -67,6 +67,7 @@ export type PurchaseInput = Readonly<{
 }>
 export type Review = Readonly<{
   kind: 'review'
+  historyStart?: number
   position: Position
   policy: Policy
   deposit: bigint
@@ -172,7 +173,14 @@ export function decimal(value: bigint) {
   )
 }
 export function decideFunding(policy: Policy, input: bigint) {
-  if (policy.fund || policy.spend) return { kind: 'reserved' } as const
+  if (policy.mint || policy.spend) return refused('Check your purchase with cia credits status.')
+  if (policy.fund) {
+    // Reopening the card never changes the amount, even if the price has fallen.
+    const amount = BigInt(policy.fund.amount)
+    if (input <= 0n || input + policy.mintFee > amount)
+      return refused('The original transfer cannot cover the current price.')
+    return { kind: 'reopen', amount, digest: policy.fund.terms_digest } as const
+  }
   const amount = input + policy.mintFee
   if (input <= 0n || policy.prior + amount + policy.transferFee > PILOT_CAP)
     return refused('The transfer would exceed the pilot limit including fees.')
@@ -189,7 +197,8 @@ export type TransferEstimate = {
 /** The first pilot transfer must fit the customer's balance and the entire reserved budget. */
 export function permitsTransfer(policy: Policy, amount: bigint, source: TransferEstimate) {
   return (
-    !policy.fund &&
+    (!policy.fund || BigInt(policy.fund.amount) === amount) &&
+    !policy.mint &&
     !policy.spend &&
     source.nonce === 0 &&
     source.pendingNonce === 0 &&

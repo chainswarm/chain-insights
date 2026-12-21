@@ -28,8 +28,10 @@ lists the commands. Use `cia workflow <name> --help` for per-screen flags.
 - Register required arguments and flags in Commander. Classify new commands
   and aliases in `tests/cli-conventions.test.ts`. Preserve payment confirmations.
 - Reuse `topupText` and `walletCard` for every top-up. Show the QR and
-  destination first. Keep purchase quotes in `cia credits buy`. Test the QR
-  payload and both the browser and `--no-open` output.
+  destination first. A TAO top-up reads only the public account balance.
+  Keep all quotes, fees and reservations in `cia credits buy`. Test the QR
+  payload, Base theme, repeated opening and `--no-open` output. Static
+  receive pages need no listener.
 - Add a workflow to `src/investigation/workflows.ts` only with a working
   command and a tested mapping to its tool. The canonical tool name determines
   whether it is generic, EVM or Bittensor. Keep existing CLI names stable.

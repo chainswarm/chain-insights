@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.120.2] - 2026-12-21
+
+### Fixed
+
+- `cia wallet topup --asset tao` shows the QR, receiving address and public balance without creating an order. Reopen it any time.
+- `cia credits buy` handles funding details. The payment verification window excludes time the wallet was verifiably empty.
+- TAO and Gamma open local QR pages. The command exits without leaving a web server running.
+
 ## [0.120.1] - 2026-12-21
 
 ### Fixed

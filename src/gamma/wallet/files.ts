@@ -389,6 +389,20 @@ export async function recordOrder(order: OrderRecord) {
   }
 }
 
+// A browser may read the previous file while this command replaces it.
+export async function writeReceivePage(asset: 'TAO' | 'Gamma', html: string) {
+  await prepare()
+  const file = join(directory(), asset === 'TAO' ? 'topup-tao.html' : 'topup-gamma.html')
+  const temp = file + '.' + randomUUID()
+  await exclusiveWrite(temp, html)
+  try {
+    await rename(temp, file)
+  } finally {
+    await rm(temp, { force: true })
+  }
+  return file
+}
+
 export async function withOrderLock<T>(run: (saved: OrderRecord | null) => Promise<T>): Promise<T> {
   await prepare()
   const release = await lock(directory(), { stale: 30_000 }).catch(() => {

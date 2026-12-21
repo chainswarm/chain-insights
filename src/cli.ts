@@ -1154,7 +1154,7 @@ program
           if (asset === 'gamma')
             return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json, opts.open)
           if (asset === 'tao')
-            return (await import('./gamma/wallet/cli.js')).topup(opts.json, undefined, opts.open)
+            return (await import('./gamma/wallet/cli.js')).topup(opts.json, opts.open)
           // Showing the Base receive address does not select a payment method.
           const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
             await import('./wallet/tools.js')

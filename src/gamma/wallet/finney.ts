@@ -134,6 +134,16 @@ export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
   }
 }
 
+// Address display needs only a public account read. No subnet or payment checks.
+export function readTaoBalance(address: string) {
+  return withFinney(async (api) => {
+    if (api.genesisHash.toHex() !== FINNEY.network_genesis) throw new GammaError('Wrong network.')
+    const head = await api.rpc.chain.getFinalizedHead()
+    const value = await api.query.system.account.at(head, address)
+    return account.parse(value.toJSON()).data.free
+  })
+}
+
 export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promise<Snapshot> {
   const hash = await api.rpc.chain.getFinalizedHead()
   const [at, header] = await Promise.all([api.at(hash), api.rpc.chain.getHeader(hash)])
@@ -227,6 +237,32 @@ export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promis
       payerNonce: signer.nonce,
     },
   }
+}
+
+// A top-up view can precede the external transfer by hours. Only skip blocks
+// while the designated sender has never signed and the receiving account is empty.
+export async function beforeFunding(
+  api: ApiPromise,
+  height: number,
+  source: string,
+  owner: string
+) {
+  const hash = await api.rpc.chain.getBlockHash(height)
+  const at = await api.at(hash)
+  const [sender, recipient] = await Promise.all([
+    at.query.system.account(source),
+    at.query.system.account(owner),
+  ])
+  const from = account.parse(sender.toJSON())
+  const to = account.parse(recipient.toJSON())
+  return (
+    from.nonce === 0 &&
+    from.data.free > 0n &&
+    to.nonce === 0 &&
+    !to.data.free &&
+    !to.data.reserved &&
+    !to.data.frozen
+  )
 }
 
 export type Call =

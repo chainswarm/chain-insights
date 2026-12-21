@@ -79,6 +79,7 @@ function checkedCall(order: ReservationReview): Call {
         current.policy.mint ||
         current.policy.spend ||
         current.deposit < TRIAL_PAYMENT)) ||
+    current.historyStart !== quoted.historyStart ||
     anchor !== approval.position.hash ||
     !validateApproval(approval, { ...quoted, position: current.position }, wallet, Date.now()) ||
     (converted &&
@@ -95,7 +96,7 @@ function checkedCall(order: ReservationReview): Call {
     throw changed()
   }
   historyEnd(
-    current.policy.fund?.height ?? approval.position.height,
+    current.historyStart ?? current.policy.fund?.height ?? approval.position.height,
     current.position.height,
     'purchase'
   )
@@ -141,20 +142,27 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     return view({ ...p, [record.phase]: record })
   }
 
-  async function funding() {
-    const { policy, snap } = await view()
-    if (policy.fund || policy.spend || snap.state.unallocated)
-      throw new GammaError(
-        'Funding was already requested. Check cia credits status. Do not send more TAO.'
-      )
+  async function funding({ policy, snap }: View) {
     const { height, hash, free, deposit, ownerNonce, payerNonce } = snap.state
-    if (free !== 0n || deposit !== 0n || ownerNonce !== 0 || payerNonce !== 0)
-      throw new GammaError(closed)
-    const maximum = PILOT_CAP - policy.prior - policy.transferFee - policy.mintFee
+    if (
+      saved ||
+      policy.mint ||
+      policy.spend ||
+      snap.state.unallocated ||
+      snap.state.spent ||
+      free ||
+      deposit ||
+      ownerNonce ||
+      payerNonce
+    )
+      throw new GammaError('Check your existing funds with cia wallet balance before adding TAO.')
+    const maximum = policy.fund
+      ? BigInt(policy.fund.amount) - policy.mintFee
+      : PILOT_CAP - policy.prior - policy.transferFee - policy.mintFee
     const quote = await conversionQuote(api, snap, wallet, { shortfall: TRIAL_PAYMENT, maximum })
     const plan = decideFunding(policy, quote.input)
     if (
-      plan.kind !== 'fund' ||
+      plan.kind === 'refused' ||
       quote.fee === 0n ||
       quote.fee + KEEP_ALIVE > policy.mintFee ||
       (await fee(api, snap, wallet, serviceCall)) !== 0n
@@ -168,11 +176,22 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       amount: plan.amount.toString(),
       fee_rao: policy.transferFee.toString(),
     }
-    const digest = termsDigest(wallet, policy, { ...terms, hash, quote, phoneFee: source.estimate })
-    await checkReadiness?.('fund', 'reserve', digest)
-    const verified = await claim(policy, { ...terms, terms_digest: digest, call_hash: '' })
+    const digest =
+      plan.kind === 'reopen'
+        ? plan.digest
+        : termsDigest(wallet, policy, { ...terms, hash, quote, phoneFee: source.estimate })
+    let verified: View
+    if (plan.kind === 'reopen') {
+      // Read back the original reservation. Never sign or POST another request.
+      verified = await view(policy)
+    } else {
+      await checkReadiness?.('fund', 'reserve', digest)
+      verified = await claim(policy, { ...terms, terms_digest: digest, call_hash: '' })
+    }
     const latest = verified.snap.state
     if (
+      latest.unallocated ||
+      latest.spent ||
       latest.free !== 0n ||
       latest.deposit !== 0n ||
       latest.ownerNonce ||
@@ -209,9 +228,9 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     }
   }
 
-  async function review({ policy, snap }: View, request: RequestAmount): Promise<Review> {
+  async function review({ policy, snap }: View, request: RequestAmount) {
     const s = snap.state
-    const evidence = await trace(policy, s)
+    const { evidence, start } = await trace(policy, s)
     if (
       (policy.fund && evidence.fund !== 'final') ||
       evidence.mint === 'unknown' ||
@@ -248,14 +267,14 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     if (result.kind === 'refused') throw new GammaError(result.reason)
     if (result.kind === 'pending') throw new GammaError(uncertain)
     if (s.payerNonce !== 0 || (result.conversion && s.ownerNonce !== 0)) throw changed()
-    return result
+    return { ...result, historyStart: start }
   }
 
   async function settled(policy: Policy, phase: Call['phase']) {
     for (const delay of [14_000, 18_000, 20_000]) {
       await wait(delay)
       const snap = await snapshot(api, wallet)
-      const result = await trace(policy, snap.state, 'status')
+      const { evidence: result } = await trace(policy, snap.state, 'status')
       if (result[phase] === 'final') {
         if (!saved || saved.phase !== phase || !(await finishOrder(saved, policy, result)))
           throw new GammaError(uncertain)
@@ -350,7 +369,11 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
   }
 
   async function buy(request: RequestAmount) {
-    const initial = await review(await view(), request)
+    const current = await view()
+    if (request.kind === 'credit' && !current.snap.state.free && !current.snap.state.deposit) {
+      return { funding: await funding(current) }
+    }
+    const initial = await review(current, request)
     const approval = approve(initial, wallet, Date.now())
     process.stderr.write(formatReview(initial, approval.until) + '\n\n')
     observe({
@@ -389,9 +412,9 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     if ((await fee(api, snap, wallet, serviceCall)) !== 0n) throw new GammaError(closed)
     const preview = await gammaTransferPreview(api, snap, wallet, policy.source)
     const command = gammaInstructions(wallet, policy, snap.state, preview.fee)
-    return { command, call: preview.call, transferFee: policy.transferFee }
+    return { command, call: preview.call, deposit: snap.state.deposit }
   }
-  return { funding, gammaFunding, buy }
+  return { gammaFunding, buy }
 }
 
 async function run<T>(
@@ -410,9 +433,6 @@ async function run<T>(
   )
 }
 
-export function prepareFunding(customer: Customer) {
-  return run(customer, (order) => order.funding())
-}
 export function buyCredit(customer: Customer, request: RequestAmount) {
   return run(customer, (order) => order.buy(request))
 }

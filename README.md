@@ -374,7 +374,7 @@ flowchart LR
 
 **With Gamma**
 
-1. Run `cia wallet topup --asset gamma`. Scan the QR code or use the printed transfer command.
+1. Run `cia wallet topup --asset gamma`. Scan the QR code or expand **Transfer with btcli** on the page.
    The QR opens an unsigned transfer in Polkadot.js with both destinations.
    If CIA cannot verify the service or fee, stop.
 2. In your external wallet, check the fee and both destinations before
@@ -387,12 +387,15 @@ flowchart LR
 
 **With TAO and an empty deposit**
 
-1. Run `cia wallet topup --asset tao` once. This reserves the transfer before the QR appears.
-   Scan the receiving address. Check **Sending wallet** and the transfer fee limit.
-   Send the exact amount once on Finney. If interrupted, check `cia credits status` before doing anything else.
-2. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
-   fee, minimum Gamma and $1.00 credit. Type `yes` to approve.
-   Stop if you already have a partial Gamma deposit.
+1. Run `cia credits buy --usd 1 --pay-with tao`. If your wallet is empty,
+   this shows the exact transfer and fee limit for the pilot.
+2. Run `cia wallet topup --asset tao` to see your address, QR and public
+   balance. Reopen this page as often as you like. Send the exact amount
+   once from the wallet shown in step 1. If you already sent it, check
+   `cia credits status`.
+3. After the deposit arrives, run `cia credits buy --usd 1 --pay-with tao`
+   again. Review the conversion, fee, minimum Gamma and $1.00 credit.
+   Type `yes` to approve. Stop if you already have a partial Gamma deposit.
 
 Run `cia wallet balance`. Check **Available** before running queries.
 CIA and Investigator use the same prepaid credit.
