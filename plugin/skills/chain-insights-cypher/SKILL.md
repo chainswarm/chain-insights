@@ -174,6 +174,8 @@ payments separately from traced connections.
    Never open the wallet file or ask for terminal output containing keys.
    `cia wallet topup` prints help. Specify `--asset usdc`, `--asset tao` or `--asset gamma`.
    The Gamma QR opens the unsigned transfer in Polkadot.js.
+   On Linux a local wallet uses the kernel keyring for its temporary session.
+   Never ask the user to unlock a desktop password manager for this top-up.
    With Gamma, the user runs `cia wallet topup --asset gamma` and signs
    once in their external wallet. Check both the coldkey and destination
    hotkey. Unallocated Gamma cannot pay for queries. A transfer buys no credit.
