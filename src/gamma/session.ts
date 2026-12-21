@@ -1,4 +1,11 @@
-import { gammaOrigin, GammaError, type GammaCredential, type GammaSession } from './identity.js'
+import { readJson } from './http.js'
+import {
+  beginLogin,
+  gammaOrigin,
+  GammaError,
+  type GammaCredential,
+  type GammaSession,
+} from './identity.js'
 import {
   changeSelection,
   osCredentials,
@@ -37,7 +44,7 @@ type Decision =
   | { kind: 'lookup'; session: GammaSession }
   | { kind: 'revoke'; pending: Pending }
 
-const signIn = 'Sign in with the paying hotkey. Run cia login --gamma.'
+const signIn = 'Sign in to use your prepaid credit. Run cia login --gamma.'
 const pending = 'Gamma logout is pending. Reconnect and run cia logout again.'
 const unlock = 'Unlock the operating system credential store and retry Gamma sign-in.'
 const changedEndpoint =
@@ -148,7 +155,11 @@ export async function readGammaAccess(endpoint: string): Promise<GammaAccess> {
         target.pathname === '/gamma/balance' &&
         request.method === 'GET' &&
         (keys.length === 0 || (keys.length === 1 && keys[0] === session.hotkey))
-      if (target.href !== new URL(endpoint).href && !balance) {
+      const purchase =
+        session.method === 'wallet-v1' &&
+        request.method === 'GET' &&
+        target.href === session.origin + '/gamma/purchase'
+      if (target.href !== new URL(endpoint).href && !balance && !purchase) {
         throw new GammaError('This destination does not accept a Gamma session.')
       }
       const response = await fetch(request)
@@ -208,7 +219,8 @@ export async function logoutGamma(): Promise<void> {
 export async function loginGamma(
   endpoint: string,
   publisher: string | undefined,
-  show: (line: string) => void
+  show: (line: string) => void,
+  wallet?: { data: import('./wallet/vault.js').NativeWallet; passphrase: string | null }
 ): Promise<GammaSession> {
   return changeSelection(async (state) => {
     const action = decide(state, { kind: 'login', now: now() })
@@ -220,12 +232,53 @@ export async function loginGamma(
       })
     }
     await saveSelection({ kind: 'selected' })
-    const { prepareLogin, browserLogin } = await import('./browser.js')
-    const login = await prepareLogin(endpoint, publisher)
-    await osCredentials.check(login).catch(() => {
-      throw new GammaError(unlock)
-    })
-    const { session, credential } = await browserLogin(login, show)
+    const origin = gammaOrigin(endpoint)
+    const data = await readJson(origin + '/gamma/config')
+    const check = async (handle: Pick<GammaSession, 'origin' | 'attempt'>) => {
+      await osCredentials.check(handle).catch(() => {
+        throw new GammaError(unlock)
+      })
+    }
+    const signInDevice = async () => {
+      const { authorizeAllowance, beginDevice, connectDevice } = await import('./wallet/device.js')
+      const { withSigner } = await import('./wallet/vault.js')
+      const local = wallet?.data ?? (await (await import('./wallet/files.js')).requireWallet())
+      const login = beginDevice(endpoint, data, local.payer.address, publisher)
+      await check(login)
+      if (!wallet) (await import('./wallet/prompt.js')).requireTerminal()
+      const password =
+        wallet?.passphrase ?? (await (await import('./wallet/keychain.js')).unlockLocal(local))
+      const { isWalletConfigured } = await import('../wallet/index.js')
+      const installationOnly = local.version !== 2 && !(await isWalletConfigured())
+      const allowance = installationOnly
+        ? (await (await import('../wallet/free-key.js')).ensureFreeKey()).account
+        : await (await import('../wallet/free-key-link.js')).paymentAccount()
+      const request = await authorizeAllowance(login.request, allowance).catch(() => {
+        throw new GammaError('Cannot verify your query allowance. Your wallet was not charged.')
+      })
+      return withSigner(local, password, 'payer', (key) => connectDevice(login, key, request))
+    }
+    const signInBrowser = async () => {
+      const login = beginLogin(origin, data, publisher, now())
+      await check(login)
+      const { browserLogin } = await import('./browser.js')
+      return browserLogin(login, show)
+    }
+    const legacy =
+      data !== null &&
+      typeof data === 'object' &&
+      'version' in data &&
+      data.version === 1 &&
+      !('method' in data)
+    if (
+      legacy &&
+      !wallet &&
+      ((state && state.kind !== 'selected' && state.session.method === 'wallet-v1') ||
+        (await (await import('./wallet/files.js')).readWallet()))
+    ) {
+      throw new GammaError('This service cannot authorize your local Gamma wallet.')
+    }
+    const { session, credential } = legacy && !wallet ? await signInBrowser() : await signInDevice()
     // Interrupting either write leaves queries blocked. A stored credential can still be revoked.
     try {
       await saveSelection({ kind: 'revoking', session })

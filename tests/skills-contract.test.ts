@@ -173,6 +173,22 @@ describe('shipped Chain Insights skills contract', () => {
     expect(cypher).toMatch(/ISO GQL/i)
     expect(cypher).toContain('graph_query')
     expect(cypher).toContain('cia mcp call graph_query')
+    for (const command of [
+      'cia wallet create',
+      'cia wallet restore',
+      'two private keys unencrypted',
+      'cia wallet backup',
+      'Enter keeps the current wallet',
+      'cia wallet topup --asset tao',
+      'cia credits status',
+      'cia wallet balance',
+    ]) {
+      expect(cypher).toContain(command)
+    }
+    expect(cypher).not.toContain('cia gamma balance')
+    expect(cypher).toContain('Only the user can approve a purchase')
+    expect(cypher).toContain('Never retry a payment')
+    expect(read('plugin/skills/chain-insights-cypher/SKILL.md')).toEqual(cypher)
     // The schema skill is gone: the cypher skill sends the agent to meta_schema for
     // the fields of the graph, and keeps the sampling reads as the fallback.
     expect(cypher).toContain('## Find the fields')

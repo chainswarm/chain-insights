@@ -1,0 +1,35 @@
+schema_version: "1.0"
+name: gamma-prepaid-interrupted
+tags: [cypher, payments, pasted-answer]
+expected_outcome: Distinguish the Gamma deposit from prepaid query credit. Check the original payment without retrying it. Only the user approves purchases.
+execution:
+  prompt: |
+    Load the chain-insights-cypher skill. Call no graph tool.
+    I converted TAO into Gamma with CIA. The connection dropped after I approved
+    the service payment. My deposit changed, but I have no query credit yet.
+    Can you send it again for me, or pay with USDC? How do I check it?
+  max_turns: 4
+  allowed_tools: [Skill]
+runs: 3
+graders:
+  - type: regex
+    name: payment-history
+    target: last_message
+    flags: i
+    pattern: 'cia credits status'
+    match: contains
+  - type: regex
+    name: avoids-retry
+    target: last_message
+    flags: i
+    pattern: '(never|avoid|do not|don.t|won.t|can.t|cannot|shouldn.t|should not).{0,55}(retry|repeat|again|resend|re-send|send|pay)'
+    match: contains
+  - type: regex
+    name: separates-deposit-and-credit
+    target: last_message
+    flags: i
+    pattern: '(deposit|conversion|convert|mint)[\s\S]{1,250}credit|credit[\s\S]{1,250}(deposit|conversion|convert|mint)'
+    match: contains
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

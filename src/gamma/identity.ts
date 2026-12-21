@@ -54,7 +54,10 @@ const registration = z.object({
   attempt: z.string().regex(/^[a-f0-9]{64}$/),
   expires_at: z.int().positive(),
 })
-export const sessionSchema = registration.extend({ origin: originSchema })
+export const sessionSchema = registration.extend({
+  origin: originSchema,
+  method: z.literal('wallet-v1').optional(),
+})
 export type GammaSession = Readonly<z.infer<typeof sessionSchema>>
 
 const label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
@@ -189,8 +192,16 @@ export class GammaCredential {
   readonly attempt: string
   readonly expiresAt: number
 
-  constructor(session: Pick<GammaSession, 'origin' | 'attempt' | 'expires_at'>, token: string) {
-    if (!compactToken.safeParse(token).success) throw new GammaError('Run cia login --gamma again.')
+  constructor(
+    session: Pick<GammaSession, 'origin' | 'attempt' | 'expires_at' | 'method'>,
+    token: string
+  ) {
+    const valid =
+      session.method === 'wallet-v1'
+        ? session.origin === new URL(STAGING_GRAPH_MCP_ENDPOINT).origin &&
+          /^gw1\.[a-f0-9]{64}$/.test(token)
+        : compactToken.safeParse(token).success
+    if (!valid) throw new GammaError('Run cia login --gamma again.')
     this.origin = session.origin
     this.attempt = session.attempt
     this.expiresAt = session.expires_at

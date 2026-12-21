@@ -2,11 +2,9 @@ import { readJson } from './http.js'
 import { createServer } from 'node:http'
 import open from 'open'
 import {
-  beginLogin,
   bindSession,
   CALLBACK,
   decideCallback,
-  gammaOrigin,
   GammaError,
   LOGIN_SECONDS,
   verifyTokens,
@@ -78,12 +76,6 @@ function browserCode(login: Login): Promise<string> {
       }, failed)
     })
   })
-}
-
-export async function prepareLogin(endpoint: string, publisher?: string) {
-  const origin = gammaOrigin(endpoint)
-  const data = await readJson(origin + '/gamma/config')
-  return beginLogin(origin, data, publisher, now())
 }
 
 export async function browserLogin(

@@ -3,9 +3,23 @@ import { GammaError } from './identity.js'
 export function responseError(status?: number) {
   return new GammaError(
     status === 401
-      ? 'Sign in with the paying hotkey. Run cia login --gamma.'
+      ? 'Sign in to use your prepaid credit. Run cia login --gamma.'
       : 'Could not verify the Gamma response. Check the service and try again.'
   )
+}
+
+/** Count JSON member separators outside strings. A duplicate key, even when
+ * escaped, reduces the number of decoded members and makes the reply ambiguous. */
+export function parseJson(text: string): unknown {
+  const separators = text.replace(/"(?:\\.|[^"\\])*"/g, '').split(':').length - 1
+  let keys = 0
+  const result: unknown = JSON.parse(text, (_, value: unknown) => {
+    if (value && typeof value === 'object' && !Array.isArray(value))
+      keys += Object.keys(value).length
+    return value
+  })
+  if (keys !== separators) throw responseError()
+  return result
 }
 
 /** Only server-controlled URLs reach here, always with a deadline and without redirects. */
@@ -32,7 +46,7 @@ export async function readJson(
       if (size > 65536) throw new GammaError()
       chunks.push(chunk)
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+    return parseJson(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
   } catch (error) {
     if (error instanceof GammaError && error.message) throw error
     throw responseError()

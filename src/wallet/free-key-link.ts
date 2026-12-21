@@ -139,7 +139,7 @@ export function unlinkResultText(result: UnlinkResult): string {
   return `Free tier: the unlink could not be sent now (${result.reason}).`
 }
 
-async function paymentAccount(): Promise<Signer> {
+export async function paymentAccount(): Promise<Signer> {
   const { getWalletAccount, assertWalletKeyNotPublic } = await import('./tools.js')
   const wallet = await getWalletAccount()
   assertWalletKeyNotPublic(wallet)

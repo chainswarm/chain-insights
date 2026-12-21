@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
+import { writeFile, mkdir, lstat } from 'node:fs/promises'
 import type { Address, Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { assertPrivateKeyNotPublic, isPrivateKeyPublic } from './known-keys.js'
@@ -11,13 +11,15 @@ export function walletPath(): string {
   return path.join(os.homedir(), '.chain-insights', 'wallet.json')
 }
 
-// Derive a 32-byte key from the machine identity (hostname + username) and a
-// random per-wallet salt. The salt prevents precomputation attacks across wallets.
-function deriveKey(salt: Buffer): Buffer {
-  return crypto.scryptSync(`${os.hostname()}:${os.userInfo().username}`, salt, 32)
+// Backward compatibility for encrypted wallets created by previous releases.
+function deriveKey(salt: Buffer, secret?: string): Buffer {
+  return crypto.scryptSync(secret ?? `${os.hostname()}:${os.userInfo().username}`, salt, 32)
 }
 
+type DeviceProtection = { id: string; secret: string }
+
 interface WalletData {
+  device?: string
   salt: string
   iv: string
   tag: string
@@ -37,15 +39,19 @@ export function walletAddressFromPrivateKey(privateKey: string): Address {
 
 /**
  * Encrypts a private key and writes it to ~/.chain-insights/wallet.json.
- * Uses AES-256-GCM with a machine-identity-derived key and a random per-wallet salt.
+ * Uses AES-256-GCM and a fresh per-wallet salt.
  * File is written with 0o600 permissions (owner read/write only).
  *
  * @param privateKey - The EVM private key to encrypt (0x-prefixed)
  */
-export async function encryptKey(privateKey: string): Promise<void> {
+export async function encryptKey(
+  privateKey: string,
+  device?: DeviceProtection,
+  replace = false
+): Promise<void> {
   const normalizedPrivateKey = normalizeWalletPrivateKey(privateKey)
   const salt = crypto.randomBytes(16)
-  const key = deriveKey(salt)
+  const key = deriveKey(salt, device?.secret)
   const iv = crypto.randomBytes(12)
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv)
 
@@ -55,6 +61,7 @@ export async function encryptKey(privateKey: string): Promise<void> {
   const tag = cipher.getAuthTag()
 
   const walletData: WalletData = {
+    ...(device ? { device: device.id } : {}),
     salt: salt.toString('hex'),
     iv: iv.toString('hex'),
     tag: tag.toString('hex'),
@@ -63,12 +70,17 @@ export async function encryptKey(privateKey: string): Promise<void> {
 
   const p = walletPath()
   await mkdir(path.dirname(p), { recursive: true })
-  await writeFile(p, JSON.stringify(walletData, null, 2) + '\n', { mode: 0o600 })
+  await writeFile(p, JSON.stringify(walletData, null, 2) + '\n', {
+    mode: 0o600,
+    flag: device && !replace ? 'wx' : 'w',
+    flush: true,
+  })
 }
 
 export interface SetWalletPrivateKeyOptions {
-  /** Overwrite an existing wallet. The previous ciphertext is backed up first. */
+  /** A caller offering replacement must confirm with the current wallet under lock. */
   force?: boolean
+  confirm?: () => Promise<void>
 }
 
 /**
@@ -84,54 +96,38 @@ async function existingWalletAddress(): Promise<Address | null> {
   }
 }
 
-/**
- * Copies the existing wallet.json to a timestamped `.bak-*` sibling before it
- * is overwritten, preserving the 0o600 permission. No-op when absent.
- */
-async function backupExistingWallet(): Promise<void> {
-  const p = walletPath()
-  let raw: string
-  try {
-    raw = await readFile(p, 'utf8')
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
-    throw err
-  }
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  await writeFile(`${p}.bak-${stamp}`, raw, { mode: 0o600 })
-}
-
-/**
- * Encrypts and stores a private key, refusing to overwrite an existing wallet
- * unless `force` is set. Importing a new key over a funded wallet discards the
- * only local copy of the old key, so the overwrite is guarded and the previous
- * ciphertext is backed up.
- */
+/** An explicit single-key import changes only the payment key. */
 export async function setWalletPrivateKey(
   privateKey: string,
   options: SetWalletPrivateKeyOptions = {}
 ): Promise<Address> {
-  const normalizedPrivateKey = normalizeWalletPrivateKey(privateKey)
-  // import, create and `config set walletPrivateKey` all land here: a public
-  // key is never stored.
-  assertPrivateKeyNotPublic(normalizedPrivateKey)
-  const address = walletAddressFromPrivateKey(normalizedPrivateKey)
-
-  if (await isWalletConfigured()) {
-    if (!options.force) {
-      const existing = await existingWalletAddress()
-      const which = existing ? ` (${existing})` : ''
-      throw new Error(
-        `A payment wallet already exists${which}. Importing a new key overwrites it and permanently ` +
-          `discards the old key. Re-run \`cia wallet import <key> --force\` to replace it; ` +
-          `the previous encrypted key is backed up next to wallet.json first.`
-      )
+  const normalized = normalizeWalletPrivateKey(privateKey)
+  assertPrivateKeyNotPublic(normalized)
+  const { paymentFile, publishWallet, withWalletChange } = await import('../gamma/wallet/files.js')
+  const { paymentWallet, spendingWallet } = await import('./recovery.js')
+  const { GammaError } = await import('../gamma/identity.js')
+  const next = paymentWallet(normalized)
+  return withWalletChange(async (state) => {
+    const current = await paymentFile()
+    if (current) {
+      if (!options.force) {
+        const address = await existingWalletAddress()
+        const which = address ? ' (' + address + ')' : ''
+        throw new GammaError(
+          'A payment wallet already exists' +
+            which +
+            '. Back up your private keys before replacing it. Run cia wallet import --help.'
+        )
+      }
+      await options.confirm?.()
     }
-    await backupExistingWallet()
-  }
-
-  await encryptKey(normalizedPrivateKey)
-  return address
+    const value =
+      current?.kind === 'local' && 'gamma' in current.data
+        ? await spendingWallet(normalized, current.data.gamma.key)
+        : next
+    await publishWallet(value, state)
+    return value.address
+  })
 }
 
 /**
@@ -170,30 +166,26 @@ export async function replacePublicWallet(privateKey: string): Promise<Address> 
   return setWalletPrivateKey(privateKey, { force: true })
 }
 
-/**
- * Reads and decrypts the private key from ~/.chain-insights/wallet.json.
- * Throws a human-readable error if wallet is absent or decryption fails.
- *
- * @returns The decrypted EVM private key string
- */
+/** Reads a local key, including older password-manager and machine-bound formats. */
 export async function decryptKey(): Promise<string> {
-  let raw: string
+  const { paymentFile } = await import('../gamma/wallet/files.js')
+  const file = await paymentFile()
+  if (!file)
+    throw new Error(
+      'Wallet not configured. Run `cia wallet create` to generate one, or `cia wallet import <private-key>` to use an existing key. Then run `cia wallet ready`.'
+    )
+  if (file.kind === 'local') return file.data.paymentKey
+  const stored = file.data
   try {
-    raw = await readFile(walletPath(), 'utf8')
-  } catch (err: unknown) {
-    const nodeErr = err as NodeJS.ErrnoException
-    if (nodeErr.code === 'ENOENT') {
-      throw new Error(
-        'Wallet not configured. Run `cia wallet create` to generate one, or `cia wallet import <private-key>` to use an existing key. Then run `cia wallet ready`.'
-      )
-    }
-    throw err
-  }
-
-  try {
-    const stored = JSON.parse(raw) as WalletData
     const salt = Buffer.from(stored.salt, 'hex')
-    const key = deriveKey(salt)
+    let secret: string | undefined
+    if (stored.device !== undefined) {
+      const { deviceSecret } = await import('../gamma/wallet/keychain.js')
+      const value = await deviceSecret(stored.device)
+      if (!value) throw new Error('Locked')
+      secret = value
+    }
+    const key = deriveKey(salt, secret)
     const iv = Buffer.from(stored.iv, 'hex')
     const tag = Buffer.from(stored.tag, 'hex')
     const encrypted = Buffer.from(stored.data, 'hex')
@@ -206,6 +198,10 @@ export async function decryptKey(): Promise<string> {
 
     return decrypted.toString('utf8')
   } catch {
+    if (stored.device !== undefined)
+      throw new Error(
+        'Wallet decryption failed. Unlock your system password manager. Keep your recovery phrase private.'
+      )
     throw new Error(
       'Wallet decryption failed. If you changed your hostname or username, re-import it with `cia wallet import <private-key>`.'
     )
@@ -218,7 +214,7 @@ export async function decryptKey(): Promise<string> {
  */
 export async function isWalletConfigured(): Promise<boolean> {
   try {
-    await stat(walletPath())
+    await lstat(walletPath())
     return true
   } catch (err: unknown) {
     const nodeErr = err as NodeJS.ErrnoException

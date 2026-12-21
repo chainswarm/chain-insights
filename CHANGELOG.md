@@ -4,6 +4,24 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.117.5] - 2026-12-21
+
+### Added
+
+- Use `cia wallet balance` to see funds, your Gamma deposit and prepaid
+  query credit together. Top-ups show one receiving address for TAO.
+- Create one spending wallet with `cia wallet create`. Copy both private keys
+  in one step. Use `cia wallet restore` to recover the wallet.
+- CIA asks before replacing an existing wallet. Press Enter to keep it.
+  New wallet files are unencrypted. Hold only what you are willing to spend.
+- Run `cia wallet topup --asset tao` for the restricted Gamma pilot.
+  Base USDC stays the default.
+- CIA signs a proof of your query allowance at device sign-in. Later
+  queries use the session and leave your private keys on disk.
+- Sign in with your local wallet. Review a conversion with `cia gamma buy`
+  or a prepaid query purchase with `cia credits buy`. Check an interrupted
+  order with `cia credits status`. Only you can approve a purchase.
+
 ## [0.116.1] - 2026-12-21
 
 ### Fixed

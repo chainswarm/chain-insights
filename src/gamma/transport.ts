@@ -12,13 +12,14 @@ type Retry = { tool: 'graph_query' | 'graph_query_batch'; id: string }
 type Operation = {
   route?: Route
   retry?: Retry
+  query?: { id: string; state: 'fresh' | 'sent' }
   stopped?: GammaError
   onReceipt?: (receipt: GammaReceipt) => void
 }
 
 const changed =
-  'The Gamma selection changed. Check cia gamma balance before starting another request.'
-const signIn = 'Sign in with the paying hotkey. Run cia login --gamma.'
+  'The Gamma selection changed. Check cia wallet balance before starting another request.'
+const signIn = 'Run cia login --gamma to use prepaid query credit.'
 const operation = new AsyncLocalStorage<Operation>()
 
 /** Pin the first choice for a workflow. Each new proxy tool call starts fresh. */
@@ -67,6 +68,7 @@ export function claimGraphRoute<T extends Selection>(
 ): asserts access is Exclude<T, Blocked> {
   const scope = operation.getStore()
   if (scope?.stopped) throw scope.stopped
+  if (scope?.query && access.kind === 'unselected') stopGraphOperation(new GammaError(signIn))
   const route = decideRoute(scope?.route, access, scope?.retry)
   if (route.kind === 'blocked') stopGraphOperation(new GammaError(route.message))
   if (scope) scope.route = route
@@ -105,7 +107,7 @@ export function decideGammaWallet(
     return {
       kind: 'blocked',
       message:
-        'Gamma is selected. Run cia gamma balance to check your credit. Run cia logout before using another wallet.',
+        'Gamma is selected. Run cia wallet balance to check your credit. Run cia logout before using another wallet.',
     }
   if (use.wallet === 'unavailable')
     return {
@@ -136,7 +138,7 @@ function validateRetry(retry: { tool: string; id: string }): asserts retry is Re
 /** The CLI option belongs to one direct call. It is never a tool argument. */
 export function selectGammaRetry(tool: string, id: string) {
   const scope = operation.getStore()
-  if (!scope || scope.route || scope.retry) throw new GammaError(changed)
+  if (!scope || scope.route || scope.retry || scope.query) throw new GammaError(changed)
   const retry = { tool, id }
   validateRetry(retry)
   scope.retry = retry
@@ -219,14 +221,14 @@ export function decideGammaReply(
       message:
         'No matching terminal Gamma receipt was confirmed.' +
         reference +
-        ' Check the original account with cia gamma balance. Do not start a new query to check a charge.',
+        ' Check the original account with cia wallet balance. Do not start a new query to check a charge.',
     }
   if (status === 402)
     return {
       kind: 'stop',
       message:
         FINAL_SPEND_WARNING +
-        ' Run cia gamma balance. Verify the network, current publisher and paying hotkey. Follow the service instructions there to top up. Wait for the credit to appear before trying again.' +
+        ' Run cia wallet balance before you top up. Wait for the credit to appear before trying again.' +
         (attempt === 2 ? reference : ''),
     }
   const reason =
@@ -236,8 +238,8 @@ export function decideGammaReply(
         ? 'Gamma is paused or unavailable.'
         : 'The Gamma result could not be confirmed.'
   if (!request.tool)
-    return { kind: 'stop', message: reason + ' Run cia gamma balance to check the service.' }
-  const check = ' Run cia gamma balance. Verify the original payer and publisher.' + reference
+    return { kind: 'stop', message: reason + ' Run cia wallet balance to check the service.' }
+  const check = ' Run cia wallet balance. Check the wallet and service you used.' + reference
   const guidance =
     status === 409 || status === 503
       ? ' Wait for confirmation of this request.'
@@ -252,19 +254,44 @@ export function decideGammaReply(
   }
 }
 
+/** Assign a new query ID before one SDK call. It can never override a receipt lookup. */
+export function bindGammaQuery(id: string) {
+  const scope = operation.getStore()
+  if (!scope || scope.route || scope.retry || scope.query) throw new GammaError(changed)
+  validateRetry({ tool: 'graph_query', id })
+  scope.query = { id: id.toLowerCase(), state: 'fresh' }
+}
+
+export function planNextRequest(body: string | null, headers: Headers): Planned {
+  const scope = operation.getStore()
+  const plan = planGammaRequest(body, headers, randomUUID(), scope?.retry)
+  const query = scope?.query
+  if (!query || plan.kind === 'control') return plan
+  if (
+    scope.route?.kind !== 'gamma' ||
+    plan.kind !== 'call' ||
+    plan.tool !== 'graph_query' ||
+    query.state !== 'fresh'
+  )
+    throw new GammaError(changed)
+  query.state = 'sent'
+  plan.headers.set('Idempotency-Key', query.id)
+  return { ...plan, id: query.id }
+}
+
+export function allowanceSource(method: 'wallet-v1' | undefined) {
+  return method === 'wallet-v1' ? 'device' : 'browser'
+}
+
 /** Only a lost tool response permits one retry. A terminal receipt never enters the SDK's row validator. */
 export async function sendGammaRequest(
   request: Request,
   baseFetch: typeof fetch,
-  withAllowanceProof: (send: typeof fetch) => Promise<typeof fetch>
+  withAllowanceProof: ((send: typeof fetch) => Promise<typeof fetch>) | null
 ): Promise<Response> {
-  const plan = planGammaRequest(
-    request.body ? await request.text() : null,
-    request.headers,
-    randomUUID(),
-    operation.getStore()?.retry
-  )
-  const send = plan.kind === 'call' ? await withAllowanceProof(baseFetch) : baseFetch
+  const plan = planNextRequest(request.body ? await request.text() : null, request.headers)
+  const send =
+    plan.kind === 'call' && withAllowanceProof ? await withAllowanceProof(baseFetch) : baseFetch
   async function attempt(call: Planned, number: 1 | 2): Promise<Response> {
     let response: Response | undefined
     let current: GammaReceipt | undefined

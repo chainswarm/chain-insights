@@ -28,7 +28,7 @@ const balanceSchema = z.object({
   accepting_payments: z.boolean(),
 })
 
-function billionths(value: string) {
+export function billionths(value: string) {
   const [whole, fraction] = value.split('.')
   return BigInt(whole + fraction!.padEnd(9, '0'))
 }
@@ -115,13 +115,24 @@ export function balanceReport(
   return {
     service: session.origin,
     ...b,
+    ...(session.method === 'wallet-v1' ? { local: true as const } : {}),
     payment: eligible
       ? {
           warning: FINAL_SPEND_WARNING,
-          instructions: `Verify the publisher and price at ${session.origin}/services.json and ${session.origin}/pricing.json. In your wallet, spend from the paying hotkey to the publisher shown above on Finney subnet 134. Each finalized spend of 1 Gamma adds $1.00 of query credit. Minting alone adds no credit.`,
+          instructions:
+            session.method === 'wallet-v1'
+              ? 'Run cia credits buy --gamma 1 to spend 1 Gamma for $1.00 of query credit. Only you can approve a purchase.'
+              : `Verify the publisher and price at ${session.origin}/services.json and ${session.origin}/pricing.json. In your wallet, spend from the paying hotkey to the publisher shown above on Finney subnet 134. Each finalized spend of 1 Gamma adds $1.00 of query credit. Minting alone adds no credit.`,
         }
       : null,
   }
+}
+
+/** The service checks the local signer. Customers only fund their wallet. */
+export function publicBalance(report: ReturnType<typeof balanceReport>) {
+  if (!report.local) return report
+  const { local: _local, hotkey: _hotkey, ...summary } = report
+  return summary
 }
 
 export function formatBalance(b: ReturnType<typeof balanceReport>) {
@@ -129,8 +140,10 @@ export function formatBalance(b: ReturnType<typeof balanceReport>) {
   const previous = b.publisher !== b.current_publisher
   const lines = [
     `Chain Insights · ${b.service} · Finney subnet ${b.netuid}`,
-    'Paying hotkey       ' + b.hotkey,
-    (previous ? 'Previous publisher  ' : 'Publisher           ') + b.publisher,
+    ...(b.local ? [] : ['Paying hotkey       ' + b.hotkey]),
+    ...(previous || !b.local
+      ? [(previous ? 'Previous publisher  ' : 'Publisher           ') + b.publisher]
+      : []),
     `Finalized block     ${b.finalized_height} (${b.finalized_hash})`,
     '',
     'Unspent deposit     ' + gamma(b.deposit_gamma),

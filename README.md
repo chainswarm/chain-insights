@@ -334,18 +334,86 @@ cut off. When you see `truncated: true`:
 
 ## Gamma account commands
 
-Gamma access is restricted. It requires a service that supports Gamma and
-an eligible Bittensor hotkey. These commands do not make a payment.
+Gamma buys prepaid query credit in a restricted pilot on Bittensor subnet 134.
+**Wait for CIA to show a funding amount and QR code.** If the service is
+unavailable, keep your TAO in your current wallet.
 
-| Command | What it does |
-|---|---|
-| `cia login --gamma` | Opens your browser for wallet approval. Your Bittensor keys stay in the wallet. |
-| `cia gamma balance` | Shows your unspent deposit separately from available, held and used query credit. |
-| `cia logout` | Ends the Gamma session on this device. |
+1. Run `cia wallet create` in a private terminal. Copy both private keys
+   together and type `BACKED UP`. One command prepares your spending wallet.
+   **Local keys are unencrypted. Only hold what you are willing to spend.**
+2. Run `cia wallet topup --asset tao`. When funding opens for your wallet,
+   check the receiving address and fee limit. CIA handles signing.
+   There is only one TAO address to fund.
+   Scan the QR code in your phone wallet. It contains only the address.
+   Enter the exact TAO amount shown by CIA and send once on Finney.
+3. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
+   fee, minimum Gamma and $1.00 credit. Type `yes` to approve. CIA uses
+   deposited Gamma first and converts TAO only if needed.
+4. Run `cia wallet balance`. Check **Available** before running queries.
+   CIA and Investigator use the same prepaid credit.
+
+At sign-in, CIA verifies which wallet gets your free and subscription
+allowances. Queries use those allowances first. After sign-in, a query
+uses the device session without reading your private keys.
 
 Spending Gamma is final. You can use this credit for Chain Insights queries
 only. You can’t withdraw it. A failed Gamma query never triggers an
-automatic USDC payment.
+automatic USDC payment. No subscription starts.
+
+### If a payment stops midway
+
+Check `cia credits status` before doing anything else. If a transfer,
+conversion or payment is unconfirmed, do not repeat it. A completed
+conversion leaves Gamma in your deposit. If CIA shows the conversion as
+finalized and the service payment as **Not requested**, you can review
+`cia credits buy --gamma 1` to use the deposit.
+
+| Command                                      | What it does                                                                                                |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `cia wallet address --asset tao`             | Prints your Bittensor receiving address.                                                                    |
+| `cia wallet balance`                        | Shows wallet funds, unspent Gamma and available, held and used prepaid query credit.                         |
+| `cia wallet balance --asset tao`            | Shows TAO, Gamma and prepaid credit. Use `--asset usdc` for Base. Add `--json` for machine-readable output. |
+| `cia wallet backup --asset tao --out FILE`   | Saves a verified encrypted copy in a new file.                                                              |
+| `cia wallet restore --asset tao --from FILE` | Restores a backup on a device with no Bittensor wallet in CIA.                                              |
+| `cia login --gamma`                          | Signs in on this device. The local wallet needs no email. A browser-based service keeps its existing login. |
+| `cia gamma buy --tao AMOUNT`                 | Converts the specified TAO to Gamma. This step alone buys no query credit.                                  |
+| `cia credits buy --gamma 1`                  | Spends 1 deposited Gamma for $1.00 of query credit.                                                         |
+| `cia credits status --json`                  | Shows the payment steps and available credit in JSON.                                                       |
+| `cia logout`                                 | Ends the Gamma session on this device.                                                                      |
+
+Replace `FILE` with the encrypted backup path and `AMOUNT` with the
+TAO amount to convert before fees. Only you can approve a purchase.
+An agent can use existing credit. Keep its process separate from the wallet
+files. Never give an agent your private keys.
+
+The pilot allows one conversion. Its minimum output must cover 1 Gamma.
+If a connection drops, run `cia credits status`. CIA checks the original
+transaction and keeps wallet replacement blocked until it can confirm the
+outcome. Do not repeat a payment or switch to USDC.
+
+### Back up or replace a wallet
+
+CIA stores the private keys in `~/.chain-insights/wallet.json` without
+encryption. The file is readable only by your user account. Anyone who can
+read it can spend the balance. Use this wallet for top-ups and query payments.
+Keep larger balances elsewhere.
+
+- To copy the keys again, run `cia wallet backup` in private. Type `SHOW`.
+  Save the keys together. Never paste them in chat or into a shell command.
+- If a wallet exists, `cia wallet create` asks before generating new keys.
+  **Press Enter to keep the current wallet.** Type `REPLACE` only when you
+  have saved the old keys and want to overwrite it. Funds stay at the old
+  addresses. CIA saves the previous file beside the new one.
+- To restore, run `cia wallet restore`. Enter the payment key and Gamma key
+  at the hidden prompts. Check both addresses before typing `RESTORE`.
+
+Keep the original backup for older wallets. For an older word backup use
+`cia wallet restore --legacy-phrase`. For an earlier Bittensor file use
+`cia wallet restore --asset tao --from FILE`. Never reuse exposed keys.
+Signed-in Gamma sessions still use the system password manager.
+
+`cia wallet topup` still opens your usual top-up page. `cia subscription topup`
+still shows your Robinhood Chain wallet for $CIA.
 
 <a id="subscription-in-cia"></a>
 
@@ -428,11 +496,10 @@ Create a local payment wallet when paid access is needed:
 cia wallet create
 ```
 
-The command shows the private key once in a clearly marked warning panel.
-Save it in a secure password manager or offline backup, then type `BACKED UP`
-to finish. The encrypted local copy is stored at
-`~/.chain-insights/wallet.json`. Continue with `cia wallet ready` when you are
-ready to enable paid access.
+Copy the two private keys in a private terminal and type `BACKED UP`.
+The local wallet file is unencrypted. Keep only what you are willing to
+spend. Run `cia wallet ready` to prepare Base payments. See
+[Back up or replace a wallet](#back-up-or-replace-a-wallet) for recovery.
 
 Example queries. Direct topology:
 

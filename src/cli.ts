@@ -830,7 +830,7 @@ program
           try {
             const { setWalletPrivateKey } = await import('./wallet/index.js')
             const address = await setWalletPrivateKey(value)
-            console.log('Wallet private key encrypted and stored in ~/.chain-insights/wallet.json')
+            console.log('Wallet stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.')
             console.log(`Wallet address: ${address}`)
           } catch (err) {
             console.error((err as Error).message)
@@ -1033,70 +1033,21 @@ program
       .action(sessionAction(deleteEverySession))
   )
 
+function walletAsset() {
+  return new Option(
+    '--asset <asset>',
+    'Use Base USDC by default or native TAO on Bittensor'
+  ).choices(['usdc', 'tao'])
+}
 program
   .command('wallet')
-  .description('Manage the local Base USDC payment wallet')
+  .description('Manage your local spending wallet')
   .addCommand(
     createCliCommand('create')
-      .description('Generate a new local Base payment wallet')
-      .option(
-        '--replace',
-        'Replace a wallet whose key is public (the old file is backed up next to wallet.json)'
-      )
-      .action(async (opts: { replace?: boolean }) => {
-        try {
-          const {
-            assertStoredWalletReplaceable,
-            isWalletConfigured,
-            replacePublicWallet,
-            setWalletPrivateKey,
-            storedWalletKeyIsPublic,
-            walletPath,
-          } = await import('./wallet/index.js')
-          const { createInterface } = await import('node:readline/promises')
-          const { formatWalletBackupWarning, generateWalletPrivateKey, isWalletBackupConfirmed } =
-            await import('./wallet/create.js')
-
-          if (opts.replace === true) {
-            await assertStoredWalletReplaceable()
-          } else if (await isWalletConfigured()) {
-            throw new Error(
-              (await storedWalletKeyIsPublic()) === true
-                ? "A payment wallet already exists, and its key is public: anything sent to it is taken within seconds. Run `cia wallet create --replace`."
-                : 'A payment wallet already exists. Run `cia wallet address` to view it or use `cia wallet import <private-key> --force` to replace it.'
-            )
-          }
-
-          const privateKey = generateWalletPrivateKey()
-          const color = process.stderr.isTTY === true && process.env['NO_COLOR'] === undefined
-          process.stderr.write(`${formatWalletBackupWarning(privateKey, { color })}\n`)
-          const prompt = createInterface({ input: process.stdin, output: process.stderr })
-          let answer: string
-          try {
-            answer = await prompt.question('> ')
-          } finally {
-            prompt.close()
-          }
-          process.stderr.write('\n')
-          if (!isWalletBackupConfirmed(answer)) {
-            throw new Error('Wallet creation cancelled. The wallet was not saved.')
-          }
-
-          const address =
-            opts.replace === true
-              ? await replacePublicWallet(privateKey)
-              : await setWalletPrivateKey(privateKey)
-          if (opts.replace === true) {
-            console.log('The old wallet file is backed up next to ~/.chain-insights/wallet.json')
-          }
-          console.log(`Wallet created: ${address}`)
-          console.log(`Encrypted local copy: ${walletPath()}`)
-          await linkAfterWalletSaved()
-          console.log('Next: cia wallet ready')
-        } catch (err) {
-          console.error((err as Error).message)
-          process.exit(1)
-        }
+      .description('Create a local spending wallet and back up your private keys')
+      .option('--replace', 'Replace a publicly known key after confirming your backup')
+      .action(async (options: { replace?: boolean }) => {
+        await (await import('./wallet/setup.js')).setupWallet(options.replace ? 'replace' : 'create')
       })
   )
   .addCommand(
@@ -1111,15 +1062,16 @@ program
         try {
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
-          const address = await setWalletPrivateKey(privateKey, { force: opts.force })
+          const { confirmImportReplacement } = await import('./gamma/wallet/prompt.js')
+          const address = await setWalletPrivateKey(privateKey, { force: opts.force, confirm: confirmImportReplacement })
           if (replacing) {
             console.log('Previous wallet key backed up next to ~/.chain-insights/wallet.json')
           }
           console.log(`Wallet imported: ${address}`)
           console.log(
-            'Keep your original private key backed up securely; it cannot be recovered from the encrypted local copy.'
+            'Keep your private key safe. Only hold what you are willing to spend.'
           )
-          console.log('Encrypted local copy: ~/.chain-insights/wallet.json')
+          console.log('Unencrypted local copy: ~/.chain-insights/wallet.json')
           await linkAfterWalletSaved()
           console.log('Next: cia wallet ready')
         } catch (err) {
@@ -1131,8 +1083,11 @@ program
   .addCommand(
     createCliCommand('address')
       .description('Print the local payment wallet address')
-      .action(async () => {
+      .addOption(walletAsset())
+      .action(async (options: { asset?: string }) => {
         try {
+          if (options.asset === 'tao')
+            return (await import('./gamma/wallet/cli.js')).nativeAddress()
           const { getWalletAccount } = await import('./wallet/tools.js')
           const account = await getWalletAccount()
           console.log(account.address)
@@ -1144,11 +1099,13 @@ program
   )
   .addCommand(
     createCliCommand('balance')
-      .description('Show the local payment wallet Base USDC balance')
-      .action(async () => {
+      .description('Show USDC, gas, TAO, Gamma and prepaid query credit')
+      .addOption(new Option('--asset <asset>', 'Limit balances to Base or Bittensor').choices(['usdc', 'tao']))
+      .option('--json', 'Print verified balances and credit as JSON')
+      .action(async (options: { asset?: 'usdc' | 'tao'; json?: boolean }) => {
         try {
-          const { getWalletBalanceText } = await import('./wallet/tools.js')
-          console.log(await getWalletBalanceText())
+          const { showWalletBalance } = await import('./wallet/show-balance.js')
+          await showWalletBalance(options)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -1208,11 +1165,13 @@ program
   )
   .addCommand(
     createCliCommand('topup')
-      .description('Open a local browser page to top up the payment wallet')
+      .description('Open the Base top-up page or prepare a Bittensor transfer')
+      .addOption(walletAsset())
       .option('--no-open', 'Print the top-up URL without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
-      .action(async (opts: { open?: boolean; json?: boolean }) => {
+      .action(async (opts: { open?: boolean; json?: boolean; asset?: string }) => {
         try {
+          if (opts.asset === 'tao') return (await import('./gamma/wallet/cli.js')).topup(opts.json)
           await requireOrdinaryWallet()
           const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
             await import('./wallet/tools.js')
@@ -1243,13 +1202,42 @@ program
       })
   )
 
+  .addCommand(
+    createCliCommand('backup')
+      .description('Show your private keys in a private terminal or export an encrypted TAO backup')
+      .addOption(new Option('--asset <asset>', 'Export a Bittensor backup').choices(['tao']))
+      .option('--out <file>', 'Write a new file outside CIA settings with --asset tao')
+      .action(async (options: { asset?: string; out?: string }) => {
+        if (options.asset === undefined && options.out === undefined)
+          return (await import('./wallet/setup.js')).showBackup()
+        if (options.asset !== 'tao' || !options.out)
+          throw new Error('To export a file, use cia wallet backup --asset tao --out <file>.')
+        await (await import('./gamma/wallet/cli.js')).backup(options.out)
+      })
+  )
+  .addCommand(
+    createCliCommand('restore')
+      .description('Restore your spending wallet from your private keys')
+      .option('--legacy-phrase', 'Recover a wallet made by an earlier release')
+      .addOption(new Option('--asset <asset>', 'Restore an older Bittensor file').choices(['tao']))
+      .option('--from <file>', 'Use an older encrypted Bittensor backup with --asset tao')
+      .action(async (options: { from?: string; asset?: string; legacyPhrase?: boolean }) => {
+        if (options.asset === undefined && options.from === undefined)
+          return (await import('./wallet/setup.js')).setupWallet(options.legacyPhrase ? 'legacy' : 'restore')
+        if (options.legacyPhrase) throw new Error('Choose a single recovery method.')
+        if (options.asset !== 'tao' || !options.from)
+          throw new Error('To restore a file, use cia wallet restore --asset tao --from <file>.')
+        await (await import('./gamma/wallet/cli.js')).restore(options.from)
+      })
+  )
+
 registerSubscriptionCommands(program, createCliCommand)
 registerFreeKeyCommands(program, createCliCommand)
 
 program
   .addCommand(
     createCliCommand('login')
-      .description('Sign in with the paying Bittensor hotkey in your browser')
+      .description('Sign in to prepaid queries on this device')
       .requiredOption('--gamma', 'Select prepaid Gamma credit for graph queries')
       .option('--publisher <address>', 'Use credit at a specific current or previous publisher')
       .action(async (options: { publisher?: string }) => {
@@ -1259,7 +1247,7 @@ program
         await loginGamma(config.graphMcpEndpoint, options.publisher, line => {
           process.stderr.write(line + '\n')
         })
-        console.log('Signed in. Run cia gamma balance to check your account or cia logout to sign out.')
+        console.log('Signed in. Run cia wallet balance to check your credit or cia logout to sign out.')
       })
   )
   .addCommand(
@@ -1274,18 +1262,50 @@ program
 
 program.addCommand(
   createCliCommand('gamma')
-    .description('Check prepaid graph query credit')
+    .description('Convert TAO into Gamma')
     .addCommand(
       createCliCommand('balance')
         .description('Show your unspent Gamma deposit and Chain Insights query credit')
         .option('--json', 'Print verified amounts and account details as JSON')
         .action(async (options: { json?: boolean }) => {
           const { loadConfig } = await import('./config/index.js')
-          const { gammaBalance, formatBalance } = await import('./gamma/balance.js')
+          const { gammaBalance, formatBalance, publicBalance } = await import('./gamma/balance.js')
           const config = await loadConfig()
           const report = await gammaBalance(config.graphMcpEndpoint)
-          console.log(options.json ? JSON.stringify(report, null, 2) : formatBalance(report))
-        })
+          console.log(options.json ? JSON.stringify(publicBalance(report), null, 2) : formatBalance(report))
+        }),
+      { hidden: true }
+    )
+    .addCommand(
+      createCliCommand('buy')
+        .description('Convert TAO into a Gamma deposit on Bittensor subnet 134')
+        .requiredOption('--tao <amount>', 'Amount of TAO to convert before fees')
+        .action(async (options: { tao: string }) =>
+          (await import('./gamma/wallet/cli.js')).purchase(options)
+        )
+    )
+)
+
+program.addCommand(
+  createCliCommand('credits')
+    .description('Buy or check prepaid query credit')
+    .addCommand(
+      createCliCommand('buy')
+        .description('Review a one-time purchase of prepaid query credit')
+        .option('--gamma <amount>', 'Spend deposited Gamma')
+        .option('--usd <amount>', 'Buy this much credit with --pay-with tao')
+        .option('--pay-with <asset>', 'Use tao to convert only the missing Gamma')
+        .action(async (options: { gamma?: string; usd?: string; payWith?: string }) =>
+          (await import('./gamma/wallet/cli.js')).purchase(options)
+        )
+    )
+    .addCommand(
+      createCliCommand('status')
+        .description('Check the transfer, conversion, payment and available credit')
+        .option('--json', 'Print verified amounts and payment status as JSON')
+        .action(async (options: { json?: boolean }) =>
+          (await import('./gamma/wallet/cli.js')).creditStatus(options.json)
+        )
     )
 )
 

@@ -10,6 +10,7 @@ import {
   assertGraphOpen,
   claimGraphRoute,
   decideGammaWallet,
+  allowanceSource,
   gammaSelected,
   requireOrdinaryWallet,
   sendGammaRequest,
@@ -318,7 +319,7 @@ function createPaymentFailureReportingFetch(
  * The factory is pure — no side effects, no state, no caching.
  * If called with an invalid private key format, viem throws — the error propagates.
  *
- * @param privateKey - 0x-prefixed EVM private key (decrypted from wallet.json)
+ * @param privateKey - 0x-prefixed EVM private key (read from the private wallet file)
  * @returns A fetch-compatible function that auto-handles HTTP 402 payment challenges
  */
 export function createMcpFetchClient(
@@ -471,7 +472,8 @@ export async function createConfiguredGraphMcpFetch(
       }
       if (request.url !== new URL(endpoint).href)
         throw new GammaError('This destination does not accept a Gamma session.')
-      return await sendGammaRequest(request, sessionFetch(access.fetch, session), gammaAllowanceProof)
+      const allowance = allowanceSource(access.session.method) === 'device' ? null : gammaAllowanceProof
+      return await sendGammaRequest(request, sessionFetch(access.fetch, session), allowance)
     } catch (error) {
       if (error instanceof GammaError) stopGraphOperation(error)
       throw error

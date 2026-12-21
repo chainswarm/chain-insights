@@ -3,9 +3,12 @@ import {
   claimGraphRoute,
   decideGammaReply,
   decideGammaWallet,
+  allowanceSource,
   decideRoute,
   mayResubmitGraphCall,
   planGammaRequest,
+  bindGammaQuery,
+  planNextRequest,
   selectGammaRetry,
   stopGraphOperation,
   withGraphOperation,
@@ -41,6 +44,8 @@ it('allows ordinary access only before Gamma is selected and pins the route acro
 })
 
 it('retries one lost tool response with the same body and UUID and accepts only a matching direct retry', () => {
+  expect(allowanceSource('wallet-v1')).toBe('device')
+  expect(allowanceSource(undefined)).toBe('browser')
   const source = new Headers({ 'Content-Type': 'application/json' })
   source.set('X-CIA-Gamma-Receipt-Only', 'true')
   const excluded = [
@@ -96,14 +101,17 @@ it('stops Gamma refusals and puts the final-spend warning before every top-up st
   for (const status of [401, 402, 409, 429, 503, 504]) {
     const reply = decideGammaReply(call, status, 1)
     if (reply.kind !== 'stop') throw new Error('Expected refusal')
-    expect(reply.message).not.toMatch(/x402|USDC|cia wallet/i)
+    expect(reply.message).not.toMatch(/x402|USDC|cia wallet (?:topup|create|ready)/i)
+    expect(reply.message).not.toMatch(/paying hotkey|original payer|spending address/i)
     if (status === 401) expect(reply.message).toContain('cia login --gamma')
     if (status === 402) {
       expect(reply.message).toMatch(
         /^Spending Gamma is final\. You can use this credit for Chain Insights queries only\. You can’t withdraw it\./
       )
       expect(reply.message.startsWith(FINAL_SPEND_WARNING)).toBe(true)
-      expect(reply.message.indexOf('cia gamma balance')).toBeGreaterThan(FINAL_SPEND_WARNING.length)
+      expect(reply.message.indexOf('cia wallet balance')).toBeGreaterThan(
+        FINAL_SPEND_WARNING.length
+      )
       expect(reply.message.indexOf('top up')).toBeGreaterThan(FINAL_SPEND_WARNING.length)
       const proxy = decideGammaToolReply(tool, {}, new GammaError(reply.message))
       expect(proxy.isError).toBe(true)
@@ -248,5 +256,26 @@ it('retains allowance eligibility without permitting a purchase or charging thro
   expect(decideGammaWallet({ kind: 'purchase' })).toMatchObject({
     kind: 'blocked',
     message: expect.stringContaining('cia logout'),
+  })
+})
+it('binds one prepaid SDK query before sending without changing the receipt-only CLI option', async () => {
+  await expect(
+    withGraphOperation(() => {
+      bindGammaQuery(id)
+      expect(() => bindGammaQuery(next)).toThrow()
+      expect(() => selectGammaRetry(tool, next)).toThrow()
+      claimGraphRoute({ kind: 'unselected' })
+    })
+  ).rejects.toBeInstanceOf(GammaError)
+  await withGraphOperation(() => {
+    bindGammaQuery(id)
+    claimGraphRoute({ kind: 'active', session: { attempt: 'session' } })
+    expect(planNextRequest(null, new Headers()).kind).toBe('control')
+    const body = JSON.stringify({ method: 'tools/call', params: { name: tool } })
+    const planned = planNextRequest(body, new Headers())
+    expect(planned.kind).toBe('call')
+    expect(planned.headers.get('Idempotency-Key')).toBe(id)
+    expect(planned.headers.has('X-CIA-Gamma-Receipt-Only')).toBe(false)
+    expect(() => planNextRequest(body, new Headers())).toThrow()
   })
 })
