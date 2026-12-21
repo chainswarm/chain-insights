@@ -413,11 +413,13 @@ export function versionedJudgement(
     family: 'judgement',
     network,
     through_block: through,
-    found: body ? true : null,
+    found: body ? 'word' in body : null,
     page: pageOf(0, null, false),
     next: [],
     not_read: [...cut(body?.movements_truncated,'movements'),...cut(body?.pools_truncated,'pools'),...cut(body?.parties_truncated,'parties')],
-    hint: body ? hint : null,
+    hint: body && !('word' in body)
+      ? 'No transaction was found at this block. No parties were assessed.'
+      : body ? hint : null,
     body,
     error_detail: failure
       ? {

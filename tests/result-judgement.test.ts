@@ -301,6 +301,7 @@ describe('versioned risk', () => {
       },
     }
     for (const result of [
+      await handleAmlAddressRisk({ ...input, cursor: 'old' }, deps as AddressRiskDependencies),
       await handleAmlAddressRisk({ ...input, result_version: 4 }, deps as AddressRiskDependencies),
       await handleAmlTokenRisk({ ...input, network: 'bittensor' }, deps as TokenRiskDependencies),
       await handleAmlTransactionRisk(
@@ -452,6 +453,19 @@ it('retains the payment trail without voting by partner and compares the full tr
     ['payment:' + other]: payment,
     ['address:' + other]: { ...wallet, marks: [] },
   })
+  const drawing = await handleAmlAddressRisk(
+    { network, address: other, result_version: 3, surroundings: true },
+    deps as AddressRiskDependencies
+  )
+  expect(drawing.structuredContent).toMatchObject({
+    body: {
+      surroundings: {
+        nodes: [{address:other,role:'subject'}, {address, role:'exchange_end', name:'Example', risk_word:'critical'}],
+        links:[{from_address:address,to_address:other,link:'FLOWED_TO'}],
+      },
+      counterparties:{checked:1, flagged:1},
+    },
+  })
   const result = await handleAmlTransactionRisk(
     { network, tx_hash: '0x' + key, result_version: 3 },
     deps as TransactionRiskDependencies
@@ -467,7 +481,7 @@ it('retains the payment trail without voting by partner and compares the full tr
     },
   })
   const mine = await handleAmlTransactionRisk(
-    { network, tx_hash: '0x' + key, result_version: 3, me: address },
+    { network, tx_hash: '0x' + key, result_version: 3, surroundings: true, me: address },
     source({
       transaction: {
         ...transaction,
@@ -480,6 +494,7 @@ it('retains the payment trail without voting by partner and compares the full tr
   )
   expect(mine.structuredContent).toMatchObject({
     body: {
+      surroundings: { links: [expect.objectContaining({from_address: other, to_address: address})] },
       direction: 'received',
       side_checked: 'input',
       parties: [{ address: other, full_check_reason: 'counterparty_of_me' }],
@@ -532,9 +547,13 @@ it('assesses pool providers under the token pin and keeps their words out of the
     ['address:' + address]: wallet,
     ['facts:' + pool]: { ...values.facts, kind: 'pool' },
   })
-  const reply = await handleAmlTokenRisk(input, deps as TokenRiskDependencies)
+  const reply = await handleAmlTokenRisk({...input,surroundings:true}, deps as TokenRiskDependencies)
   expect(reply.structuredContent).toMatchObject({
     body: {
+      surroundings:{
+        nodes:expect.arrayContaining([expect.objectContaining({address:pool, role:'pool'}),expect.objectContaining({address,role:'adder',risk_word:'critical'})]),
+        links:expect.arrayContaining([expect.objectContaining({from_address:address,to_address:pool,link:'ADDED_LIQUIDITY'})]),
+      },
       word: { value: 'unscored' },
       founder: { address: other },
       pools_found: 2,
@@ -576,4 +595,49 @@ it('raises a lower mark to the proven floor and keeps both reasons', async () =>
       },
     },
   })
+})
+
+it('reports only an explicit absent transaction after the first pinned read', async () => {
+  const { network, key, other, source } = riskSample
+  const args = { network, tx_hash: '0x' + key, result_version: 3, me: other }
+  const read = (transaction: unknown, switched = false) =>
+    handleAmlTransactionRisk(args, source({ transaction }, switched) as TransactionRiskDependencies)
+  const reply = await read({ found: false })
+  expect(reply.isError).toBe(false)
+  expect(reply.structuredContent).toMatchObject({
+    found: false, error_detail: null, through_block: 20,
+    body: { parties: [], reads: { batches: 1, queries: 1 }, me: other },
+  })
+  for (const field of ['risk', 'word', 'block_height', 'movements'])
+    expect(reply.structuredContent).not.toHaveProperty('body.' + field)
+  for (const invalid of [null, {}, { found: false, parties: [] }])
+    expect((await read(invalid)).isError).toBe(true)
+  expect((await read({ found: false }, true)).isError).toBe(true)
+})
+
+it('keeps deployment roles and only listed ends when the pinned drawing fills up', async () => {
+  const { input, values, source, other } = riskSample
+  const roles = ['factory', ...Array(4).fill('gas_wallet'), ...Array(61).fill('holder')]
+  const parties = roles.map((role, i) => ({
+    ...values.holder.parties[0], role, address: '0x' + (i+4).toString(16).padStart(40, '0')
+  }))
+  const holder = {...values.holder, parties: [...values.holder.parties, ...parties]}
+  const call = (switched: boolean) => handleAmlTokenRisk(
+    {...input, surroundings:true}, source({holder}, switched) as TokenRiskDependencies)
+  expect((await call(true)).isError).toBe(true)
+  const result = await call(false)
+  const body = result.structuredContent?.body as Json
+  const drawing = body.surroundings as {nodes:Json[], links:Json[], truncated:boolean}
+  expect(drawing.truncated).toBe(true)
+  expect(drawing.nodes).toHaveLength(60)
+  expect(body.gas_wallets).toHaveLength(3)
+  expect(drawing.nodes.filter(n => n.role === 'gas_wallet').map(n => n.address))
+    .toEqual(parties.slice(1,4).map(p => p.address))
+  expect(drawing.nodes).toContainEqual(expect.objectContaining({role:'factory', address:parties[0].address}))
+  expect(drawing.links.filter(l => l.to_address === other)).toHaveLength(3)
+  const listed = new Set(drawing.nodes.map(n => n.address))
+  for (const link of drawing.links) {
+    expect(listed.has(link.from_address)).toBe(true)
+    expect(listed.has(link.to_address)).toBe(true)
+  }
 })

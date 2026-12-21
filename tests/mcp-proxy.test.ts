@@ -2794,6 +2794,11 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     const refusal = JSON.stringify(refused)
     expect(refusal).toContain('"code":"invalid_argument","rule":"address"')
     expect(refusal).not.toMatch(/not found|unknown tool/i)
+    const cursor = await request(5, 'tools/call', {
+      name: 'aml_address_risk',
+      arguments: { network: 'robinhood', address: '0x' + '1'.repeat(40), result_version: 3, cursor: 'old' },
+    })
+    expect(JSON.stringify(cursor)).toContain('Unrecognized key')
     expect(callTool).not.toHaveBeenCalled()
   })
 

@@ -1839,7 +1839,7 @@ export async function createProxy(): Promise<void> {
       title: AML_ADDRESS_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_ADDRESS_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_address_risk,
-      inputSchema: {
+      inputSchema: z.strictObject({
         result_version: versionOption,
         network: NETWORK_SCHEMA,
         address: z
@@ -1850,7 +1850,7 @@ export async function createProxy(): Promise<void> {
           .boolean()
           .optional()
           .describe('true adds the nodes and money links behind the answer, for a host that draws. Off unless asked for.'),
-      },
+      }),
       annotations: AML_ADDRESS_RISK_ANNOTATIONS,
     },
     async (args) => handleAmlAddressRisk(args, addressRiskDependencies)
@@ -1869,7 +1869,7 @@ export async function createProxy(): Promise<void> {
       title: AML_TOKEN_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOKEN_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_evm_token_risk,
-      inputSchema: {
+      inputSchema: z.strictObject({
         result_version: versionOption,
         network: NETWORK_SCHEMA,
         address: z
@@ -1880,7 +1880,7 @@ export async function createProxy(): Promise<void> {
           .boolean()
           .optional()
           .describe('true adds the nodes and links behind the answer, for a host that draws. Off unless asked for.'),
-      },
+      }),
       annotations: AML_TOKEN_RISK_ANNOTATIONS,
     },
     async (args) => handleAmlTokenRisk(args, tokenRiskDependencies)
@@ -1907,7 +1907,7 @@ export async function createProxy(): Promise<void> {
       title: AML_TRANSACTION_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TRANSACTION_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_transaction_risk,
-      inputSchema: {
+      inputSchema: z.strictObject({
         result_version: versionOption,
         network: NETWORK_SCHEMA,
         tx_hash: z
@@ -1922,7 +1922,7 @@ export async function createProxy(): Promise<void> {
           .boolean()
           .optional()
           .describe('true adds the nodes and money links behind each full answer, for a host that draws. Off unless asked for.'),
-      },
+      }),
       annotations: AML_TRANSACTION_RISK_ANNOTATIONS,
     },
     async (args) => handleAmlTransactionRisk(args, transactionRiskDependencies)

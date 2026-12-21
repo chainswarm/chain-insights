@@ -38,7 +38,7 @@
  * a prefix each, and builds each answer with the same code.
  */
 
-import { RISK_V3_READING } from './result/risk-v3.js'
+import { RISK_V3_READING, SURROUNDINGS_NODE_LIMIT } from './result/risk-v3.js'
 import { cardDictionariesOf, type AddressCardWord, type LoadedAddressCard } from './address-card.js'
 import { assertReadAddress } from './address-read.js'
 import { accountAuthOf, authColumns, AUTH_KIND_RULE, type AccountAuth } from './auth-kind.js'
@@ -178,7 +178,7 @@ export const PARTNER_LIMIT = 25
 /** The money floor of a partner link, in USD: a link under it is dust, filtered by the read. */
 export const EXPOSURE_FLOOR_USD = 1
 /** The most nodes the surroundings carry. */
-export const SURROUNDINGS_NODE_LIMIT = 60
+export { SURROUNDINGS_NODE_LIMIT }
 /**
  * The addresses that are never a partner: tokens minted from and burned to them.
  * Each is a hub by identity, whatever its link count: see hubOf.

@@ -202,7 +202,36 @@ const touches = z.array(
     reason,
   })
 )
+export const SURROUNDINGS_NODE_LIMIT = 60
+export const surroundings = z.strictObject({
+  nodes: z
+    .array(
+      z.strictObject({
+        network,
+        address: text,
+        role: text,
+        kind,
+        name: text.nullable(),
+        risk_word: word,
+        model_level: model.nullable(),
+      })
+    )
+    .max(SURROUNDINGS_NODE_LIMIT),
+  links: z.array(
+    z.strictObject({
+      network,
+      from_address: text,
+      to_address: text,
+      link: text,
+      tokens_worth_usd: money,
+      first_seen_utc: text.nullable(),
+      last_seen_utc: text.nullable(),
+    })
+  ),
+  truncated: z.boolean(),
+})
 const shared = {
+  surroundings: surroundings.optional(),
   word: z.strictObject({ scale: z.literal('risk'), value: word, set_by: source }),
   raised_by: text.nullable(),
   parties: z.array(assessed),
@@ -210,45 +239,54 @@ const shared = {
 const subject = (type: string) => z.strictObject({ kind: z.literal(type), id: text })
 const bodies = {
   aml_address_risk: z.strictObject({ subject: subject('address'), ...shared, ...assessment }),
-  aml_transaction_risk: z.strictObject({
-    subject: subject('transaction'),
-    ...shared,
-    parties: z.array(
-      assessed.extend({
-        check: z.enum(['full', 'screen']),
-        roles: z.array(text),
-        dust: z.boolean(),
-        usd_in: money,
-        usd_out: money,
-        full_check_reason: z
-          .enum(['sender', 'counterparty_of_me', 'risk', 'top_by_usd'])
-          .nullable(),
-      })
-    ),
-    direction: z.enum(['sent', 'received', 'both', 'not_a_party']).nullable(),
-    reads: z.strictObject({ batches: count, queries: count }),
-    movements: z.array(movement),
-    movements_truncated: z.boolean(),
-    me: text.nullable(),
-    touches: z.strictObject({
-      malicious: touches,
-      sanctioned: touches,
-      mixer: touches,
-      pattern: touches,
+  aml_transaction_risk: z.union([
+    z.strictObject({
+      subject: subject('transaction'),
+      me: text.nullable(),
+      parties: z.array(z.never()).max(0),
+      reads: z.strictObject({ batches: z.literal(1), queries: z.literal(1) }),
+      surroundings: surroundings.optional(),
     }),
-    source_of_funds: z.array(
-      z.strictObject({
-        network,
-        address: text,
-        roles: z.array(text),
-        senders_read: z.boolean(),
-        exchanges: z.array(exchangeEnd),
-        risky_senders: z.array(partner),
-      })
-    ),
-    block_height: count,
-    side_checked: party.shape.side,
-  }),
+    z.strictObject({
+      subject: subject('transaction'),
+      ...shared,
+      parties: z.array(
+        assessed.extend({
+          check: z.enum(['full', 'screen']),
+          roles: z.array(text),
+          dust: z.boolean(),
+          usd_in: money,
+          usd_out: money,
+          full_check_reason: z
+            .enum(['sender', 'counterparty_of_me', 'risk', 'top_by_usd'])
+            .nullable(),
+        })
+      ),
+      direction: z.enum(['sent', 'received', 'both', 'not_a_party']).nullable(),
+      reads: z.strictObject({ batches: count, queries: count }),
+      movements: z.array(movement),
+      movements_truncated: z.boolean(),
+      me: text.nullable(),
+      touches: z.strictObject({
+        malicious: touches,
+        sanctioned: touches,
+        mixer: touches,
+        pattern: touches,
+      }),
+      source_of_funds: z.array(
+        z.strictObject({
+          network,
+          address: text,
+          roles: z.array(text),
+          senders_read: z.boolean(),
+          exchanges: z.array(exchangeEnd),
+          risky_senders: z.array(partner),
+        })
+      ),
+      block_height: count,
+      side_checked: party.shape.side,
+    }),
+  ]),
   aml_evm_token_risk: z.strictObject({
     subject: subject('token'),
     ...shared,
@@ -257,7 +295,7 @@ const bodies = {
     founder: assessed.nullable(),
     factory: assessed.nullable(),
     deployer: assessed.nullable(),
-    gas_wallets: z.array(assessed),
+    gas_wallets: z.array(assessed).max(3),
     pool_tokens: z.array(assessed),
     pools_found: count,
     pools_truncated: z.boolean(),
@@ -287,7 +325,11 @@ export function riskSchema<T extends RiskTool>(tool: T) {
       family: z.literal('judgement'),
       body: bodies[tool].nullable(),
     })
-    .refine((v) => (v.error_detail === null) === (v.body !== null))
+    .refine(
+      (v) =>
+        (v.error_detail === null) === (v.body !== null) &&
+        v.found === (v.body === null ? null : 'word' in v.body)
+    )
 }
 export function riskSchemaText() {
   const schema = z.toJSONSchema(
@@ -304,8 +346,27 @@ export function riskSchemaText() {
         ...schema,
         $id: VERSION_THREE,
         oneOf: [
-          { properties: { body: { type: 'null' }, error_detail: { type: 'object' } } },
-          { properties: { body: { type: 'object' }, error_detail: { type: 'null' } } },
+          {
+            properties: {
+              found: { type: 'null' },
+              body: { type: 'null' },
+              error_detail: { type: 'object' },
+            },
+          },
+          {
+            properties: {
+              found: { const: false },
+              body: { type: 'object', not: { required: ['word'] } },
+              error_detail: { type: 'null' },
+            },
+          },
+          {
+            properties: {
+              found: { const: true },
+              body: { type: 'object', required: ['word'] },
+              error_detail: { type: 'null' },
+            },
+          },
         ],
       },
       null,

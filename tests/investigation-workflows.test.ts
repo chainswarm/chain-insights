@@ -92,14 +92,31 @@ it('runs each workflow with the same versioned arguments and public reply as its
           Parameters<typeof handleAmlTransactionRisk>[1] &
           Parameters<typeof handleAmlTokenRisk>[1]
       )
-    const direct = await call(args)
+    const plain = await call(args)
+    expect(plain.structuredContent).not.toHaveProperty('body.surroundings')
+    expect((await call({ ...args, surroundings: false })).structuredContent).toEqual(
+      plain.structuredContent
+    )
+    const direct = await call({ ...args, surroundings: true })
+    expect(direct.structuredContent).toHaveProperty(
+      'body.surroundings.nodes.0.risk_word',
+      'critical'
+    )
     expect(direct.isError).toBe(false)
     expect(validate(direct.structuredContent)).toBe(true)
+    if (tx) {
+      const absent = await handleAmlTransactionRisk(
+        { ...args, me: address },
+        source({ transaction: { found: false } }) as Parameters<typeof handleAmlTransactionRisk>[1]
+      )
+      expect(validate(absent.structuredContent)).toBe(true)
+      expect(validate({ ...absent.structuredContent, found: true })).toBe(false)
+    }
     const cli = new Command()
     let reply: unknown
     registerRiskWorkflows(cli.command('workflow'), async (request, json) => {
       expect(request.tool).toBe(tool)
-      expect(request.args).toEqual(args)
+      expect(request.args).toEqual({ ...args, surroundings: true })
       reply = JSON.parse(formatToolReply(await call(request.args), { json }).text)
     })
     await cli.parseAsync(
@@ -112,6 +129,7 @@ it('runs each workflow with the same versioned arguments and public reply as its
         id,
         '--result-version',
         '3',
+        '--surroundings',
         '--json',
       ],
       { from: 'user' }

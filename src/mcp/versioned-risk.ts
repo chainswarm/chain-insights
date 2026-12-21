@@ -22,6 +22,8 @@ import {
 import { openRiskView, requireView, type RiskViewCall } from './risk-view.js'
 import { versionedJudgement } from './result/judgement.js'
 import {
+  surroundings,
+  SURROUNDINGS_NODE_LIMIT,
   count,
   hash,
   kind,
@@ -71,12 +73,15 @@ const payments = z.strictObject({
   left_out: count,
   limits: z.array(text),
 })
-const transaction = z.strictObject({
-  movements: z.array(movement),
-  movements_truncated: z.boolean(),
-  block_height: count,
-  parties: z.array(party).nonempty(),
-})
+const transaction = z.union([
+  z.strictObject({ found: z.literal(false) }),
+  z.strictObject({
+    movements: z.array(movement),
+    movements_truncated: z.boolean(),
+    block_height: count,
+    parties: z.array(party).nonempty(),
+  }),
+])
 const holder = z.strictObject({
   holders_through_block: count,
   holder_hash: hash,
@@ -105,7 +110,11 @@ function queries({ network, address }: Identity, scope: 'full' | 'partner') {
   ]
 }
 
-function judge(reader: Reader, { network, address }: Identity, dict: z.infer<typeof dictionary>) {
+function judge(
+  reader: Pick<Reader, 'get' | 'view'>,
+  { network, address }: Identity,
+  dict: z.infer<typeof dictionary>
+) {
   const data = reader.get(network, 'address', address, wallet)
   const { claims, card, kind } = reader.get(network, 'facts', address, facts)
   const { confirmation, peak, current, exposure, body } = data
@@ -312,6 +321,8 @@ async function read(
   const data = tx
     ? reader.get(net, 'transaction', id, transaction)
     : reader.get(net, 'holder', id, holder)
+  if ('found' in data)
+    return { subject: { kind: 'transaction', id }, parties: [], reads: reader.reads, me }
   if ('block_height' in data)
     requireView(data.block_height <= cut.height && data.parties.some((p) => p.network === net))
   else
@@ -479,7 +490,13 @@ async function read(
     const k = key(net, address, role)
     if (!nested.has(k)) nested.set(k, { network: net, address, role, side: 'both', usd })
   }
-  for (const p of data.parties) nested.set(key(p.network, p.address, p.role), p)
+  // The holder projection orders gas senders oldest first, without a USD floor.
+  let gas = 0
+  for (const p of data.parties) {
+    const k = key(p.network, p.address, p.role)
+    if (p.role === 'gas_wallet' && !nested.has(k) && ++gas > 3) continue
+    nested.set(k, p)
+  }
   for (const p of data.pools) {
     requireView(canonical(net, p.pool) === p.pool)
     if (p.detail && !p.is_manager) include(p.pool, 'pool', null)
@@ -556,7 +573,7 @@ export async function handleRiskVersion(
     requireView(tool !== 'aml_evm_token_risk' || net !== 'bittensor')
     requireView(
       request.cursor === undefined &&
-        (request.surroundings === undefined || request.surroundings === false)
+        (request.surroundings === undefined || typeof request.surroundings === 'boolean')
     )
     const id =
       tool === 'aml_transaction_risk'
@@ -567,8 +584,9 @@ export async function handleRiskVersion(
     requireView(call)
     const reader = await openRiskView(call)
     const body = await read(reader, tool, net, id, me)
+    const answer = request.surroundings ? { ...body, surroundings: draw(reader, net, body) } : body
     reader.check()
-    return versionedJudgement(tool, net, reader.cut(net).height, body)
+    return versionedJudgement(tool, net, reader.cut(net).height, answer)
   } catch {
     return versionedJudgement(
       tool,
@@ -577,7 +595,144 @@ export async function handleRiskVersion(
       null,
       reading
         ? 'A consistent risk view could not be verified.'
-        : 'Check the network and identifier. Request version 3 without surroundings or a cursor.'
+        : 'Check the network and identifier. Request version 3 without a cursor.'
     )
+  }
+}
+
+type Drawing = z.infer<typeof surroundings>
+type Node = Drawing['nodes'][number]
+type Network = Node['network']
+type Answer = Awaited<ReturnType<typeof read>>
+
+/** Only the materialized members are available here. Drawing cannot issue queries. */
+function draw(reader: Pick<Reader, 'get' | 'view'>, net: Network, body: Answer): Drawing {
+  const nodes = new Map<string, Node>()
+  const links = new Map<string, Drawing['links'][number]>()
+  const key = (network: Network, address: string) => network + ':' + address
+  const add = (
+    network: Network,
+    address: string,
+    role: string,
+    row?: Pick<ReturnType<typeof judge>, 'kind' | 'risk'>,
+    name: string | null = null,
+    fallback: Node['kind'] = 'unknown'
+  ) => {
+    const id = key(network, address)
+    if (!nodes.has(id))
+      nodes.set(id, {
+        network,
+        address,
+        role,
+        name,
+        kind: row?.kind ?? fallback,
+        risk_word: row?.risk.word ?? 'unscored',
+        model_level: row?.risk.model_word ?? null,
+      })
+  }
+  function link(
+    network: Network,
+    from_address: string,
+    to_address: string,
+    link: string,
+    tokens_worth_usd: number | null = null,
+    first_seen_utc: string | null = null,
+    last_seen_utc: string | null = null
+  ) {
+    const edge = {
+      network,
+      from_address,
+      to_address,
+      link,
+      tokens_worth_usd,
+      first_seen_utc,
+      last_seen_utc,
+    }
+    links.set(JSON.stringify(edge), edge)
+  }
+  const id = body.subject.id
+  if ('risk' in body) add(net, id, 'subject', body, body.registry_name)
+  if ('movements' in body && body.me && body.direction !== 'not_a_party') add(net, body.me, 'me')
+  const parties = body.parties
+  const addParty = (p: (typeof parties)[number]) =>
+    add(p.network, p.address, p.role, p, p.registry_name)
+  if ('pools' in body) {
+    for (const p of [body.founder, body.factory, body.deployer, ...body.gas_wallets])
+      if (p) addParty(p)
+    const deployer = body.factory ?? body.deployer ?? body.founder
+    if (deployer?.network === net) link(net, deployer.address, id, 'DEPLOYED_CONTRACT')
+    if (body.founder?.network === net)
+      for (const gas of body.gas_wallets)
+        if (gas.network === net) link(net, gas.address, body.founder.address, 'FLOWED_TO', gas.usd)
+    for (const pool of body.pools) {
+      add(
+        net,
+        pool.pool,
+        'pool',
+        pool.answer ?? undefined,
+        pool.exchange ?? pool.answer?.registry_name,
+        pool.is_manager ? 'contract' : 'pool'
+      )
+      for (const p of pool.adders)
+        link(net, p.address, pool.pool, 'ADDED_LIQUIDITY', p.tokens_worth_usd)
+      for (const p of pool.removers)
+        link(net, pool.pool, p.address, 'REMOVED_LIQUIDITY', p.tokens_worth_usd)
+    }
+  }
+  for (const p of parties) addParty(p)
+  if ('movements' in body)
+    for (const m of body.movements) {
+      if (m.from_address && m.to_address)
+        link(net, m.from_address, m.to_address, m.relationship, m.usd)
+    }
+  const drawn = new Set<string>()
+  const dictionaries = new Map<Network, z.infer<typeof dictionary>>()
+  function paymentsOf(network: Network, address: string) {
+    if (drawn.has(key(network, address))) return
+    drawn.add(key(network, address))
+    const { partners, exchange_ends } = reader.get(network, 'payment', address, payments)
+    const dict =
+      dictionaries.get(network) ?? reader.get(network, 'dictionary', 'address-card', dictionary)
+    dictionaries.set(network, dict)
+    for (const p of partners) {
+      if (nodes.has(key(network, p.address))) continue
+      const end = exchange_ends.find((e) => e.address === p.address)
+      add(
+        network,
+        p.address,
+        end ? 'exchange_end' : 'partner',
+        judge(reader, { network, address: p.address }, dict),
+        end?.exchange
+      )
+    }
+    for (const end of exchange_ends)
+      add(network, end.address, 'exchange_end', undefined, end.exchange)
+    for (const p of [...partners, ...exchange_ends]) {
+      const sent = p.direction === 'sent_to_subject'
+      link(
+        network,
+        sent ? p.address : address,
+        sent ? address : p.address,
+        'FLOWED_TO',
+        p.tokens_worth_usd,
+        p.first_seen_utc,
+        p.last_seen_utc
+      )
+    }
+  }
+  if ('risk' in body) paymentsOf(net, id)
+  for (const p of parties)
+    if (!('check' in p) || p.check === 'full') paymentsOf(p.network, p.address)
+  const kept = [...nodes.values()].slice(0, SURROUNDINGS_NODE_LIMIT)
+  const listed = new Set(kept.map((n) => key(n.network, n.address)))
+  return {
+    nodes: kept,
+    links: [...links.values()].filter(
+      (l) => listed.has(key(l.network, l.from_address)) && listed.has(key(l.network, l.to_address))
+    ),
+    truncated:
+      nodes.size > kept.length ||
+      ('pools' in body && (body.pools_truncated || body.parties_truncated)) ||
+      ('movements' in body && body.movements_truncated),
   }
 }

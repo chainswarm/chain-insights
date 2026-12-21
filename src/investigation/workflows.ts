@@ -125,7 +125,7 @@ export function registerRiskWorkflows(
         '--network <network>',
         'Network to query. Run `cia networks` for supported networks.'
       )
-      .option('--surroundings', 'Add the nodes and links behind the answer')
+      .option('--surroundings', 'Show up to 60 nodes and their links from the same reads')
       .option(
         '--result-version <version>',
         'Choose 2 (default) or 3 for separate risk, Exposure and counterparties'

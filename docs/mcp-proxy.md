@@ -133,9 +133,16 @@ as the subject of an address or token check.
    `checked`, `flagged` and `left_out` counts and any `limits`.
    Neither this sample nor the traced paths change personal risk.
 
-Version 3 is a summary. For detailed movements or `surroundings`, use
-version 2 separately. A version 3 error has a null body. Retry the whole
-call if the view is unavailable. Never combine partial answers.
+For a drawing, add `--surroundings` to any of these workflows or set
+`surroundings: true` in the tool call. Version 3 builds `body.surroundings`
+from the same reads. It lists up to 60 nodes. Each link joins two listed
+addresses on its network. Check `truncated` before describing the drawing.
+Omit the flag to leave the drawing out.
+
+Pass `--me "$ADDRESS"` to check the other side of a transaction. If the
+hash was absent at the pinned block, `found` is false and `body.parties`
+is empty. There is no risk word. A failed read has a null body instead.
+Version 3 issues no cursor. Retry the whole call if the view is unavailable.
 
 ### The core
 

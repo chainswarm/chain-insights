@@ -102,7 +102,7 @@ export const TRANSACTION_RISK_PEAK_RULE =
   '("highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08"); with neither, name no day.'
 
 export const AML_TRANSACTION_RISK_DESCRIPTION =
-  `${RISK_V3_READING} Read body.word for the verdict and body.parties for each wallet’s risk, exposure and counterparties. A contract prediction alone cannot raise the transaction word. The following field names describe version 2 (default). ` +
+  `${RISK_V3_READING} When found is false, report the missing transaction without a risk word. Otherwise read body.word for the verdict and body.parties for each wallet’s risk, exposure and counterparties. A contract prediction alone cannot raise the transaction word. The following field names describe version 2 (default). ` +
   'Know your transaction (KYT): answers who is on each side of one mined transaction and how risky each is, before you accept a payment or after you sent one. ' +
   'It reads the transaction (its sender, the contract it called or created), its movements (transfers, swaps, liquidity, bridge crossings, mints and burns) and every party with its roles and the risk word aml_address_risk gives it. ' +
   'Pass me, your own address: me received checks who paid you (side_checked input), me sent checks who you paid (output); without me, or when me did both, both sides are checked. A party of the other side is screened only and never raises the word. ' +
