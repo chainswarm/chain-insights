@@ -1,12 +1,12 @@
 import { loadConfig } from '../../config/index.js'
 import { screen } from '../../lib/screen.js'
 import { GammaError, isWalletEndpoint } from '../identity.js'
-import { dollars, isRateLimited, rateLimitedText, type Credit } from '../service.js'
+import { dollars, isRateLimited, nano, rateLimitedText, type Credit } from '../service.js'
 import { readCredit, TEXT, type CreditRead } from '../session.js'
 import { activate, openBackup, readRecord, requireWallet, saveBackup, withWalletChange, withWalletLock } from './files.js'
 import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
-import { gamma, parseUsd, tao, type OrderRecord } from './plan.js'
+import { creditWaiting, gamma, parseUsd, tao, usdOfNano, type OrderRecord } from './plan.js'
 import type { WalletEnvelope } from './vault.js'
 
 export async function nativeAddress() {
@@ -84,9 +84,26 @@ export async function purchase(options: { usd: string }) {
   )
 }
 
-type Funds = { tao: bigint; loose: bigint; deposit: bigint; height: number; hash: string }
+type Funds = { tao: bigint; loose: bigint; deposit: bigint; height: number; hash: string; total: bigint }
 
-function creditText(read: CreditRead): string[] {
+/** Paid on chain, not credited by the service yet, nano; `unknown` when the credit is unreadable. */
+function waitingFor(funds: Funds, read: CreditRead) {
+  return creditWaiting(
+    funds.total,
+    read.kind === 'credit'
+      ? { kind: 'credited', credited: nano(read.credit.credited_usd) }
+      : read.code === 'no_payment_yet'
+        ? { kind: 'none' }
+        : { kind: 'unknown' }
+  )
+}
+
+const waitingRow = (waiting: bigint) =>
+  screen.row('Waiting', usdOfNano(waiting) + ' paid, not credited yet. This usually takes under a minute.')
+
+function creditText(read: CreditRead, waiting: bigint | 'unknown'): string[] {
+  if (typeof waiting === 'bigint' && waiting > 0n && read.kind !== 'credit')
+    return [screen.row('Available', '$0.00'), waitingRow(waiting)]
   if (read.kind === 'credit') {
     const c: Credit = read.credit
     return [
@@ -99,6 +116,7 @@ function creditText(read: CreditRead): string[] {
         : c.pending_gamma !== '0.00'
           ? [screen.row('Pending', c.pending_gamma + ' Gamma')]
           : []),
+      ...(typeof waiting === 'bigint' && waiting > 0n ? [waitingRow(waiting)] : []),
       screen.row('Payments', read.prepaid ? 'prepaid credit on this device' : 'other methods on this device; use credit with `cia credits use`'),
     ]
   }
@@ -114,8 +132,11 @@ function paymentText(record: OrderRecord | null) {
   return screen.row('Payment', 'sent at block ' + record.height + ', not final yet. Do not pay again.')
 }
 
-function nextLine(record: OrderRecord | null) {
-  return record ? 'Next: cia credits status' : 'Next: cia credits buy --usd <amount>'
+function nextLine(record: OrderRecord | null, waiting: bigint | 'unknown') {
+  if (record) return 'Next: cia credits status'
+  // A payment waiting for its credit: use it, never buy again.
+  if (waiting !== 'unknown' && waiting > 0n) return 'Next: cia credits use'
+  return 'Next: cia credits buy --usd <amount>'
 }
 
 /** Never changes the payment method. Resolves a finished or cleared payment record. */
@@ -134,6 +155,7 @@ export async function creditStatus(json = false) {
         const { view } = await snapshot(api, addresses)
         return {
           tao: view.tao,
+          total: view.total,
           loose: view.loose,
           deposit: view.slot?.owner === addresses.owner ? view.slot.balance : 0n,
           height: view.height,
@@ -146,6 +168,7 @@ export async function creditStatus(json = false) {
     ),
     readCredit(endpoint, wallet, passphrase),
   ])
+  const waiting = waitingFor(funds, read)
   if (json) {
     console.log(
       JSON.stringify(
@@ -157,6 +180,7 @@ export async function creditStatus(json = false) {
           finalized_height: funds.height,
           finalized_hash: funds.hash,
           payment_pending: funds.record !== null,
+          waiting_usd: waiting === 'unknown' ? null : waiting > 0n ? usdOfNano(waiting).slice(1) : '0.00',
           earlier_payment: funds.earlier,
           credit:
             read.kind === 'credit'
@@ -182,7 +206,7 @@ export async function creditStatus(json = false) {
     [
       screen.title('Prepaid query credit'),
       '',
-      ...creditText(read),
+      ...creditText(read, waiting),
       '',
       screen.row('Wallet', addresses.owner),
       screen.row('TAO', tao(funds.tao)),
@@ -190,7 +214,7 @@ export async function creditStatus(json = false) {
       paymentText(funds.record),
       ...(funds.earlier ? [funds.earlier] : []),
       '',
-      nextLine(funds.record),
+      nextLine(funds.record, waiting),
     ].join('\n')
   )
 }

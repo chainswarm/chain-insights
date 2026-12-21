@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   BLOCKED_TEXT,
   blockedText,
+  creditWaiting,
   earlierPaymentWent,
   earlierText,
   ERA,
@@ -32,7 +33,7 @@ const view: ChainView = {
   runtime: true,
   price: 160n * NANO,
 }
-const ctx: Context = { owner, now: 1_000_000, accepting: true, defaultEndpoint: true, recordUnknown: false, serviceTime: 1_000_000 }
+const ctx: Context = { owner, now: 1_000_000, accepting: true, defaultEndpoint: true, recordUnknown: false, serviceTime: 1_000_000, credit: { kind: 'unread' } }
 const fees = { assign: 100_000n, mint: 200_000n, spend: 0n }
 const five = parseUsd('5')
 const quote = (target: bigint) => q((target * 101n) / 160n / 100n + 1n, target)
@@ -81,6 +82,20 @@ it('uses the deposit, then the loose Gamma, then mints the rest, and refuses eac
   expect(refused({}, { accepting: false })).toEqual({ kind: 'blocked', reason: 'service_closed' })
   expect(refused({ unfinalized: true })).toEqual({ kind: 'blocked', reason: 'payment_pending' })
   expect(refused({}, { recordUnknown: true })).toEqual({ kind: 'blocked', reason: 'payment_pending' })
+  // Paid on chain, not credited yet (killed right after the spend): never offer a second purchase.
+  const paid = { total: NANO }
+  expect(refused(paid, { credit: { kind: 'none' } })).toEqual({ kind: 'blocked', reason: 'credit_waiting', waiting: NANO })
+  expect(refused({ total: 3n * NANO }, { credit: { kind: 'credited', credited: 2n * NANO } })).toEqual({ kind: 'blocked', reason: 'credit_waiting', waiting: NANO })
+  expect(blockedText({ reason: 'credit_waiting', waiting: NANO })).toBe(
+    '$1.00 is paid and waits for its credit. Nothing was sent now. Check it with `cia credits status`, then buy more.'
+  )
+  // The credit cannot be read while the chain shows payments: cia cannot know, so it stops too.
+  expect(refused(paid, { credit: { kind: 'unknown' } })).toEqual({ kind: 'blocked', reason: 'credit_unknown' })
+  // Fully credited, or never paid: no wait.
+  expect(refused({ total: 2n * NANO }, { credit: { kind: 'credited', credited: 2n * NANO } }).kind).toBe('ready')
+  expect(refused({ total: 0n }, { credit: { kind: 'unread' } }).kind).toBe('ready')
+  expect(creditWaiting(5n, { kind: 'credited', credited: 4n })).toBe(1n)
+  expect(creditWaiting(0n, { kind: 'unknown' })).toBe(0n)
   expect(refused({ slot: { owner: owner.replace('5G', '5F'), balance: 0n, capped: false } })).toEqual({ kind: 'blocked', reason: 'slot_taken' })
   expect(refused({ slot: { owner, balance: 0n, capped: true } })).toEqual({ kind: 'blocked', reason: 'deposit_capped' })
   expect(refused({}, {}, { spend: 1n })).toEqual({ kind: 'blocked', reason: 'fee_too_high' })

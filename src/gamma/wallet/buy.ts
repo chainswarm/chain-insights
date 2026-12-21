@@ -9,6 +9,7 @@ import { clearRecord, readRecord, withWalletLock, writeRecord } from './files.js
 import {
   BLOCKED_TEXT,
   blockedText,
+  creditWaiting,
   earlierPaymentWent,
   earlierText,
   ERA,
@@ -21,6 +22,7 @@ import {
   withinApproval,
   type Cents,
   type Context,
+  type CreditView,
   type Fees,
   type OrderRecord,
   type Outcome,
@@ -130,12 +132,20 @@ async function execute(live: Live, customer: Customer, snap: Snapshot, step: Ste
   throw new GammaError(earlierText(record, outcome).replace('Your earlier ', 'This '))
 }
 
-/** `expected`: GammaSpent of this wallet after the spend, nano. 1 Gamma credits $1.00. */
+/** The service's credit of this wallet as the plan reads it. A failed read is `unknown`, never none. */
+async function creditView(customer: Customer, select = false): Promise<{ view: CreditView; credit: Credit | null }> {
+  const read = await readCredit(customer.endpoint, customer.wallet, customer.passphrase, select).catch(() => null)
+  if (read?.kind === 'credit') return { view: { kind: 'credited', credited: nano(read.credit.credited_usd) }, credit: read.credit }
+  if (read?.kind === 'refused' && read.code === 'no_payment_yet') return { view: { kind: 'none' }, credit: null }
+  return { view: { kind: 'unknown' }, credit: null }
+}
+
+/** `expected`: GammaSpent of this wallet after the spend, nano. Done when nothing waits for credit. */
 async function creditAfterSpend(customer: Customer, expected: bigint): Promise<Credit | null> {
   const until = Date.now() + 90_000
   for (;;) {
-    const read = await readCredit(customer.endpoint, customer.wallet, customer.passphrase, true).catch(() => null)
-    if (read?.kind === 'credit' && nano(read.credit.credited_usd) >= expected) return read.credit
+    const read = await creditView(customer, true)
+    if (read.credit && creditWaiting(expected, read.view) === 0n) return read.credit
     if (Date.now() + 10_000 > until) return null
     await wait(10_000)
   }
@@ -183,9 +193,12 @@ export async function buyCredit(customer: Customer, cents: Cents): Promise<BuyRe
           serviceTime: listing.time,
           defaultEndpoint: true,
           recordUnknown: earlier?.outcome === 'unknown',
+          credit: credited,
         }
       }
       let snap = await snapshot(live.api, wallet)
+      // Only a wallet that has paid before can have a payment waiting for its credit.
+      const credited: CreditView = snap.view.total > 0n ? (await creditView(customer)).view : { kind: 'unread' }
       const first = await draft(live.api, snap, wallet, cents, await context())
       if (first.kind !== 'ready') throw new GammaError(refusal(first))
       // The sign-in after the payment must be keepable on this device, or nobody may pay.

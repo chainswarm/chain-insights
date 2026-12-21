@@ -100,6 +100,8 @@ export type Blocked =
   | 'stale_block'
   | 'clock_wrong'
   | 'endpoint_custom'
+  | 'credit_waiting'
+  | 'credit_unknown'
 
 export type Plan =
   | Readonly<{
@@ -118,7 +120,7 @@ export type Plan =
       cents: Cents
     }>
   | Readonly<{ kind: 'short'; have: bigint; need: bigint }>
-  | Readonly<{ kind: 'blocked'; reason: Blocked; minutes?: number }>
+  | Readonly<{ kind: 'blocked'; reason: Blocked; minutes?: number; waiting?: bigint }>
 
 export type Context = Readonly<{
   owner: string
@@ -128,6 +130,8 @@ export type Context = Readonly<{
   defaultEndpoint: boolean
   /** An earlier signed call of this wallet has no final answer yet. */
   recordUnknown: boolean
+  /** What the service has credited this wallet, as `creditView` reads it. */
+  credit: CreditView
   /** The Date of our service's reply, ms: the second opinion on the local clock. */
   serviceTime: number | null
 }>
@@ -148,6 +152,29 @@ export function shortfall(view: ChainView, cents: Cents) {
   return { assign, mint: rest === 0n ? 0n : rest > MIN_GAMMA ? rest : MIN_GAMMA }
 }
 
+/**
+ * What the service says it credited this wallet, in nano (1 Gamma = $1.00). `none`: the service
+ * answered no_payment_yet. `unknown`: it could not be read. `unread`: not asked, because the chain
+ * total is 0 and nothing can wait.
+ */
+export type CreditView =
+  | Readonly<{ kind: 'credited'; credited: bigint }>
+  | Readonly<{ kind: 'none' }>
+  | Readonly<{ kind: 'unknown' }>
+  | Readonly<{ kind: 'unread' }>
+
+/**
+ * Gamma this wallet paid on chain that the service has not credited yet, nano. Pure, no saved
+ * state: GammaSpent of the payment key at our service against the credited amount. `unknown`
+ * when the credit could not be read while the chain shows payments.
+ */
+export function creditWaiting(total: bigint, credit: CreditView): bigint | 'unknown' {
+  if (total <= 0n) return 0n
+  if (credit.kind === 'credited') return total > credit.credited ? total - credit.credited : 0n
+  if (credit.kind === 'none') return total
+  return 'unknown'
+}
+
 /** Minutes the local clock is off, when the block and our service both say so. Else null. */
 export function clockError(view: Pick<ChainView, 'time'>, ctx: Pick<Context, 'now' | 'serviceTime'>) {
   const block = ctx.now - view.time
@@ -166,6 +193,11 @@ function blocked(view: ChainView, ctx: Context): Blocked | null {
   if (Math.abs(ctx.now - view.time) > CLOCK_MS || ctx.now - view.time > STALE_MS) return 'stale_block'
   if (!ctx.accepting || !view.open) return 'service_closed'
   if (view.unfinalized || ctx.recordUnknown) return 'payment_pending'
+  // A payment that waits for its credit, or a credit that cannot be read: nobody pays again by
+  // mistake, and nobody pays into a service whose reader is stuck.
+  const waiting = creditWaiting(view.total, ctx.credit)
+  if (waiting === 'unknown') return 'credit_unknown'
+  if (waiting > 0n) return 'credit_waiting'
   if (view.slot && view.slot.owner !== ctx.owner) return 'slot_taken'
   if (view.slot?.capped) return 'deposit_capped'
   return null
@@ -187,6 +219,10 @@ export function plan(input: {
   const fees = { assign: feeLimit(raw.assign), mint: feeLimit(raw.mint), spend: raw.spend }
   const reason = blocked(view, ctx)
   if (reason === 'clock_wrong') return { kind: 'blocked', reason, minutes: clockError(view, ctx) ?? 1 }
+  if (reason === 'credit_waiting') {
+    const waiting = creditWaiting(view.total, ctx.credit)
+    return { kind: 'blocked', reason, waiting: waiting === 'unknown' ? 0n : waiting }
+  }
   if (reason) return { kind: 'blocked', reason }
   const need = gammaFor(cents)
   const { assign, mint } = shortfall(view, cents)
@@ -342,6 +378,11 @@ export function gamma(nano: bigint) {
   return text.replace(/0+$/, '').replace(/\.$/, '') + ' Gamma'
 }
 
+/** Dollars of Gamma nano, rounded down to the cent. */
+export function usdOfNano(nano: bigint) {
+  return usd(nano / (NANO / 100n))
+}
+
 export function usd(cents: bigint) {
   return '$' + (cents / 100n).toString() + '.' + (cents % 100n).toString().padStart(2, '0')
 }
@@ -354,6 +395,10 @@ export function taoInUsd(rao: bigint, price: bigint) {
 export const BLOCKED_TEXT: Readonly<Record<Blocked, string>> = {
   service_closed:
     'Prepaid credit is not on sale now. Nothing was sent. Check again later with `cia credits status`.',
+  credit_waiting:
+    '<amount> is paid and waits for its credit. Nothing was sent now. Check it with `cia credits status`, then buy more.',
+  credit_unknown:
+    'cia cannot read your credit now, so it cannot tell whether an earlier payment still waits for it. Nothing was sent. Try again in a minute with `cia credits buy`.',
   payment_pending:
     'An earlier payment from this wallet is not final yet. Nothing new was sent. Do not pay again. Check it with `cia credits status`.',
   price_too_high:
@@ -373,8 +418,10 @@ export const BLOCKED_TEXT: Readonly<Record<Blocked, string>> = {
     'Prepaid credit works only with the default Chain Insights endpoint. Run `cia config reset`.',
 }
 
-export function blockedText(plan: Readonly<{ reason: Blocked; minutes?: number }>) {
-  return BLOCKED_TEXT[plan.reason].replace('<n>', String(plan.minutes ?? ''))
+export function blockedText(plan: Readonly<{ reason: Blocked; minutes?: number; waiting?: bigint }>) {
+  return BLOCKED_TEXT[plan.reason]
+    .replace('<n>', String(plan.minutes ?? ''))
+    .replace('<amount>', usdOfNano(plan.waiting ?? 0n))
 }
 
 export function shortText(have: bigint, need: bigint) {
