@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.118.1] - 2026-12-21
+
+### Changed
+
+- Choose USDC, TAO or Gamma in `cia wallet topup` without logging out. Scan the Gamma QR to review both destinations in Polkadot.js.
+
 ## [0.118.0] - 2026-12-21
 
 ### Added

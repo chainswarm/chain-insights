@@ -1,6 +1,6 @@
 {
   "name": "chain-insights",
-  "version": "0.118.0",
+  "version": "0.118.1",
   "description": "AML investigation CLI and MCP proxy for blockchain risk screening and Chain Insights Graph access",
   "homepage": "https://chain-insights.ai",
   "repository": {
@@ -90,6 +90,7 @@
     "jose": "^6.3.1",
     "open": "^11.0.0",
     "proper-lockfile": "^4.1.2",
+    "qrcode-generator": "2.0.4",
     "viem": "^2.57.3",
     "zod": "^4.4.3"
   },
