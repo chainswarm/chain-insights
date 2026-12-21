@@ -27,10 +27,38 @@ function scan(text: string) {
     }
   return jsQR(pixels, side, side)?.data
 }
+const address = '5' + 'x'.repeat(47)
+const tao = { asset: 'TAO', address, amount: '0.0071', feeLimit: '0.003', source: '5' + 'y'.repeat(47) } as const
+
+it('uses the Base receive card and terminal labels for TAO without a checkout report', () => {
+  const view = receiveView(tao)
+  expect(scan(view.text)).toBe(address)
+  expect(view.text).toContain('Chain Insights  ·  TAO on Bittensor')
+  expect(view.text).toContain('Wallet:     ' + address)
+  expect(view.text).toContain('Network:    Bittensor (Finney)')
+  expect(view.text).toContain('Token:      TAO')
+  for (const part of [view.text, view.html]) {
+    expect(part).toContain('0.0071 TAO')
+    expect(part).toContain('0.003 TAO')
+    expect(part).toContain('cia credits buy --usd 1 --pay-with tao')
+    expect(part).not.toMatch(/Quote at block|Total reserved|From your phone|Mint fee|Fee reserve|Phone estimate|<pre>/i)
+  }
+  expect(view.text.split('0.0071 TAO')).toHaveLength(2)
+  expect(view.text).not.toContain(tao.source)
+  expect(view.html).toContain(tao.source)
+  expect(view.html).toContain('Click to copy address')
+  expect(view.html).toContain('Fund your wallet with TAO on Bittensor')
+  expect(view.html).not.toContain('fetchBal')
+  expect(view.html).not.toContain('USDC')
+  for (const name of ['card', 'logo', 'qr', 'address-wrap', 'address', 'badge']) {
+    expect(view.html).toContain('class="' + name + '"')
+  }
+})
+
 it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   const call = '0x' + 'ab'.repeat(78)
   const address = '5' + 'x'.repeat(47)
-  const gamma = receiveView({ asset: 'Gamma', call, details: '<check>' })
+  const gamma = receiveView({ asset: 'Gamma', call, address, hotkey: '5' + 'z'.repeat(47), feeLimit: '0.003', command: '<check>' })
   const url =
     'https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Fentrypoint-finney.opentensor.ai#/extrinsics/decode/' +
     call
@@ -38,8 +66,14 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   expect(gamma.html).toContain(url)
   expect(gamma.html).toContain('&lt;check&gt;')
   expect(gamma.html).toContain('<svg')
-  expect(scan(receiveView({ asset: 'TAO', address, details: '' }).text)).toBe(address)
-  expect(() => receiveView({ asset: 'Gamma', call: '0x', details: '' })).toThrow()
+  expect(gamma.html).toContain('class="card"')
+  expect(gamma.html).toContain('Review in Polkadot.js')
+  expect(gamma.html).not.toContain('Click to copy address')
+  expect(gamma.text).toContain('1 Gamma')
+  expect(gamma.text).toContain('Hotkey:')
+  expect(gamma.text).toContain('cia credits buy --gamma 1')
+  expect(scan(receiveView(tao).text)).toBe(address)
+  expect(() => receiveView({ asset: 'Gamma', call: '0x', address, hotkey: address, feeLimit: '0.003', command: '' })).toThrow()
 })
 
 it('requires a terminal before preparing TAO funding', async () => {
@@ -58,10 +92,10 @@ it('prints the QR and instructions without opening a page with --no-open', async
   const output = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
     const address = '5' + 'x'.repeat(47)
-    await showReceive({ asset: 'TAO', address, details: 'Check the fee' }, false)
+    await showReceive(tao, false)
     expect(output).toHaveBeenCalledTimes(1)
     expect(scan(output.mock.calls[0][0])).toBe(address)
-    expect(output.mock.calls[0][0]).toContain('Check the fee')
+    expect(output.mock.calls[0][0]).toContain('0.003 TAO')
   } finally {
     output.mockRestore()
   }

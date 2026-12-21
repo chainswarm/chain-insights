@@ -1168,12 +1168,11 @@ program
             console.log(JSON.stringify(info, null, 2))
           } else {
             const { qrTerminalText } = await import('./wallet/mcp-proxy/qr.js')
-            console.log('Chain Insights  ·  USDC on Base\n')
-            console.log(qrTerminalText(account.address, { invert: true }))
-            console.log(`Top-up URL: ${url}`)
-            console.log(`Wallet:     ${account.address}`)
-            console.log('Network:    Base')
-            console.log('Token:      USDC')
+            const { topupText } = await import('./wallet/topup-text.js')
+            console.log(topupText({
+              token: 'USDC', network: 'Base', address: account.address, url,
+              qr: qrTerminalText(account.address, { invert: true }),
+            }))
             console.log('Press Ctrl+C to stop the top-up server.')
           }
 

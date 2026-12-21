@@ -182,6 +182,8 @@ payments separately from traced connections.
    With 1 deposited Gamma, only the user runs `cia credits buy --gamma 1`.
    If uncertain, check `cia credits status`. Never repeat a payment.
    With TAO and an empty deposit, the user runs `cia wallet topup --asset tao` in a private terminal.
+   The command reserves the transfer before displaying the QR. Never repeat it.
+   Check the sending wallet, exact amount and maximum transfer fee.
    There is one receiving address for TAO. Never ask for a separate
    address to authorize payments. CIA handles signing. The local wallet
    verifies access automatically. Never ask the user to pair or sign in.

@@ -15,7 +15,7 @@ import {
 } from './files.js'
 import { askRecovery, confirmBackup, isTerminal, requireTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
-import { decimal, parseOrder, PILOT_CAP, TRIAL_PAYMENT, type Evidence } from './purchase.js'
+import { decimal, parseOrder, TRIAL_PAYMENT, type Evidence } from './purchase.js'
 import type { WalletAddresses, WalletEnvelope } from './vault.js'
 
 import { observe } from './events.js'
@@ -105,32 +105,9 @@ export async function topup(json = false, checkReadiness?: CheckReadiness, openB
     {
       asset: 'TAO',
       address: wallet.owner,
-      details: [
-        '',
-        'One transfer for $1.00 of prepaid query credit',
-        'Network:          Bittensor (Finney)',
-        'From your phone:  ' + policy.source,
-        'To your wallet:   ' + wallet.owner,
-        'Send exactly:     ' + decimal(amount) + ' TAO',
-        'Conversion:       ' +
-          decimal(quote.input) +
-          ' TAO for about ' +
-          decimal(quote.output) +
-          ' Gamma',
-        'Mint fee:         ' + decimal(quote.fee) + ' TAO estimated',
-        'Fee reserve:      ' + decimal(policy.mintFee) + ' TAO included in the transfer',
-        'Phone estimate:   ' + decimal(phoneFee) + ' TAO for a standard transfer',
-        'Phone fee limit:  ' + decimal(policy.transferFee) + ' TAO extra',
-        'Total reserved:   ' +
-          decimal(amount + policy.prior + policy.transferFee) +
-          ' of ' +
-          decimal(PILOT_CAP) +
-          ' TAO',
-        'Quote at block:   ' + block,
-        '',
-        'Stop if the fee exceeds the limit. Send once. A transfer alone buys no credit.',
-        'After confirmation, run cia credits buy --usd 1 --pay-with tao.',
-      ].join('\n'),
+      amount: decimal(amount),
+      feeLimit: decimal(policy.transferFee),
+      source: policy.source,
     },
     openBrowser
   )
@@ -269,10 +246,14 @@ export async function gammaTopup(json = false, openBrowser = true) {
   }
   requireTerminal()
   const { prepareGammaFunding } = await import('./checkout.js')
-  const { instructions, call } = await prepareGammaFunding({
+  const { command, call, transferFee } = await prepareGammaFunding({
     endpoint,
     data,
     passphrase: await unlockLocal(data),
   })
-  await showReceive({ asset: 'Gamma', call, details: instructions }, openBrowser)
+  const { owner, payer } = addresses(data)
+  await showReceive({
+    asset: 'Gamma', address: owner, hotkey: payer,
+    command, call, feeLimit: decimal(transferFee),
+  }, openBrowser)
 }
