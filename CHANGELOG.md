@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.118.3] - 2026-12-21
+
+### Fixed
+
+- On Linux, local Gamma wallets use the kernel keyring for temporary sessions. Top-ups work without unlocking a desktop password manager.
+
 ## [0.118.2] - 2026-12-21
 
 ### Fixed

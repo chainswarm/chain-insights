@@ -199,6 +199,7 @@ export class GammaCredential {
   readonly origin: GammaOrigin
   readonly attempt: string
   readonly expiresAt: number
+  readonly method: GammaSession['method']
 
   constructor(
     session: Pick<GammaSession, 'origin' | 'attempt' | 'expires_at' | 'method'>,
@@ -213,6 +214,7 @@ export class GammaCredential {
           /^gw1\.[a-f0-9]{64}$/.test(token)
         : compactToken.safeParse(token).success
     if (!valid) throw new GammaError('Prepaid access is unavailable. Check cia credits status.')
+    this.method = session.method
     this.origin = session.origin
     this.attempt = session.attempt
     this.expiresAt = session.expires_at
