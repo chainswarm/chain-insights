@@ -18,7 +18,6 @@ import { history, historyEnd } from './finality.js'
 import {
   conversionQuote,
   estimateTransfer,
-  gammaTransferPreview,
   fee,
   signCall,
   snapshot,
@@ -31,7 +30,6 @@ import {
   decide,
   decideFunding,
   formatReview,
-  gammaInstructions,
   KEEP_ALIVE,
   PILOT_CAP,
   permitsTransfer,
@@ -407,14 +405,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       deposit: first.state.deposit,
     })
   }
-  async function gammaFunding() {
-    const { policy, snap } = await view()
-    if ((await fee(api, snap, wallet, serviceCall)) !== 0n) throw new GammaError(closed)
-    const preview = await gammaTransferPreview(api, snap, wallet, policy.source)
-    const command = gammaInstructions(wallet, policy, snap.state, preview.fee)
-    return { command, call: preview.call, deposit: snap.state.deposit }
-  }
-  return { gammaFunding, buy }
+  return { buy }
 }
 
 async function run<T>(
@@ -435,8 +426,4 @@ async function run<T>(
 
 export function buyCredit(customer: Customer, request: RequestAmount) {
   return run(customer, (order) => order.buy(request))
-}
-
-export function prepareGammaFunding(customer: Customer) {
-  return run(customer, (order) => order.gammaFunding())
 }

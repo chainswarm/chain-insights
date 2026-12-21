@@ -336,25 +336,3 @@ export function formatReview(review: Review, until?: number) {
     spend ? FINAL_SPEND_WARNING : 'Your Gamma stays in your deposit. This adds no query credit.',
   ].join('\n')
 }
-
-export function gammaInstructions(
-  wallet: WalletAddresses,
-  policy: Policy,
-  state: { deposit: bigint; unallocated: bigint; payerNonce: number },
-  estimate: bigint
-) {
-  if (policy.spend || policy.fund || state.payerNonce)
-    throw new GammaError('An order already exists. Run cia credits status. Do not send funds.')
-  if (state.deposit >= TRIAL_PAYMENT)
-    throw new GammaError('Already deposited. Run cia credits buy --gamma 1. Do not send more.')
-  if (state.deposit || state.unallocated)
-    throw new GammaError(
-      'Partial deposit or unallocated Gamma. Check cia wallet balance. Do not transfer again.'
-    )
-  if (estimate < 0n || estimate > policy.transferFee || estimate + policy.prior > PILOT_CAP)
-    throw new GammaError('Cannot confirm a transfer within the fee limit. Do not transfer.')
-  return (
-    'btcli gamma transfer --netuid 134 --dest-coldkey ' + wallet.owner +
-    ' --destination-hotkey ' + wallet.payer + ' --amount-gamma 1 --network finney'
-  )
-}

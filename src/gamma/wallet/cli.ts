@@ -1,7 +1,5 @@
 import { loadConfig } from '../../config/index.js'
 import type { CheckReadiness } from './checkout.js'
-import { gammaTopupInfo, topupInfo } from '../../wallet/balance.js'
-import { showReceive } from '../../wallet/receive.js'
 import { GammaError } from '../identity.js'
 import { addresses, checkEndpoint, connect, readAccount } from './account.js'
 import {
@@ -72,22 +70,6 @@ export async function restore(from: string) {
     )
     console.log('\nKeep the original backup. Run cia credits status to check existing credit.')
   })
-}
-
-export async function topup(json = false, openBrowser = true) {
-  const address = (await requireWallet()).owner.address
-  if (json) {
-    console.log(JSON.stringify(topupInfo(address), null, 2))
-    return
-  }
-  // The receiving address and QR work even when Finney is unreachable.
-  const balance = openBrowser
-    ? await import('./finney.js')
-        .then(({ readTaoBalance }) => readTaoBalance(address))
-        .then(decimal)
-        .catch(() => null)
-    : null
-  await showReceive({ asset: 'TAO', address, balance }, openBrowser)
 }
 
 export async function purchase(
@@ -228,33 +210,4 @@ export async function creditStatus(json = false) {
         info.message,
       ].join('\n')
     )
-}
-
-export async function gammaTopup(json = false, openBrowser = true) {
-  const endpoint = (await loadConfig()).graphMcpEndpoint
-  checkEndpoint(endpoint)
-  const data = await requireWallet()
-  if (json) {
-    console.log(JSON.stringify(gammaTopupInfo(addresses(data)), null, 2))
-    return
-  }
-  requireTerminal()
-  const { prepareGammaFunding } = await import('./checkout.js')
-  const { command, call, deposit } = await prepareGammaFunding({
-    endpoint,
-    data,
-    passphrase: await unlockLocal(data),
-  })
-  const { owner, payer } = addresses(data)
-  await showReceive(
-    {
-      asset: 'Gamma',
-      address: owner,
-      hotkey: payer,
-      command,
-      call,
-      balance: decimal(deposit),
-    },
-    openBrowser
-  )
 }

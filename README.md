@@ -374,12 +374,10 @@ flowchart LR
 
 **With Gamma**
 
-1. Run `cia wallet topup --asset gamma`. Scan the QR code or expand **Transfer with btcli** on the page.
-   The QR opens an unsigned transfer in Polkadot.js with both destinations.
-   If CIA cannot verify the service or fee, stop.
-2. In your external wallet, check the fee and both destinations before
-   signing once. Omitting the destination hotkey leaves Gamma unallocated.
-   Moving it into a deposit can cost TAO.
+1. Run `cia wallet topup --asset gamma`. It shows your Bittensor address,
+   its QR code and your Gamma balance: loose Gamma plus your deposit.
+2. Send Gamma from your external wallet to that address. When you buy
+   credit, CIA moves it into your deposit. That step costs a little TAO.
 3. Run `cia wallet balance`. Wait for at least 1 Gamma under **Deposit**.
    A transfer alone buys no credit. Never repeat an unconfirmed transfer.
 4. Run `cia credits buy --gamma 1`. Review the payment and type `yes`.
@@ -390,9 +388,9 @@ flowchart LR
 1. Run `cia credits buy --usd 1 --pay-with tao`. If your wallet is empty,
    this shows the exact transfer and fee limit for the pilot.
 2. Run `cia wallet topup --asset tao` to see your address, QR and public
-   balance. Reopen this page as often as you like. Send the exact amount
-   once from the wallet shown in step 1. If you already sent it, check
-   `cia credits status`.
+   balance. The page stays open and refreshes until you press Ctrl+C.
+   Send the exact amount once from the wallet shown in step 1. If you
+   already sent it, check `cia credits status`.
 3. After the deposit arrives, run `cia credits buy --usd 1 --pay-with tao`
    again. Review the conversion, fee, minimum Gamma and $1.00 credit.
    Type `yes` to approve. Stop if you already have a partial Gamma deposit.
@@ -469,11 +467,20 @@ keyring. Top-ups do not require a desktop password manager. Older encrypted
 wallets and browser accounts still use their original storage.
 
 `cia wallet topup` prints the command help. Specify `--asset usdc` for Base,
-`--asset tao` for Bittensor or `--asset gamma` for subnet 134.
-You can receive funds without logging out. The browser opens on localhost.
-For TAO and Gamma, CIA closes the port after serving the page. Rerun the
-command to reopen it. Use `--no-open` for the terminal QR.
-`cia subscription topup` still shows your Robinhood Chain wallet for $CIA.
+`--asset tao` for Bittensor or `--asset gamma` for subnet 134 Gamma.
+TAO and Gamma use the same Bittensor address. `cia subscription topup`
+shows your Robinhood Chain wallet for $CIA. Every top-up looks the same:
+
+- The terminal prints the QR code, the top-up URL, the wallet, the network
+  and the token.
+- The page on localhost shows the same address with a copy button and a
+  live balance. It stays open until you press Ctrl+C.
+- `--no-open` starts the page without opening a browser.
+- `--json` prints the address facts and exits. No page starts.
+
+A top-up never needs a login and never changes how you pay. A wallet
+without a Bittensor key gets: "This wallet has no Bittensor address.
+Run `cia wallet create` to add one."
 
 <a id="subscription-in-cia"></a>
 

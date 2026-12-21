@@ -173,16 +173,16 @@ payments separately from traced connections.
    words, private keys, passwords or files. Never create or restore a wallet.
    Never open the wallet file or ask for terminal output containing keys.
    `cia wallet topup` prints help. Specify `--asset usdc`, `--asset tao` or `--asset gamma`.
-   The Gamma QR opens the unsigned transfer in Polkadot.js.
+   TAO and Gamma share one Bittensor address. Every top-up page stays open
+   on localhost until Ctrl+C. `--json` prints the address and exits.
    On Linux a local wallet uses the kernel keyring for its temporary session.
    Never ask the user to unlock a desktop password manager for this top-up.
-   With Gamma, the user runs `cia wallet topup --asset gamma` and signs
-   once in their external wallet. Check both the coldkey and destination
-   hotkey. Unallocated Gamma cannot pay for queries. A transfer buys no credit.
+   With Gamma, the user runs `cia wallet topup --asset gamma` and sends
+   Gamma to the address shown. A transfer buys no credit.
    With 1 deposited Gamma, only the user runs `cia credits buy --gamma 1`.
    If uncertain, check `cia credits status`. Never repeat a payment.
-   `cia wallet topup --asset tao` is read-only. The localhost page loads once.
-   Rerun the command to reopen the QR and refresh the balance.
+   `cia wallet topup --asset tao` is read-only. Its page refreshes the
+   balance until Ctrl+C.
    For a TAO purchase with an empty wallet, only the user runs
    `cia credits buy --usd 1 --pay-with tao` to check the sending wallet, amount
    and fee limit. After funding once, the same purchase command shows the final review.

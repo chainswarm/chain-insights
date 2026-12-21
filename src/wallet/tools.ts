@@ -283,7 +283,7 @@ function readinessNextSteps(
 ): string[] {
   const nextSteps: string[] = []
   if (readiness.hasUsdc === false) {
-    nextSteps.push('Run `cia wallet topup` and send USDC on Base to this wallet.')
+    nextSteps.push('Run `cia wallet topup --asset usdc` and send USDC on Base to this wallet.')
   }
   if (readiness.hasUsdc === null) {
     nextSteps.push(

@@ -4,11 +4,27 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.120.3] - 2026-12-21
+## [0.121.0] - 2026-12-21
+
+### Changed
+
+- One top-up for USDC, $CIA, TAO and Gamma. `cia wallet topup --asset usdc|tao|gamma` and `cia subscription topup` print the same terminal text and open the same page on one localhost port. The page shows the address with a copy button and a live balance, and stays open until Ctrl+C.
+- TAO and Gamma share the Bittensor address. The Gamma page shows loose Gamma plus your deposit. The TAO and Gamma balances refresh every 12 seconds over one Bittensor connection.
+- `--json` on every top-up prints `wallet_address`, `network`, `token`, `asset` and, where they exist, `chain_id`, `token_contract` and `gas_token`, then exits. It starts no server and opens no browser. `topup_url` is no longer printed. TAO now reports `network` as `Bittensor`.
+- `--no-open` starts the page without opening a browser. `--no-open` without `--asset` is an error; `--json` alone still means USDC.
+- A top-up needs no login and checks no purchase, payment history or selected payment method, also in the chat top-up tools. `cia subscription topup` works while prepaid credit is selected.
+- A wallet without a Bittensor key gets a clear error for TAO and Gamma: "This wallet has no Bittensor address. Run `cia wallet create` to add one."
+
+### Removed
+
+- The Gamma top-up page with the Polkadot.js transfer QR, the hotkey and the btcli command. Send Gamma to the Bittensor address instead.
+- The second localhost port and its `Topup server running at` line on stderr.
 
 ### Fixed
 
-- TAO and Gamma top-ups open on localhost like Base. CIA serves the QR page once, closes the port and leaves no HTML file in the wallet folder.
+- A browser that fails to open no longer stops the top-up. CIA prints `Open the top-up URL above.` and keeps the page running.
+- A failed balance read shows `Unavailable`, never a zero.
+- Hints that pointed to bare `cia wallet topup` now name `cia wallet topup --asset usdc`.
 
 ## [0.120.2] - 2026-12-21
 

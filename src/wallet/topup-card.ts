@@ -1,5 +1,5 @@
-// USDC, $CIA and Bittensor share the same wallet card. The caller supplies
-// the QR image and the balance or transfer information below the badge.
+// Every top-up rail shares this wallet card. The caller supplies the QR image
+// and the balance line below the badge.
 export function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -16,11 +16,10 @@ export function walletCard(options: {
   badge: string
   qrSvg: string
   address: string
-  copyOnClick?: boolean
-  hint?: string
-  styles?: string
+  /** A 48-character Bittensor address: smaller text and padding, one line at 400px. */
+  narrowAddress?: boolean
 }) {
-  const { logo, background, subtitle, badge, qrSvg, address, hint, styles } = options
+  const { logo, background, subtitle, badge, qrSvg, address, narrowAddress } = options
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -68,6 +67,7 @@ export function walletCard(options: {
     -webkit-user-select: all; user-select: all;
     outline: none;
   }
+  .address.narrow { padding: 10px 6px; font-size: 10px; }
   .address:focus { border-color: #ae9d71; }
   .address-hint {
     font-size: 10px; color: rgba(255,255,255,0.3);
@@ -102,7 +102,7 @@ export function walletCard(options: {
     color: rgba(255, 255, 255, 0.3);
     line-height: 1.5;
   }
-${styles ?? ''}</style>
+</style>
 </head>
 <body>
 <div class="card">
@@ -110,8 +110,8 @@ ${styles ?? ''}</style>
   <p class="subtitle">${subtitle}</p>
   <div class="qr">${qrSvg}</div>
   <div class="address-wrap">
-    <div class="address" id="addr"${options.copyOnClick ? ' onclick="selectAndCopy()"' : ''}>${escapeHtml(address)}</div>
-    <div class="address-hint" id="addrHint">${hint ?? 'Click to copy address'}</div>
+    <div class="address${narrowAddress ? ' narrow' : ''}" id="addr">${escapeHtml(address)}</div>
+    <div class="address-hint" id="addrHint">Click to copy address</div>
   </div>
   <div class="badge"><span class="dot"></span>${badge}</div>
 `

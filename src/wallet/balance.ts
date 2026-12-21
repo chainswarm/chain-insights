@@ -11,11 +11,6 @@ type Native = Readonly<{
 }>
 type Report = ReturnType<typeof balanceReport>
 
-// Only this address can receive the customer's TAO. The signer is internal.
-export function topupInfo(receivingAddress: string) {
-  return { network: 'finney', asset: 'tao', wallet_address: receivingAddress }
-}
-
 // Undefined means the customer has no such account or did not select it.
 // Null means the read failed. Neither ever means a zero balance.
 export function walletSummary(
@@ -90,17 +85,4 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
     lines.push('', 'Prepaid query credit  ·  Unavailable')
   }
   return lines.join('\n')
-}
-
-export function gammaTopupInfo(wallet: { owner: string; payer: string }) {
-  return {
-    network: 'finney',
-    netuid: 134,
-    asset: 'gamma',
-    verified: false,
-    warning:
-      'Do not send funds. Run cia wallet topup --asset gamma interactively to verify the deposit and fee.',
-    destination_coldkey: wallet.owner,
-    destination_hotkey: wallet.payer,
-  }
 }

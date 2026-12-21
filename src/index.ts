@@ -25,5 +25,5 @@ export {
   getWalletBalanceResult,
   getWalletBalanceText,
 } from './wallet/tools.js'
-export { generateArtifactHtml, getTopupUrl, startTopupServer } from './wallet/topup-server.js'
+export { generateArtifactHtml, getTopupUrl, startTopupServer } from './wallet/mcp-proxy/topup-server.js'
 export { createMcpFetchClient } from './mcp/client.js'

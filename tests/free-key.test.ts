@@ -128,7 +128,7 @@ describe('the free-tier key', () => {
     await expect(assertNotThisFreeTierKey(account.address)).rejects.toThrow(
       FREE_KEY_NOT_A_WALLET_TEXT
     )
-    const { startTopupServer } = await import('../src/wallet/topup-server.js')
+    const { startTopupServer } = await import('../src/wallet/mcp-proxy/topup-server.js')
     await expect(startTopupServer(account.address, 'robinhood-cia')).rejects.toThrow(
       FREE_KEY_NOT_A_WALLET_TEXT
     )
