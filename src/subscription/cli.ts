@@ -106,13 +106,11 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
         .description(
           'Show the wallet address and QR code to fund with $CIA and ETH on Robinhood Chain'
         )
-        .option('--no-open', 'Print the top-up page URL without opening a browser')
-        .option('--json', 'Print machine-readable top-up facts')
+        .option('--no-open', 'Start the top-up page without opening a browser')
+        .option('--json', 'Print the wallet address as JSON and exit')
         .action(async (opts: { open?: boolean; json?: boolean }) => {
           try {
-            await requireOrdinaryWallet()
-            const { runSubscriptionTopup } = await import('./topup.js')
-            await runSubscriptionTopup(opts)
+            await (await import('../wallet/topup.js')).runTopup('cia', opts)
           } catch (err) {
             fail(err)
           }

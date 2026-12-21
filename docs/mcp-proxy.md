@@ -1641,7 +1641,7 @@ cia config set graphMcpEndpoint https://mcp.chain-insights.ai/
 cia debug off
 cia wallet create
 # Copy both keys privately, then type BACKED UP. The local wallet is unencrypted.
-cia wallet topup
+cia wallet topup --asset usdc
 cia wallet approval
 ```
 

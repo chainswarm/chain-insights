@@ -167,18 +167,24 @@ payments separately from traced connections.
    Prepaid credit is bought with TAO or Gamma on Bittensor subnet 134, from
    the Bittensor address of the CIA wallet.
    Only the user can approve a purchase: they run `cia credits buy --usd N`
-   (1 to 100) in a terminal and type `yes` to the one review. No tool can buy or pay, and none ever will.
+   (1 to 100) in a terminal and type `yes` to the one review. No tool can
+   buy or pay, and none ever will.
    Only the user can run `cia wallet create`, `cia wallet restore` or
    `cia wallet backup`. New wallets store two private keys unencrypted. Keep
    only what you are willing to spend. Enter keeps the current wallet.
    Never request recovery words, private keys, passwords or files. Never
    open the wallet file or ask for terminal output containing keys.
-   TAO and Gamma arrive at the same address: `cia wallet topup --asset tao`.
-   `cia wallet topup` alone prints help.
+   TAO and Gamma arrive at the same Bittensor address:
+   `cia wallet topup --asset tao` or `--asset gamma`. `cia wallet topup` alone
+   prints help. Every top-up page stays open on localhost until Ctrl+C;
+   `--json` prints the address and exits. Never ask the user to unlock a
+   desktop password manager for a top-up.
    Queries use the free allowance and subscription first, then prepaid
    credit. CIA verifies access automatically and renews the sign-in by
-   itself; never ask the user to pair or sign in. When a query says the credit is used up or closed, tell the user the
-   exact text: they may buy more or run `cia logout` to pay with USDC.
+   itself; never ask the user to pair or sign in. When a query says the
+   credit is used up or closed, tell the user the exact text: they may buy
+   more or run `cia logout` to pay with USDC. After a restore or a logout,
+   `cia credits use` uses the wallet's credit again.
    Never retry a payment. Never switch a failed prepaid query to USDC.
    `cia credits status` shows the credit and any payment that is not final;
    `cia wallet balance` shows it beside the wallet funds. The credit cannot be

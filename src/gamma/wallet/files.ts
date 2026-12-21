@@ -288,13 +288,14 @@ export async function readWallet() {
   }
 }
 
+/** The one text for a wallet without a Bittensor key, in every command. */
+export const NO_BITTENSOR_ADDRESS =
+  'This wallet has no Bittensor address. Add one with `cia wallet create`. Your Base key stays.'
+
 export async function requireWallet() {
   const wallet = await readWallet()
   if (!wallet) {
-    if (await paymentFile())
-      throw new GammaError(
-        'This wallet has no Bittensor address. Add one with `cia wallet create`. Your Base key stays.'
-      )
+    if (await paymentFile()) throw new GammaError(NO_BITTENSOR_ADDRESS)
     throw new GammaError('Wallet not configured. Run `cia wallet create` or `cia wallet restore`.')
   }
   return wallet

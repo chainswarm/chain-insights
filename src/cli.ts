@@ -1154,48 +1154,22 @@ program
   .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
-      .description('Add USDC on Base, or TAO or Gamma on Bittensor')
+      .description('Show your wallet address to add USDC on Base, or TAO or Gamma on Bittensor')
       .addOption(
-        new Option('--asset <asset>', 'Choose the asset to transfer').choices(['usdc', 'tao', 'gamma'])
+        new Option('--asset <asset>', 'Choose the asset to receive').choices(['usdc', 'tao', 'gamma'])
       )
-      .option('--no-open', 'Show the QR code without opening a browser')
-      .option('--json', 'Print machine-readable top-up metadata')
-      .action(async (opts: { open?: boolean; json?: boolean; asset?: string }, command: Command) => {
-        if (!opts.asset && !opts.json) {
+      .option('--no-open', 'Start the top-up page without opening a browser')
+      .option('--json', 'Print the wallet address as JSON and exit')
+      .action(async (opts: { open?: boolean; json?: boolean; asset?: 'usdc' | 'tao' | 'gamma' }, command: Command) => {
+        // Bare prints help. `--json` alone means USDC, as since npm 0.115.2.
+        const asset = opts.asset ?? (opts.json && opts.open !== false ? 'usdc' : undefined)
+        if (!asset && !opts.json && opts.open !== false) {
           command.outputHelp()
           return
         }
         try {
-          const asset = opts.asset
-          if (asset === 'gamma')
-            return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json, opts.open)
-          if (asset === 'tao')
-            return (await import('./gamma/wallet/cli.js')).topup(opts.json, opts.open)
-          // Showing the Base receive address does not select a payment method.
-          const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
-            await import('./wallet/tools.js')
-          const { startTopupServer } = await import('./wallet/topup-server.js')
-          const account = await getWalletAccount()
-          assertWalletKeyNotPublic(account)
-          const url = await startTopupServer(account)
-          const info = buildTopupInfo(account.address, url)
-
-          if (opts.json) {
-            console.log(JSON.stringify(info, null, 2))
-          } else {
-            const { qrTerminalText } = await import('./wallet/mcp-proxy/qr.js')
-            const { topupText } = await import('./wallet/topup-text.js')
-            console.log(topupText({
-              token: 'USDC', network: 'Base', address: account.address, url,
-              qr: qrTerminalText(account.address, { invert: true }),
-            }))
-            console.log('Press Ctrl+C to stop the top-up server.')
-          }
-
-          if (opts.open !== false) {
-            const open = (await import('open')).default
-            await open(url)
-          }
+          if (!asset) throw new Error('Choose an asset: cia wallet topup --asset usdc|tao|gamma.')
+          await (await import('./wallet/topup.js')).runTopup(asset, opts)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)

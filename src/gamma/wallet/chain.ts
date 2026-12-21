@@ -147,14 +147,6 @@ function runtimeMatches(api: ApiPromise, wallet: WalletAddresses) {
   )
 }
 
-/** TAO on the owner key, read at the finalized head. For a top-up page: no subnet checks. */
-export function readTao(owner: string) {
-  return withFinney(async (api) => {
-    const head = await api.rpc.chain.getFinalizedHead()
-    return account.parse((await api.query.system.account.at(head, owner)).toJSON()).data.free
-  })
-}
-
 export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promise<Snapshot> {
   const hash = await api.rpc.chain.getFinalizedHead()
   const [at, header] = await Promise.all([api.at(hash), api.rpc.chain.getHeader(hash)])

@@ -133,7 +133,7 @@ function createHeaderFetch(authToken: string, baseFetch: FetchLike): FetchLike {
 
 export const PAYMENT_NEXT_STEPS =
   'Run `cia wallet approval` to check your USDC allowance on Base, ' +
-  'run `cia wallet topup` if it says the wallet needs USDC, ' +
+  'run `cia wallet topup --asset usdc` if it says the wallet needs USDC, ' +
   'or `cia access-key set <key>` if you have been given test access.'
 
 interface PaymentRequirementDetails {

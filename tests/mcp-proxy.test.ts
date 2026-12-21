@@ -94,11 +94,6 @@ vi.mock('../src/wallet/tools.js', () => ({
     ),
 }))
 
-vi.mock('../src/wallet/topup-server.js', () => ({
-  startTopupServer: vi.fn().mockResolvedValue('http://127.0.0.1:4500'),
-  generateArtifactHtml: vi.fn().mockReturnValue('<html>copied topup component</html>'),
-}))
-
 // The Robinhood Chain balance reads of account_subscription_topup: no node in a push test.
 vi.mock('../src/wallet/robinhood.js', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),

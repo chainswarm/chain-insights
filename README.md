@@ -373,8 +373,9 @@ flowchart LR
     B --> D["Gamma in your deposit"] --> P["Pay Chain Insights"] --> C["$5.00 of query credit"]
 ```
 
-1. Run `cia wallet topup --asset tao`. Send TAO or Gamma to the address shown.
-   TAO and Gamma use the same address.
+1. Run `cia wallet topup --asset tao` (or `--asset gamma`). Send TAO or Gamma
+   to the address shown. TAO and Gamma use the same address. The page shows
+   the balance and stays open until you press Ctrl+C.
 2. Run `cia credits buy --usd 5`. Any amount from $1.00 to $100.00 works.
    CIA uses Gamma you already hold first and buys the rest with TAO.
 3. Check the review: what you get, the most TAO you pay, the fees and the
@@ -398,7 +399,8 @@ Type yes to continue:
 A worse price fails on Bittensor and only the network fee is used. A failed
 prepaid query never becomes a USDC payment. When the credit is used up, buy
 more with `cia credits buy`, or run `cia logout` to pay per query with USDC.
-The credit stays with the wallet after `cia logout`.
+The credit stays with the wallet after `cia logout`; `cia credits use` brings
+it back, also on a second device after a restore.
 
 A sign-in lasts 15 minutes. CIA renews it by itself when a query needs it,
 in the terminal and in the MCP proxy. Renewal signs a sign-in, never a
@@ -415,6 +417,7 @@ not final, CIA sends no new one. Never repeat a payment by hand.
 | Command                                      | What it does                                                                                    |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `cia credits buy --usd AMOUNT`               | Buys $1.00 to $100.00 of query credit with Gamma and TAO, after one review.                     |
+| `cia credits use`                            | Uses this wallet's credit on this device again, after a restore or `cia logout`.                |
 | `cia credits status`                         | Shows your credit, TAO, Gamma and any payment that is not final yet. Add `--json` for JSON.     |
 | `cia wallet balance`                         | Shows Base, Bittensor and prepaid credit together. `--asset usdc` or `--asset tao` limits it.   |
 | `cia wallet address --asset tao`             | Prints your Bittensor address. TAO and Gamma both arrive here.                                  |
@@ -460,11 +463,20 @@ It never needs a desktop password manager. Older encrypted wallets still use
 their original storage.
 
 `cia wallet topup` prints the command help. Specify `--asset usdc` for Base,
-`--asset tao` for Bittensor or `--asset gamma` for subnet 134.
-You can receive funds without logging out. The browser opens on localhost.
-For TAO and Gamma, CIA closes the port after serving the page. Rerun the
-command to reopen it. Use `--no-open` for the terminal QR.
-`cia subscription topup` still shows your Robinhood Chain wallet for $CIA.
+`--asset tao` for Bittensor or `--asset gamma` for subnet 134 Gamma.
+TAO and Gamma use the same Bittensor address. `cia subscription topup`
+shows your Robinhood Chain wallet for $CIA. Every top-up looks the same:
+
+- The terminal prints the QR code, the top-up URL, the wallet, the network
+  and the token.
+- The page on localhost shows the same address with a copy button and a
+  live balance. It stays open until you press Ctrl+C.
+- `--no-open` starts the page without opening a browser.
+- `--json` prints the address facts and exits. No page starts.
+
+A top-up never needs a login and never changes how you pay. A wallet
+without a Bittensor key gets: "This wallet has no Bittensor address.
+Run `cia wallet create` to add one."
 
 <a id="subscription-in-cia"></a>
 

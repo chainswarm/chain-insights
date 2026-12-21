@@ -1,7 +1,5 @@
 import { loadConfig } from '../../config/index.js'
 import { screen } from '../../lib/screen.js'
-import { gammaTopupInfo, topupInfo } from '../../wallet/balance.js'
-import { showReceive } from '../../wallet/receive.js'
 import { GammaError, isWalletEndpoint } from '../identity.js'
 import { dollars, type Credit } from '../service.js'
 import { readCredit, TEXT, type CreditRead } from '../session.js'
@@ -59,32 +57,6 @@ export async function restore(from: string) {
       ['Wallet restored', screen.row('Bittensor', local.wallet.owner.address), 'Keep the original backup.', 'Next: cia credits status'].join('\n')
     )
   })
-}
-
-// The top-up rails are rebuilt separately. These keep the address display working meanwhile.
-export async function topup(json = false, openBrowser = true) {
-  const address = (await requireWallet()).owner.address
-  if (json) {
-    console.log(JSON.stringify(topupInfo(address), null, 2))
-    return
-  }
-  const balance = openBrowser
-    ? await import('./chain.js')
-        .then(({ readTao }) => readTao(address))
-        .then((rao) => tao(rao).replace(/ TAO$/, ''))
-        .catch(() => null)
-    : null
-  await showReceive({ asset: 'TAO', address, balance }, openBrowser)
-}
-
-export async function gammaTopup(json = false, openBrowser = true) {
-  const data = await requireWallet()
-  if (json) {
-    console.log(JSON.stringify(gammaTopupInfo({ owner: data.owner.address, payer: data.payer.address }), null, 2))
-    return
-  }
-  // TAO and Gamma live on the same Bittensor address: the owner key.
-  await topup(false, openBrowser)
 }
 
 export async function purchase(options: { usd: string }) {

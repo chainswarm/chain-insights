@@ -4,11 +4,43 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.120.3] - 2026-12-21
+## [0.121.0] - 2026-12-21
+
+### Added
+
+- Buy $1 to $100 of prepaid query credit with `cia credits buy --usd N`: Gamma you already hold first, then TAO, one review and one typed yes. The review shows what you get, the most TAO you pay, the fees and the sending address.
+- `cia credits use` uses the wallet's prepaid credit on this device again, after `cia logout` or on a second device after a restore.
+- `cia status` shows the payment method new queries use: test key, prepaid credit, USDC on Base or free queries only.
+
+### Changed
+
+- A record of each signed call is written before it is sent. `cia credits status` finds it on Bittensor, tells whether an earlier payment went through, and never pays twice.
+- The prepaid sign-in renews by itself in the terminal and in the MCP proxy. A test key set with `cia access-key set` wins over prepaid credit.
+- After a charged prepaid query CIA prints one line: `Prepaid credit used: $0.01`. The request ID is printed only when the result is not confirmed.
+- `cia wallet create` adds a missing Bittensor key and keeps the Base key and address. `cia wallet import --force` works without a terminal again and keeps a backup of the old file.
+- One balance layout for every wallet, one confirmation style (yes for money, BACKED UP for new keys, REPLACE beside the new addresses, [y/N] for the rest), no prompt time limit. Keys are named Base private key and Bittensor private key.
+- Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia logout`.
+- `cia wallet balance` never asks a question; only `cia wallet link` offers to replace another device.
+- The subscription help no longer offers TAO; `cia subscription resume` works by name only.
+
+- One top-up for USDC, $CIA, TAO and Gamma. `cia wallet topup --asset usdc|tao|gamma` and `cia subscription topup` print the same terminal text and open the same page on one localhost port. The page shows the address with a copy button and a live balance, and stays open until Ctrl+C.
+- TAO and Gamma share the Bittensor address. The Gamma page shows loose Gamma plus your deposit. The TAO and Gamma balances refresh every 12 seconds over one Bittensor connection.
+- `--json` on every top-up prints `wallet_address`, `network`, `token`, `asset` and, where they exist, `chain_id`, `token_contract` and `gas_token`, then exits. It starts no server and opens no browser. `topup_url` is no longer printed. TAO now reports `network` as `Bittensor`.
+- `--no-open` starts the page without opening a browser. `--no-open` without `--asset` is an error; `--json` alone still means USDC.
+- A top-up needs no login and checks no purchase, payment history or selected payment method, also in the chat top-up tools. `cia subscription topup` works while prepaid credit is selected.
+- A wallet without a Bittensor key gets one clear error everywhere: "This wallet has no Bittensor address. Add one with `cia wallet create`. Your Base key stays."
+
+### Removed
+
+- `cia gamma`, `cia login`, `--pay-with`, `--publisher`, the browser sign-in and the `formatWalletBackupWarning` export.
+- The Gamma top-up page with the Polkadot.js transfer QR, the hotkey and the btcli command. Send Gamma to the Bittensor address instead.
+- The second localhost port and its `Topup server running at` line on stderr.
 
 ### Fixed
 
-- TAO and Gamma top-ups open on localhost like Base. CIA serves the QR page once, closes the port and leaves no HTML file in the wallet folder.
+- A browser that fails to open no longer stops the top-up. CIA prints `Open the top-up URL above.` and keeps the page running.
+- A failed balance read shows `Unavailable`, never a zero.
+- Hints that pointed to bare `cia wallet topup` now name `cia wallet topup --asset usdc`.
 
 ## [0.120.2] - 2026-12-21
 

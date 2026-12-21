@@ -560,10 +560,10 @@ function fallbackGraphPrimitiveTools(): McpTool[] {
 /**
  * Local payment wallet address for the top-up views: null when no wallet file
  * exists, and an error when the file exists but cannot be read or its key is
- * public. Reads the address only; nothing is signed or sent.
+ * public. Reads the address only, whatever payment method is selected;
+ * nothing is signed or sent.
  */
 async function localTopupWalletAddress(): Promise<string | null> {
-  await requireOrdinaryWallet()
   const { isWalletConfigured } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const { getWalletAccount } = await import('../wallet/tools.js')
