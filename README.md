@@ -348,7 +348,8 @@ flowchart LR
 
 **With Gamma**
 
-1. Run `cia wallet topup --asset gamma`. Wait for the transfer command.
+1. Run `cia wallet topup --asset gamma`. Scan the QR code or use the printed transfer command.
+   The QR opens an unsigned transfer in Polkadot.js with both destinations.
    If CIA cannot verify the service or fee, stop.
 2. In your external wallet, check the fee and both destinations before
    signing once. Omitting the destination hotkey leaves Gamma unallocated.
@@ -435,7 +436,9 @@ Keep the original backup for older wallets. For an older word backup use
 `cia wallet restore --asset tao --from FILE`. Never reuse exposed keys.
 Signed-in Gamma sessions still use the system password manager.
 
-`cia wallet topup` still opens your usual top-up page. `cia subscription topup`
+`cia wallet topup` offers three choices. Choose USDC (Base), TAO (Bittensor) or Gamma (subnet 134).
+Use `--asset usdc`, `--asset tao` or `--asset gamma` to skip the menu.
+You can receive funds without logging out. Use `--no-open` for the terminal QR. `cia subscription topup`
 still shows your Robinhood Chain wallet for $CIA.
 
 <a id="subscription-in-cia"></a>

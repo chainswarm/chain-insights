@@ -1126,10 +1126,15 @@ program
       .option('--json', 'Print machine-readable top-up metadata')
       .action(async (opts: { open?: boolean; json?: boolean; asset?: string }) => {
         try {
-          if (opts.asset === 'gamma')
-            return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json)
-          if (opts.asset === 'tao') return (await import('./gamma/wallet/cli.js')).topup(opts.json)
-          await requireOrdinaryWallet()
+          const asset =
+            opts.asset ??
+            (opts.json ? 'usdc' : await (await import('./gamma/wallet/prompt.js')).chooseTopup())
+          if (asset === 'cancel') return
+          if (asset === 'gamma')
+            return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json, opts.open)
+          if (asset === 'tao')
+            return (await import('./gamma/wallet/cli.js')).topup(opts.json, undefined, opts.open)
+          // Showing the Base receive address does not select a payment method.
           const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
             await import('./wallet/tools.js')
           const { startTopupServer } = await import('./wallet/topup-server.js')
@@ -1141,6 +1146,9 @@ program
           if (opts.json) {
             console.log(JSON.stringify(info, null, 2))
           } else {
+            const { qrTerminalText } = await import('./wallet/mcp-proxy/qr.js')
+            console.log('Chain Insights  ·  USDC on Base\n')
+            console.log(qrTerminalText(account.address, { invert: true }))
             console.log(`Top-up URL: ${url}`)
             console.log(`Wallet:     ${account.address}`)
             console.log('Network:    Base')
