@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import jsQR from 'jsqr'
-import { topupChoice, topupMenu } from '../src/gamma/wallet/prompt.js'
-import { receiveView } from '../src/wallet/receive.js'
+import { chooseTopup, topupChoice, topupMenu } from '../src/gamma/wallet/prompt.js'
+import { receiveView, showReceive } from '../src/wallet/receive.js'
 
 it('offers all three assets without selecting a wallet or payment route', () => {
   expect(topupMenu).toMatch(/USDC.*Base[\s\S]*TAO.*Bittensor[\s\S]*Gamma.*134/)
@@ -39,4 +39,35 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   expect(gamma.html).toContain('<svg')
   expect(scan(receiveView({ asset: 'TAO', address, details: '' }).text)).toBe(address)
   expect(() => receiveView({ asset: 'Gamma', call: '0x', details: '' })).toThrow()
+})
+
+it('lists asset options without reading a wallet when input is piped', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY')
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: false })
+    expect(await chooseTopup()).toBe('cancel')
+    expect(output).toHaveBeenCalledWith(
+      topupMenu + '\nUse --asset usdc, --asset tao or --asset gamma.'
+    )
+    const { topup } = await import('../src/gamma/wallet/cli.js')
+    await expect(topup(false)).rejects.toThrow('interactive terminal')
+  } finally {
+    if (descriptor) Object.defineProperty(process.stdin, 'isTTY', descriptor)
+    else Reflect.deleteProperty(process.stdin, 'isTTY')
+    output.mockRestore()
+  }
+})
+
+it('prints the QR and instructions without opening a page with --no-open', async () => {
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    const address = '5' + 'x'.repeat(47)
+    await showReceive({ asset: 'TAO', address, details: 'Check the fee' }, false)
+    expect(output).toHaveBeenCalledTimes(1)
+    expect(scan(output.mock.calls[0][0])).toBe(address)
+    expect(output.mock.calls[0][0]).toContain('Check the fee')
+  } finally {
+    output.mockRestore()
+  }
 })
