@@ -159,6 +159,9 @@ describe('receipts in mining mode', () => {
       const collected: ServedCall[] = []
       const result = await runCollectingServed(collected, async () => {
         await new Promise((resolve) => setTimeout(resolve, 1))
+        noteServed('risk_view_pin', {}, answer)
+        noteServed('risk_view_read', { pin: { token: 'lease-value' } }, answer)
+        expect(collected).toEqual([])
         noteServed('graph_query', { ...vector.arguments, network }, network === 'robinhood' ? answer : { content: [], isError: true })
         return answer
       })

@@ -9,8 +9,9 @@ description: Use for the risk of one mined transaction (transaction-risk, know y
 Load `chain-insights-cypher` first. Its answer rules hold here, and these
 hold even when it cannot load:
 
-- Write every address in full, 42 characters, every time. Never shorten
-  one with `…` or `...`.
+- Write every address in full. Keep all 42 characters on EVM networks.
+  Preserve all 48 characters and the exact case of a native Bittensor address.
+  Never shorten one with `…` or `...`.
 - USD figures are tokens worth at day prices: "tokens worth about N USD".
   A null figure is unpriced, never 0.
 

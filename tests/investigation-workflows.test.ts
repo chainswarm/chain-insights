@@ -170,5 +170,22 @@ it('runs each workflow with the same versioned arguments and public reply as its
       { from: 'user' }
     )
     expect(reply).toEqual(direct.structuredContent)
+    const baseArgs = [name, '--network', network, tx ? '--tx-hash' : '--address', id]
+    for (const version of [undefined, '2', '3', '0', '-1', '3.0', '2,3', 'future']) {
+      const probe = new Command()
+      const seen: unknown[] = []
+      registerRiskWorkflows(probe, async request => { seen.push(request.args) })
+      const parsed = probe.parseAsync([
+        ...baseArgs, ...(tx ? ['--me', address] : []),
+        ...(version === undefined ? [] : ['--result-version', version]),
+      ], { from: 'user' })
+      if (version === undefined || version === '2' || version === '3') {
+        await parsed
+        expect(seen).toEqual([{ ...args, result_version: Number(version ?? 2), ...(tx ? { me: address } : {}) }])
+      } else {
+        await expect(parsed).rejects.toThrow('Choose result version 2 or 3.')
+        expect(seen).toHaveLength(0)
+      }
+    }
   }
 })

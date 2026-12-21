@@ -4,6 +4,13 @@
 // whether it meets the expect block of its golden case. No read, no network: the unit test
 // tests/risk-golden-compare.test.ts holds it.
 
+import { parseNetworkAddress } from '../src/mcp/network-address.ts'
+
+function canonical(network, value) {
+  const identity = parseNetworkAddress(network, value)
+  return identity.ok && identity.address === value
+}
+
 /**
  * The kinds of a golden set: address asks aml_address_risk, pool and token
  * aml_evm_token_risk, volume trade_evm_volume_origin, transaction aml_transaction_risk.
@@ -77,6 +84,9 @@ function riskValues(kind, answer) {
       risk: { ...detail.risk, word: body.word?.value, set_by: body.word?.set_by },
     })
     return { ...values, result_version: 2 }
+  }
+  if (kind === 'transaction' && found === false) {
+    return { ...valuesOf(kind, { ...body, found }), result_version: 3, party_words: [] }
   }
   const { risk, parties, counterparties, exposure } = body
   const values = valuesOf(kind, {
@@ -289,6 +299,7 @@ export function rowsLine(kind, values) {
 export function dataProblem(data, kind) {
   if (!GOLDEN_KINDS.includes(kind)) return `kind must be one of ${GOLDEN_KINDS.join(', ')}`
   if (typeof data?.network !== 'string' || data.network === '') return 'the data file names no network'
+  const addressFormat = data.network === 'bittensor' ? 'a native Bittensor address' : 'a lowercase 0x address'
   const cases = data[kind]
   if (!Array.isArray(cases)) return `the data file has no "${kind}" list`
   for (const [index, entry] of cases.entries()) {
@@ -305,11 +316,11 @@ export function dataProblem(data, kind) {
       if (typeof entry?.tx_hash !== 'string' || !/^0x[0-9a-f]{64}$/.test(entry.tx_hash)) {
         return `transaction[${index}]: tx_hash is not a lowercase 0x hash of 64 hex characters`
       }
-      if (entry.me !== undefined && entry.me !== null && !/^0x[0-9a-f]{40}$/.test(entry.me)) {
-        return `transaction[${index}]: me is not a lowercase 0x address`
+      if (entry.me !== undefined && entry.me !== null && !canonical(data.network, entry.me)) {
+        return `transaction[${index}]: me is not ${addressFormat}`
       }
-    } else if (typeof entry?.address !== 'string' || !/^0x[0-9a-f]{40}$/.test(entry.address)) {
-      return `${kind}[${index}]: address is not a lowercase 0x address`
+    } else if (!canonical(data.network, entry?.address)) {
+      return `${kind}[${index}]: address is not ${addressFormat}`
     }
     if (entry.expect?.result_version !== undefined && ![2, 3].includes(entry.expect.result_version)) {
       return `${kind}[${index}]: result_version must be 2 or 3`

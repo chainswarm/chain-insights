@@ -1,4 +1,5 @@
-import { RISK_V3_READING, versionOption } from './result/risk-v3.js'
+import { RISK_V3_READING, versionOption, isVersionedRisk } from './result/risk-v3.js'
+import { versionedJudgement } from './result/judgement.js'
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
 import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
@@ -692,6 +693,13 @@ export function decideGammaToolReply(name: string, args: unknown, error: unknown
   if (!(error instanceof GammaError)) throw error
   const receipt = error instanceof GammaReceiptOnly ? error.receipt : undefined
   const input = isRecord(args) ? args : {}
+  if (input.result_version === 3 && isVersionedRisk(name)) {
+    const network = typeof input.network === 'string' && input.network.trim() ? input.network : null
+    const terminal = versionedJudgement(name, network, null, null, {
+      code: receipt ? 'gamma_receipt' : 'gamma_stopped', rule: 'gamma', fix: error.message,
+    })
+    return receipt ? { ...terminal, _meta: { gamma_receipt: receipt } } : terminal
+  }
   const result = isInvestigationTool(name)
     ? toolReplyOf(settleReply(name, input, errorReply(name, input, {
         code: receipt ? 'gamma_receipt' : 'gamma_stopped',

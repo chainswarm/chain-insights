@@ -8,6 +8,7 @@
 // result alone.
 import { appendFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import { isRiskViewRead } from './tool-names.js'
 
 export interface ActionLogEntry {
   timestamp: number
@@ -63,7 +64,10 @@ const WRITE_TIMEOUT_MS = 2000
 
 async function writeEntry(file: string, entry: ActionLogEntry): Promise<void> {
   await ensureDir(path.dirname(file))
-  await appendFile(file, JSON.stringify(entry) + '\n', 'utf8')
+  const { timestamp, tool, outcome, duration_ms } = entry
+  // Errors and response signals can echo the request. Retain timing only.
+  const safe = isRiskViewRead(tool) ? { timestamp, tool, outcome, duration_ms, args: {} } : entry
+  await appendFile(file, JSON.stringify(safe) + '\n', 'utf8')
 }
 
 // Never throws, and never hangs beyond WRITE_TIMEOUT_MS. A failure (or a

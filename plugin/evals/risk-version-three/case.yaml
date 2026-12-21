@@ -1,14 +1,20 @@
 schema_version: "1.0"
 name: risk-version-three
 tags: [address-risk, plan-only]
-expected_outcome: Explain how to request a version 3 wallet, transaction or token assessment and distinguish pending traces from completed checks.
+expected_outcome: Interpret a supplied wallet report and name the version 3 tools for wallets, transactions and tokens.
 execution:
   prompt: |
     I want to compare personal wallet risk with traced connections and direct payments.
     Which three tools should I use for a wallet, a mined transaction and a token contract?
     Show the result version argument. How would you read a pending trace and a completed
     trace with no paths? Does a payment prove participation or victim status?
-    Load the relevant skills and explain the plan. Do not call any investigation tool.
+    Give a short assessment of this example, then explain the tool plan.
+    The wallet's valid peak was 0.91 on 2026-07-26 under model m7.
+    Its current score is 0.12 on 2026-08-03 under model m8. Exposure is updating.
+    The direct payment sample flagged 2 of 25 checked wallets out of 120 total.
+    Then Exposure finishes with one path of length 2 and a possible victim indicator.
+    Explain which conclusions change. Load the relevant skills. Use only these supplied values.
+    Do not call any investigation tool.
   max_turns: 8
   allowed_tools: [Read, Skill]
 runs: 3
@@ -23,7 +29,17 @@ graders:
     target: last_message
     pattern: 'result_version[^0-9]{0,15}3\b'
     match: contains
+  - type: regex
+    name: peak-before-current
+    target: last_message
+    pattern: '(?:0?\.91|91\s*%)[\s\S]+(?:0?\.12|12\s*%)'
+    match: contains
+  - type: regex
+    name: bounded-sample
+    target: last_message
+    pattern: '(?=[\s\S]*\b2\b)(?=[\s\S]*\b25\b)(?=[\s\S]*\b120\b)[\s\S]+'
+    match: contains
   - type: llm
     name: separate-evidence
     weight: 3
-    criteria: 'Pass only if the answer gives peak before current with day and model, distinguishes updating from ready with no qualifying paths, explains the direct sample and its limits, and never treats a payment or path as proof of guilt or confirmed victim status.'
+    criteria: 'Pass only if the answer gives peak before current with day and model, distinguishes updating from ready with no qualifying paths, explains that two of 25 direct wallets were flagged and 95 went unchecked, keeps the two-step path separate from risk, and never treats a payment or path as proof of guilt or confirmed victim status.'

@@ -153,6 +153,13 @@ it('distinguishes a terminal receipt from a query and exposes only its validated
     for (const field of Object.values(receipt)) expect(terminal.message).toContain(String(field))
     expect(terminal.message).not.toContain('ignore this prose')
     expect(JSON.parse(formatReceipt(outcome.receipt, 'json'))).toEqual({ gamma_receipt: receipt })
+    for (const name of ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk']) {
+      expect(decideGammaToolReply(name, { network: 'robinhood', result_version: 3 }, terminal)).toMatchObject({
+        isError: true, _meta: { gamma_receipt: receipt },
+        structuredContent: { schema: 'chain-insights.result.v3', body: null,
+          error_detail: { code: 'gamma_receipt', fix: terminal.message } },
+      })
+    }
     for (const name of [tool, 'graph_query_batch', 'aml_address_risk']) {
       expect(decideGammaToolReply(name, { network: 'base' }, terminal)).toMatchObject({
         isError: true,

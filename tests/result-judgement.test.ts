@@ -311,6 +311,15 @@ describe('versioned risk', () => {
     ])
       expect(result.isError).toBe(true)
     expect(calls).toBe(0)
+    const { PaymentRequiredError } = await import('../src/mcp/client.js')
+    const stop = await handleAmlAddressRisk(input, {
+      riskView: async () => { throw new PaymentRequiredError('internal diagnostic') },
+    } as AddressRiskDependencies)
+    expect(stop.structuredContent).toMatchObject({
+      schema: 'chain-insights.result.v3', body: null, found: null,
+      error_detail: { code: 'payment_required', fix: expect.stringMatching(/allowance/i) },
+    })
+    expect(JSON.stringify(stop)).not.toMatch(/retry the whole|internal diagnostic/i)
   })
 
   it('keeps marks, peaks, twins and paths distinct across answers', async () => {
@@ -332,6 +341,25 @@ describe('versioned risk', () => {
     const ready = { state: 'ready', evidence_revision: key, profile: key, paths: [] }
     const data = { marks: [], peak: score, current: score, exposure: ready }
     const route = { ...view, exposure_id: key }
+    const older = { ...score, score: 0.9, level: 'high', day: '2025-12-01',
+      receipt: 'e'.repeat(64), model_id: 'prior-model' }
+    expect(await read({ ...data, peak: older }, route)).toMatchObject({
+      body: { risk: { peak: older, current: score, word: 'high',
+        reasons: [expect.objectContaining({ plain: expect.stringContaining('2025-12-01') })] } },
+    })
+    for (const invalid of [{ ...older, day: '2026-01-03' }, { ...older, score: 0 }]) {
+      expect(await read({ ...data, peak: invalid }, route)).toMatchObject({ body: null })
+    }
+    const mixed = source()
+    const changed = await handleAmlAddressRisk(input, {
+      ...mixed,
+      riskView: async (name: string, args: Json) => {
+        const response = await mixed.riskView(name, args)
+        if ('results' in response.structuredContent) response.structuredContent.results[0].key = other
+        return response
+      },
+    } as AddressRiskDependencies)
+    expect(changed.structuredContent).toMatchObject({ body: null })
     const native = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
     const twinReceipt = 'f'.repeat(64)
     const higher = { ...score, level: 'high', score: 0.9, receipt: twinReceipt }
@@ -375,6 +403,20 @@ describe('versioned risk', () => {
       },
     })
     expect((await pair('low')).isError).toBe(true)
+    const { values } = riskSample
+    const linked = await handleAmlTransactionRisk(
+      { network: 'bittensor', tx_hash: '0x'+key, result_version: 3 },
+      source({
+        address: { ...wallet, ...data, body },
+        ['address:'+other]: { ...wallet, ...data, peak: higher, current: higher, body: { ...body, twin_address: native } },
+        transaction: { ...values.transaction, parties: [
+          { network: 'bittensor', address: native, side: 'input', usd: 1, role: 'payer' },
+        ] },
+      }, false, paired) as TransactionRiskDependencies
+    )
+    expect(linked.structuredContent).toMatchObject({ body: {
+      raised_by: native, word: { value: 'high' }, parties: [{ risk: { body: { raised_by: 'twin' } } }],
+    } })
     for (const mismatch of [
       { receipts: [key] }, { receipts: [key, key] }, { receipts: [twinReceipt, twinReceipt] },
       { set_by_side: 'bittensor' }, { score: 0.8 }, { confirmed: true },
@@ -383,7 +425,7 @@ describe('versioned risk', () => {
     const act = { act_day: score.day, policy_id: key, receipt: twinReceipt, floor: 'high' }
     const actOnly = await pair('high', { score: null, confirmed: true }, empty, { ...empty, confirmation: act })
     expect(actOnly.structuredContent).toMatchObject({
-      body: { risk: { peak: null, current: null, word: 'high', set_by: 'rules', body: { raised_by: 'twin' } } },
+      body: { risk: { peak: null, current: null, word: 'high', set_by: 'none', body: { raised_by: 'twin' } } },
     })
     expect(await read(data, route)).toMatchObject({
       body: { risk: { word: 'low', body: null }, exposure: ready },
@@ -515,6 +557,29 @@ it('retains the payment trail without voting by partner and compares the full tr
       parties: [{ address: other, full_check_reason: 'counterparty_of_me' }],
     },
   })
+  for (const [me, direction, side_checked, raised_by] of [
+    [other, 'sent', 'output', address],
+    [address, 'received', 'input', other],
+    [address, 'both', 'both', other],
+    ['0x' + '4'.repeat(40), 'not_a_party', 'both', address],
+  ] as const) {
+    const screen = await handleAmlTransactionRisk(
+      { network, tx_hash: '0x'+key, result_version: 3, me },
+      source({
+        transaction: {
+          ...transaction,
+          movements: direction === 'both' ? [movement, { ...movement, from_address: address, to_address: other }] : [movement],
+          parties: [
+            ...transaction.parties,
+            { ...transaction.parties[0], address, role: 'payee', side: 'output', usd: 2 },
+          ],
+        },
+      }) as TransactionRiskDependencies
+    )
+    expect(screen.structuredContent).toMatchObject({
+      body: { direction, side_checked, raised_by, word: { value: 'critical' } },
+    })
+  }
   const { compareCase } = await import('../scripts/risk-golden-compare.mjs')
   expect(
     compareCase(
@@ -562,6 +627,17 @@ it('assesses pool providers under the token pin and keeps their words out of the
     ['address:' + address]: wallet,
     ['facts:' + pool]: { ...values.facts, kind: 'pool' },
   })
+  for (const winner of [other, pool]) {
+    const elevated = await handleAmlTokenRisk(input, source({
+      holder,
+      address: { ...wallet, marks: [] },
+      ['address:' + winner]: wallet,
+      ['facts:' + pool]: { ...values.facts, kind: 'pool' },
+    }) as TokenRiskDependencies)
+    expect(elevated.structuredContent).toMatchObject({ body: {
+      raised_by: winner, word: { value: 'critical', set_by: 'mark' }, risk: { word: 'unscored' },
+    } })
+  }
   const reply = await handleAmlTokenRisk({...input,surroundings:true}, deps as TokenRiskDependencies)
   expect(reply.structuredContent).toMatchObject({
     body: {

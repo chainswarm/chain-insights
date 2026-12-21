@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
+import { PaymentRequiredError } from './client.js'
+import { assertGraphOpen } from '../gamma/transport.js'
 import * as z from 'zod'
 import { rowRisk, isZeroAddress, PARTNER_LIMIT } from './address-risk.js'
 import { parseNetworkAddress } from './network-address.js'
@@ -140,6 +142,12 @@ function judge(
     claims
   )
   requireView(local.unknown_words.length === 0)
+  if (peak) {
+    for (const reason of local.reasons) {
+      if (reason.word === 'model')
+        reason.plain = `The highest still-valid model score was ${peak.score} (${peak.level}) on ${peak.day}.`
+    }
+  }
   if (confirmation && levelRank(confirmation.floor) > levelRank(rulesWordOf(local.reasons))) {
     Object.assign(
       local,
@@ -161,9 +169,7 @@ function judge(
     evidence_revision: view.evidence_revision,
     risk: {
       word: result.word,
-      set_by: body && result.raised_by
-        ? pairSource(reader, network, data)
-        : result.set_by,
+      set_by: result.set_by,
       rules_word: result.rules_word === 'none' ? null : result.rules_word,
       model_word: peak?.level ?? null,
       peak,
@@ -184,17 +190,6 @@ function judge(
 }
 
 type Wallet = z.infer<typeof wallet>
-
-function pairSource(reader: Pick<Reader, 'get'>, network: string, side: Wallet): SetBy {
-  const { body } = side
-  requireView(body)
-  const other = network === 'bittensor' ? 'bittensor_evm' : 'bittensor'
-  const twin = reader.get(other, 'address', body.twin_address, wallet)
-  const sides = [side, twin]
-  const rule = sides.some(s => s.confirmation?.floor === body.level)
-  const model = sides.some(s => s.peak?.level === body.level)
-  return rule ? model ? 'both' : 'rules' : 'model'
-}
 
 // Both wallets must carry the same pair decision. Verify every visible
 // interval against its own receipt. A different interval on the losing side
@@ -413,6 +408,7 @@ async function read(
     }
     const ids = [...grouped.values()]
     await reader.load(ids.flatMap((id) => queries(id, 'partner')))
+    await verifyPairs(reader, ids)
     const screened = ids.map((p) => {
       const dict = reader.get(p.network, 'dictionary', 'address-card', dictionary)
       const { risk } = judge(reader, p, dict)
@@ -632,7 +628,14 @@ export async function handleRiskVersion(
     const answer = request.surroundings ? { ...body, surroundings: draw(reader, net, body) } : body
     reader.check()
     return versionedJudgement(tool, net, reader.cut(net).height, answer)
-  } catch {
+  } catch (error) {
+    assertGraphOpen(error)
+    if (error instanceof PaymentRequiredError)
+      return versionedJudgement(tool, net, null, null, {
+        code: 'payment_required',
+        rule: 'A paid read could not continue.',
+        fix: 'Check the account allowance and payment settings before making another request.',
+      })
     return versionedJudgement(
       tool,
       net,

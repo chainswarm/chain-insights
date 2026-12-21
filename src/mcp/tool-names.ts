@@ -10,6 +10,11 @@ export const TOOL_TYPES = ['graph', 'meta', 'aml', 'dex', 'trade', 'account'] as
 /** The first word of every account and money tool: usage, subscription, wallet. */
 export const ACCOUNT_TOOL_PREFIX = 'account_'
 
+/** These internal requests carry a short-lived view token. */
+export function isRiskViewRead(name: string): boolean {
+  return name === 'risk_view_pin' || name === 'risk_view_read'
+}
+
 /** True for an account or money tool, by its prefix. */
 export function isAccountTool(name: string): boolean {
   return name.startsWith(ACCOUNT_TOOL_PREFIX)

@@ -276,3 +276,22 @@ it('checks the actual version 3 hint, direct screen, path state and nested asses
     expect(compareCase('token', { ...expected, ...wrong }, reply).ok).toBe(false)
   }
 })
+
+it('keeps a verified missing transaction separate from an unread transaction', () => {
+  const address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+  const native = { network: 'bittensor', transaction: [{ me: address, tx_hash: '0x' + 'a'.repeat(64) }], address: [{ address }] }
+  expect(dataProblem(native, 'address')).toBeNull()
+  expect(dataProblem(native, 'transaction')).toBeNull()
+  expect(dataProblem({ ...native, network: 'bittensor_evm' }, 'address')).not.toBeNull()
+  expect(dataProblem({ ...native, address: [{ address: address.toLowerCase() }] }, 'address')).not.toBeNull()
+  const absent = {
+    schema: 'chain-insights.result.v3',
+    found: false,
+    body: { subject: { kind: 'transaction', id: '0x' + 'a'.repeat(64) }, me: null,
+      parties: [], reads: { batches: 1, queries: 1 } },
+  }
+  expect(valuesOf('transaction', absent)).toMatchObject({
+    result_version: 3, found: false, word: null, parties: 0, party_words: [],
+  })
+  expect(valuesOf('transaction', { ...absent, found: null, body: null }).found).toBeNull()
+})

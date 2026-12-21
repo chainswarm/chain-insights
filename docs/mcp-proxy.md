@@ -146,6 +146,8 @@ Pass `--me "$ADDRESS"` to check the other side of a transaction. If the
 hash was absent at the pinned block, `found` is false and `body.parties`
 is empty. There is no risk word. A failed read has a null body instead.
 Version 3 issues no cursor. Retry the whole call if the view is unavailable.
+The action log records timing and outcome for internal view calls. Session
+files omit these calls and their receipts to keep the view token private.
 
 ### The core
 

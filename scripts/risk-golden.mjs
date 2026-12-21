@@ -92,8 +92,6 @@ const card = { document: readJson('registry', 'address-card.json'), source: 'pac
 // The words of card versions 4 and 5, each read by its card_version, as in the proxy.
 const cardNext = { document: readJson('registry', 'address-card-next.json'), source: 'packaged' }
 const cardV5 = { document: readJson('registry', 'address-card-v5.json'), source: 'packaged' }
-const exchanges = { document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged' }
-const dex = { document: readJson('registry', `${data.network}.json`), source: 'packaged', loaded_at_ms: 0 }
 
 let requestId = 0
 /** Read one graph tool over JSON-RPC. An SSE reply uses its data line. */
@@ -130,8 +128,12 @@ const deps = {
   loadAddressCard: async () => card,
   loadAddressCardNext: async () => cardNext,
   loadAddressCardV5: async () => cardV5,
-  loadExchangeRegistry: async () => exchanges,
-  loadDexRegistry: async () => dex,
+  loadExchangeRegistry: async () => ({
+    document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged',
+  }),
+  loadDexRegistry: async () => ({
+    document: readJson('registry', `${data.network}.json`), source: 'packaged', loaded_at_ms: 0,
+  }),
   graphQueryBatch: args => callGraph('graph_query_batch', args),
   riskView: callGraph,
   describeFailure: (err) => (err instanceof Error ? err.message : String(err)),

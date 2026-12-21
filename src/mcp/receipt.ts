@@ -8,6 +8,7 @@
 // public contract, written down in docs/mcp-proxy.md ("Receipts"). Nothing
 // here signs: a receipt is checked with the server's public key alone.
 import { createHash, createPublicKey, verify } from 'node:crypto'
+import { isRiskViewRead } from './tool-names.js'
 
 export const RECEIPT_SCHEMA = 'tool-receipt/v1'
 /** Where a receipt travels in a tool answer's `_meta`. */
@@ -175,9 +176,11 @@ export function parseReceipt(value: unknown): ToolReceipt | null {
  * The served calls of one answer of the hosted server. A batch gives one
  * served call per member: its arguments are the batch's arguments with
  * `queries` cut down to that member, which is what the member's receipt is
- * over. Every other tool gives one served call.
+ * over. Omit internal view reads entirely. A redacted argument set could
+ * never verify against its original receipt. Other tools give one served call.
  */
 export function servedCalls(tool: string, args: unknown, result: unknown): ServedCall[] {
+  if (isRiskViewRead(tool)) return []
   // The arguments as they went over the wire.
   const sent: unknown = JSON.parse(JSON.stringify(args ?? {}))
   const meta = isRecord(result) && isRecord(result._meta) ? result._meta[RECEIPT_META_KEY] : undefined
