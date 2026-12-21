@@ -155,7 +155,12 @@ The one case without the tool is at the end, Shell without the tool.
    replacement. Enter keeps the current wallet. Never request recovery
    words, private keys, passwords or files. Never create or restore a wallet.
    Never open the wallet file or ask for terminal output containing keys.
-   The user runs `cia wallet topup --asset tao` in a private terminal.
+   With Gamma, the user runs `cia wallet topup --asset gamma` and signs
+   once in their external wallet. Check both the coldkey and destination
+   hotkey. Unallocated Gamma cannot pay for queries. A transfer buys no credit.
+   With 1 deposited Gamma, only the user runs `cia credits buy --gamma 1`.
+   If uncertain, check `cia credits status`. Never repeat a payment.
+   With TAO and an empty deposit, the user runs `cia wallet topup --asset tao` in a private terminal.
    There is one receiving address for TAO. Never ask for a separate
    address to authorize payments. CIA handles signing. The local wallet
    verifies access automatically. Never ask the user to pair or sign in.

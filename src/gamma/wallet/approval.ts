@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { CURRENT_PUBLISHER, FINNEY } from '../identity.js'
-import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
+import { CURRENT_PUBLISHER, WALLET_ORIGIN, FINNEY } from '../identity.js'
 import { FINAL_SPEND_WARNING } from '../warning.js'
 import type { Policy, Position, Review } from './purchase.js'
 import type { WalletAddresses } from './vault.js'
@@ -10,7 +9,7 @@ export type Approval = Readonly<{ position: Position; until: number; digest: str
 export function termsDigest(wallet: WalletAddresses, policy: Policy, terms: object) {
   const subject = {
     purpose: 'cia-gamma-v1',
-    origin: new URL(STAGING_GRAPH_MCP_ENDPOINT).origin,
+    origin: WALLET_ORIGIN,
     ...FINNEY,
     publisher: CURRENT_PUBLISHER,
     owner: wallet.owner,

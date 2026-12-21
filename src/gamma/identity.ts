@@ -27,11 +27,11 @@ type GammaOrigin = z.infer<typeof originSchema>
 
 export class GammaError extends Error {}
 
-export const WALLET_ORIGIN = new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
+export const WALLET_ORIGIN = new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin
 
 /** Match the whole configured endpoint before asking a local wallet to sign. */
 export function isWalletEndpoint(endpoint: string) {
-  return ['', '/', '/mcp', '/mcp/'].some(path => endpoint === WALLET_ORIGIN + path)
+  return ['', '/', '/mcp', '/mcp/'].some((path) => endpoint === WALLET_ORIGIN + path)
 }
 
 /** A custom Graph endpoint must never receive browser credentials. */
@@ -195,6 +195,7 @@ const publicKeys = z.object({
 /** The transport can send an authorized request without receiving a token string. */
 export class GammaCredential {
   readonly #token: string
+  readonly #logoutOnly: boolean
   readonly origin: GammaOrigin
   readonly attempt: string
   readonly expiresAt: number
@@ -203,9 +204,12 @@ export class GammaCredential {
     session: Pick<GammaSession, 'origin' | 'attempt' | 'expires_at' | 'method'>,
     token: string
   ) {
+    this.#logoutOnly =
+      session.method === 'wallet-v1' &&
+      session.origin === new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
     const valid =
       session.method === 'wallet-v1'
-        ? session.origin === WALLET_ORIGIN &&
+        ? (session.origin === WALLET_ORIGIN || this.#logoutOnly) &&
           /^gw1\.[a-f0-9]{64}$/.test(token)
         : compactToken.safeParse(token).success
     if (!valid) throw new GammaError('Prepaid access is unavailable. Check cia credits status.')
@@ -216,13 +220,21 @@ export class GammaCredential {
   }
 
   save(store: { setPassword(value: string): Promise<void> }): Promise<void> {
+    if (this.#logoutOnly) throw new GammaError('Run cia logout before changing services.')
     return store.setPassword(this.#token)
   }
 
   request(input: Parameters<typeof fetch>[0], init?: RequestInit): Request {
     const request = new Request(input, { ...init, credentials: 'omit', redirect: 'error' })
     const target = new URL(request.url)
-    if (target.protocol !== 'https:' || target.origin !== this.origin) {
+    if (
+      target.protocol !== 'https:' ||
+      target.origin !== this.origin ||
+      (this.#logoutOnly &&
+        (request.method !== 'POST' ||
+          target.href !== this.origin + '/gamma/logout' ||
+          request.body !== null))
+    ) {
       throw new GammaError('The Gamma session belongs to another service.')
     }
     for (const header of [

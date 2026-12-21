@@ -345,8 +345,9 @@ export function completedOrder(saved: OrderRecord, policy: Policy, evidence: Evi
     saved.call_hash === match.call_hash &&
     saved.terms_digest === match.terms_digest &&
     saved.height === match.height &&
-    evidence.fund === 'final' &&
-    evidence.mint === 'final' &&
+    (policy.fund
+      ? evidence.fund === 'final' && evidence.mint === 'final'
+      : saved.phase === 'spend' && evidence.fund === 'none' && evidence.mint === 'none') &&
     (policy.spend
       ? evidence.spend === 'final'
       : saved.phase === 'mint' && evidence.spend === 'none')

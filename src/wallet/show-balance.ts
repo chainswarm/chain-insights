@@ -18,6 +18,7 @@ async function readBittensor(wallet: WalletAddresses) {
   return {
     wallet_address: wallet.owner,
     tao: decimal(s.free),
+    unallocated_gamma: decimal(s.unallocated),
     deposit_gamma: decimal(s.deposit),
     finalized_height: s.height,
   }
