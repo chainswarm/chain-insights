@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isSs58Key } from '../mcp/network-address.js'
 import { readJson } from './http.js'
-import { FINNEY, GammaError, type GammaSession } from './identity.js'
+import { CURRENT_PUBLISHER, FINNEY, GammaError, type GammaSession } from './identity.js'
 import { readGammaAccess } from './session.js'
 import { FINAL_SPEND_WARNING } from './warning.js'
 
@@ -14,7 +14,7 @@ const balanceSchema = z.object({
   registration: z.literal(FINNEY.registration),
   hotkey: address,
   publisher: address,
-  current_publisher: address,
+  current_publisher: z.literal(CURRENT_PUBLISHER),
   deposit_gamma: amount.nullable(),
   pending_gamma: amount.nullable(),
   credited_usd: amount,
@@ -22,7 +22,7 @@ const balanceSchema = z.object({
   used_usd: amount,
   remaining_usd: amount,
   finalized_height: z.int().positive(),
-  finalized_hash: z.string().regex(/^0x[a-f0-9]{64}$/),
+  finalized_hash: z.string().regex(/^0x(?!0{64}$)[a-f0-9]{64}$/),
   withdrawable: z.literal(false),
   queries_enabled: z.boolean(),
   accepting_payments: z.boolean(),

@@ -7,7 +7,9 @@ import { DEFAULT_GRAPH_MCP_ENDPOINT } from '../config/mcp-endpoint.js'
 import { GammaError } from '../gamma/identity.js'
 import { readGammaAccess } from '../gamma/session.js'
 import {
+  assertGraphOpen,
   claimGraphRoute,
+  decideGammaWallet,
   gammaSelected,
   requireOrdinaryWallet,
   sendGammaRequest,
@@ -415,13 +417,13 @@ export function resolveGraphMcpEndpoint(
  * The stored wallet's key, or null when no wallet exists or its key is public.
  * A public key signs no payment and no wallet proof: anyone could sign as it.
  */
-export async function usableWalletPrivateKey(): Promise<`0x${string}` | null> {
+export async function usableWalletPrivateKey(purpose: 'payment' | 'allowance' = 'payment'): Promise<`0x${string}` | null> {
   const { isWalletConfigured, decryptKey } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const privateKey = (await decryptKey()) as `0x${string}`
   const { isPrivateKeyPublic, PUBLIC_KEY_WALLET_TEXT } = await import('../wallet/known-keys.js')
   if (isPrivateKeyPublic(privateKey)) {
-    if (!publicKeyWarned) {
+    if (purpose === 'payment' && !publicKeyWarned) {
       publicKeyWarned = true
       process.stderr.write(`[chain-insights] ${PUBLIC_KEY_WALLET_TEXT} It is not used.\n`)
     }
@@ -441,6 +443,7 @@ export async function createConfiguredGraphMcpFetch(
   let ordinary = (await gammaSelected()) ? undefined : await ordinaryGraphFetch(config, session)
   const configured: FetchLike = async (input, init) => {
     try {
+      assertGraphOpen()
       const access = await readGammaAccess(endpoint)
       if (access.kind !== 'unselected') ordinary = undefined
       claimGraphRoute(access)
@@ -468,14 +471,31 @@ export async function createConfiguredGraphMcpFetch(
       }
       if (request.url !== new URL(endpoint).href)
         throw new GammaError('This destination does not accept a Gamma session.')
-      const send = await freeTierProofFetch(sessionFetch(access.fetch, session))
-      return await sendGammaRequest(request, send)
+      return await sendGammaRequest(request, sessionFetch(access.fetch, session), gammaAllowanceProof)
     } catch (error) {
       if (error instanceof GammaError) stopGraphOperation(error)
       throw error
     }
   }
   return Object.assign(configured, ordinary)
+}
+
+/** Reuse the subscription identity for the same host-bound proof. No payment scheme gets this signer. */
+async function gammaAllowanceProof(baseFetch: FetchLike): Promise<FetchLike> {
+  const account = await usableWalletPrivateKey('allowance')
+    .then((key) => key ? privateKeyToAccount(key) : null)
+    .catch(() => undefined)
+  const choice = decideGammaWallet({
+    kind: 'allowance',
+    wallet: account === undefined ? 'unavailable' : account === null ? 'absent' : 'available',
+  })
+  if (choice.kind === 'blocked') throw new GammaError(choice.message)
+  if (choice.kind === 'installation-proof') return freeTierProofFetch(baseFetch)
+  if (!account) throw new GammaError('Cannot prove your subscription allowance.')
+  return createWalletProofFetch(
+    { address: account.address, signMessage: account.signMessage },
+    baseFetch
+  )
 }
 
 async function ordinaryGraphFetch(

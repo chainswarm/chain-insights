@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { assertGraphOpen } from '../gamma/transport.js'
 import { toEventSelector } from 'viem'
 import * as z from 'zod'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
@@ -524,6 +525,7 @@ async function readDexSource(request: ReturnType<typeof pin>, call: ToolCall): P
       query: `USE chain MATCH (t:Transaction {tx_id: "${request.tx_hash}"}) RETURN t.dex_source AS source`,
     })
   } catch (err) {
+    assertGraphOpen(err)
     return { kind: 'unread', cause: err instanceof Error ? err.message : String(err) }
   }
   const answer = z
@@ -599,7 +601,8 @@ async function decodeTransaction(request: ReturnType<typeof pin>, call: ToolCall
         },
         reportBudget
       )
-    } catch {
+    } catch (error) {
+      assertGraphOpen(error)
       /* Reporting is best effort. The source proof is already complete. */
     }
   }

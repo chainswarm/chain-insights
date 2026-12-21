@@ -1,14 +1,20 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { GammaError } from './identity.js'
+import { decideReceipt, GammaReceiptOnly, type GammaReceipt } from './receipt.js'
 import { readSelection } from './storage.js'
 import { FINAL_SPEND_WARNING } from './warning.js'
 
 type Route = { kind: 'ordinary' } | { kind: 'gamma'; attempt: string }
 type Blocked = { kind: 'blocked'; message: string }
 type Selection = { kind: 'unselected' } | Blocked | { kind: 'active'; session: { attempt: string } }
-type Retry = { tool: string; id: string }
-type Operation = { route?: Route; retry?: Retry; stopped?: GammaError }
+type Retry = { tool: 'graph_query' | 'graph_query_batch'; id: string }
+type Operation = {
+  route?: Route
+  retry?: Retry
+  stopped?: GammaError
+  onReceipt?: (receipt: GammaReceipt) => void
+}
 
 const changed =
   'The Gamma selection changed. Check cia gamma balance before starting another request.'
@@ -19,7 +25,7 @@ const operation = new AsyncLocalStorage<Operation>()
 export function decideRoute(
   prior: Route | undefined,
   access: Selection,
-  retry = false
+  retry?: Retry
 ): Route | Blocked {
   if (access.kind === 'blocked') return access
   if (access.kind === 'unselected') {
@@ -32,8 +38,28 @@ export function decideRoute(
   return { kind: 'gamma', attempt: access.session.attempt }
 }
 
-export function withGraphOperation<T>(run: () => T): T {
-  return operation.run({}, run)
+export function withGraphOperation<T>(
+  run: () => Promise<T> | T,
+  onReceipt?: Operation['onReceipt']
+): Promise<T> {
+  return operation.run({ onReceipt }, async () => {
+    try {
+      const result = await run()
+      assertGraphOpen()
+      return result
+    } catch (error) {
+      assertGraphOpen(error)
+      throw error
+    }
+  })
+}
+
+/** Some tools intentionally tolerate missing data. A billing stop must survive this fallback. */
+export function assertGraphOpen(error?: unknown): void {
+  const stopped = operation.getStore()?.stopped
+  if (stopped) throw stopped
+  for (let depth = 0; depth < 8 && error instanceof Error; depth++, error = error.cause)
+    if (error instanceof GammaError) throw error
 }
 
 export function claimGraphRoute<T extends Selection>(
@@ -41,8 +67,8 @@ export function claimGraphRoute<T extends Selection>(
 ): asserts access is Exclude<T, Blocked> {
   const scope = operation.getStore()
   if (scope?.stopped) throw scope.stopped
-  const route = decideRoute(scope?.route, access, !!scope?.retry)
-  if (route.kind === 'blocked') throw new GammaError(route.message)
+  const route = decideRoute(scope?.route, access, scope?.retry)
+  if (route.kind === 'blocked') stopGraphOperation(new GammaError(route.message))
   if (scope) scope.route = route
 }
 
@@ -68,12 +94,36 @@ export async function gammaSelected(): Promise<boolean> {
   )
 }
 
-export async function requireOrdinaryWallet(): Promise<void> {
-  if (await gammaSelected())
-    throw new GammaError('Gamma is selected. Run cia gamma balance to check your credit.')
+type WalletUse =
+  { kind: 'purchase' } | { kind: 'allowance'; wallet: 'available' | 'absent' | 'unavailable' }
+
+/** An existing wallet may prove allowance eligibility only. A locked subscription must not become a debit. */
+export function decideGammaWallet(
+  use: WalletUse
+): Blocked | { kind: 'wallet-proof' } | { kind: 'installation-proof' } {
+  if (use.kind === 'purchase')
+    return {
+      kind: 'blocked',
+      message:
+        'Gamma is selected. Run cia gamma balance to check your credit. Run cia logout before using another wallet.',
+    }
+  if (use.wallet === 'unavailable')
+    return {
+      kind: 'blocked',
+      message:
+        'Unlock the configured Ethereum wallet to check your allowance before using Gamma credit.',
+    }
+  return use.wallet === 'available' ? { kind: 'wallet-proof' } : { kind: 'installation-proof' }
 }
 
-function validateRetry(retry: Retry) {
+export async function requireOrdinaryWallet(): Promise<void> {
+  assertGraphOpen()
+  if (!(await gammaSelected())) return
+  const decision = decideGammaWallet({ kind: 'purchase' })
+  if (decision.kind === 'blocked') throw new GammaError(decision.message)
+}
+
+function validateRetry(retry: { tool: string; id: string }): asserts retry is Retry {
   if (
     !['graph_query', 'graph_query_batch'].includes(retry.tool) ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(retry.id)
@@ -92,7 +142,13 @@ export function selectGammaRetry(tool: string, id: string) {
   scope.retry = retry
 }
 
-type Planned = Readonly<{ body: string | null; headers: Headers; id: string; tool?: string }>
+type Planned = Readonly<{
+  kind: 'control' | 'call' | 'receipt-only'
+  body: string | null
+  headers: Headers
+  id: string
+  tool?: string
+}>
 
 export function planGammaRequest(
   body: string | null,
@@ -129,12 +185,15 @@ export function planGammaRequest(
     'Payment-Signature',
     'X-Payment',
     'X-CIA-Wallet-Proof',
+    'X-CIA-Gamma-Receipt-Only',
     'Cookie',
   ])
     headers.delete(header)
   headers.set('X-Chain-Insights-Payment', 'gamma')
   headers.set('Idempotency-Key', id)
-  return { body, headers, id, tool }
+  const kind = !tool ? 'control' : retry ? 'receipt-only' : 'call'
+  if (kind === 'receipt-only') headers.set('X-CIA-Gamma-Receipt-Only', 'true')
+  return { kind, body, headers, id, tool }
 }
 
 type Reply =
@@ -150,9 +209,18 @@ export function decideGammaReply(
     (!request.tool && typeof status === 'number' && status >= 200 && status < 300)
   )
     return { kind: 'accept' }
-  if (status === 'lost' && request.tool && attempt === 1) return { kind: 'retry', request }
+  if (status === 'lost' && request.kind === 'call' && attempt === 1)
+    return { kind: 'retry', request }
   const reference = request.tool ? ' Keep request ID ' + request.id + '.' : ''
   if (status === 401) return { kind: 'stop', message: signIn + (attempt === 2 ? reference : '') }
+  if (request.kind === 'receipt-only')
+    return {
+      kind: 'stop',
+      message:
+        'No matching terminal Gamma receipt was confirmed.' +
+        reference +
+        ' Check the original account with cia gamma balance. Do not start a new query to check a charge.',
+    }
   if (status === 402)
     return {
       kind: 'stop',
@@ -172,11 +240,11 @@ export function decideGammaReply(
   const check = ' Run cia gamma balance. Verify the original payer and publisher.' + reference
   const guidance =
     status === 409 || status === 503
-      ? ' Wait for confirmation before starting another request.'
+      ? ' Wait for confirmation of this request.'
       : ['graph_query', 'graph_query_batch'].includes(request.tool)
-        ? ' For a direct cia mcp call, repeat only the original command with --gamma-request-id ' +
+        ? ' To look up the receipt, use the identical direct cia mcp call with --gamma-request-id ' +
           request.id +
-          ' and identical arguments. A completed call returns its receipt.'
+          '. This asks for the receipt only.'
         : ''
   return {
     kind: 'stop',
@@ -184,16 +252,23 @@ export function decideGammaReply(
   }
 }
 
-/** Only a lost tool response permits one transport retry. The SDK sees the original reply or its receipt. */
-export async function sendGammaRequest(request: Request, send: typeof fetch): Promise<Response> {
+/** Only a lost tool response permits one retry. A terminal receipt never enters the SDK's row validator. */
+export async function sendGammaRequest(
+  request: Request,
+  baseFetch: typeof fetch,
+  withAllowanceProof: (send: typeof fetch) => Promise<typeof fetch>
+): Promise<Response> {
   const plan = planGammaRequest(
     request.body ? await request.text() : null,
     request.headers,
     randomUUID(),
     operation.getStore()?.retry
   )
+  const send = plan.kind === 'call' ? await withAllowanceProof(baseFetch) : baseFetch
   async function attempt(call: Planned, number: 1 | 2): Promise<Response> {
     let response: Response | undefined
+    let current: GammaReceipt | undefined
+    assertGraphOpen()
     try {
       response = await send(request.url, {
         method: request.method,
@@ -203,6 +278,11 @@ export async function sendGammaRequest(request: Request, send: typeof fetch): Pr
       })
       // The SDK treats 405 as the normal absence of an optional events stream.
       if (request.method === 'GET' && response.status === 405) return response
+      if (response.status === 200) {
+        const receipt = decideReceipt(call, response.headers)
+        if (receipt.kind === 'replay') throw new GammaReceiptOnly(receipt.receipt)
+        if (receipt.kind === 'current') current = receipt.receipt
+      }
       // A connection can drop after the headers. Read a finite JSON response inside the retry boundary.
       if (
         call.tool &&
@@ -215,7 +295,9 @@ export async function sendGammaRequest(request: Request, send: typeof fetch): Pr
       }
     } catch (error) {
       if (error instanceof GammaError) {
-        if (number === 2) throw new GammaError(error.message + ' Keep request ID ' + call.id + '.')
+        await response?.body?.cancel().catch(() => undefined)
+        if (error instanceof GammaReceiptOnly) throw error
+        if (call.tool) throw new GammaError(error.message + ' Keep request ID ' + call.id + '.')
         throw error
       }
       response = undefined
@@ -226,7 +308,10 @@ export async function sendGammaRequest(request: Request, send: typeof fetch): Pr
       number
     )
     if (decision.kind === 'retry') return attempt(decision.request, 2)
-    if (decision.kind === 'accept' && response) return response
+    if (decision.kind === 'accept' && response) {
+      if (current) operation.getStore()?.onReceipt?.(current)
+      return response
+    }
     await response?.body?.cancel().catch(() => undefined)
     throw new GammaError(decision.kind === 'stop' ? decision.message : changed)
   }

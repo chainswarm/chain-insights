@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
-import { requireOrdinaryWallet, selectGammaRetry, withGraphOperation } from './gamma/transport.js'
+import { assertGraphOpen, requireOrdinaryWallet, selectGammaRetry, withGraphOperation } from './gamma/transport.js'
+import { formatReceipt, GammaReceiptOnly } from './gamma/receipt.js'
 import { CIA_WORKFLOWS, formatCiaWorkflows } from './investigation/workflows.js'
 import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
 
@@ -14,6 +15,7 @@ import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/
  * answer as its facts; with `json`, the whole reply. True when the call failed.
  */
 function printToolReply(result: McpTextResult, json?: boolean): boolean {
+  assertGraphOpen()
   const printed = formatToolReply(result, { json })
   if (printed.stream === 'stderr') console.error(printed.text)
   else console.log(printed.text)
@@ -112,6 +114,7 @@ async function withGraphMcpClient<T>(
       })
     )
   } catch (err) {
+    assertGraphOpen(err)
     throw toGraphMcpEndpointError(err, endpoint)
   }
   // Every CLI command builds its own client, separate from the MCP proxy's
@@ -122,8 +125,11 @@ async function withGraphMcpClient<T>(
   const { installColumnsMeta } = await import('./mcp/columns-meta.js')
   installColumnsMeta(client as unknown as import('./mcp/columns-meta.js').ColumnsClient)
   try {
-    return await fn(client, config)
+    const result = await fn(client, config)
+    assertGraphOpen()
+    return result
   } catch (err) {
+    assertGraphOpen(err)
     throw toGraphMcpEndpointError(err, endpoint)
   } finally {
     await client.close()
@@ -195,6 +201,7 @@ async function printNetworkSchema(
     withClient: (fn) => withGraphMcpClient('chain-insights-cli-schema', (client) => fn(client)),
   })
   const schema = await withAddressCard(built, () => loadAddressCard())
+  assertGraphOpen()
   console.log(opts.json ? JSON.stringify(schema, null, 2) : formatGraphSchemaText(schema))
 }
 
@@ -223,6 +230,7 @@ function lazyGraphSession(name: string) {
     async close(): Promise<void> {
       release()
       await finished
+      assertGraphOpen()
     },
   }
 }
@@ -347,6 +355,7 @@ function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: str
             })
             if (printToolReply(result, opts.json)) process.exit(1)
           } catch (err) {
+            assertGraphOpen(err)
             console.error((err as Error).message)
             process.exit(1)
           }
@@ -428,6 +437,7 @@ function addVolumeOriginWorkflowCommand(parent: Command, networksCommand: string
           })
           if (printToolReply(result, opts.json)) process.exit(1)
         } catch (err) {
+          assertGraphOpen(err)
           console.error((err as Error).message)
           process.exit(1)
         }
@@ -467,6 +477,7 @@ function addRiskWorkflowCommand(
           })
           if (printToolReply(result, opts.json)) process.exit(1)
         } catch (err) {
+          assertGraphOpen(err)
           console.error((err as Error).message)
           process.exit(1)
         }
@@ -508,6 +519,7 @@ program
         await printNetworkCapability(name, opts)
       }
     } catch (err) {
+      assertGraphOpen(err)
       console.error((err as Error).message)
       process.exit(1)
     }
@@ -1164,12 +1176,15 @@ program
           try {
             const { formatWalletReadiness, parsePaymentApprovalUnits, prepareWalletForPaidCalls } =
               await import('./wallet/tools.js')
+            const approve = !opts.checkOnly && opts.approve !== false
+            if (approve) await requireOrdinaryWallet()
             const minimumApprovalUnits = parsePaymentApprovalUnits(
               opts.paymentUsdc ?? opts.approvalUsdc ?? '1'
             )
             const result = await prepareWalletForPaidCalls({
               minimumApprovalUnits,
-              approve: opts.checkOnly ? false : opts.approve !== false,
+              approve,
+              beforeApproval: requireOrdinaryWallet,
             })
 
             if (opts.json) {
@@ -1198,6 +1213,7 @@ program
       .option('--json', 'Print machine-readable top-up metadata')
       .action(async (opts: { open?: boolean; json?: boolean }) => {
         try {
+          await requireOrdinaryWallet()
           const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
             await import('./wallet/tools.js')
           const { startTopupServer } = await import('./wallet/topup-server.js')
@@ -1371,7 +1387,7 @@ mcpCommand.addCommand(
   createCliCommand('call')
     .description('Call a low-level MCP tool directly (advanced)')
     .option('--json', 'Print machine-readable JSON output')
-    .option('--gamma-request-id <uuid>', 'Reuse the original Gamma UUID v4 for an identical graph_query or graph_query_batch')
+    .option('--gamma-request-id <uuid>', 'Read only the receipt for an identical graph_query or graph_query_batch using its Gamma UUID v4')
     .argument('<tool>', 'Tool name to call')
     .argument('[args...]', 'Key=value arguments (e.g. address=0x1234... network=robinhood)')
     .action(async (tool: string, rawArgs: string[], opts: { json?: boolean; gammaRequestId?: string }) => {
@@ -1409,7 +1425,10 @@ mcpCommand.addCommand(
             dexTransaction(args, (name, arguments_, signal) =>
               client.callTool({ name, arguments: arguments_ }, undefined, { signal })
             )
-          ).catch(() => unavailableDexTransaction(args))
+          ).catch((error) => {
+            assertGraphOpen(error)
+            return unavailableDexTransaction(args)
+          })
           console.log(JSON.stringify(result))
           return
         }
@@ -1423,6 +1442,7 @@ mcpCommand.addCommand(
             const send = await createConfiguredGraphMcpFetch(config)
             return send(input, init)
           })
+          assertGraphOpen()
           console.log(JSON.stringify(result))
           return
         }
@@ -1628,6 +1648,7 @@ mcpCommand.addCommand(
                 { tool, json: opts.json }
               )
             } catch (err) {
+              assertGraphOpen(err)
               const {
                 isMissingUsageStatusToolError,
                 primitiveBackendUsageStatus,
@@ -1665,6 +1686,7 @@ mcpCommand.addCommand(
                 { tool, json: opts.json }
               )
             } catch (err) {
+              assertGraphOpen(err)
               const {
                 isMissingSubscriptionStatusToolError,
                 unavailableSubscriptionStatus,
@@ -1700,6 +1722,7 @@ mcpCommand.addCommand(
           )
         })
       } catch (err) {
+        assertGraphOpen(err)
         const { formatMcpCallError } = await import('./mcp/tool-visibility.js')
         console.error(formatMcpCallError(tool, err))
         process.exit(1)
@@ -1710,8 +1733,19 @@ mcpCommand.addCommand(
 // parseAsync (not parse) so a rejected async action surfaces as a clean
 // one-line error and a non-zero exit, instead of an unhandled-rejection stack
 // trace. Commands with their own try/catch still exit(1) before this fires.
-const command = installOnly ? runInstaller(...installerFlags) : withGraphOperation(() => program.parseAsync(process.argv))
+// Keep ordinary results on stdout. A terminal replay has a receipt instead of query output.
+const command = installOnly
+  ? runInstaller(...installerFlags)
+  : withGraphOperation(
+      () => program.parseAsync(process.argv),
+      (receipt) => process.stderr.write(formatReceipt(receipt) + '\n')
+    )
 command.catch((err) => {
+  if (err instanceof GammaReceiptOnly) {
+    console.log(rawArgs.includes('--json') ? formatReceipt(err.receipt, 'json') : err.message)
+    if (err.receipt.status !== 'charged') process.exitCode = 1
+    return
+  }
   console.error((err as Error).message)
   process.exit(1)
 })

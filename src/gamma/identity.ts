@@ -5,8 +5,10 @@ import {
   PRODUCTION_GRAPH_MCP_ENDPOINT,
   STAGING_GRAPH_MCP_ENDPOINT,
 } from '../config/mcp-endpoint.js'
-import { isSs58Key } from '../mcp/network-address.js'
+import { base58Decode, isSs58Key } from '../mcp/network-address.js'
 
+// A changed destination requires an explicit client update before new spends.
+export const CURRENT_PUBLISHER = '5GzwfES3peBuoZ9tdSj21vaemYBgCFwzVdKhKpih7itZGhB6'
 export const FINNEY = {
   network_genesis: '0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03',
   netuid: 134,
@@ -65,8 +67,8 @@ const configSchema = z.object({
   client_id: identifier,
   connection: identifier,
   audience: originSchema,
-  publisher: hotkey,
-  previous_publishers: z.array(hotkey),
+  publisher: z.literal(CURRENT_PUBLISHER),
+  previous_publishers: z.array(hotkey).max(32),
 })
 
 export const CALLBACK = 'http://127.0.0.1:39189/callback'
@@ -222,7 +224,23 @@ export class GammaCredential {
 
 // A credential read back from storage cannot bind a new browser session.
 const verified = Symbol('verified')
-type VerifiedLogin = GammaCredential & { [verified]: true }
+type VerifiedLogin = GammaCredential & { [verified]: string }
+
+// The provider binds the publisher and payer account bytes to this registration.
+// Login accepts only checksum-checked addresses with the one-byte Finney prefix.
+function accountSubject(publisher: string, payer: string) {
+  const identity = Buffer.alloc(42)
+  identity.set(Buffer.from(FINNEY.network_genesis.slice(2), 'hex'))
+  identity.writeUInt16BE(FINNEY.netuid, 32)
+  identity.writeBigUInt64BE(BigInt(FINNEY.registration), 34)
+  const digest = createHash('sha256').update(identity)
+  for (const address of [publisher, payer]) {
+    const bytes = base58Decode(address)
+    if (!bytes || bytes.length !== 35) throw new GammaError('Cannot verify the Gamma account.')
+    digest.update(bytes.subarray(1, 33))
+  }
+  return digest.digest('hex')
+}
 
 /** Neither key discovery nor token errors may print the provider's raw response. */
 export async function verifyTokens(
@@ -251,10 +269,14 @@ export async function verifyTokens(
       audience: client_id,
     })
     const authenticated = id.auth_time
+    const subject = access['https://chain-insights.ai/gamma/subject']
     const client = access.azp === undefined ? access.client_id : access.azp
     if (
       typeof access.sub !== 'string' ||
-      !access.sub ||
+      typeof subject !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(subject) ||
+      access.sub !== 'oidc|' + login.config.connection + '|' + subject ||
+      access['https://chain-insights.ai/gamma/attempt'] !== login.attempt ||
       access.sub !== id.sub ||
       client !== client_id ||
       (access.client_id !== undefined && access.client_id !== client_id) ||
@@ -269,6 +291,10 @@ export async function verifyTokens(
       id.nonce !== login.nonce ||
       typeof access.exp !== 'number' ||
       !Number.isSafeInteger(access.exp) ||
+      typeof access.iat !== 'number' ||
+      !Number.isSafeInteger(access.iat) ||
+      access.exp <= access.iat ||
+      access.exp - access.iat > 900 ||
       (id.at_hash !== undefined &&
         id.at_hash !==
           createHash('sha256')
@@ -287,7 +313,7 @@ export async function verifyTokens(
       },
       tokens.access_token
     )
-    return Object.assign(credential, { [verified]: true as const })
+    return Object.assign(credential, { [verified]: subject })
   } catch {
     throw new GammaError('The browser did not prove this Gamma login. Run cia login --gamma again.')
   }
@@ -306,6 +332,8 @@ export function bindSession(
     grant.attempt !== login.attempt ||
     parsed.data.attempt !== login.attempt ||
     parsed.data.publisher !== login.publisher ||
+    parsed.data.publisher === parsed.data.hotkey ||
+    grant[verified] !== accountSubject(parsed.data.publisher, parsed.data.hotkey) ||
     parsed.data.expires_at > grant.expiresAt ||
     parsed.data.expires_at <= now ||
     now >= login.started + LOGIN_SECONDS

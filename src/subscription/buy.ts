@@ -1,4 +1,5 @@
 import type { Hex } from 'viem'
+import { assertGraphOpen } from '../gamma/transport.js'
 import type { SubscriptionStatusFacts } from '../mcp/subscription-status.js'
 import { PUBLIC_KEY_WALLET_TEXT } from '../wallet/known-keys.js'
 import {
@@ -146,7 +147,8 @@ export async function waitForGrant(options: WaitForGrantOptions): Promise<GrantO
     let status: SubscriptionStatusFacts | null = null
     try {
       status = await options.readStatus()
-    } catch {
+    } catch (error) {
+      assertGraphOpen(error)
       status = null
     }
     if (!status) continue
@@ -186,6 +188,8 @@ export function robinhoodBuyChain(env: NodeJS.ProcessEnv = process.env): BuyChai
 
 export interface BuyDependencies {
   account: { address: string; privateKey: Hex; keyIsPublic?: boolean }
+  /** Recheck after user confirmation and between on-chain writes. */
+  beforePurchase?: () => Promise<void>
   days: number
   readStatus: () => Promise<SubscriptionStatusFacts | null>
   fetchPrice: () => Promise<CiaPrice>
@@ -233,6 +237,7 @@ export async function executeBuy(deps: BuyDependencies): Promise<BuyResult> {
 
   let approveTx: string | null = null
   if (plan.approve) {
+    await deps.beforePurchase?.()
     const approval = await chain.approve(account.privateKey, quote.amount)
     approveTx = approval.txHash
     log(`Approve: ${explorerTxUrl(approval.txHash)}`)
@@ -240,6 +245,7 @@ export async function executeBuy(deps: BuyDependencies): Promise<BuyResult> {
       throw new Error(`The approval failed on chain: ${explorerTxUrl(approval.txHash)}. No $CIA was paid.`)
     }
   }
+  await deps.beforePurchase?.()
   const deposit = await chain.deposit(account.privateKey, quote.amount)
   log(`Payment: ${explorerTxUrl(deposit.txHash)}`)
   if (deposit.status !== 'success') {

@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { balanceReport, formatBalance } from '../src/gamma/balance.js'
 import { FINNEY, gammaOrigin, type GammaSession } from '../src/gamma/identity.js'
 import { FINAL_SPEND_WARNING } from '../src/gamma/warning.js'
+import { responseError } from '../src/gamma/http.js'
 
 const origin = gammaOrigin('https://mcp.chain-insights.ai/')
 const payer = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
-const publisher = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty'
+const publisher = '5GzwfES3peBuoZ9tdSj21vaemYBgCFwzVdKhKpih7itZGhB6'
 const earlier = '5C62Ck4UrFPiBtoCmeSrgF7x9yv9mn38446dhCpsi2mLHiFT'
 const session: GammaSession = {
   origin,
@@ -53,9 +54,10 @@ const prices = {
 describe('Gamma balance', () => {
   it('distinguishes an unspent deposit, reservations, final debits and unavailable observations', () => {
     const text = formatBalance(balanceReport(session, account, directory, prices))
-    expect(text).toContain('4.00 Gamma')
-    expect(text).toContain('$0.99')
-    expect(text).toContain('$0.01')
+    expect(text).toMatch(/Unspent deposit\s+4\.00 Gamma/)
+    expect(text).toMatch(/Available\s+\$0\.99/)
+    expect(text).toMatch(/Held for queries\s+\$0\.01/)
+    expect(text).toMatch(/Spending Gamma is final.*can’t withdraw it/)
     expect(text).toContain(FINAL_SPEND_WARNING)
     expect(text.indexOf('Verify the publisher')).toBeGreaterThan(text.indexOf(FINAL_SPEND_WARNING))
     const used = balanceReport(
@@ -88,6 +90,19 @@ describe('Gamma balance', () => {
     expect(old.remaining_usd).toBe('0.99')
     expect(old.payment).toBeNull()
     expect(formatBalance(old)).toContain('Previous publisher')
+    for (const change of [
+      { pending_gamma: '0.01' },
+      { pending_gamma: null },
+      { deposit_gamma: null },
+      { accepting_payments: false },
+      { queries_enabled: false },
+    ]) {
+      const report = balanceReport(session, { ...account, ...change }, directory, prices)
+      expect(report.payment).toBeNull()
+      expect(formatBalance(report)).not.toContain('Verify the publisher')
+    }
+    expect(responseError(401).message).toContain('cia login --gamma')
+    expect(responseError(500).message).not.toContain('cia login --gamma')
     for (const d of [
       { ...directory, pricing: origin + '/other' },
       { ...directory, publishers: [] },
@@ -115,6 +130,9 @@ describe('Gamma balance', () => {
       { deposit_gamma: '0.0000000001' },
       { withdrawable: true },
       { current_publisher: 'other' },
+      { current_publisher: earlier },
+      { held_usd: '0,01' },
+      { finalized_hash: '0x' + '0'.repeat(64) },
     ]) {
       expect(() => balanceReport(session, { ...account, ...change }, directory, prices)).toThrow()
     }

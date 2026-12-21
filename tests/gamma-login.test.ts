@@ -12,9 +12,9 @@ import {
 } from '../src/gamma/identity.js'
 import { decide, type GammaSelection } from '../src/gamma/session.js'
 
-// Public development accounts, under the SS58 prefix used by Bittensor.
+// Public development payer and the approved Finney service publisher.
 const payer = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
-const publisher = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty'
+const publisher = '5GzwfES3peBuoZ9tdSj21vaemYBgCFwzVdKhKpih7itZGhB6'
 const origin = 'https://mcp.chain-insights.ai'
 const now = 2_000_000_000
 const config = {
@@ -44,6 +44,7 @@ it('limits discovery, publisher choice and login to the configured service and o
     { issuer: 'https://example.auth0.com@other.auth0.com/' },
     { audience: 'https://example.org' },
     { publisher: payer.toLowerCase() },
+    { publisher: payer },
     { netuid: 1 },
     { registration: 2 },
     { network_genesis: 'untrusted' },
@@ -103,7 +104,9 @@ it('requires signed, fresh tokens for the same subject, trusted client and nonce
   const login = beginLogin(origin, config, undefined, now)
   const { publicKey, privateKey } = await generateKeyPair('RS256')
   const keys = { keys: [{ ...(await exportJWK(publicKey)), kid: 'one' }] }
-  const claims = { sub: 'account', iss: config.issuer, iat: now, exp: now + 900 }
+  // SHA-256 of the fixed-width Finney account tuple in network byte order.
+  const subject = '4f7bb23d039c8d81ead63bf6d5d6a7dcc2a66c59749576c3f431d843309ede8f'
+  const claims = { sub: 'oidc|browser|' + subject, iss: config.issuer, iat: now, exp: now + 900 }
   const sign = (attributes: Record<string, unknown>) =>
     new SignJWT({ ...claims, ...attributes })
       .setProtectedHeader({ alg: 'RS256', kid: 'one' })
@@ -112,6 +115,8 @@ it('requires signed, fresh tokens for the same subject, trusted client and nonce
     aud: [origin, config.issuer + 'userinfo'],
     scope: 'openid gamma:query',
     azp: config.client_id,
+    'https://chain-insights.ai/gamma/subject': subject,
+    'https://chain-insights.ai/gamma/attempt': login.attempt,
   }
   const id = { aud: config.client_id, nonce: login.nonce, auth_time: now }
   const tokens = {
@@ -130,6 +135,9 @@ it('requires signed, fresh tokens for the same subject, trusted client and nonce
     { iat: now + 100 },
     { scope: 'openid' },
     { azp: 'other' },
+    { 'https://chain-insights.ai/gamma/subject': 'b'.repeat(64) },
+    { 'https://chain-insights.ai/gamma/attempt': 'd'.repeat(64) },
+    { exp: now + 901 },
   ]) {
     const access_token = await sign({ ...access, ...change })
     await expect(verifyTokens(login, { ...tokens, access_token }, keys, now)).rejects.toThrow()
@@ -157,6 +165,7 @@ it('requires signed, fresh tokens for the same subject, trusted client and nonce
   expect(bindSession(login, verified, binding, now)).toEqual({ origin, ...binding })
   for (const change of [
     { hotkey: payer.toLowerCase() },
+    { hotkey: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty' },
     { publisher: payer },
     { attempt: '0'.repeat(64) },
     { expires_at: now },

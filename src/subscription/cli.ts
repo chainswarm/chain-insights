@@ -1,7 +1,7 @@
 import type { Command } from 'commander'
 import { Option } from 'commander'
 import { PACKAGE_VERSION } from '../version.js'
-import { requireOrdinaryWallet } from '../gamma/transport.js'
+import { assertGraphOpen, requireOrdinaryWallet } from '../gamma/transport.js'
 import type { SubscriptionStatusFacts } from '../mcp/subscription-status.js'
 
 // `cia subscription topup | buy --days N | status`. Registered by src/cli.ts.
@@ -69,6 +69,7 @@ async function withStatusReader<T>(fn: (reader: StatusReader) => Promise<T>): Pr
           lastError = text ?? 'The server sent a subscription status this version cannot read.'
           return null
         } catch (err) {
+          assertGraphOpen(err)
           lastError = (err as Error).message
           return null
         }
@@ -109,6 +110,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
         .option('--json', 'Print machine-readable top-up facts')
         .action(async (opts: { open?: boolean; json?: boolean }) => {
           try {
+            await requireOrdinaryWallet()
             const { runSubscriptionTopup } = await import('./topup.js')
             await runSubscriptionTopup(opts)
           } catch (err) {
@@ -142,6 +144,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
             json?: boolean
           }) => {
             try {
+              await requireOrdinaryWallet()
               const { assertDays, fetchCiaUsdPrice } = await import('./quote.js')
               const { assertConfirmable, executeBuy, formatBuyResult } = await import('./buy.js')
               const days = Number(opts.days)
@@ -179,6 +182,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
                 executeBuy({
                   account,
                   days,
+                  beforePurchase: requireOrdinaryWallet,
                   readStatus: () => reader.read(),
                   fetchPrice: () => fetchCiaUsdPrice(),
                   confirm: async (text) => {
@@ -204,6 +208,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
         .option('--json', 'Print machine-readable redemption status')
         .action(async (opts: { quoteId: string; correctReceipt?: boolean; json?: boolean }) => {
           try {
+            await requireOrdinaryWallet()
             const { runTaoPurchase } = await import('./tao.js')
             const result = await runTaoPurchase({ kind: opts.correctReceipt ? 'correct-receipt' : 'resume', quoteId: opts.quoteId })
             console.log(
