@@ -428,11 +428,13 @@ function formatTable(headers: string[], rows: string[][], minimumWidths: number[
 export function formatNetworkOverview(document: NetworkCapabilitiesDocument): string {
   if (document.networks.length === 0) return 'No supported networks advertised.'
   const rows = document.networks.map((network) => [
+    network.network,
     displayName(network),
     statusLabel(network),
     datasetLabel(network),
   ])
-  return formatTable(['Network', 'Status', 'Dataset'], rows, [14, 10, 38])
+  const table = formatTable(['Identifier', 'Network', 'Status', 'Dataset'], rows, [0, 0, 0, 0])
+  return table + '\n\nDetails: cia network <name>'
 }
 
 export function formatNetworkCapabilities(document: NetworkCapabilitiesDocument): string {

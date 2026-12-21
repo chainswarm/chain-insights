@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync, spawnSync } from 'node:child_process'
 
-const srcCli = join(process.cwd(), 'src', 'cli.ts')
+const srcCli = join(process.cwd(), 'src', 'cli-main.ts')
 const tsxLoader = join(process.cwd(), 'node_modules', 'tsx', 'dist', 'loader.mjs')
 
 function cia(home: string, ...args: string[]) {

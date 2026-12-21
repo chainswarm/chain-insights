@@ -450,6 +450,19 @@ describe('cia network <name>: the built CLI', () => {
     return runCli(process.execPath, [cliBin, ...args], { encoding: 'utf8', env, timeout: 30_000 })
   }
 
+  it('keeps identifiers first and preserves the complete networks JSON document', async () => {
+    const list = await run(['networks'])
+    expect(list.stdout).toMatch(/^robinhood +Robinhood Chain/m)
+    expect(list.stdout.match(/cia network <name>/g)).toHaveLength(1)
+    expect(list.stderr).toBe('')
+    const json = await run(['networks', '--json'])
+    expect(json.stderr).toBe('')
+    expect(JSON.parse(json.stdout)).toEqual({
+      schema: 'chain-insights.network-capabilities.v1',
+      networks: [JSON.parse(fixtureText)],
+    })
+  })
+
   it('prints the progress screen', async () => {
     const { stdout, stderr } = await run(['network', 'robinhood'])
 

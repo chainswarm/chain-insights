@@ -32,8 +32,24 @@ npm install -g chain-insights      # or install the cia CLI globally
 cia networks                       # network status + dataset overview
 cia network robinhood              # how far one network is indexed
 cia network robinhood --schema     # live graph schema, cached for 24 hours
+cia workflows                      # list investigation screens by network family
+cia workflow aml-top-counterparties --help
 cia mcp tools                      # list remote graph tools
 ```
+
+Use `cia network` or `cia workflow` to see the accepted arguments.
+Use `cia networks --json` and `cia workflows --json` in scripts.
+
+| Scope | Workflow names |
+| --- | --- |
+| Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
+| EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
+| Bittensor | `trade-subnet-activity` |
+
+Generic screens can apply across network families. Availability depends on
+the data for the selected network. The screens run locally. Use
+`cia mcp networks` to check the remote tools available to them.
+The workflow catalog's JSON `network` field gives an example network.
 
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 
@@ -249,7 +265,7 @@ Source modules (hand-maintained):
 
 Entry points:
 
-- `bin/cli.js` → `src/cli.ts` (CLI bins: `cia`, `chain-insights`).
+- `bin/cli.js` → `src/cli-main.ts` (CLI bins: `cia`, `chain-insights`).
 - `bin/mcp-proxy.cjs` → `src/mcp/proxy.ts` (bin:
   `chain-insights-mcp-proxy`).
 - `src/index.ts` — library exports.
