@@ -4,6 +4,7 @@ import { GammaError, isWalletEndpoint, WALLET_ORIGIN } from '../identity.js'
 import { nano, serviceListing, type Credit } from '../service.js'
 import { awaitCredit, readCredit } from '../session.js'
 import { probeTokenStore } from '../storage.js'
+import { RECONNECTING } from '../quiet.js'
 import { fee, quoteMint, seen, sign, snapshot, withFinney, type Link, type Snapshot } from './chain.js'
 import { clearRecord, readRecord, withWalletLock, writeRecord } from './files.js'
 import {
@@ -82,15 +83,20 @@ function refusal(result: Plan): string {
  */
 async function settled(live: Live, wallet: WalletAddresses, record: OrderRecord): Promise<Outcome> {
   const deadline = Date.now() + (record.era + 10) * 12_000 + 60_000
+  // One line of ours per drop; the library's own lines stay off the terminal.
+  let lost = false
   for (;;) {
     try {
       const outcome = settle(record, await seen(live.api, record, wallet))
+      lost = false
       if (outcome !== 'unknown') {
         await clearRecord(wallet.owner, record)
         return outcome
       }
     } catch {
       if (Date.now() > deadline) throw new GammaError(LOST_TEXT)
+      if (!lost) process.stderr.write(RECONNECTING + '\n')
+      lost = true
       live.api = await live.link.reconnect().catch(() => live.api)
     }
     if (Date.now() > deadline) throw new GammaError(LOST_TEXT)

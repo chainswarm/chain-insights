@@ -14,6 +14,7 @@ import {
 } from './plan.js'
 import type { Signer, WalletAddresses } from './vault.js'
 import { testBittensorNode } from '../seams.js'
+import { quietLibraryLogs } from '../quiet.js'
 
 // The Bittensor adapter. Reads only finalized blocks. A failed read throws; it never means "none".
 // The second node is used only when the first cannot connect, never in the middle of a purchase.
@@ -68,6 +69,7 @@ export const CALLS = {
 export type Snapshot = { at: ApiDecoration<'promise'>; view: ChainView; nonces: { owner: number; payer: number } }
 
 async function connect(node: string) {
+  quietLibraryLogs()
   const ws = new WsProvider(node, false, {}, 12_000)
   let timer: NodeJS.Timeout | undefined
   try {

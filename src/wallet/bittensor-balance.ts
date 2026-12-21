@@ -1,5 +1,6 @@
 import type { ApiPromise } from '@polkadot/api'
 import { FINNEY } from '../gamma/identity.js'
+import { quietLibraryLogs, RECONNECTING } from '../gamma/quiet.js'
 
 const FINNEY_WS = 'wss://entrypoint-finney.opentensor.ai:443'
 const ONE = 1_000_000_000n
@@ -22,6 +23,9 @@ const big = (value: unknown) => BigInt(typeof value === 'number' ? value : Strin
 export function bittensorBalances(owner: string, payer?: string) {
   let connection: Promise<ApiPromise> | null = null
   let closed = false
+  // Said once per drop: the page shows Unavailable and the next read connects again.
+  let lost = false
+  quietLibraryLogs()
 
   function drop() {
     const old = connection
@@ -65,13 +69,19 @@ export function bittensorBalances(owner: string, payer?: string) {
     async read() {
       let timer: NodeJS.Timeout | undefined
       try {
-        return await Promise.race([
+        const result = await Promise.race([
           read(),
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => reject(new Error('Finney read timed out')), READ_TIMEOUT_MS)
           }),
         ])
+        lost = false
+        return result
       } catch (error) {
+        if (connection && !lost && !closed) {
+          lost = true
+          process.stderr.write(RECONNECTING + '\n')
+        }
         drop()
         throw error
       } finally {

@@ -285,3 +285,27 @@ it('binds one prepaid SDK query before sending without changing the receipt-only
     expect(() => planNextRequest(body, new Headers())).toThrow()
   })
 })
+
+it('keeps the polkadot library lines off the terminal and never one of ours', async () => {
+  const { isLibraryLog, quietLibraryLogs } = await import('../src/gamma/quiet.js')
+  const library = ['2026-12-22 00:12:03', '        RPC-CORE:', 'getFinalizedHead(): BlockHash:: WebSocket is not connected']
+  const failed = ['2026-12-22 00:12:03', '          API-WS:', 'disconnected from ws://127.0.0.1:9944: 1006:: Abnormal Closure']
+  expect(isLibraryLog(library) && isLibraryLog(failed)).toBe(true)
+  for (const ours of [
+    ['Could not reach Bittensor. Your wallet is unchanged. Try again.'],
+    ['cia lost the connection after it sent this step. Do not pay again. Check it with `cia credits status`.'],
+    ['2026-12-22 00:12:03'],
+  ])
+    expect(isLibraryLog(ours)).toBe(false)
+  const seen: unknown[][] = []
+  const original = console.error
+  console.error = (...args: unknown[]) => void seen.push(args)
+  try {
+    quietLibraryLogs()
+    console.error(...library)
+    console.error('Lost the connection to Bittensor. Reconnecting…')
+  } finally {
+    console.error = original
+  }
+  expect(seen).toEqual([['Lost the connection to Bittensor. Reconnecting…']])
+})
