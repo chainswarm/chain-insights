@@ -1242,7 +1242,7 @@ program.addCommand(
       const { logoutGamma } = await import('./gamma/session.js')
       await logoutGamma()
       console.log('Prepaid credit is no longer used on this device. Your credit is kept.')
-      console.log('Next: cia status')
+      console.log('To use it again, run `cia credits use`.')
     })
 )
 
@@ -1256,6 +1256,11 @@ program.addCommand(
         .action(async (options: { usd: string }) =>
           (await import('./gamma/wallet/cli.js')).purchase(options)
         )
+    )
+    .addCommand(
+      createCliCommand('use')
+        .description('Use the prepaid credit of this wallet for graph queries on this device')
+        .action(async () => (await import('./gamma/wallet/cli.js')).useCredit())
     )
     .addCommand(
       createCliCommand('status')

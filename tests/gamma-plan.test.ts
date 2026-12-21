@@ -32,7 +32,9 @@ const view: ChainView = {
 const ctx: Context = { owner, now: 1_000_000, accepting: true, defaultEndpoint: true, recordUnknown: false }
 const fees = { assign: 100_000n, mint: 200_000n, spend: 0n }
 const five = parseUsd('5')
-const quote = (target: bigint) => ({ input: (target * 101n) / 160n / 100n * 1n + 1n, output: target, minimum: target })
+const quote = (target: bigint) => q((target * 101n) / 160n / 100n + 1n, target)
+// A quote without the 1 % mint margin, so the numbers below stay exact.
+const q = (input: bigint, output: bigint) => ({ priced: input, input, output, minimum: output })
 
 it('uses the deposit, then the loose Gamma, then mints the rest, and refuses each named case', () => {
   expect(() => parseUsd('0.99')).toThrow('$1.00 to $100.00')
@@ -50,14 +52,15 @@ it('uses the deposit, then the loose Gamma, then mints the rest, and refuses eac
   const minted = plan({ view: { ...view, loose: 5n * NANO - rest }, ctx, cents: five, quote: quote(NANO / 10n), fees })
   expect(minted).toMatchObject({ kind: 'ready', steps: [{ kind: 'assign' }, { kind: 'mint', minimum: NANO / 10n }, { kind: 'spend' }] })
   // Not enough TAO: real numbers and the next command.
-  const short = plan({ view: { ...view, tao: 7_100_000n }, ctx, cents: five, quote: { input: 31_200_000n, output: 5n * NANO, minimum: 5n * NANO }, fees })
-  expect(short).toEqual({ kind: 'short', have: 7_100_000n, need: 31_200_000n + 200_000n + 500n })
+  const short = plan({ view: { ...view, tao: 7_100_000n }, ctx, cents: five, quote: q(31_200_000n, 5n * NANO), fees })
+  // Fees are approved at 1.25 times the estimate.
+  expect(short).toEqual({ kind: 'short', have: 7_100_000n, need: 31_200_000n + 250_000n + 500n })
   if (short.kind !== 'short') throw new Error('expected short')
   expect(shortText(short.have, short.need)).toBe(
     'Not enough TAO. You have 0.0071 TAO and need about 0.0315 TAO. Add it with `cia wallet topup --asset tao`.'
   )
   const refused = (partial: Partial<ChainView>, context: Partial<Context> = {}, extra: Partial<typeof fees> = {}) =>
-    plan({ view: { ...view, ...partial }, ctx: { ...ctx, ...context }, cents: five, quote: { input: 31_200_000n, output: 5n * NANO, minimum: 5n * NANO }, fees: { ...fees, ...extra } })
+    plan({ view: { ...view, ...partial }, ctx: { ...ctx, ...context }, cents: five, quote: q(31_200_000n, 5n * NANO), fees: { ...fees, ...extra } })
   expect(refused({}, { defaultEndpoint: false })).toEqual({ kind: 'blocked', reason: 'endpoint_custom' })
   expect(refused({ runtime: false })).toEqual({ kind: 'blocked', reason: 'network_changed' })
   expect(refused({ time: 0 })).toEqual({ kind: 'blocked', reason: 'stale_block' })
@@ -68,29 +71,37 @@ it('uses the deposit, then the loose Gamma, then mints the rest, and refuses eac
   expect(refused({ slot: { owner, balance: 0n, capped: true } })).toEqual({ kind: 'blocked', reason: 'deposit_capped' })
   expect(refused({}, {}, { spend: 1n })).toEqual({ kind: 'blocked', reason: 'fee_too_high' })
   // 0.04 TAO at 160 USD is 6.40 USD for 5 Gamma: above 110 %.
-  expect(plan({ view, ctx, cents: five, quote: { input: 40_000_000n, output: 5n * NANO, minimum: 5n * NANO }, fees })).toEqual({ kind: 'blocked', reason: 'price_too_high' })
+  expect(plan({ view, ctx, cents: five, quote: q(40_000_000n, 5n * NANO), fees })).toEqual({ kind: 'blocked', reason: 'price_too_high' })
   for (const text of Object.values(BLOCKED_TEXT)) expect(text).toMatch(/`cia [a-z]|Try again/)
 })
 
 it('clears a record only on a final answer or an unused nonce after its era, and holds the approved maximum', () => {
-  const record: OrderRecord = { phase: 'spend', hash: '0x' + '11'.repeat(32), nonce: 4, amount: '5000000000', height: 100, era: ERA, totalBefore: '0' }
-  expect(settle(record, { kind: 'included', ok: true, height: 103 })).toBe('final')
-  expect(settle(record, { kind: 'included', ok: false, height: 103 })).toBe('failed')
-  expect(settle(record, { kind: 'absent', finalized: 100 + ERA - 1, nonce: 4 })).toBe('unknown')
-  expect(settle(record, { kind: 'absent', finalized: 100 + ERA, nonce: 5 })).toBe('unknown')
-  expect(settle(record, { kind: 'absent', finalized: 100 + ERA, nonce: 4 })).toBe('cleared')
-  const next = plan({ view, ctx, cents: five, quote: { input: 31_200_000n, output: 5n * NANO, minimum: 5n * NANO }, fees })
-  expect(withinApproval({ tao: 31_200_000n, fee: 200_000n, cents: five }, { tao: 0n, fee: 0n }, next)).toBe(true)
-  expect(withinApproval({ tao: 31_199_999n, fee: 200_000n, cents: five }, { tao: 0n, fee: 0n }, next)).toBe(false)
-  expect(withinApproval({ tao: 31_200_000n, fee: 200_000n, cents: parseUsd('4') }, { tao: 0n, fee: 0n }, next)).toBe(false)
+  const record: OrderRecord = { phase: 'spend', hash: '0x' + '11'.repeat(32), nonce: 4, amount: '5000000000', height: 100, era: ERA, totalBefore: '7' }
+  const inside = 100 + ERA - 1
+  expect(settle(record, { finalized: inside, included: { ok: true }, total: 7n })).toBe('final')
+  expect(settle(record, { finalized: inside, included: { ok: false }, total: 7n })).toBe('failed')
+  expect(settle(record, { finalized: inside, included: null, total: 7n })).toBe('unknown')
+  // The next day: the call can no longer land, old blocks are gone, another device moved the nonce.
+  const nextDay = 100 + 7_200
+  expect(settle(record, { finalized: nextDay, included: null, total: 7n + 5n * NANO })).toBe('paid')
+  expect(settle(record, { finalized: nextDay, included: null, total: 7n })).toBe('not_paid')
+  for (const phase of ['assign', 'mint'] as const)
+    expect(settle({ ...record, phase }, { finalized: nextDay, included: null, total: 7n })).toBe('cleared')
+  const next = plan({ view, ctx, cents: five, quote: q(31_200_000n, 5n * NANO), fees })
+  expect(withinApproval({ tao: 31_200_000n, fee: 250_000n, cents: five }, { tao: 0n, fee: 0n }, next)).toBe(true)
+  expect(withinApproval({ tao: 31_199_999n, fee: 250_000n, cents: five }, { tao: 0n, fee: 0n }, next)).toBe(false)
+  expect(withinApproval({ tao: 31_200_000n, fee: 250_000n, cents: parseUsd('4') }, { tao: 0n, fee: 0n }, next)).toBe(false)
+  // The mint sends its 1 % margin; the 110 % rule reads the quote before it.
+  const margin = plan({ view, ctx, cents: five, quote: { priced: 34_000_000n, input: 34_340_000n, output: 5n * NANO, minimum: 5n * NANO }, fees })
+  expect(margin).toMatchObject({ kind: 'ready', tao: 34_340_000n })
   // A slightly worse later quote sends the approved TAO with the same minimum, never more.
   const fitted = fitApproval(next, 31_000_000n)
   expect(fitted).toMatchObject({ tao: 31_000_000n, steps: [{ kind: 'mint', input: 31_000_000n, minimum: 5n * NANO }, { kind: 'spend' }] })
-  expect(withinApproval({ tao: 31_000_000n, fee: 200_000n, cents: five }, { tao: 0n, fee: 0n }, fitted)).toBe(true)
+  expect(withinApproval({ tao: 31_000_000n, fee: 250_000n, cents: five }, { tao: 0n, fee: 0n }, fitted)).toBe(true)
 })
 
 it('shows one review: what you get, the most TAO, the fees and the sender', () => {
-  const ready = plan({ view: { ...view, loose: 2n * NANO }, ctx, cents: five, quote: { input: 18_750_000n, output: 3n * NANO, minimum: 3n * NANO }, fees })
+  const ready = plan({ view: { ...view, loose: 2n * NANO }, ctx, cents: five, quote: q(18_750_000n, 3n * NANO), fees })
   if (ready.kind !== 'ready') throw new Error('expected ready')
   expect(reviewText(ready, owner, view.price)).toBe(
     [
@@ -99,7 +110,7 @@ it('shows one review: what you get, the most TAO, the fees and the sender', () =
       'You get:     $5.00 of query credit',
       'You pay:     2 Gamma',
       '             0.0188 TAO at most, about $3.00',
-      'Fees:        0.0003 TAO at most',
+      'Fees:        0.0004 TAO at most',
       'From:        ' + owner,
       '',
       'This payment is final. The credit is for Chain Insights queries and cannot be withdrawn.',

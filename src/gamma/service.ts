@@ -115,7 +115,7 @@ const balanceSchema = z.object({
 })
 export type Credit = Readonly<z.infer<typeof balanceSchema>>
 
-function nano(value: string) {
+export function nano(value: string) {
   const [whole, fraction = ''] = value.split('.')
   return BigInt(whole + fraction.padEnd(9, '0'))
 }

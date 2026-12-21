@@ -8,7 +8,7 @@ import { readCredit, TEXT, type CreditRead } from '../session.js'
 import { activate, openBackup, readRecord, requireWallet, saveBackup, withWalletChange, withWalletLock } from './files.js'
 import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
-import { gamma, parseUsd, tao, type OrderRecord } from './plan.js'
+import { EARLIER_TEXT, gamma, parseUsd, tao, type OrderRecord } from './plan.js'
 import type { WalletEnvelope } from './vault.js'
 
 export async function nativeAddress() {
@@ -121,7 +121,7 @@ function creditText(read: CreditRead): string[] {
         : c.pending_gamma !== '0.00'
           ? [screen.row('Pending', c.pending_gamma + ' Gamma')]
           : []),
-      screen.row('Payments', read.prepaid ? 'prepaid credit on this device' : 'other methods on this device'),
+      screen.row('Payments', read.prepaid ? 'prepaid credit on this device' : 'other methods on this device; use credit with `cia credits use`'),
     ]
   }
   if (read.code === 'no_payment_yet') return [screen.row('Available', '$0.00, no payment yet')]
@@ -150,7 +150,7 @@ export async function creditStatus(json = false) {
   const { snapshot, withFinney } = await import('./chain.js')
   const [funds, read] = await Promise.all([
     withWalletLock(() =>
-      withFinney(async (api): Promise<Funds & { record: OrderRecord | null }> => {
+      withFinney(async (api): Promise<Funds & { record: OrderRecord | null; earlier: string | null }> => {
         const earlier = await resolveRecord(api, addresses)
         const { view } = await snapshot(api, addresses)
         return {
@@ -160,6 +160,7 @@ export async function creditStatus(json = false) {
           height: view.height,
           hash: view.hash,
           record: earlier.outcome === 'unknown' ? earlier.record : await readRecord(addresses.owner),
+          earlier: (earlier.outcome && EARLIER_TEXT[earlier.outcome]) ?? null,
         }
       })
     ),
@@ -176,6 +177,7 @@ export async function creditStatus(json = false) {
           finalized_height: funds.height,
           finalized_hash: funds.hash,
           payment_pending: funds.record !== null,
+          earlier_payment: funds.earlier,
           credit:
             read.kind === 'credit'
               ? {
@@ -206,8 +208,28 @@ export async function creditStatus(json = false) {
       screen.row('TAO', tao(funds.tao)),
       screen.row('Gamma', gamma(funds.loose + funds.deposit)),
       paymentText(funds.record),
+      ...(funds.earlier ? [funds.earlier] : []),
       '',
       nextLine(funds.record),
     ].join('\n')
   )
+}
+
+/** `cia credits use`: sign in and select prepaid credit when the reply shows credit above 0. */
+export async function useCredit() {
+  const wallet = await requireWallet()
+  const { graphMcpEndpoint: endpoint } = await loadConfig()
+  if (!isWalletEndpoint(endpoint)) throw new GammaError(TEXT.endpoint)
+  const read = await readCredit(endpoint, wallet, await unlockLocal(wallet), true)
+  if (read.kind === 'credit' && read.prepaid) {
+    console.log(
+      ['Prepaid credit is now used for graph queries on this device.', screen.row('Available', dollars(read.credit.remaining_usd)), 'Next: cia workflows'].join('\n')
+    )
+    return
+  }
+  if (read.kind === 'credit') throw new GammaError('This wallet has no prepaid credit left. Buy it with `cia credits buy --usd <amount>`.')
+  if (read.code === 'no_payment_yet')
+    throw new GammaError('This wallet has no prepaid credit yet. Buy it with `cia credits buy --usd <amount>`.')
+  if (read.code === 'closed' || read.status === 404 || read.status === 503) throw new GammaError(TEXT.closed)
+  throw new GammaError('Chain Insights did not accept the sign-in of this wallet. Nothing was changed. Try again later.')
 }

@@ -60,7 +60,18 @@ export type ChainView = Readonly<{
   price: bigint
 }>
 
-export type Quote = Readonly<{ input: bigint; output: bigint; minimum: bigint }>
+/**
+ * A mint quote. `priced`: the least TAO whose simulated mint gives `output`. `input`: what is sent,
+ * `priced` plus MINT_MARGIN, so a price move between blocks does not fail the mint. Gamma above
+ * the minimum stays in the customer's deposit.
+ */
+export type Quote = Readonly<{ priced: bigint; input: bigint; output: bigint; minimum: bigint }>
+/** Percent added to the mint's TAO. */
+export const MINT_MARGIN_PERCENT = 1n
+/** Fees shown and approved: 1.25 times today's estimate. */
+export function feeLimit(estimate: bigint) {
+  return (estimate * 5n + 3n) / 4n
+}
 export type Fees = Readonly<{ assign: bigint; mint: bigint; spend: bigint }>
 export type Step =
   | { kind: 'assign'; amount: bigint }
@@ -144,18 +155,19 @@ export function plan(input: {
   quote: Quote | null
   fees: Fees
 }): Plan {
-  const { view, ctx, cents, quote, fees } = input
+  const { view, ctx, cents, quote } = input
+  const fees = { assign: feeLimit(input.fees.assign), mint: feeLimit(input.fees.mint), spend: input.fees.spend }
   const reason = blocked(view, ctx)
   if (reason) return { kind: 'blocked', reason }
   const need = gammaFor(cents)
   const { assign, mint } = shortfall(view, cents)
-  if (mint > 0n && (!quote || quote.minimum !== mint || quote.output < mint || quote.input <= 0n))
+  if (mint > 0n && (!quote || quote.minimum !== mint || quote.output < mint || quote.priced <= 0n || quote.input < quote.priced))
     throw new GammaError('Cannot price the Gamma for this purchase. Nothing was sent.')
   const steps: Planned[] = []
   if (assign > 0n) steps.push({ kind: 'assign', amount: assign, fee: fees.assign })
   if (mint > 0n && quote) {
     // The chain values the mint's TAO at TaoUsdPrice. Refuse a pool far worse than that price.
-    if (quote.input * view.price * 100n > quote.output * NANO * PRICE_LIMIT_PERCENT)
+    if (quote.priced * view.price * 100n > quote.output * NANO * PRICE_LIMIT_PERCENT)
       return { kind: 'blocked', reason: 'price_too_high' }
     steps.push({ kind: 'mint', input: quote.input, minimum: quote.minimum, fee: fees.mint })
   }
@@ -219,18 +231,39 @@ export type OrderRecord = Readonly<{
   totalBefore: string
 }>
 
-/** What the chain shows for a record. A failed read is an error, never `absent`. */
-export type Seen =
-  | Readonly<{ kind: 'included'; ok: boolean; height: number }>
-  | Readonly<{ kind: 'absent'; finalized: number; nonce: number }>
+/**
+ * What the chain shows for a record. `included` is looked up only inside the era, while nodes still
+ * hold those blocks. `total`: GammaSpent of the payment key now. A failed read is an error.
+ */
+export type Seen = Readonly<{
+  finalized: number
+  included: { ok: boolean } | null
+  total: bigint
+}>
 
-export type Outcome = 'final' | 'failed' | 'cleared' | 'unknown'
+/**
+ * `paid` / `not_paid`: a spend whose era is over, told apart by GammaSpent. `cleared`: an assign
+ * or mint whose era is over; the next plan reads the real balances.
+ */
+export type Outcome = 'final' | 'failed' | 'unknown' | 'cleared' | 'paid' | 'not_paid'
 
-/** Pure. An unknown result never becomes a second payment by itself. */
+/**
+ * Pure. Inside its era an unknown result never becomes a second payment by itself. After the era
+ * the call can no longer land, so the outcome is never unknown: no record locks a wallet for ever.
+ */
 export function settle(record: OrderRecord, seen: Seen): Outcome {
-  if (seen.kind === 'included') return seen.ok ? 'final' : 'failed'
-  const over = seen.finalized >= record.height + record.era
-  return over && seen.nonce === record.nonce ? 'cleared' : 'unknown'
+  if (seen.finalized < record.height + record.era) {
+    if (!seen.included) return 'unknown'
+    return seen.included.ok ? 'final' : 'failed'
+  }
+  if (record.phase !== 'spend') return 'cleared'
+  return seen.total > BigInt(record.totalBefore) ? 'paid' : 'not_paid'
+}
+
+export const EARLIER_TEXT: Partial<Record<Outcome, string>> = {
+  paid: 'Your earlier payment went through.',
+  not_paid: 'Your earlier payment did not go through. Nothing was paid.',
+  failed: 'Your earlier payment was refused by Bittensor. Only its network fee was used.',
 }
 
 // ---- Text ----

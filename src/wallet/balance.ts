@@ -1,5 +1,5 @@
 import { screen } from '../lib/screen.js'
-import { dollars } from '../gamma/service.js'
+import { dollars, nano } from '../gamma/service.js'
 import type { CreditRead } from '../gamma/session.js'
 
 type Base = Readonly<{ address: string; usdc: string; gas_eth?: string }>
@@ -86,6 +86,8 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
     if (credit.pending_gamma !== null && credit.pending_gamma !== '0.00')
       lines.push(screen.row('Pending', credit.pending_gamma + ' Gamma'))
     if (credit.status === 'paused') lines.push('Prepaid queries are paused for this wallet.')
+    else if (!credit.selected && nano(credit.remaining_usd) > 0n)
+      lines.push('This device does not use it now. Run `cia credits use`.')
   } else if (credit?.status === 'none') {
     lines.push('', 'Prepaid query credit', screen.row('Available', '$0.00, no payment yet'))
   } else if (credit?.status === 'unavailable') {

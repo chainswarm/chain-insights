@@ -1,12 +1,13 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import type { ApiPromise } from '@polkadot/api'
 import { GammaError, isWalletEndpoint, WALLET_ORIGIN } from '../identity.js'
-import { acceptingPayments, hasCredit, type Credit } from '../service.js'
+import { acceptingPayments, nano, type Credit } from '../service.js'
 import { awaitCredit, readCredit } from '../session.js'
-import { fee, quoteMint, seen, sign, signerAddress, snapshot, withFinney, type Snapshot } from './chain.js'
+import { fee, quoteMint, seen, sign, snapshot, withFinney, type Snapshot } from './chain.js'
 import { clearRecord, readRecord, withWalletLock, writeRecord } from './files.js'
 import {
   BLOCKED_TEXT,
+  EARLIER_TEXT,
   ERA,
   fitApproval,
   plan,
@@ -27,19 +28,16 @@ import { withSigner, type NativeWallet, type WalletAddresses } from './vault.js'
 // The shell of a purchase. plan() decides; this reads, asks once, signs, records and sends.
 
 type Customer = { endpoint: string; wallet: NativeWallet; passphrase: string | null }
-const notFinal =
-  'The payment was sent but is not final yet. Do not pay again. Check it with `cia credits status` in a few minutes.'
 
 function addresses(wallet: NativeWallet): WalletAddresses {
   return { owner: wallet.owner.address, payer: wallet.payer.address }
 }
 
-/** Resolve an earlier signed call of this wallet. Only a final or cleared one lets a new purchase start. */
+/** Resolve an earlier signed call of this wallet. Inside its era an unknown one blocks a new payment. */
 export async function resolveRecord(api: ApiPromise, wallet: WalletAddresses) {
   const record = await readRecord(wallet.owner)
   if (!record) return { record: null, outcome: null }
-  const who = record.phase === 'spend' ? wallet.payer : wallet.owner
-  const outcome = settle(record, await seen(api, record, who))
+  const outcome = settle(record, await seen(api, record, wallet))
   if (outcome !== 'unknown') await clearRecord(wallet.owner, record)
   return { record, outcome }
 }
@@ -64,22 +62,19 @@ function refuse(result: Plan): never {
 }
 
 /** Wait for the call's final answer, inside its era. The bound is the era itself. */
-async function settled(api: ApiPromise, owner: string, record: OrderRecord, who: string) {
+async function settled(api: ApiPromise, wallet: WalletAddresses, record: OrderRecord) {
   for (;;) {
-    const outcome = settle(record, await seen(api, record, who))
+    const outcome = settle(record, await seen(api, record, wallet))
     if (outcome !== 'unknown') {
-      await clearRecord(owner, record)
+      await clearRecord(wallet.owner, record)
       return outcome
     }
-    const head = await api.rpc.chain.getHeader(await api.rpc.chain.getFinalizedHead())
-    if (head.number.toNumber() > record.height + record.era + 10) throw new GammaError(notFinal)
     await wait(6_000)
   }
 }
 
 async function execute(api: ApiPromise, customer: Customer, snap: Snapshot, step: Step) {
   const wallet = addresses(customer.wallet)
-  const who = signerAddress(step, wallet)
   const role = step.kind === 'spend' ? 'payer' : 'owner'
   const signed = await withSigner(customer.wallet, customer.passphrase, role, (signer) =>
     sign(api, snap, wallet, step, signer)
@@ -101,20 +96,25 @@ async function execute(api: ApiPromise, customer: Customer, snap: Snapshot, step
     { assign: 'Moving your Gamma into the deposit', mint: 'Buying Gamma with TAO', spend: 'Paying Chain Insights' }[step.kind] +
       '. Waiting for Bittensor to finalize it…\n'
   )
-  const outcome = await settled(api, wallet.owner, record, who)
+  const outcome = await settled(api, wallet, record)
+  if (outcome === 'final' || outcome === 'paid') return
   if (outcome === 'failed')
     throw new GammaError(
       'Bittensor refused this step. Only its network fee was used. Nothing more was sent. Check your wallet with `cia credits status`.'
     )
-  if (outcome === 'cleared')
-    throw new GammaError('Bittensor did not take this step. Nothing was paid. Run `cia credits buy` again.')
+  if (outcome === 'not_paid')
+    throw new GammaError('The payment did not go through. Nothing was paid. Run `cia credits buy` again.')
+  throw new GammaError(
+    'This step got no answer in time. Nothing more was sent. Check your funds with `cia credits status`, then run `cia credits buy` again.'
+  )
 }
 
-async function creditAfterSpend(customer: Customer): Promise<Credit | null> {
+/** `expected`: GammaSpent of this wallet after the spend, nano. 1 Gamma credits $1.00. */
+async function creditAfterSpend(customer: Customer, expected: bigint): Promise<Credit | null> {
   const until = Date.now() + 90_000
   for (;;) {
     const read = await readCredit(customer.endpoint, customer.wallet, customer.passphrase, true).catch(() => null)
-    if (read?.kind === 'credit' && hasCredit(read.credit)) return read.credit
+    if (read?.kind === 'credit' && nano(read.credit.credited_usd) >= expected) return read.credit
     if (Date.now() + 10_000 > until) return null
     await wait(10_000)
   }
@@ -127,6 +127,8 @@ export async function buyCredit(customer: Customer, cents: Cents) {
   return withWalletLock(() =>
     withFinney(async (api) => {
       const earlier = await resolveRecord(api, wallet)
+      const told = earlier.outcome ? EARLIER_TEXT[earlier.outcome] : undefined
+      if (told) process.stderr.write(told + '\n')
       const context = async () => ({
         owner: wallet.owner,
         now: Date.now(),
@@ -143,6 +145,7 @@ export async function buyCredit(customer: Customer, cents: Cents) {
       if (!(await confirmPayment())) throw new GammaError('Cancelled. Nothing was sent.')
       const approved = { tao: first.tao, fee: first.fee, cents }
       const used = { tao: 0n, fee: 0n }
+      let expected = 0n
       for (;;) {
         snap = await snapshot(api, wallet)
         const next = fitApproval(await draft(api, snap, wallet, cents, await context()), approved.tao - used.tao)
@@ -154,12 +157,15 @@ export async function buyCredit(customer: Customer, cents: Cents) {
         }
         const [step] = next.steps
         await execute(api, customer, snap, step)
-        if (step.kind === 'spend') break
+        if (step.kind === 'spend') {
+          expected = snap.view.total + step.amount
+          break
+        }
         if (step.kind === 'mint') used.tao += step.input
         used.fee += step.fee
       }
       process.stderr.write('Payment finalized. Waiting for the credit…\n')
-      const credit = await creditAfterSpend(customer)
+      const credit = await creditAfterSpend(customer, expected)
       if (!credit) {
         await awaitCredit(wallet.payer)
         return null

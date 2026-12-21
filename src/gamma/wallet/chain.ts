@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { CURRENT_PUBLISHER, FINNEY, GammaError, WALLET_ORIGIN } from '../identity.js'
 import {
   ERA,
+  MINT_MARGIN_PERCENT,
   type ChainView,
   type OrderRecord,
   type Quote,
@@ -14,7 +15,8 @@ import {
 import type { Signer, WalletAddresses } from './vault.js'
 
 // The Bittensor adapter. Reads only finalized blocks. A failed read throws; it never means "none".
-const NODE = 'wss://entrypoint-finney.opentensor.ai:443'
+// The second node is used only when the first cannot connect, never in the middle of a purchase.
+const NODES = ['wss://entrypoint-finney.opentensor.ai:443', 'wss://bittensor-finney.api.onfinality.io/public-ws']
 const SUBNET = FINNEY.netuid
 const CATALOG = new URL('/services.json', WALLET_ORIGIN).toString()
 const unreachable = 'Could not reach Bittensor. Your wallet is unchanged. Try again.'
@@ -59,8 +61,8 @@ export const CALLS = {
 
 export type Snapshot = { at: ApiDecoration<'promise'>; view: ChainView; nonces: { owner: number; payer: number } }
 
-export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
-  const ws = new WsProvider(NODE, false, {}, 12_000)
+async function connect(node: string) {
+  const ws = new WsProvider(node, false, {}, 12_000)
   let timer: NodeJS.Timeout | undefined
   try {
     const api = await Promise.race([
@@ -69,16 +71,31 @@ export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
         timer = setTimeout(() => reject(new GammaError(unreachable)), 20_000)
       }),
     ])
+    return { api, ws }
+  } catch {
+    await ws.disconnect().catch(() => undefined)
+    return null
+  } finally {
     clearTimeout(timer)
-    if (api.genesisHash.toHex() !== FINNEY.network_genesis)
+  }
+}
+
+export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
+  let link: Awaited<ReturnType<typeof connect>> = null
+  for (const node of NODES) {
+    link = await connect(node)
+    if (link) break
+  }
+  if (!link) throw new GammaError(unreachable)
+  try {
+    if (link.api.genesisHash.toHex() !== FINNEY.network_genesis)
       throw new GammaError('This node is not the Bittensor main network. Nothing was sent.')
-    return await run(api)
+    return await run(link.api)
   } catch (error) {
     if (error instanceof GammaError) throw error
     throw new GammaError(unreachable)
   } finally {
-    clearTimeout(timer)
-    await ws.disconnect().catch(() => undefined)
+    await link.ws.disconnect().catch(() => undefined)
   }
 }
 
@@ -234,7 +251,7 @@ export async function quoteMint(snap: Snapshot, target: bigint): Promise<Quote> 
   for (let round = 0; round < 6; round++) {
     const output = await simulate(at, input)
     if (output >= target) {
-      if (!best || input < best.input) best = { input, output, minimum: target }
+      if (!best || input < best.priced) best = { priced: input, input, output, minimum: target }
       if (output - target <= target / 500n) break
       input = (input * target * 1001n) / (output * 1000n) + 1n
     } else {
@@ -242,7 +259,9 @@ export async function quoteMint(snap: Snapshot, target: bigint): Promise<Quote> 
     }
   }
   if (!best) throw new GammaError('Bittensor could not price this amount of Gamma. Nothing was sent. Try again later.')
-  return best
+  // TaoUsdPrice moves every block. 1 % more TAO keeps the mint above its minimum; the extra Gamma
+  // stays in the customer's deposit.
+  return { ...best, input: best.priced + (best.priced * MINT_MARGIN_PERCENT + 99n) / 100n }
 }
 
 /** Sign once. The caller writes the record before it calls send. */
@@ -276,12 +295,17 @@ export async function sign(api: ApiPromise, snap: Snapshot, wallet: WalletAddres
   }
 }
 
-/** Look for the record's hash in every finalized block where it could be. Read errors throw. */
-export async function seen(api: ApiPromise, record: OrderRecord, who: string): Promise<Seen> {
+/**
+ * Inside its era, look for the record's hash in the finalized blocks where it could be; nodes still
+ * hold their state. After the era, read only GammaSpent at the head. Read errors throw.
+ */
+export async function seen(api: ApiPromise, record: OrderRecord, wallet: WalletAddresses): Promise<Seen> {
   const head = await api.rpc.chain.getFinalizedHead()
   const finalized = (await api.rpc.chain.getHeader(head)).number.toNumber()
-  const last = Math.min(finalized, record.height + record.era)
-  for (let height = record.height + 1; height <= last; height++) {
+  const at = await api.at(head)
+  const total = unsigned.parse((await at.query.subtensorModule.gammaSpent(SUBNET, CURRENT_PUBLISHER, wallet.payer)).toString())
+  if (finalized >= record.height + record.era) return { finalized, included: null, total }
+  for (let height = record.height + 1; height <= finalized; height++) {
     const hash = await api.rpc.chain.getBlockHash(height)
     const { block } = await api.rpc.chain.getBlock(hash)
     if (block.header.number.toNumber() !== height) throw new GammaError(unreachable)
@@ -292,10 +316,8 @@ export async function seen(api: ApiPromise, record: OrderRecord, who: string): P
     const ok = mine.some((e) => e.event.section === 'system' && e.event.method === 'ExtrinsicSuccess')
     const failed = mine.some((e) => e.event.section === 'system' && e.event.method === 'ExtrinsicFailed')
     if (ok === failed) throw new GammaError(unreachable)
-    return { kind: 'included', ok, height }
+    return { finalized, included: { ok }, total }
   }
-  const nonce = account.parse((await api.query.system.account.at(head, who)).toJSON()).nonce
-  return { kind: 'absent', finalized, nonce }
+  return { finalized, included: null, total }
 }
 
-export const signerAddress = signerOf

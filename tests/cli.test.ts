@@ -52,6 +52,7 @@ const commandHelpPaths: string[][] = [
   ['logout'],
   ['credits'],
   ['credits', 'buy'],
+  ['credits', 'use'],
   ['credits', 'status'],
   ['buy'],
   ['buy', 'day'],
