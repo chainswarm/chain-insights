@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-21
+
+### Added
+
+- Choose `--result-version 3` in the address, transaction and token risk workflows or pass `result_version: 3` to their tools. Version 2 stays the default.
+- Read the highest valid risk score and the latest score with their dates and models. Exposure shows connections to harmful activity. Direct counterparties have their own screening results.
+- Each version 3 answer uses one snapshot. While Exposure updates, the report hides earlier paths. If the server cannot supply a consistent view, the tool explains why it cannot finish the assessment.
+
 ## [0.119.0] - 2026-12-21
 
 ### Added

@@ -1,3 +1,6 @@
+import { riskViewClient } from './risk-view-call.js'
+import { RISK_V3_READING, versionOption, isVersionedRisk } from './result/risk-v3.js'
+import { versionedJudgement } from './result/judgement.js'
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
 import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
@@ -441,7 +444,7 @@ const ANSWER_RULES = [
 const CHAIN_INSIGHTS_WORKFLOW = [
   'Workflow:',
   '1. Do not call investigation tools until required arguments are known. Network is required; use meta_network_capabilities to check supported networks and available tools, or ask the user if missing.',
-  '2. Use graph_query(_batch) for every question about addresses, money flow and transactions.',
+  `2. Use the matching risk tool for wallet, transaction or token checks. ${RISK_V3_READING} Use graph_query(_batch) for other questions about addresses, money flow and transactions.`,
   '3. Preserve tool summaries and structured facts as returned. Keep full blockchain addresses intact.',
 ].join('\n')
 
@@ -691,6 +694,13 @@ export function decideGammaToolReply(name: string, args: unknown, error: unknown
   if (!(error instanceof GammaError)) throw error
   const receipt = error instanceof GammaReceiptOnly ? error.receipt : undefined
   const input = isRecord(args) ? args : {}
+  if (input.result_version === 3 && isVersionedRisk(name)) {
+    const network = typeof input.network === 'string' && input.network.trim() ? input.network : null
+    const terminal = versionedJudgement(name, network, null, null, {
+      code: receipt ? 'gamma_receipt' : 'gamma_stopped', rule: 'gamma', fix: error.message,
+    })
+    return receipt ? { ...terminal, _meta: { gamma_receipt: receipt } } : terminal
+  }
   const result = isInvestigationTool(name)
     ? toolReplyOf(settleReply(name, input, errorReply(name, input, {
         code: receipt ? 'gamma_receipt' : 'gamma_stopped',
@@ -1819,6 +1829,11 @@ export async function createProxy(): Promise<void> {
   // partners and its exchange ends. One topology batch of three reads anchored
   // on the address, billed as any read. Facts and measures, no verdict.
   const addressRiskDependencies: AddressRiskDependencies = {
+    riskView: riskViewClient(async () => {
+      await ensureRemote()
+      if (!remoteConnected) throw new Error('Risk view unavailable.')
+      return remoteClient
+    }),
     loadAddressCard: loadCard,
     loadAddressCardNext: loadCardNext,
     loadAddressCardV5: loadCardV5,
@@ -1833,7 +1848,8 @@ export async function createProxy(): Promise<void> {
       title: AML_ADDRESS_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_ADDRESS_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_address_risk,
-      inputSchema: {
+      inputSchema: z.strictObject({
+        result_version: versionOption,
         network: NETWORK_SCHEMA,
         address: z
           .string()
@@ -1843,7 +1859,7 @@ export async function createProxy(): Promise<void> {
           .boolean()
           .optional()
           .describe('true adds the nodes and money links behind the answer, for a host that draws. Off unless asked for.'),
-      },
+      }),
       annotations: AML_ADDRESS_RISK_ANNOTATIONS,
     },
     async (args) => handleAmlAddressRisk(args, addressRiskDependencies)
@@ -1862,7 +1878,8 @@ export async function createProxy(): Promise<void> {
       title: AML_TOKEN_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOKEN_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_evm_token_risk,
-      inputSchema: {
+      inputSchema: z.strictObject({
+        result_version: versionOption,
         network: NETWORK_SCHEMA,
         address: z
           .string()
@@ -1872,7 +1889,7 @@ export async function createProxy(): Promise<void> {
           .boolean()
           .optional()
           .describe('true adds the nodes and links behind the answer, for a host that draws. Off unless asked for.'),
-      },
+      }),
       annotations: AML_TOKEN_RISK_ANNOTATIONS,
     },
     async (args) => handleAmlTokenRisk(args, tokenRiskDependencies)
@@ -1899,7 +1916,8 @@ export async function createProxy(): Promise<void> {
       title: AML_TRANSACTION_RISK_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TRANSACTION_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_transaction_risk,
-      inputSchema: {
+      inputSchema: z.strictObject({
+        result_version: versionOption,
         network: NETWORK_SCHEMA,
         tx_hash: z
           .string()
@@ -1913,7 +1931,7 @@ export async function createProxy(): Promise<void> {
           .boolean()
           .optional()
           .describe('true adds the nodes and money links behind each full answer, for a host that draws. Off unless asked for.'),
-      },
+      }),
       annotations: AML_TRANSACTION_RISK_ANNOTATIONS,
     },
     async (args) => handleAmlTransactionRisk(args, transactionRiskDependencies)

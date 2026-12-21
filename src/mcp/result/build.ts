@@ -41,7 +41,7 @@ export const TEXT_TOOLS = ['meta_rules', 'meta_help'] as const satisfies readonl
 /** What a dedicated tool found, before its reply is built. */
 export type ToolOutcome =
   /** The tool's own answer, as one object. */
-  | { readonly kind: 'answer'; readonly structured: Json }
+  | { readonly kind: 'answer'; readonly structured: Json; readonly throughBlock?: number }
   /** The text of a tool that answers with text (meta_rules, meta_help). */
   | { readonly kind: 'text'; readonly text: string }
   /** A failure in words: the cause is read from the text, wrappers and all. */
@@ -406,7 +406,10 @@ export function decideWith(builders: Partial<Record<DedicatedTool, ToolBuilder>>
   }
   if (built.kind === 'error') return settleReply(tool, args, errorReply(tool, args, built.detail), [])
   const textBlock = outcome.kind === 'text' ? outcome.text : undefined
-  return settleReply(tool, args, built.reply, ctx.unnamed, textBlock)
+  const result = outcome.kind === 'answer' && outcome.throughBlock !== undefined
+    ? { ...built.reply, through_block: outcome.throughBlock }
+    : built.reply
+  return settleReply(tool, args, result, ctx.unnamed, textBlock)
 }
 
 export function reply(value: Json): Built {

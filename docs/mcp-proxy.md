@@ -94,11 +94,67 @@ The proxy:
 
 Every one of the 20 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
 `trade_*` and `dex_*` tools; not the wallet and account tools) replies in
-one format, `chain-insights.result.v2`. The reply is the tool's
+`chain-insights.result.v2` by default. The reply is the tool's
 `structuredContent`; its text block is the same reply as JSON, except for
 `meta_rules`, `meta_help` and `meta_schema`, whose text block stays the text a
 model reads. Each tool declares the reply as its MCP `outputSchema`, and the
 MCP library checks it on every call.
+
+### Version 3 risk replies
+
+Set the numeric argument `result_version` to `3` on `aml_address_risk`,
+`aml_transaction_risk` or `aml_evm_token_risk`. Omit it or use `2` to
+keep the direct-payment meaning of `exposure`. The version 3 schema is
+[`schemas/result.v3.json`](../schemas/result.v3.json).
+
+Use these workflows with your own address, transaction hash or contract.
+
+```bash
+cia workflow aml-address-risk --network robinhood --address "$ADDRESS" --result-version 3 --json
+cia workflow aml-transaction-risk --network robinhood --tx-hash "$TX_HASH" --result-version 3 --json
+cia workflow aml-token-risk --network robinhood --address "$CONTRACT" --result-version 3 --json
+```
+
+Read `body.word.value` and `body.word.set_by` for the overall judgement.
+For tokens and transactions, `body.raised_by` identifies the party behind
+the word. A model prediction about a contract alone cannot raise a
+transaction's word. Check each wallet in `body.parties` in the same order
+as the subject of an address or token check.
+
+1. **Personal risk** comes from `risk.word` and `risk.reasons`. Give the
+   peak before the current score. Each has its own day and model. A label
+   can set the word even when both scores are null. Explain a raise from
+   a linked address using `risk.body.reason`. A linked Bittensor assessment
+   carries two supporting records in `risk.body.receipts`, native first,
+   then EVM. A confirmed act on either side can raise the word even
+   when neither side has a score.
+2. **Exposure** shows traced connections. When `exposure.state` is
+   `updating`, wait for a new answer before describing any path. When it
+   is `ready`, an empty `paths` array means no qualifying path. A path
+   alone proves neither participation nor victim status.
+3. **Direct counterparties** lists flagged money partners. Give the
+   `checked`, `flagged` and `left_out` counts and any `limits`.
+   Neither this sample nor the traced paths change personal risk.
+
+For a drawing, add `--surroundings` to any of these workflows or set
+`surroundings: true` in the tool call. Version 3 builds `body.surroundings`
+from the same reads. It lists up to 60 nodes. Each link joins two listed
+addresses on its network. Check `truncated` before describing the drawing.
+Omit the flag to leave the drawing out.
+
+Pass `--me "$ADDRESS"` to check the other side of a transaction. If the
+hash was absent at the pinned block, `found` is false and `body.parties`
+is empty. There is no risk word. A failed read has a null body instead.
+A wallet with verified absence returns `found: false` and `unscored`.
+The reader stops after the wallet lookup. A missing record without proof of
+absence fails the call. For a pool, check the pool itself and both tokens.
+
+On a server with versioned reads, both result formats keep the same block,
+reader version and holder data throughout the answer. A server with the
+original graph tools can still answer version 2. A failed view read ends
+the request. Version 3 issues no cursor. Retry the whole call if needed.
+The action log records timing and outcome for internal view calls. Session
+files omit these calls and their receipts to keep the view token private.
 
 ### The core
 
@@ -106,7 +162,7 @@ Every reply holds these keys, and its body:
 
 | Key | What it holds |
 |---|---|
-| `schema` | `chain-insights.result.v2` |
+| `schema` | `chain-insights.result.v2` by default, or `chain-insights.result.v3` on request for risk tools |
 | `tool` | the tool that replied |
 | `family` | its tool family (below) |
 | `network` | the network read, or `null` for a tool that takes none |

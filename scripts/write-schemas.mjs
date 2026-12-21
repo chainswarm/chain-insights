@@ -28,8 +28,10 @@ const { ANSWER_SCHEMA_FILE, ANSWER_SCOPE_FILE, answerJsonSchemaText, answerScope
 const { PUBLISHED_COVERAGE_SCHEMA_FILE, publishedJsonSchemaText } = await import(
   pathToFileURL(join(root, 'src', 'eval-coverage', 'published.ts')).href
 )
+const { riskSchemaText } = await import('../src/mcp/result/risk-v3.ts')
 for (const [name, text] of [
   [RESULT_SCHEMA_FILE, resultJsonSchemaText()],
+  ['schemas/result.v3.json', riskSchemaText()],
   [ANSWER_SCHEMA_FILE, answerJsonSchemaText()],
   [ANSWER_SCOPE_FILE, answerScopeText()],
   [PUBLISHED_COVERAGE_SCHEMA_FILE, publishedJsonSchemaText()],

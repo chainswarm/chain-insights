@@ -22,6 +22,24 @@ with a `SWEPT` link entered that exchange there: the trail ends at the
 deposit, and never walks on past a hot wallet. Take an exchange's wallets
 from `meta_exchange_lookup`, never from a guess or a graph search by name.
 
+## Reading a version 3 risk reply
+
+Use `aml_address_risk` to screen a wallet. A payment to an exchange may remain
+visible after a traced path ends there. A path alone cannot identify a deposit
+address. Keep the deposit check separate.
+
+Use result_version 3 to separate personal risk, Exposure and direct counterparties.
+Report the peak before the current score, each with its day and model. A null score
+means no reading. When Exposure is updating, omit old paths. Ready with no paths
+means no qualifying path. A path alone proves neither participation nor victim
+status. Never call a possible victim confirmed. Give the direct counts and limits
+separately. Neither paths nor partners change personal risk.
+
+Apply the same order to each party. Give the source and reasons, including any twin
+raise. An unscored address has no risk word to rely on. Version 2 remains the
+default. Its exposure field covers direct money partners only. Read direct
+payments separately from traced connections.
+
 ## How an exchange takes money in
 
 A customer of a centralized exchange gets a deposit address of their own.

@@ -426,3 +426,21 @@ describe('host parity', () => {
     )
   })
 })
+
+it('teaches the same result version 3 reading order with and without skill files', async () => {
+  const { RISK_V3_READING } = await import('../src/mcp/result/risk-v3.js')
+  for (const tool of ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk']) {
+    expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS[tool]).toContain(RISK_V3_READING)
+  }
+  for (const skill of ['address-risk', 'transaction-risk', 'token-risk', 'aml-exchange', 'cypher']) {
+    for (const dir of ['skills', 'plugin/skills']) {
+      const file = join(repoRoot, dir, 'chain-insights-' + skill, 'SKILL.md')
+      const text = readFileSync(file, 'utf8').replace(/\s+/g, ' ')
+      expect(text, file).toContain(RISK_V3_READING)
+    }
+  }
+  for (const suffix of ['', '-next', '-v5']) {
+    const file = join(repoRoot, 'registry', 'address-card' + suffix + '.json')
+    expect(JSON.parse(readFileSync(file, 'utf8')).result_v3).toBe(RISK_V3_READING)
+  }
+})

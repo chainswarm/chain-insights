@@ -38,6 +38,7 @@
  * a prefix each, and builds each answer with the same code.
  */
 
+import { RISK_V3_READING, SURROUNDINGS_NODE_LIMIT } from './result/risk-v3.js'
 import { cardDictionariesOf, type AddressCardWord, type LoadedAddressCard } from './address-card.js'
 import { assertReadAddress } from './address-read.js'
 import { accountAuthOf, authColumns, AUTH_KIND_RULE, type AccountAuth } from './auth-kind.js'
@@ -146,6 +147,7 @@ export const ADDRESS_RISK_READING_RULE =
   'and name a part listed in not_read as not read.'
 
 export const AML_ADDRESS_RISK_DESCRIPTION =
+  `${RISK_V3_READING} Read body.word for the verdict, body.risk for its reasons, body.exposure for traced paths and body.counterparties for direct payments. The following field names describe version 2 (default). ` +
   'Answers who one address is and how risky it is: its identity, wallet roles and behaviour, its risk word with every reason, ' +
   'the risk model level and score, the partners it exchanged money with (1 USD or more, the 25 newest each way) that carry a risk word of medium or above, ' +
   'and the exchange wallets its money came from or reached. Reads anchored on the address, in at most three calls (the node first; the contract of the delegate last, only for an account that runs a delegate), billed as any read. ' +
@@ -169,14 +171,14 @@ export const AML_ADDRESS_RISK_ANNOTATIONS = {
   idempotentHint: true,
   openWorldHint: false,
 } as const
-export const AML_ADDRESS_RISK_ARGS = ['network', 'address', 'surroundings'] as const
+export const AML_ADDRESS_RISK_ARGS = ['network', 'address', 'surroundings', 'result_version'] as const
 
 /** The partners kept per direction, the newest first. One more is read to know whether more exist. */
 export const PARTNER_LIMIT = 25
 /** The money floor of a partner link, in USD: a link under it is dust, filtered by the read. */
 export const EXPOSURE_FLOOR_USD = 1
 /** The most nodes the surroundings carry. */
-export const SURROUNDINGS_NODE_LIMIT = 60
+export { SURROUNDINGS_NODE_LIMIT }
 /**
  * The addresses that are never a partner: tokens minted from and burned to them.
  * Each is a hub by identity, whatever its link count: see hubOf.
@@ -367,6 +369,7 @@ export interface AmlAddressRiskResult {
 }
 
 export interface AddressRiskDependencies {
+  riskView?: import('./risk-view.js').RiskViewCall
   /** The card dictionary: the fresh cache, the public file, or the packaged copy. */
   loadAddressCard: () => Promise<LoadedAddressCard | null>
   /** The next words' dictionary (registry/address-card-next.json), the same way. Without it a card on the next words reads its words as unknown. */
@@ -1172,7 +1175,10 @@ async function readAmlAddressRisk(
   return toolAnswered(built.result)
 }
 
-/** aml_address_risk: the reply in result.v2, built from what the read found. */
+/** aml_address_risk: version 2 by default, version 3 on request. */
 export async function handleAmlAddressRisk(args: unknown, deps: AddressRiskDependencies): Promise<ToolReply> {
-  return respond('aml_address_risk', args, await readAmlAddressRisk(args, deps))
+  const { handleRiskVersion } = await import('./versioned-risk.js')
+  return handleRiskVersion('aml_address_risk', args, deps.riskView, async () =>
+    respond('aml_address_risk', args, await readAmlAddressRisk(args, deps))
+  )
 }

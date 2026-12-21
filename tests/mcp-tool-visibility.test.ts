@@ -16,6 +16,8 @@ describe('aml_address_risk is a local tool of the proxy, and address_risk stays 
     expect(
       visibleRemoteTools([
         { name: 'address_risk' },
+        { name: 'risk_view_pin' },
+        { name: 'risk_view_read' },
         { name: 'graph_query' },
         { name: 'graph_query_batch' },
       ]).map((tool) => tool.name)
@@ -26,12 +28,13 @@ describe('aml_address_risk is a local tool of the proxy, and address_risk stays 
     )
   })
 
-  it('has a public argument contract: network, address and surroundings', () => {
+  it('has a public argument contract: network, address, surroundings and result version', () => {
     expect(PUBLIC_MCP_TOOL_REQUIRED_ARGS).not.toHaveProperty('aml_address_risk')
     expect(PUBLIC_MCP_TOOL_ALLOWED_ARGS['aml_address_risk']).toEqual([
       'network',
       'address',
       'surroundings',
+      'result_version',
     ])
   })
 })

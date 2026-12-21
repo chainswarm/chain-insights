@@ -105,7 +105,8 @@ export function twinReasonPlain(twin: string, level: BodyLevel): string {
 }
 
 /** The body raises the word only above it, and only through a twin. */
-export function raisesWord(word: RiskWord, body: BodyBlock): boolean {
+type RaisingBody = Pick<BodyBlock, 'level' | 'twin_address'>
+export function raisesWord(word: RiskWord, body: RaisingBody): boolean {
   return body.twin_address !== null && levelRank(body.level) > riskWordRank(word)
 }
 
@@ -116,7 +117,7 @@ export function raisesWord(word: RiskWord, body: BodyBlock): boolean {
  */
 export function withBody<T extends { word: RiskWord; reasons: Reason[] }>(
   risk: T,
-  body: BodyBlock | null
+  body: RaisingBody | null
 ): T & { raised_by?: RaisedBy } {
   if (body === null || !raisesWord(risk.word, body)) return risk
   const twin = body.twin_address as string

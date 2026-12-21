@@ -4,6 +4,13 @@
 // whether it meets the expect block of its golden case. No read, no network: the unit test
 // tests/risk-golden-compare.test.ts holds it.
 
+import { parseNetworkAddress } from '../src/mcp/network-address.ts'
+
+function canonical(network, value) {
+  const identity = parseNetworkAddress(network, value)
+  return identity.ok && identity.address === value
+}
+
 /**
  * The kinds of a golden set: address asks aml_address_risk, pool and token
  * aml_evm_token_risk, volume trade_evm_volume_origin, transaction aml_transaction_risk.
@@ -13,13 +20,20 @@ export const GOLDEN_KINDS = /** @type {const} */ (['address', 'pool', 'token', '
 /** The fewest cases a set must hold before a run counts, by kind. */
 export const DEFAULT_MIN = { address: 20, pool: 10, token: 20, volume: 9, transaction: 12 }
 
+const assessmentKeys = [
+  'result_version', 'exposure_state', 'path_count', 'checked', 'flagged', 'left_out',
+  'peak_score', 'peak_day', 'peak_model', 'current_score', 'current_day', 'current_model',
+  'party_words',
+]
+
 /** The expect keys each kind may name; a key not listed here is a mistake in the data file. */
 export const EXPECT_KEYS = {
-  address: ['word', 'set_by', 'rules_word', 'model_word', 'reasons', 'malicious_kinds', 'kind', 'hub'],
-  pool: ['asked_as', 'word', 'set_by', 'is_manager', 'providers_min', 'hub'],
-  token: ['asked_as', 'word', 'set_by', 'raised_by', 'founder', 'factory_name', 'pools_found', 'pools_found_min', 'hub'],
+  address: [...assessmentKeys, 'word', 'set_by', 'rules_word', 'model_word', 'reasons', 'malicious_kinds', 'kind', 'hub'],
+  pool: [...assessmentKeys, 'asked_as', 'word', 'set_by', 'is_manager', 'providers_min', 'hub'],
+  token: [...assessmentKeys, 'asked_as', 'word', 'set_by', 'raised_by', 'founder', 'factory_name', 'pools_found', 'pools_found_min', 'hub'],
   volume: ['resolved_by', 'token', 'stop', 'swaps', 'wallets', 'net_usd', 'top_10_volume_share', 'from_utc_day', 'to_utc_day'],
   transaction: [
+    ...assessmentKeys,
     'found',
     'word',
     'set_by',
@@ -30,11 +44,14 @@ export const EXPECT_KEYS = {
     'parties_min',
     'full_checks',
     'touches',
+    'touches_via',
+    'movement_count',
+    'funding_sources',
   ],
 }
 
 /** The transaction keys that hold a list: they match when they hold the same items, in any order. */
-const LIST_KEYS = new Set(['full_checks', 'touches'])
+const LIST_KEYS = new Set(['full_checks', 'touches', 'touches_via', 'funding_sources'])
 
 /** The same items, in any order. */
 const sameItems = (got, expected) =>
@@ -56,6 +73,46 @@ export const VOLUME_TOLERANCE = {
 /** The UTC day of a UTC time text, or null. */
 const dayOf = (text) => (typeof text === 'string' && /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null)
 
+// Tool calls return an envelope. Older captures contain the original body only.
+function riskValues(kind, answer) {
+  const { body, found, not_read } = answer
+  if (answer.schema === 'chain-insights.result.v2') {
+    const detail = body.detail
+    const values = valuesOf(kind, {
+      ...detail, found, exposure: body.exposure,
+      movements_truncated: not_read.some(part => part.part === 'movements' && part.code === 'cut'),
+      risk: { ...detail.risk, word: body.word?.value, set_by: body.word?.set_by },
+    })
+    return { ...values, result_version: 2 }
+  }
+  if (kind === 'transaction' && found === false) {
+    return { ...valuesOf(kind, { ...body, found }), result_version: 3, party_words: [] }
+  }
+  const { risk, parties, counterparties, exposure } = body
+  const values = valuesOf(kind, {
+    ...body, found, asked_as: body.kind,
+    risk: { ...risk, word: body.word.value, set_by: body.word.set_by, raised_by: body.raised_by, own: risk },
+    factory: { name: body.factory?.registry_name },
+    founder: parties.find(p => p.role === 'founder'),
+  })
+  return {
+    ...values, result_version: 3,
+    ...(kind === 'transaction' ? {
+      movement_count: body.movements.length,
+      funding_sources: body.source_of_funds.map(row => row.address),
+      touches_via: Object.entries(body.touches).flatMap(([family, list]) =>
+        list.filter(t => t.step === 1).map(t => `${family}:${t.address}:${t.via}`)
+      ),
+    } : {}),
+    exposure_state: exposure?.state,
+    path_count: exposure?.state === 'ready' ? exposure.paths.length : null,
+    checked: counterparties?.checked, flagged: counterparties?.flagged, left_out: counterparties?.left_out,
+    peak_score: risk?.peak?.score ?? null, peak_day: risk?.peak?.day ?? null, peak_model: risk?.peak?.model_id ?? null,
+    current_score: risk?.current?.score ?? null, current_day: risk?.current?.day ?? null, current_model: risk?.current?.model_id ?? null,
+    party_words: parties.map(p => `${p.network}:${p.address}:${p.risk.word}`),
+  }
+}
+
 /**
  * The values one answer gives for the expect keys of its kind, and the rows
  * shown beside the result line: card risk, label kinds, model level and score.
@@ -64,6 +121,9 @@ const dayOf = (text) => (typeof text === 'string' && /^\d{4}-\d{2}-\d{2}/.test(t
  * @param {Record<string, any>} answer the structured answer of the tool
  */
 export function valuesOf(kind, answer) {
+  if (kind !== 'volume' && answer?.body && ['chain-insights.result.v2', 'chain-insights.result.v3'].includes(answer.schema)) {
+    return riskValues(kind, answer)
+  }
   if (kind === 'volume') {
     return {
       resolved_by: answer?.resolution?.resolved_by ?? null,
@@ -161,7 +221,7 @@ export function compareCase(kind, expect, answer) {
       continue
     }
     const got = values[key]
-    if (kind === 'transaction' && LIST_KEYS.has(key)) {
+    if (key === 'party_words' || (kind === 'transaction' && LIST_KEYS.has(key))) {
       if (!sameItems(got, expected)) mismatches.push({ key, got, expected })
       continue
     }
@@ -201,6 +261,10 @@ export function resultLine(address, result, values, ms, expect = {}) {
 
 /** The rows read, shown under the result line. */
 export function rowsLine(kind, values) {
+  if (values.result_version === 3) {
+    if (kind === 'transaction') return `  side=${values.side_checked} parties=${values.parties} raised_by=${values.raised_by}`
+    return `  peak=${values.peak_score} current=${values.current_score} exposure=${values.exposure_state} paths=${values.path_count} checked=${values.checked} flagged=${values.flagged}`
+  }
   if (kind === 'volume') {
     return (
       `  resolved_by=${values.resolved_by} token=${values.token} stop=${values.stop} ` +
@@ -235,6 +299,7 @@ export function rowsLine(kind, values) {
 export function dataProblem(data, kind) {
   if (!GOLDEN_KINDS.includes(kind)) return `kind must be one of ${GOLDEN_KINDS.join(', ')}`
   if (typeof data?.network !== 'string' || data.network === '') return 'the data file names no network'
+  const addressFormat = data.network === 'bittensor' ? 'a native Bittensor address' : 'a lowercase 0x address'
   const cases = data[kind]
   if (!Array.isArray(cases)) return `the data file has no "${kind}" list`
   for (const [index, entry] of cases.entries()) {
@@ -251,11 +316,14 @@ export function dataProblem(data, kind) {
       if (typeof entry?.tx_hash !== 'string' || !/^0x[0-9a-f]{64}$/.test(entry.tx_hash)) {
         return `transaction[${index}]: tx_hash is not a lowercase 0x hash of 64 hex characters`
       }
-      if (entry.me !== undefined && entry.me !== null && !/^0x[0-9a-f]{40}$/.test(entry.me)) {
-        return `transaction[${index}]: me is not a lowercase 0x address`
+      if (entry.me !== undefined && entry.me !== null && !canonical(data.network, entry.me)) {
+        return `transaction[${index}]: me is not ${addressFormat}`
       }
-    } else if (typeof entry?.address !== 'string' || !/^0x[0-9a-f]{40}$/.test(entry.address)) {
-      return `${kind}[${index}]: address is not a lowercase 0x address`
+    } else if (!canonical(data.network, entry?.address)) {
+      return `${kind}[${index}]: address is not ${addressFormat}`
+    }
+    if (entry.expect?.result_version !== undefined && ![2, 3].includes(entry.expect.result_version)) {
+      return `${kind}[${index}]: result_version must be 2 or 3`
     }
     for (const key of Object.keys(entry.expect ?? {})) {
       if (!EXPECT_KEYS[kind].includes(key)) return `${kind}[${index}]: expect key ${key} is not one of ${kind}`

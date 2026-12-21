@@ -35,6 +35,7 @@
  * prose is each reason's fixed plain sentence from the card dictionary.
  */
 
+import { RISK_V3_READING } from './result/risk-v3.js'
 import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
 import { TWIN_RAISE_RULE } from './body-risk.js'
 import { MALICIOUS_LABEL_RULE } from './malicious-labels.js'
@@ -132,6 +133,7 @@ export const TOKEN_RISK_PEAK_RULE =
   '("highest risk ever seen: HIGH (0.92), on 2024-05-14; current: LOW (0.08) as of 2026-12-08"); a block with no peak_day names no day.'
 
 export const AML_TOKEN_RISK_DESCRIPTION =
+  `${RISK_V3_READING} Read body.word for the verdict and body.risk for the contract’s own assessment. Read body.parties for each other wallet’s risk, exposure and counterparties. The following field names describe version 2 (default). ` +
   'Answers what is known about one token contract or one pool: the token and how it was deployed, its founder (the wallet that sent the deployment, with its own risk answer and money partners), ' +
   'the factory or launchpad that deployed it (such as Virtuals; factory.name comes from the exchange registry, or from the token launchpad identity, and named_by says which), the first accounts that paid the founder (gas wallets), and its pools with their liquidity, their 5 biggest adders and removers. ' +
   'A wallet is no token: ask aml_address_risk about a wallet. A ticker is no address: call meta_evm_token_lookup first. ' +
@@ -159,7 +161,7 @@ export const AML_TOKEN_RISK_ANNOTATIONS = {
   idempotentHint: true,
   openWorldHint: false,
 } as const
-export const AML_TOKEN_RISK_ARGS = ['network', 'address', 'surroundings'] as const
+export const AML_TOKEN_RISK_ARGS = ['network', 'address', 'surroundings', 'result_version'] as const
 
 /** The most batches one answer sends, and the most reads in one batch. */
 export const BATCH_LIMIT = 6
@@ -322,6 +324,7 @@ export interface AmlTokenRiskResult {
 }
 
 export interface TokenRiskDependencies {
+  riskView?: import('./risk-view.js').RiskViewCall
   loadAddressCard: () => Promise<LoadedAddressCard | null>
   /** The next words' dictionary (registry/address-card-next.json). Without it a card on the next words reads its words as unknown. */
   loadAddressCardNext?: () => Promise<LoadedAddressCard | null>
@@ -1229,7 +1232,10 @@ class SurroundingsBuilder {
   }
 }
 
-/** aml_evm_token_risk: the reply in result.v2, built from what the read found. */
+/** aml_evm_token_risk: version 2 by default, version 3 on request. */
 export async function handleAmlTokenRisk(args: unknown, deps: TokenRiskDependencies): Promise<ToolReply> {
-  return respond('aml_evm_token_risk', args, await readAmlTokenRisk(args, deps))
+  const { handleRiskVersion } = await import('./versioned-risk.js')
+  return handleRiskVersion('aml_evm_token_risk', args, deps.riskView, async () =>
+    respond('aml_evm_token_risk', args, await readAmlTokenRisk(args, deps))
+  )
 }

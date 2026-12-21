@@ -21,6 +21,7 @@
  */
 
 import * as z from 'zod'
+import { isVersionedRisk, riskSchema, type RiskTool, VERSION_THREE } from './risk-v3.js'
 import {
   NETWORKLESS_TOOLS,
   NEXT_MAX,
@@ -273,7 +274,7 @@ export function resultSchema<T extends InvestigationTool, B extends z.ZodType>(
     })
 }
 
-export const TOOL_RESULT_SCHEMAS = {
+export const V2_RESULT_SCHEMAS = {
   graph_query: resultSchema('graph_query', QueryResultBodySchema),
   graph_query_batch: resultSchema('graph_query_batch', QueryBatchBodySchema),
   meta_schema: resultSchema('meta_schema', META_BODY.meta_schema),
@@ -303,7 +304,7 @@ export const TOOL_RESULT_SCHEMAS = {
   dex_evm_decode_transaction: resultSchema('dex_evm_decode_transaction', TradeBodySchema, decodeRule),
 } as const satisfies Record<InvestigationTool, z.ZodType>
 
-export type ResultV2<T extends InvestigationTool = InvestigationTool> = z.infer<(typeof TOOL_RESULT_SCHEMAS)[T]>
+export type ResultV2<T extends InvestigationTool = InvestigationTool> = z.infer<(typeof V2_RESULT_SCHEMAS)[T]>
 
 export { RESULT_SCHEMA }
 
@@ -315,7 +316,14 @@ export type ReplyCheck = { readonly ok: true } | { readonly ok: false; readonly 
  * (`body.pool_list`). No value of the reply is ever in the answer.
  */
 export function checkReply(tool: InvestigationTool, reply: unknown): ReplyCheck {
-  const parsed = TOOL_RESULT_SCHEMAS[tool].safeParse(reply)
+  const parsed =
+    isVersionedRisk(tool) &&
+    typeof reply === 'object' &&
+    reply !== null &&
+    'schema' in reply &&
+    reply.schema === VERSION_THREE
+      ? riskSchema(tool).safeParse(reply)
+      : V2_RESULT_SCHEMAS[tool].safeParse(reply)
   if (parsed.success) return { ok: true }
   const paths = new Set<string>()
   for (const issue of parsed.error.issues) {
@@ -327,4 +335,23 @@ export function checkReply(tool: InvestigationTool, reply: unknown): ReplyCheck 
     }
   }
   return { ok: false, paths: [...paths].sort() }
+}
+
+// MCP requires an object at the root. Validate each version with its own closed schema.
+function riskOutput(tool: RiskTool) {
+  const prior = V2_RESULT_SCHEMAS[tool]
+  const current = riskSchema(tool)
+  return z
+    .strictObject({
+      ...prior.shape,
+      schema: z.enum([RESULT_SCHEMA, VERSION_THREE]),
+      body: z.union([prior.shape.body, current.shape.body]),
+    })
+    .refine((reply) => (reply.schema === VERSION_THREE ? current : prior).safeParse(reply).success)
+}
+export const TOOL_RESULT_SCHEMAS = {
+  ...V2_RESULT_SCHEMAS,
+  aml_address_risk: riskOutput('aml_address_risk'),
+  aml_evm_token_risk: riskOutput('aml_evm_token_risk'),
+  aml_transaction_risk: riskOutput('aml_transaction_risk'),
 }

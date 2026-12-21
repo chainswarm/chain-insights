@@ -19,7 +19,7 @@ import * as z from 'zod'
 import * as core from './core.js'
 import * as bodies from './bodies.js'
 import { INVESTIGATION_TOOLS, OFFERED_INVESTIGATION_TOOLS, RESULT_SCHEMA, coreShape, type InvestigationTool } from './core.js'
-import { TOOL_RESULT_SCHEMAS, ifThen, toolRules, type JsonSchemaPart } from './tools.js'
+import { V2_RESULT_SCHEMAS, ifThen, toolRules, type JsonSchemaPart } from './tools.js'
 
 export const RESULT_SCHEMA_FILE = 'schemas/result.v2.json'
 
@@ -122,7 +122,7 @@ export function resultJsonSchema(): Json {
   const coreSchema = z.object(coreShape).strict()
   const all = new Map<z.ZodType, string>([...named, [coreSchema, 'core']])
   // One definition per offered tool: a tool of NOT_OFFERED_TOOLS (core.ts) is not published.
-  for (const tool of OFFERED_INVESTIGATION_TOOLS) all.set(TOOL_RESULT_SCHEMAS[tool], tool)
+  for (const tool of OFFERED_INVESTIGATION_TOOLS) all.set(V2_RESULT_SCHEMAS[tool], tool)
   const registry = z.registry<{ id: string }>()
   for (const [schema, id] of all) registry.add(schema, { id })
   const out = z.toJSONSchema(registry, {

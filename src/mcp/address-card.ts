@@ -107,6 +107,7 @@ export interface AddressCardWord {
 
 export interface AddressCardDocument {
   generated_from?: string
+  result_v3?: string
   version: string
   rule: string
   properties: AddressCardProperty[]

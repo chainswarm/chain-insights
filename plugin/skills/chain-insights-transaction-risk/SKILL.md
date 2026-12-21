@@ -9,10 +9,29 @@ description: Use for the risk of one mined transaction (transaction-risk, know y
 Load `chain-insights-cypher` first. Its answer rules hold here, and these
 hold even when it cannot load:
 
-- Write every address in full, 42 characters, every time. Never shorten
-  one with `…` or `...`.
+- Write every address in full. Keep all 42 characters on EVM networks.
+  Preserve all 48 characters and the exact case of a native Bittensor address.
+  Never shorten one with `…` or `...`.
 - USD figures are tokens worth at day prices: "tokens worth about N USD".
   A null figure is unpriced, never 0.
+
+## Reading a version 3 risk reply
+
+Call `aml_transaction_risk` for a mined transaction. Use `body.word` for the
+overall verdict. Read each wallet in `body.parties`. A contract prediction alone
+cannot raise the transaction word.
+
+Use result_version 3 to separate personal risk, Exposure and direct counterparties.
+Report the peak before the current score, each with its day and model. A null score
+means no reading. When Exposure is updating, omit old paths. Ready with no paths
+means no qualifying path. A path alone proves neither participation nor victim
+status. Never call a possible victim confirmed. Give the direct counts and limits
+separately. Neither paths nor partners change personal risk.
+
+Apply the same order to each party. Give the source and reasons, including any twin
+raise. An unscored address has no risk word to rely on. Version 2 remains the
+default. Its exposure field covers direct money partners only. The version 2
+examples below apply only to that format.
 
 ## The one call
 

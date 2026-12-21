@@ -793,3 +793,53 @@ describe('aml_address_risk: the card category, type and role', () => {
     expect(rest).toEqual(today)
   })
 })
+
+it('keeps a qualifying path and flagged direct partner separate from the address word', async () => {
+  const {
+    riskSample: { address, input, key, other, source, view, wallet },
+  } = await import('./helpers/risk-view.js')
+  const path = {
+    scam_kind: 'scam',
+    band: 'high',
+    score: 0.8,
+    steps: 2,
+    trail_id: key,
+    path_address: other,
+    way: 'out',
+    link_payments: 1,
+    link_two_way: false,
+    possible_victim: true,
+  }
+  const exposure = { state: 'ready', profile: key, evidence_revision: key, paths: [path] }
+  const partner = {
+    address: other,
+    direction: 'received_from_subject',
+    tokens_worth_usd: 2,
+    tx_count: 1,
+    first_seen_utc: null,
+    last_seen_utc: null,
+  }
+  const deps = source(
+    {
+      address: { ...wallet, exposure },
+      ['address:' + address]: { ...wallet, marks: [], exposure },
+      payment: { exchange_ends: [], senders_read: true, partners: [partner], left_out: 1, limits: ['Newest 25'] },
+    },
+    false,
+    { ...view, exposure_id: key }
+  )
+  const result = await handleAmlAddressRisk(input, deps as AddressRiskDependencies)
+  expect(result.structuredContent).toMatchObject({
+    body: {
+      risk: { word: 'unscored', set_by: 'none' },
+      exposure,
+      counterparties: {
+        checked: 1,
+        flagged: 1,
+        left_out: 1,
+        partners: [{ ...partner, risk_word: 'critical' }],
+        limits: ['Newest 25'],
+      },
+    },
+  })
+})

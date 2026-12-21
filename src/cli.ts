@@ -1,3 +1,4 @@
+import { riskViewClient } from './mcp/risk-view-call.js'
 import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
 import { Command, Option } from 'commander'
@@ -6,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
 import { assertGraphOpen, requireOrdinaryWallet, selectGammaRetry } from './gamma/transport.js'
-import { CIA_WORKFLOWS, formatCiaWorkflows, workflowGroup, workflowSummary } from './investigation/workflows.js'
+import { CIA_WORKFLOWS, formatCiaWorkflows, registerRiskWorkflows, riskVersion, workflowGroup, workflowSummary } from './investigation/workflows.js'
 import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
 
 /**
@@ -213,6 +214,10 @@ function lazyGraphSession(name: string) {
   }
 }
 
+function riskViewFor(session: ReturnType<typeof lazyGraphSession>): import('./mcp/risk-view.js').RiskViewCall {
+  return riskViewClient(() => session.client())
+}
+
 /**
  * The proxy's risk tools, run with the CLI's own graph session:
  * aml_address_risk and aml_evm_token_risk. Every argument is checked before the
@@ -220,7 +225,7 @@ function lazyGraphSession(name: string) {
  */
 async function runRiskToolCli(
   tool: 'aml_address_risk' | 'aml_evm_token_risk',
-  args: { network: unknown; address: unknown; surroundings?: unknown }
+  args: { result_version?: unknown; network: unknown; address: unknown; surroundings?: unknown }
 ): Promise<McpTextResult> {
   const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
@@ -228,10 +233,12 @@ async function runRiskToolCli(
   const session = lazyGraphSession(`chain-insights-cli-${tool.replace(/_/g, '-')}`)
   const input = {
     network: args.network,
+    result_version: args.result_version,
     address: args.address,
     ...(args.surroundings === undefined ? {} : { surroundings: args.surroundings }),
   }
   const shared = {
+    riskView: riskViewFor(session),
     loadAddressCard: () => loadAddressCard(),
     loadAddressCardNext: () => loadAddressCardNext(),
     loadAddressCardV5: () => loadAddressCardV5(),
@@ -264,6 +271,7 @@ async function runRiskToolCli(
  */
 async function runTransactionRiskCli(args: {
   network: unknown
+  result_version?: unknown
   tx_hash: unknown
   me?: unknown
   surroundings?: unknown
@@ -277,11 +285,13 @@ async function runTransactionRiskCli(args: {
     const result = await handleAmlTransactionRisk(
       {
         network: args.network,
+        result_version: args.result_version,
         tx_hash: args.tx_hash,
         ...(args.me === undefined ? {} : { me: args.me }),
         ...(args.surroundings === undefined ? {} : { surroundings: args.surroundings }),
       },
       {
+        riskView: riskViewFor(session),
         loadAddressCard: () => loadAddressCard(),
         loadAddressCardNext: () => loadAddressCardNext(),
         loadAddressCardV5: () => loadAddressCardV5(),
@@ -368,43 +378,6 @@ function rankingCommand(name: string, description: string) {
     .option('--limit <limit>', 'Rows to return, 1 to 20 (default 10)')
 }
 
-function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: string): void {
-  parent.addCommand(
-    createCliCommand('aml-transaction-risk')
-      .description(
-        'CIA workflow: know your transaction: every party of one mined transaction with its role and its risk word, the side --me picks, the word and who raised it, and the malicious, sanctioned, mixer and pattern touches'
-      )
-      .requiredOption('--tx-hash <hash>', 'The hash of a mined transaction: 0x plus 64 hex characters')
-      .requiredOption(
-        '--network <network>',
-        `Network to query. Run \`${networksCommand}\` for supported networks.`
-      )
-      .option(
-        '--me <address>',
-        'Your own address: received checks who paid you, sent checks who you paid; both sides when left out'
-      )
-      .option('--surroundings', 'Add the nodes and links behind each full answer')
-      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
-      .action(
-        async (opts: { txHash: string; network: string; me?: string; surroundings?: boolean; json?: boolean }) => {
-          try {
-            const result = await runTransactionRiskCli({
-              network: opts.network,
-              tx_hash: opts.txHash,
-              ...(opts.me === undefined ? {} : { me: opts.me }),
-              ...(opts.surroundings ? { surroundings: true } : {}),
-            })
-            if (printToolReply(result, opts.json)) process.exit(1)
-          } catch (err) {
-            assertGraphOpen(err)
-            console.error((err as Error).message)
-            process.exit(1)
-          }
-        }
-      )
-  )
-}
-
 async function runSubnetCli(args: Record<string, unknown>, json?: boolean): Promise<void> {
   const { handleSubnetActivity } = await import('./mcp/subnet-activity.js')
   const session = lazyGraphSession('chain-insights-cli-trade-subnet-activity')
@@ -486,46 +459,6 @@ function addVolumeOriginWorkflowCommand(parent: Command, networksCommand: string
   )
 }
 
-function addRiskWorkflowCommand(
-  parent: Command,
-  networksCommand: string,
-  tool: 'aml_address_risk' | 'aml_evm_token_risk'
-): void {
-  const address = tool === 'aml_address_risk'
-  parent.addCommand(
-    createCliCommand(address ? 'aml-address-risk' : 'aml-token-risk')
-      .description(
-        address
-          ? 'CIA workflow: who an address is and how risky: its risk word with every reason, the risk model score, its risky partners and its exchange ends'
-          : 'CIA workflow: what about a token or a pool: its founder, factory, gas wallets and pools with their liquidity providers, each with its own risk word'
-      )
-      .requiredOption(
-        '--address <address>',
-        address ? 'Full blockchain address to screen' : 'Full address of the token contract or the pool'
-      )
-      .requiredOption(
-        '--network <network>',
-        `Network to query. Run \`${networksCommand}\` for supported networks.`
-      )
-      .option('--surroundings', 'Add the nodes and links behind the answer')
-      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
-      .action(async (opts: { address: string; network: string; surroundings?: boolean; json?: boolean }) => {
-        try {
-          const result = await runRiskToolCli(tool, {
-            network: opts.network,
-            address: opts.address,
-            ...(opts.surroundings ? { surroundings: true } : {}),
-          })
-          if (printToolReply(result, opts.json)) process.exit(1)
-        } catch (err) {
-          assertGraphOpen(err)
-          console.error((err as Error).message)
-          process.exit(1)
-        }
-      })
-  )
-}
-
 program
   .command('networks')
   .description('Show supported network status and dataset overview')
@@ -580,8 +513,18 @@ program
 
 const workflowCommand = program.command('workflow').description('Run an investigation workflow')
 
-addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_address_risk')
-addTransactionRiskWorkflowCommand(workflowCommand, 'cia networks')
+registerRiskWorkflows(workflowCommand, async (request, json) => {
+  try {
+    const result = request.tool === 'aml_transaction_risk'
+      ? await runTransactionRiskCli(request.args)
+      : await runRiskToolCli(request.tool, request.args)
+    if (printToolReply(result, json)) process.exit(1)
+  } catch (err) {
+    assertGraphOpen(err)
+    console.error((err as Error).message)
+    process.exit(1)
+  }
+})
 workflowCommand.addCommand(
   screenCommand('aml-exchange-deposit-check', 'Check an exchange deposit and where it was swept')
     .requiredOption('--address <address>', 'Address to check')
@@ -601,7 +544,6 @@ workflowCommand.addCommand(
     .action(({ json, remoteNetwork, ...args }) =>
       runScreenCli('aml_bridge_top_wallets', { ...args, remote_network: remoteNetwork }, json))
 )
-addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_evm_token_risk')
 addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
 workflowCommand.addCommand(
   screenCommand('aml-deployer-screen', 'Identify the launcher and first funder on an EVM network')
@@ -1589,6 +1531,7 @@ mcpCommand.addCommand(
           // The proxy's local tool, run here with the CLI's own graph session.
           const surroundings = args['surroundings']
           const result = await runTransactionRiskCli({
+            result_version: riskVersion(args['result_version']),
             network: args['network'],
             tx_hash: args['tx_hash'],
             ...(args['me'] === undefined ? {} : { me: args['me'] }),
@@ -1604,6 +1547,7 @@ mcpCommand.addCommand(
           // The proxy's local tool, run here with the CLI's own graph session.
           const surroundings = args['surroundings']
           const result = await runRiskToolCli(tool, {
+            result_version: riskVersion(args['result_version']),
             network: args['network'],
             address: args['address'],
             ...(surroundings === undefined

@@ -16,6 +16,7 @@
 //   `{ input | address, as_of, note, expect }`, where input is what a user
 //   writes (a ticker or a contract) and as_of pins its 30 days. Only the
 //   expect keys present are compared (scripts/risk-golden-compare.mjs). A
+//   For version 3, set expect.result_version to 3. This also selects the matching tool input. A
 //   transaction case is `{ tx_hash, me, note, expect }`, me null when the
 //   case reads both sides.
 // - Graph: every graph_query_batch is a JSON-RPC `tools/call` POST to
@@ -91,12 +92,10 @@ const card = { document: readJson('registry', 'address-card.json'), source: 'pac
 // The words of card versions 4 and 5, each read by its card_version, as in the proxy.
 const cardNext = { document: readJson('registry', 'address-card-next.json'), source: 'packaged' }
 const cardV5 = { document: readJson('registry', 'address-card-v5.json'), source: 'packaged' }
-const exchanges = { document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged' }
-const dex = { document: readJson('registry', `${data.network}.json`), source: 'packaged', loaded_at_ms: 0 }
 
 let requestId = 0
-/** One graph_query_batch over JSON-RPC; an SSE reply is read from its data line. */
-async function graphQueryBatch(args) {
+/** Read one graph tool over JSON-RPC. An SSE reply uses its data line. */
+async function callGraph(name, args) {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -108,7 +107,7 @@ async function graphQueryBatch(args) {
       jsonrpc: '2.0',
       id: ++requestId,
       method: 'tools/call',
-      params: { name: 'graph_query_batch', arguments: args },
+      params: { name, arguments: args },
     }),
   })
   const text = await response.text()
@@ -129,9 +128,14 @@ const deps = {
   loadAddressCard: async () => card,
   loadAddressCardNext: async () => cardNext,
   loadAddressCardV5: async () => cardV5,
-  loadExchangeRegistry: async () => exchanges,
-  loadDexRegistry: async () => dex,
-  graphQueryBatch,
+  loadExchangeRegistry: async () => ({
+    document: readJson('registry', 'exchanges', `${data.network}.json`), source: 'packaged',
+  }),
+  loadDexRegistry: async () => ({
+    document: readJson('registry', `${data.network}.json`), source: 'packaged', loaded_at_ms: 0,
+  }),
+  graphQueryBatch: args => callGraph('graph_query_batch', args),
+  riskView: callGraph,
   describeFailure: (err) => (err instanceof Error ? err.message : String(err)),
 }
 
@@ -141,11 +145,12 @@ const results = []
 for (const [index, entry] of cases.entries()) {
   if (index > 0 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
   const started = Date.now()
+  const result_version = entry.expect?.result_version ?? 2
   const named = entry.input ?? entry.address ?? entry.tx_hash
   const answer =
     kind === 'transaction'
       ? await handleAmlTransactionRisk(
-          { network: data.network, tx_hash: entry.tx_hash, ...(entry.me ? { me: entry.me } : {}) },
+          { network: data.network, result_version, tx_hash: entry.tx_hash, ...(entry.me ? { me: entry.me } : {}) },
           deps
         )
       : kind === 'volume'
@@ -154,7 +159,7 @@ for (const [index, entry] of cases.entries()) {
           deps
         )
       : await (kind === 'address' ? handleAmlAddressRisk : handleAmlTokenRisk)(
-          { network: data.network, address: entry.address },
+          { network: data.network, result_version, address: entry.address },
           deps
         )
   const ms = Date.now() - started

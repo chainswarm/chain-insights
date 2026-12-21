@@ -25,6 +25,23 @@ ChatGPT app): never run `cia` from a shell when the tool is in your list,
 because a sandboxed shell has no network and the call fails with a DNS error.
 The one case without the tool is at the end, Shell without the tool.
 
+## Reading a version 3 risk reply
+
+Never fill gaps in a risk reply from another query. If the read fails,
+retry the complete check.
+
+Use result_version 3 to separate personal risk, Exposure and direct counterparties.
+Report the peak before the current score, each with its day and model. A null score
+means no reading. When Exposure is updating, omit old paths. Ready with no paths
+means no qualifying path. A path alone proves neither participation nor victim
+status. Never call a possible victim confirmed. Give the direct counts and limits
+separately. Neither paths nor partners change personal risk.
+
+Apply the same order to each party. Give the source and reasons, including any twin
+raise. An unscored address has no risk word to rely on. Version 2 remains the
+default. Its exposure field covers direct money partners only. Read direct
+payments separately from traced connections.
+
 ## Rules that stop most failures
 
 1. Write every address in full: `0x` plus 40 hex characters, 42 in all, in

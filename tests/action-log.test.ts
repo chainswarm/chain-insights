@@ -30,8 +30,21 @@ describe('action log', () => {
       duration_ms: 3,
       error: 'boom',
     })
+    for (const tool of ['risk_view_pin', 'risk_view_read']) {
+      await appendActionLog({
+        timestamp: 3, tool, args: { pin: { token: 'lease-value' } }, duration_ms: 2,
+        warnings: ['lease-value'], search_limits: { private: 'lease-value' },
+        outcome: 'error', error: 'lease-value',
+      })
+    }
     const lines = (await readFile(file, 'utf8')).trim().split('\n')
-    expect(lines).toHaveLength(2)
+    expect(lines).toHaveLength(4)
+    for (const line of lines.slice(2)) {
+      expect(line).not.toContain('lease-value')
+      expect(JSON.parse(line)).toEqual({
+        tool: expect.stringMatching(/^risk_view_/), args: {}, timestamp: 3, duration_ms: 2, outcome: 'error',
+      })
+    }
     expect(JSON.parse(lines[0]!).tool).toBe('graph_query')
     expect(JSON.parse(lines[1]!).outcome).toBe('error')
   })

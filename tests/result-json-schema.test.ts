@@ -45,3 +45,24 @@ describe('schemas/result.v2.json', () => {
     expect(files).toContain('schemas')
   })
 })
+
+it('ships the current version 3 risk schema', async () => {
+  const { riskSchemaText } = await import('../src/mcp/result/risk-v3.js')
+  const published = readFileSync(join(root, 'schemas/result.v3.json'), 'utf8')
+  expect(published).toBe(riskSchemaText())
+  const { default: Ajv } = await import('ajv/dist/2020.js')
+  const { riskSample } = await import('./helpers/risk-view.js')
+  const { handleAmlAddressRisk } = await import('../src/mcp/address-risk.js')
+  const { TOOL_RESULT_SCHEMAS } = await import('../src/mcp/result/tools.js')
+  const response = await handleAmlAddressRisk(
+    riskSample.input,
+    riskSample.source() as import('../src/mcp/address-risk.js').AddressRiskDependencies
+  )
+  const validate = new Ajv({ strict: false, validateFormats: false }).compile(JSON.parse(published))
+  const reply = response.structuredContent
+  expect(response.isError).toBe(false)
+  expect(validate(reply)).toBe(true)
+  expect(TOOL_RESULT_SCHEMAS.aml_address_risk.safeParse(reply).success).toBe(true)
+  expect(validate({ ...reply, body: null })).toBe(false)
+  expect(validate({ ...reply, schema: 'chain-insights.result.v2' })).toBe(false)
+})

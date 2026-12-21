@@ -12,12 +12,12 @@
 import * as z from 'zod'
 import * as core from '../../src/mcp/result/core.js'
 import * as bodies from '../../src/mcp/result/bodies.js'
-import { TOOL_RESULT_SCHEMAS } from '../../src/mcp/result/tools.js'
+import { V2_RESULT_SCHEMAS } from '../../src/mcp/result/tools.js'
 
 /** The kinds of rule the walker knows. */
 export const RULE_KINDS = [
   // the type of a value
-  'string', 'number', 'boolean', 'unknown',
+  'string', 'number', 'boolean', 'unknown', 'null', 'never',
   // bounds
   'min_length', 'max_length', 'length', 'min', 'max', 'int', 'pattern',
   // closed values
@@ -106,13 +106,12 @@ export function namedSchemas(): Map<z.ZodType, string> {
   for (const [field, schema] of Object.entries(core.coreShape)) {
     if (!named.has(schema as z.ZodType)) named.set(schema as z.ZodType, `coreShape.${field}`)
   }
-  for (const [tool, schema] of Object.entries(TOOL_RESULT_SCHEMAS)) named.set(schema as z.ZodType, `result.${tool}`)
+  for (const [tool, schema] of Object.entries(V2_RESULT_SCHEMAS)) named.set(schema as z.ZodType, `result.${tool}`)
   return named
 }
 
 /** Every rule of every named schema, every node visited. */
-export function schemaRules(): Rule[] {
-  const named = namedSchemas()
+export function schemaRules(named = namedSchemas(), roots = named): Rule[] {
   const rules: Rule[] = []
   const add = (rule: Rule): void => {
     rules.push(rule)
@@ -126,6 +125,8 @@ export function schemaRules(): Rule[] {
       case 'string':
       case 'number':
       case 'boolean':
+      case 'null':
+      case 'never':
       case 'unknown':
         add({ id: `${path}#${def.type}`, kind: def.type, node: schema, ...mark })
         break
@@ -172,6 +173,6 @@ export function schemaRules(): Rule[] {
       else add({ id: `${path}#${kind}`, kind, node: schema })
     }
   }
-  for (const [schema, name] of named) walk(schema, name, schema)
+  for (const [schema, name] of roots) walk(schema, name, schema)
   return rules
 }

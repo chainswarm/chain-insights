@@ -91,14 +91,18 @@ function lastQuestion(transcriptPath) {
   return ''
 }
 
-/** The result.v2 reply in a tool result's text, or null. */
+function isReply(value) {
+  return isObject(value) && (value.schema === 'chain-insights.result.v2' || value.schema === 'chain-insights.result.v3')
+}
+
+/** The tool reply in a tool result's text, or null. */
 function replyOfResult(block) {
   const content = block && block.content
   const texts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.filter((b) => b && b.type === 'text').map((b) => String(b.text)) : []
   for (const text of texts) {
     try {
       const parsed = JSON.parse(text)
-      if (parsed && parsed.schema === 'chain-insights.result.v2') return parsed
+      if (isReply(parsed)) return parsed
     } catch {
       // a text block of words
     }
@@ -168,7 +172,7 @@ function returnsRows(value) {
  * error, never its top page, which counts members.
  */
 function reportsFindings(reply) {
-  if (!isObject(reply) || reply.schema !== 'chain-insights.result.v2') return false
+  if (!isReply(reply)) return false
   if (reply.error_detail !== null && reply.error_detail !== undefined) return false
   if (reply.found === true) return true
   if (reply.found !== null) return false

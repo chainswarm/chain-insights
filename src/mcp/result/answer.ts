@@ -35,6 +35,7 @@
  */
 
 import * as z from 'zod'
+import { VERSION_THREE } from './risk-v3.js'
 import {
   OFFERED_INVESTIGATION_TOOLS,
   OFFERED_TOOL_ENUM,
@@ -207,7 +208,7 @@ function returnsRows(value: unknown): boolean {
  * An error, a refusal and found false are no findings.
  */
 export function reportsFindings(reply: unknown): boolean {
-  if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2') return false
+  if (!isJson(reply) || (reply.schema !== 'chain-insights.result.v2' && reply.schema !== VERSION_THREE)) return false
   if (reply.error_detail !== null && reply.error_detail !== undefined) return false
   if (reply.found === true) return true
   if (reply.found !== null) return false
@@ -288,8 +289,9 @@ export function headingPattern(parts: readonly string[] = ANSWER_SCOPE_PARTS): s
 export const POINTER_ITEM_START = '^[ \\t]*(?:[-*+]|\\d+[.)])[ \\t]+'
 
 /** The pointer clause of the hint: the form this tool's evidence takes, first in the item. */
-function pointerClause(tool: string): string {
-  const field = isInvestigationTool(tool) && TOOL_FAMILY[tool] === 'judgement' ? 'body.reasons[0]' : 'body.sums'
+function pointerClause(tool: string, version: number): string {
+  const judgement = isInvestigationTool(tool) && TOOL_FAMILY[tool] === 'judgement'
+  const field = version === 3 ? 'body.word.value' : judgement ? 'body.reasons[0]' : 'body.sums'
   return GRAPH_TOOLS.includes(tool)
     ? `starting with its pointer, one token in backticks right after the bullet: the result and its row, \`cia://result/<id> row 3\` from page.resource, or \`${tool} row 3\` when nothing is kept`
     : `starting with its pointer, one token in backticks right after the bullet: the tool and the field it read, \`${tool}: ${field}\`, or \`${tool} row 3\` for a row of its rows`
@@ -299,12 +301,13 @@ function pointerClause(tool: string): string {
 export function answerFormatSentence(
   verdict: { readonly word: string; readonly set_by: string | null } | null,
   evidenceMax: number,
-  tool = 'graph_query'
+  tool = 'graph_query',
+  version = 2
 ): string {
   const verdictPart = verdict === null ? '' : `Verdict (the tool's word "${verdict.word}"${verdict.set_by ? `, set by ${verdict.set_by}` : ''}), `
   return (
     `Answer under exactly these headings, in this order, and no other heading: Summary (1 or 2 lines: the subject in full and what was found), ${verdictPart}` +
-    `Evidence (at most ${evidenceMax} items, each a fact with its standing, ${pointerClause(tool)}; never a copied row), ` +
+    `Evidence (at most ${evidenceMax} items, each a fact with its standing, ${pointerClause(tool, version)}; never a copied row), ` +
     `Limits (each part not read, each cut page; ${NONE_WORD} when all was read), Next actions (0 to ${NEXT_ACTIONS_MAX}, each naming a tool; ${NONE_WORD} when there is none). ` +
     'A field name stands only inside a pointer; say everything else in plain words.'
   )
@@ -321,7 +324,7 @@ export interface AnswerFormatSettings {
 
 /**
  * A tool's result with the answer format in its reply's hint, when the tool
- * is one of the checked tools (CHECKED_TOOLS), the reply is result.v2 with no error, and
+ * is one of the checked tools (CHECKED_TOOLS), the reply has no error, and
  * CIA_ANSWER_HINT is on. A reply with findings names the parts; a reply that
  * found nothing asks for a short answer. A meta tool and an error reply get
  * neither. A text block that is the reply's JSON is written again with the
@@ -330,9 +333,9 @@ export interface AnswerFormatSettings {
 export function withAnswerFormat<T>(result: T, tool: string, settings: AnswerFormatSettings): T {
   if (settings.answer_hint === 'off' || !isJson(result) || !isCheckedTool(tool)) return result
   const reply = result.structuredContent
-  if (!isJson(reply) || reply.schema !== 'chain-insights.result.v2') return result
+  if (!isJson(reply) || (reply.schema !== 'chain-insights.result.v2' && reply.schema !== VERSION_THREE)) return result
   if (reply.error_detail !== null && reply.error_detail !== undefined) return result
-  const sentence = reportsFindings(reply) ? answerFormatSentence(verdictOf(tool, reply), settings.evidence_max, tool) : SHORT_ANSWER_SENTENCE
+  const sentence = reportsFindings(reply) ? answerFormatSentence(verdictOf(tool, reply), settings.evidence_max, tool, reply.schema === VERSION_THREE ? 3 : 2) : SHORT_ANSWER_SENTENCE
   const current = typeof reply.hint === 'string' ? reply.hint : ''
   if (current.includes(sentence)) return result
   const shaped = { ...reply, hint: current === '' ? sentence : `${current} ${sentence}` }

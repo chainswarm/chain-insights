@@ -245,3 +245,53 @@ describe('the golden compare', () => {
     })
   })
 })
+
+it('checks the actual version 3 hint, direct screen, path state and nested assessments', async () => {
+  const { riskSample: { input, source, other, wallet, score, view, key } } = await import('./helpers/risk-view.js')
+  const { handleAmlTokenRisk } = await import('../src/mcp/token-risk.js')
+  const { withAnswerFormat, verdictOf } = await import('../src/mcp/result/answer.js')
+  const hook = await import('../plugin/hooks/answer-format.cjs')
+  const answer = await handleAmlTokenRisk(input, source() as import('../src/mcp/token-risk.js').TokenRiskDependencies)
+  const tool = 'aml_evm_token_risk'
+  const reply = withAnswerFormat(answer, tool, { answer_hint: 'on', evidence_max: 10 }).structuredContent
+  const verdict = { word: 'critical', set_by: 'mark' }
+  expect(verdictOf(tool, reply)).toEqual(verdict)
+  expect(hook.verdictOf(tool, reply)).toEqual(verdict)
+  expect(reply.hint).toContain('body.word.value')
+  expect(reply.hint).toContain('updating')
+  const expected = { result_version: 3, word: 'critical', exposure_state: 'updating', checked: 0, flagged: 0,
+    party_words: ['robinhood:' + other + ':critical'] }
+  expect(compareCase('token', expected, reply).ok).toBe(true)
+  const projection = {
+    ...wallet, marks: [], peak: score, current: score,
+    exposure: { state: 'ready', profile: key, evidence_revision: key, paths: [] },
+  }
+  const ready = await handleAmlTokenRisk(input,
+    source({ address: projection }, false, { ...view, exposure_id: key }) as import('../src/mcp/token-risk.js').TokenRiskDependencies)
+  expect(compareCase('token', {
+    result_version: 3, exposure_state: 'ready', path_count: 0,
+    peak_day: score.day, peak_model: key, current_score: score.score,
+  }, ready.structuredContent).ok).toBe(true)
+  for (const wrong of [{ path_count: 0 }, { flagged: 1 }, { party_words: [] }, { result_version: 2 }]) {
+    expect(compareCase('token', { ...expected, ...wrong }, reply).ok).toBe(false)
+  }
+})
+
+it('keeps a verified missing transaction separate from an unread transaction', () => {
+  const address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+  const native = { network: 'bittensor', transaction: [{ me: address, tx_hash: '0x' + 'a'.repeat(64) }], address: [{ address }] }
+  expect(dataProblem(native, 'address')).toBeNull()
+  expect(dataProblem(native, 'transaction')).toBeNull()
+  expect(dataProblem({ ...native, network: 'bittensor_evm' }, 'address')).not.toBeNull()
+  expect(dataProblem({ ...native, address: [{ address: address.toLowerCase() }] }, 'address')).not.toBeNull()
+  const absent = {
+    schema: 'chain-insights.result.v3',
+    found: false,
+    body: { subject: { kind: 'transaction', id: '0x' + 'a'.repeat(64) }, me: null,
+      parties: [], reads: { batches: 1, queries: 1 } },
+  }
+  expect(valuesOf('transaction', absent)).toMatchObject({
+    result_version: 3, found: false, word: null, parties: 0, party_words: [],
+  })
+  expect(valuesOf('transaction', { ...absent, found: null, body: null }).found).toBeNull()
+})
