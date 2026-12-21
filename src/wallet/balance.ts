@@ -5,6 +5,7 @@ type Base = Readonly<{ address: string; usdc: string; gas_eth?: string }>
 type Native = Readonly<{
   wallet_address: string
   tao: string
+  unallocated_gamma?: string
   deposit_gamma: string
   finalized_height: number
 }>
@@ -67,7 +68,10 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
       'Bittensor',
       '  Wallet      ' + bittensor.wallet_address,
       '  Balance     ' + bittensor.tao + ' TAO',
-      '  Deposit     ' + bittensor.deposit_gamma + ' Gamma'
+      '  Deposit     ' + bittensor.deposit_gamma + ' Gamma',
+      ...(bittensor.unallocated_gamma !== undefined
+        ? ['  Unallocated ' + bittensor.unallocated_gamma + ' Gamma (cannot spend)']
+        : [])
     )
   } else if (bittensor === null) lines.push('', 'Bittensor   Unavailable')
   if (credit?.remaining_usd !== undefined) {
@@ -86,4 +90,17 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
     lines.push('', 'Prepaid query credit  ·  Unavailable')
   }
   return lines.join('\n')
+}
+
+export function gammaTopupInfo(wallet: { owner: string; payer: string }) {
+  return {
+    network: 'finney',
+    netuid: 134,
+    asset: 'gamma',
+    verified: false,
+    warning:
+      'Do not send funds. Run cia wallet topup --asset gamma interactively to verify the deposit and fee.',
+    destination_coldkey: wallet.owner,
+    destination_hotkey: wallet.payer,
+  }
 }

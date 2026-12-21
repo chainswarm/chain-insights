@@ -18,6 +18,7 @@ import { history, historyEnd } from './finality.js'
 import {
   conversionQuote,
   estimateTransfer,
+  gammaTransferFee,
   fee,
   signCall,
   snapshot,
@@ -30,6 +31,7 @@ import {
   decide,
   decideFunding,
   formatReview,
+  gammaInstructions,
   KEEP_ALIVE,
   PILOT_CAP,
   permitsTransfer,
@@ -72,7 +74,11 @@ function checkedCall(order: ReservationReview): Call {
   const { approval, current, wallet, anchor, converted } = order
   const quoted = converted?.original ?? current
   if (
-    !current.policy.fund ||
+    (!current.policy.fund &&
+      (current.conversion ||
+        current.policy.mint ||
+        current.policy.spend ||
+        current.deposit < TRIAL_PAYMENT)) ||
     anchor !== approval.position.hash ||
     !validateApproval(approval, { ...quoted, position: current.position }, wallet, Date.now()) ||
     (converted &&
@@ -88,7 +94,11 @@ function checkedCall(order: ReservationReview): Call {
     observe({ kind: 'rejected', digest: approval.digest })
     throw changed()
   }
-  historyEnd(current.policy.fund.height, current.position.height, 'purchase')
+  historyEnd(
+    current.policy.fund?.height ?? approval.position.height,
+    current.position.height,
+    'purchase'
+  )
   const conversion = current.conversion
   if (conversion) return { phase: 'mint', input: conversion.input, minimum: conversion.minimum }
   if (current.spend !== TRIAL_PAYMENT) throw changed()
@@ -133,7 +143,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
 
   async function funding() {
     const { policy, snap } = await view()
-    if (policy.fund)
+    if (policy.fund || policy.spend || snap.state.unallocated)
       throw new GammaError(
         'Funding was already requested. Check cia credits status. Do not send more TAO.'
       )
@@ -202,15 +212,18 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
   async function review({ policy, snap }: View, request: RequestAmount): Promise<Review> {
     const s = snap.state
     const evidence = await trace(policy, s)
-    if (!policy.fund) throw new GammaError('Run cia wallet topup --asset tao first.')
-    if (evidence.fund !== 'final' || evidence.mint === 'unknown' || evidence.spend === 'unknown') {
+    if (
+      (policy.fund && evidence.fund !== 'final') ||
+      evidence.mint === 'unknown' ||
+      evidence.spend === 'unknown'
+    ) {
       throw new GammaError(uncertain)
     }
     if (saved && (await finishOrder(saved, policy, evidence))) saved = null
     const position = { height: s.height, hash: s.hash }
     const maximum = s.free - policy.mintFee
     const conversion =
-      !policy.mint && !s.deposit && request.kind !== 'spend'
+      policy.fund && !policy.mint && !s.deposit && request.kind !== 'spend'
         ? await conversionQuote(
             api,
             snap,
@@ -371,7 +384,17 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       deposit: first.state.deposit,
     })
   }
-  return { funding, buy }
+  async function gammaFunding() {
+    const { policy, snap } = await view()
+    if ((await fee(api, snap, wallet, serviceCall)) !== 0n) throw new GammaError(closed)
+    return gammaInstructions(
+      wallet,
+      policy,
+      snap.state,
+      await gammaTransferFee(api, snap, wallet, policy.source)
+    )
+  }
+  return { funding, gammaFunding, buy }
 }
 
 async function run<T>(
@@ -395,4 +418,8 @@ export function prepareFunding(customer: Customer) {
 }
 export function buyCredit(customer: Customer, request: RequestAmount) {
   return run(customer, (order) => order.buy(request))
+}
+
+export function prepareGammaFunding(customer: Customer) {
+  return run(customer, (order) => order.gammaFunding())
 }

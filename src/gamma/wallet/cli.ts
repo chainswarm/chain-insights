@@ -1,6 +1,6 @@
 import { loadConfig } from '../../config/index.js'
 import type { CheckReadiness } from './checkout.js'
-import { topupInfo } from '../../wallet/balance.js'
+import { gammaTopupInfo, topupInfo } from '../../wallet/balance.js'
 import { qrTerminalText } from '../../wallet/mcp-proxy/qr.js'
 import { GammaError } from '../identity.js'
 import { addresses, checkEndpoint, closed, connect, readAccount } from './account.js'
@@ -200,9 +200,10 @@ export async function creditStatus(json = false) {
     return withFinney(async (api) => {
       const { state } = await snapshot(api, w)
       const evidence = await history(api, w)(policy, state, 'status')
+      const first = policy.fund ?? policy.spend
       const old =
-        policy.fund &&
-        state.height - policy.fund.height > MAX_HISTORY &&
+        first &&
+        state.height - first.height > MAX_HISTORY &&
         Object.values(evidence).some((phase) => phase === 'unknown')
       if (saved) await finishOrder(saved, policy, evidence)
       observe({
@@ -222,6 +223,7 @@ export async function creditStatus(json = false) {
     block: state.height,
     hash: state.hash,
     tao: decimal(state.free),
+    unallocated_gamma: decimal(state.unallocated),
     deposited_gamma: decimal(state.deposit),
     phases: evidence,
     credited_usd: report.credited_usd,
@@ -243,6 +245,7 @@ export async function creditStatus(json = false) {
         'Service payment      ' + names[evidence.spend],
         '',
         'Wallet               ' + info.tao + ' TAO',
+        'Unallocated          ' + info.unallocated_gamma + ' Gamma',
         'Unspent deposit      ' + info.deposited_gamma + ' Gamma',
         'Credited             $' + info.credited_usd,
         'Available            $' + info.remaining_usd,
@@ -252,4 +255,17 @@ export async function creditStatus(json = false) {
         info.message,
       ].join('\n')
     )
+}
+
+export async function gammaTopup(json = false) {
+  const endpoint = (await loadConfig()).graphMcpEndpoint
+  checkEndpoint(endpoint)
+  const data = await requireWallet()
+  if (json) {
+    console.log(JSON.stringify(gammaTopupInfo(addresses(data)), null, 2))
+    return
+  }
+  requireTerminal()
+  const { prepareGammaFunding } = await import('./checkout.js')
+  console.log(await prepareGammaFunding({ endpoint, data, passphrase: await unlockLocal(data) }))
 }

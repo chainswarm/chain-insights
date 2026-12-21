@@ -5,7 +5,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { expect, it } from 'vitest'
 import { parseJson } from '../src/gamma/http.js'
 import { CURRENT_PUBLISHER, FINNEY } from '../src/gamma/identity.js'
-import { STAGING_GRAPH_MCP_ENDPOINT } from '../src/config/mcp-endpoint.js'
+import { PRODUCTION_GRAPH_MCP_ENDPOINT } from '../src/config/mcp-endpoint.js'
 import {
   authorizeAllowance,
   beginDevice,
@@ -14,7 +14,7 @@ import {
 } from '../src/gamma/wallet/device.js'
 import { createWallet, withSigner } from '../src/gamma/wallet/vault.js'
 
-const origin = new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
+const origin = new URL(PRODUCTION_GRAPH_MCP_ENDPOINT).origin
 const config = {
   ...FINNEY,
   audience: origin,
@@ -110,7 +110,13 @@ it('binds an opaque query grant to the exact device, body and receiver without s
 it('refuses another network, an untrusted service or a browser downgrade before signing', () => {
   const payer = encodeAddress(randomBytes(32), 42)
   expect(beginDevice(origin, config, payer).request.body.hotkey).toBe(payer)
-  for (const bad of [origin + ':443', origin + '//', origin + '/?', origin + '/mcp/..']) {
+  for (const bad of [
+    'https://mcp-staging.chain-insights.ai/',
+    origin + ':443',
+    origin + '//',
+    origin + '/?',
+    origin + '/mcp/..',
+  ]) {
     expect(() => beginDevice(bad, config, payer)).toThrow()
   }
   expect(() =>

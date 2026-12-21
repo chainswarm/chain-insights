@@ -335,22 +335,39 @@ cut off. When you see `truncated: true`:
 ## Prepaid queries with Gamma
 
 Gamma buys prepaid query credit in a restricted pilot on Bittensor subnet 134.
-**Wait for CIA to show a funding amount and QR code.** If the service is
-unavailable, keep your TAO in your current wallet.
+Use your existing CIA wallet. If you have none, run `cia wallet create` in a
+private terminal. Save both private keys and type `BACKED UP`.
+**Local keys are unencrypted. Only hold what you are willing to spend.**
 
-1. Run `cia wallet create` in a private terminal. Copy both private keys
-   together and type `BACKED UP`. One command prepares your spending wallet.
-   **Local keys are unencrypted. Only hold what you are willing to spend.**
-2. Run `cia wallet topup --asset tao`. When funding opens for your wallet,
-   check the receiving address and fee limit. CIA handles signing.
-   There is only one TAO address to fund.
-   Scan the QR code in your phone wallet. It contains only the address.
-   Enter the exact TAO amount shown by CIA and send once on Finney.
-3. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
-   fee, minimum Gamma and $1.00 credit. Type `yes` to approve. CIA uses
-   deposited Gamma first and converts TAO only if needed.
-4. Run `cia wallet balance`. Check **Available** before running queries.
-   CIA and Investigator use the same prepaid credit.
+```mermaid
+flowchart LR
+    A["Transfer 1 Gamma"] --> B["CIA deposit"]
+    C["Transfer TAO"] --> D["Convert to Gamma"] --> B
+    B --> E["Approve 1 Gamma payment"] --> F["$1.00 query credit"]
+```
+
+**With Gamma**
+
+1. Run `cia wallet topup --asset gamma`. Wait for the transfer command.
+   If CIA cannot verify the service or fee, stop.
+2. In your external wallet, check the fee and both destinations before
+   signing once. Omitting the destination hotkey leaves Gamma unallocated.
+   Moving it into a deposit can cost TAO.
+3. Run `cia wallet balance`. Wait for at least 1 Gamma under **Deposit**.
+   A transfer alone buys no credit. Never repeat an unconfirmed transfer.
+4. Run `cia credits buy --gamma 1`. Review the payment and type `yes`.
+   CIA spends the deposit directly. No TAO conversion is needed.
+
+**With TAO and an empty deposit**
+
+1. Run `cia wallet topup --asset tao`. Wait for the amount and QR code.
+   Check the receiving address and fee limit. Send the exact amount once on Finney.
+2. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
+   fee, minimum Gamma and $1.00 credit. Type `yes` to approve.
+   Stop if you already have a partial Gamma deposit.
+
+Run `cia wallet balance`. Check **Available** before running queries.
+CIA and Investigator use the same prepaid credit.
 
 CIA verifies your wallet automatically. You don’t need an account or a
 separate login. Queries use your free allowance and subscription first,

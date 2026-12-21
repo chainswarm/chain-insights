@@ -1,9 +1,8 @@
 import { ApiPromise, WsProvider } from '@polkadot/api'
 import type { ApiDecoration } from '@polkadot/api/types'
 import { z } from 'zod'
-import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
 import { observe, walletActivity } from './events.js'
-import { CURRENT_PUBLISHER, FINNEY, GammaError } from '../identity.js'
+import { CURRENT_PUBLISHER, WALLET_ORIGIN, FINNEY, GammaError } from '../identity.js'
 import {
   KEEP_ALIVE,
   MINIMUM_MINT,
@@ -18,7 +17,7 @@ import type { Signer, WalletAddresses } from './vault.js'
 
 export const SUBNET = FINNEY.netuid
 const WS = 'wss://entrypoint-finney.opentensor.ai:443'
-const CATALOG = new URL('/services.json', STAGING_GRAPH_MCP_ENDPOINT).toString()
+const CATALOG = new URL('/services.json', WALLET_ORIGIN).toString()
 const unsigned = z
   .union([z.int().nonnegative(), z.string().regex(/^(0x[0-9a-f]{1,32}|[0-9]{1,39})$/)])
   .transform((v) => BigInt(v))
@@ -41,6 +40,7 @@ const simulation = z.object({ ok: z.tuple([unsigned, unsigned, unsigned]) })
 
 export type State = Position & {
   free: bigint
+  unallocated: bigint
   deposit: bigint
   spent: bigint
   eligible: boolean
@@ -156,6 +156,7 @@ export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promis
     ownerAccount,
     payerAccount,
     hotkeys,
+    unallocated,
   ] = await Promise.all([
     at.query.timestamp.now(),
     q.networksAdded(SUBNET),
@@ -173,6 +174,7 @@ export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promis
     at.query.system.account(wallet.owner),
     at.query.system.account(wallet.payer),
     q.coldkeyGammaHotkeys(SUBNET, wallet.owner),
+    q.gammaBalances(SUBNET, wallet.owner),
   ])
   const blockTime = Number(time.toString())
   if (
@@ -217,6 +219,7 @@ export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promis
       hash: hash.toHex(),
       time: blockTime,
       free: funds.data.free,
+      unallocated: unsigned.parse(unallocated.toString()),
       deposit: deposit?.balance ?? 0n,
       spent: unsigned.parse(spent.toString()),
       eligible,
@@ -414,4 +417,26 @@ export async function conversionQuote(
     throw new GammaError('The quote no longer covers the minimum Gamma.')
   const charge = await fee(api, snap, wallet, { phase: 'mint', input, minimum })
   return { input, minimum, output, fee: charge }
+}
+
+/** Estimate the external transfer with a public placeholder signer. Only the sender knows its nonce. */
+export async function gammaTransferFee(
+  api: ApiPromise,
+  snap: Snapshot,
+  wallet: WalletAddresses,
+  source: string
+) {
+  const preview = api.tx.subtensorModule.transferGamma(
+    wallet.owner,
+    null,
+    wallet.payer,
+    SUBNET,
+    TRIAL_PAYMENT
+  )
+  preview.signFake(source, {
+    ...signingOptions(api, snap.state, { phase: 'spend', amount: TRIAL_PAYMENT }),
+    nonce: 0,
+  })
+  const estimate = await api.rpc.payment.queryInfo.raw(preview.toHex(), snap.state.hash)
+  return feeInfo.parse(estimate).partialFee
 }

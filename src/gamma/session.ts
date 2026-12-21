@@ -107,6 +107,8 @@ export function decide(state: GammaSelection, command: Command): Decision {
   } catch {
     return blocked(changedEndpoint)
   }
+  if (state.session.method === 'wallet-v1' && !isWalletEndpoint(command.endpoint))
+    return blocked(changedEndpoint)
   if (command.credential === 'unchecked') return { kind: 'lookup', session: state.session }
   if (command.credential === 'unavailable')
     return blocked('Unlock the system password manager. ' + recovery(state.session))

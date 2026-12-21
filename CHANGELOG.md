@@ -4,6 +4,13 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-21
+
+### Added
+
+- Use `cia wallet topup --asset gamma` to see both transfer destinations on Finney subnet 134.
+- Spend 1 deposited Gamma directly for $1.00 in query credit. Check payment finality with `cia credits status`.
+
 ## [0.117.7] - 2026-12-21
 
 ### Fixed

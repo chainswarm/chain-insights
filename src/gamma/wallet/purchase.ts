@@ -94,7 +94,8 @@ export function parsePolicy(data: unknown, wallet: WalletAddresses): Policy {
     prior + transferFee + mintFee >= PILOT_CAP
   )
     throw invalidPolicy()
-  const [fund, mint, spend] = p.orders
+  const direct = p.orders.length === 1 && p.orders[0].phase === 'spend'
+  const [fund, mint, spend] = direct ? [undefined, undefined, p.orders[0]] : p.orders
   if (
     fund &&
     (fund.phase !== 'fund' ||
@@ -116,9 +117,8 @@ export function parsePolicy(data: unknown, wallet: WalletAddresses): Policy {
     throw invalidPolicy()
   if (
     spend &&
-    (!mint?.call_hash ||
+    ((!direct && (!mint?.call_hash || spend.height < mint.height)) ||
       spend.phase !== 'spend' ||
-      spend.height < mint.height ||
       BigInt(spend.amount) !== TRIAL_PAYMENT ||
       spend.fee_rao !== '0')
   )
@@ -172,7 +172,7 @@ export function decimal(value: bigint) {
   )
 }
 export function decideFunding(policy: Policy, input: bigint) {
-  if (policy.fund) return { kind: 'reserved' } as const
+  if (policy.fund || policy.spend) return { kind: 'reserved' } as const
   const amount = input + policy.mintFee
   if (input <= 0n || policy.prior + amount + policy.transferFee > PILOT_CAP)
     return refused('The transfer would exceed the pilot limit including fees.')
@@ -190,6 +190,7 @@ export type TransferEstimate = {
 export function permitsTransfer(policy: Policy, amount: bigint, source: TransferEstimate) {
   return (
     !policy.fund &&
+    !policy.spend &&
     source.nonce === 0 &&
     source.pendingNonce === 0 &&
     source.estimate > 0n &&
@@ -209,8 +210,37 @@ export function decide(input: PurchaseInput): Decision {
     return refused('A previous payment needs review. Do not repeat it.')
   if (spent !== 0n || policy.spend || evidence.spend !== 'none')
     return refused('This pilot payment has already been used.')
+  if (deposit > 0n && deposit < TRIAL_PAYMENT)
+    return refused('Partial deposit. This purchase needs 1 deposited Gamma. Do not mix with TAO.')
+  if (!policy.fund) {
+    if (request.kind !== 'spend')
+      return refused(
+        deposit
+          ? 'Use cia credits buy --gamma 1 for your deposit.'
+          : 'Run cia wallet topup --asset tao first.'
+      )
+    if (!deposit) return refused('No deposited Gamma. Check cia wallet topup --asset gamma.')
+    if (
+      policy.mint ||
+      evidence.fund !== 'none' ||
+      evidence.mint !== 'none' ||
+      conversion ||
+      spendFee !== 0n ||
+      request.amount !== TRIAL_PAYMENT ||
+      deposit < TRIAL_PAYMENT
+    )
+      return refused('Cannot verify the direct Gamma payment.')
+    return {
+      kind: 'review',
+      position,
+      policy,
+      deposit,
+      conversion: null,
+      spend: TRIAL_PAYMENT,
+      change: deposit - TRIAL_PAYMENT,
+    }
+  }
   if (
-    !policy.fund ||
     evidence.fund !== 'final' ||
     deposit < 0n ||
     free < 0n ||
@@ -265,13 +295,17 @@ export function formatReview(review: Review, until?: number) {
     'Wallet               ' + policy.owner,
     'Finalized block      ' + position.height,
     ...(until ? ['Review expires       ' + new Date(until).toLocaleTimeString()] : []),
-    'Pilot maximum        ' +
-      decimal(policy.prior + policy.transferFee + BigInt(policy.fund!.amount)) +
-      ' of ' +
-      decimal(PILOT_CAP) +
-      ' TAO',
-    'Prior commitments    ' + decimal(policy.prior) + ' TAO',
-    'Phone fee limit      ' + decimal(policy.transferFee) + ' TAO',
+    ...(policy.fund
+      ? [
+          'Pilot maximum        ' +
+            decimal(policy.prior + policy.transferFee + BigInt(policy.fund.amount)) +
+            ' of ' +
+            decimal(PILOT_CAP) +
+            ' TAO',
+          'Prior commitments    ' + decimal(policy.prior) + ' TAO',
+          'Phone fee limit      ' + decimal(policy.transferFee) + ' TAO',
+        ]
+      : ['Funding              Existing Gamma deposit']),
     '',
     'Deposited Gamma      ' + decimal(deposit),
     ...(conversion
@@ -291,5 +325,43 @@ export function formatReview(review: Review, until?: number) {
     '',
     ...(conversion ? ['Converting TAO to Gamma is final.'] : []),
     spend ? FINAL_SPEND_WARNING : 'Your Gamma stays in your deposit. This adds no query credit.',
+  ].join('\n')
+}
+
+export function gammaInstructions(
+  wallet: WalletAddresses,
+  policy: Policy,
+  state: { deposit: bigint; unallocated: bigint; payerNonce: number },
+  estimate: bigint
+) {
+  if (policy.spend || policy.fund || state.payerNonce)
+    throw new GammaError('An order already exists. Run cia credits status. Do not send funds.')
+  if (state.deposit >= TRIAL_PAYMENT)
+    throw new GammaError('Already deposited. Run cia credits buy --gamma 1. Do not send more.')
+  if (state.deposit || state.unallocated)
+    throw new GammaError(
+      'Partial deposit or unallocated Gamma. Check cia wallet balance. Do not transfer again.'
+    )
+  if (estimate < 0n || estimate > policy.transferFee || estimate + policy.prior > PILOT_CAP)
+    throw new GammaError('Cannot confirm a transfer within the fee limit. Do not transfer.')
+  return [
+    'Finney subnet 134 · 1 Gamma',
+    'Destination coldkey  ' + wallet.owner,
+    'Destination hotkey   ' + wallet.payer,
+    'Transfer estimate    ' + decimal(estimate) + ' TAO',
+    'Transfer fee limit   ' + decimal(policy.transferFee) + ' TAO',
+    'Service spend fee    0 TAO',
+    '',
+    'Check both addresses. Omitting the hotkey leaves Gamma unallocated and may cost TAO to allocate.',
+    'Use your external wallet. Stop if the fee is unknown or exceeds the limit. Sign once.',
+    '',
+    'btcli gamma transfer --netuid 134 --dest-coldkey ' +
+      wallet.owner +
+      ' --destination-hotkey ' +
+      wallet.payer +
+      ' --amount-gamma 1 --network finney',
+    '',
+    'A transfer buys no credit. Check cia wallet balance for 1 deposited Gamma.',
+    'Then run cia credits buy --gamma 1 to review the $1.00 purchase.',
   ].join('\n')
 }

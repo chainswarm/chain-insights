@@ -1118,12 +1118,16 @@ program
   .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
-      .description('Add USDC on Base or TAO on Bittensor')
-      .addOption(walletAsset())
+      .description('Add USDC on Base or TAO or Gamma on Bittensor')
+      .addOption(
+        new Option('--asset <asset>', 'Choose the asset to transfer').choices(['usdc', 'tao', 'gamma'])
+      )
       .option('--no-open', 'Print the top-up URL without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
       .action(async (opts: { open?: boolean; json?: boolean; asset?: string }) => {
         try {
+          if (opts.asset === 'gamma')
+            return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json)
           if (opts.asset === 'tao') return (await import('./gamma/wallet/cli.js')).topup(opts.json)
           await requireOrdinaryWallet()
           const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
@@ -1249,7 +1253,7 @@ program.addCommand(
         .description('Review a one-time purchase of prepaid query credit')
         .option('--gamma <amount>', 'Spend deposited Gamma')
         .option('--usd <amount>', 'Buy this much credit with --pay-with tao')
-        .option('--pay-with <asset>', 'Use tao to convert only the missing Gamma')
+        .option('--pay-with <asset>', 'Use tao to buy Gamma with an empty deposit')
         .action(async (options: { gamma?: string; usd?: string; payWith?: string }) =>
           (await import('./gamma/wallet/cli.js')).purchase(options)
         )

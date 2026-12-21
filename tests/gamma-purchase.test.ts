@@ -1,3 +1,4 @@
+import { gammaTopupInfo } from '../src/wallet/balance.js'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { expect, it } from 'vitest'
@@ -13,6 +14,7 @@ import { reserveCheckout } from '../src/gamma/wallet/checkout.js'
 import { approve, validateApproval } from '../src/gamma/wallet/approval.js'
 import {
   parseOrder,
+  gammaInstructions,
   decide,
   decideFunding,
   permitsTransfer,
@@ -354,4 +356,82 @@ it('binds confirmation to the account, order, fees, deadline and quote across fi
     ).rejects.toThrow(/changed/)
   }
   expect(accepted).toEqual([approved.digest, approved.digest])
+})
+
+it('reserves one direct spend and recovers its exact finalized hash without a mint', async () => {
+  const direct: PurchaseInput = {
+    ...facts,
+    policy: parsePolicy(policy, wallet),
+    request: parseOrder({ gamma: '1' }),
+    deposit: 1_000_000_000n,
+    free: 0n,
+    conversion: null,
+    evidence: { fund: 'none', mint: 'none', spend: 'none' },
+  }
+  const current = decide(direct)
+  if (current.kind !== 'review') throw new Error('Direct purchase missing')
+  expect(formatReview(current)).toContain('TAO to convert       None')
+  for (const change of [
+    { deposit: 999_999_999n },
+    { request },
+    { spendFee: 1n },
+    { conversion: facts.conversion },
+  ])
+    expect(decide({ ...direct, ...change }).kind).toBe('refused')
+  const approval = approve(current, wallet, Date.now())
+  const { record } = await reserveCheckout(
+    { current, wallet, approval, anchor: current.position.hash },
+    async (r) => r
+  )
+  expect(record).toMatchObject({ phase: 'spend', fee_rao: '0', amount: paid.amount })
+  const order = { ...record, phase: 'spend' as const, call_hash: paid.call_hash }
+  const held = parsePolicy({ ...policy, orders: [order] }, wallet)
+  const final = { height: 424, free: 0n, deposit: 0n, spent: direct.deposit }
+  const call = {
+    phase: order.phase,
+    height: 424,
+    success: true,
+    hash: paid.call_hash,
+    signer: wallet.payer,
+    recipient: CURRENT_PUBLISHER,
+    amount: direct.deposit,
+    fee: 0n,
+    output: 0n,
+  }
+  expect(completedOrder(order, held, reconcile(held, wallet, final, [call]))).toBe(true)
+  for (const calls of [
+    [],
+    [call, call],
+    [{ ...call, signer: wallet.owner }],
+    [{ ...call, hash: mint.call_hash }],
+  ])
+    expect(completedOrder(order, held, reconcile(held, wallet, final, calls))).toBe(false)
+  expect(decide({ ...direct, policy: held }).kind).toBe('refused')
+  expect(() => parsePolicy({ ...policy, orders: [fund, order] }, wallet)).toThrow()
+})
+
+it('guides one external Gamma transfer with both destinations only for an empty deposit', () => {
+  expect(gammaTopupInfo(wallet)).toMatchObject({
+    verified: false,
+    warning: expect.stringContaining('Do not send funds'),
+    destination_coldkey: wallet.owner,
+    destination_hotkey: wallet.payer,
+  })
+  const offer = parsePolicy(policy, wallet)
+  const state = { deposit: 0n, unallocated: 0n, payerNonce: 0 }
+  expect(gammaInstructions(wallet, offer, state, 0n)).toContain(
+    'btcli gamma transfer --netuid 134 --dest-coldkey ' +
+      wallet.owner +
+      ' --destination-hotkey ' +
+      wallet.payer +
+      ' --amount-gamma 1 --network finney'
+  )
+  for (const change of [
+    { deposit: 1n },
+    { deposit: 1_000_000_000n },
+    { unallocated: 1n },
+    { payerNonce: 1 },
+  ])
+    expect(() => gammaInstructions(wallet, offer, { ...state, ...change }, 0n)).toThrow()
+  expect(() => gammaInstructions(wallet, offer, state, offer.transferFee + 1n)).toThrow()
 })

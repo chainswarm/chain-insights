@@ -76,12 +76,14 @@ export function reconcile(
     mint = 'failed'
   if (
     spend === 'final' &&
-    (!buy ||
-      mint !== 'final' ||
-      !paid ||
-      buy.height > p.spend!.height ||
+    (!paid ||
       state.spent !== paid.amount ||
-      state.deposit !== buy.output - paid.amount)
+      (p.fund
+        ? !buy ||
+          mint !== 'final' ||
+          buy.height > p.spend!.height ||
+          state.deposit !== buy.output - paid.amount
+        : fund !== 'none' || mint !== 'none'))
   )
     spend = 'failed'
   return { fund, mint, spend }
@@ -236,8 +238,8 @@ export function history(api: ApiPromise, wallet: WalletAddresses) {
     state: State,
     purpose: 'status' | 'purchase' = 'purchase'
   ): Promise<Evidence> => {
-    if (!p.fund) return reconcile(p, wallet, state, [])
-    const start = p.fund.height
+    const start = (p.fund ?? p.spend)?.height
+    if (!start) return reconcile(p, wallet, state, [])
     const end = historyEnd(start, state.height, purpose)
     const endHash =
       end === state.height ? state.hash : (await api.rpc.chain.getBlockHash(end)).toHex()
