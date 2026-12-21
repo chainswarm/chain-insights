@@ -12,6 +12,7 @@ it('prints the standard help and exits when no asset is given', () => {
   const help = run('--help')
   expect(run()).toBe(help)
   expect(help).toContain('--asset <asset>')
+  expect(help).toContain('Show the QR code without opening a browser')
   expect(help.replace(/\s+/g, ' ')).toContain('"usdc", "tao", "gamma"')
 })
 

@@ -1138,11 +1138,11 @@ program
   .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
-      .description('Add USDC on Base or TAO or Gamma on Bittensor')
+      .description('Add USDC on Base, or TAO or Gamma on Bittensor')
       .addOption(
         new Option('--asset <asset>', 'Choose the asset to transfer').choices(['usdc', 'tao', 'gamma'])
       )
-      .option('--no-open', 'Print the top-up URL without opening a browser')
+      .option('--no-open', 'Show the QR code without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
       .action(async (opts: { open?: boolean; json?: boolean; asset?: string }, command: Command) => {
         if (!opts.asset && !opts.json) {
