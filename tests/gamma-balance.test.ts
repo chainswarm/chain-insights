@@ -38,6 +38,10 @@ const gamma = { type: 'gamma', balance: origin + '/gamma/balance' }
 const x402 = { type: 'x402' }
 const directory = {
   version: 1,
+  pilot: true,
+  name: 'Chain Insights Graph',
+  description:
+    'Private pilot. Only the approved paying hotkey can use query credit. ' + FINAL_SPEND_WARNING,
   network_genesis: FINNEY.network_genesis,
   services: [mcp],
   publishers: [{ netuid: 134, hotkey: publisher }],
@@ -88,6 +92,13 @@ describe('Gamma balance', () => {
     expect(report.payment?.warning).toBe(FINAL_SPEND_WARNING)
 
     for (const change of [
+      { pilot: false },
+      { name: 'Other service' },
+      { description: FINAL_SPEND_WARNING },
+      { description: 'Private pilot. Only the approved paying hotkey can use query credit. ' },
+      { publishers: [{ netuid: 134, hotkey: earlier }] },
+      { publishers: [{ ...directory.publishers[0], alternative: true }] },
+      { publishers: [...directory.publishers, { netuid: 134, hotkey: earlier }] },
       { services: [] },
       { services: [mcp, mcp] },
       { services: [mcp, { type: 'openapi', endpoint: origin + '/gamma/openapi.json' }] },
