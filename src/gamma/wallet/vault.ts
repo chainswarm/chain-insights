@@ -38,14 +38,13 @@ function keyring() {
   return new Keyring({ type: 'sr25519', ss58Format: 42 })
 }
 
-function requirePassphrase(passphrase: string) {
-  if (
-    passphrase.trim().length < 12 ||
-    Buffer.byteLength(passphrase) > 1024 ||
-    /\p{Cc}/u.test(passphrase)
-  ) {
-    throw new GammaError('Use a passphrase of at least 12 characters. Keep it with you.')
-  }
+export function requirePassphrase(passphrase: string) {
+  if (passphrase.trim().length < 12)
+    throw new GammaError(
+      'Use a passphrase of at least 12 characters. Spaces at the ends do not count.'
+    )
+  if (/\p{Cc}/u.test(passphrase) || Buffer.byteLength(passphrase) > 1024)
+    throw new GammaError('Use one line of text, up to 1,024 bytes, with no control characters.')
 }
 
 function generate() {

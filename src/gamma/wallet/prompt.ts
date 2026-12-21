@@ -41,7 +41,9 @@ export function askBackupPath() {
 }
 export async function askPassphrase(action: 'create' | 'unlock' = 'unlock') {
   if (action === 'unlock') return ask('Wallet passphrase: ', 'private')
+  const { requirePassphrase } = await import('./vault.js')
   const value = await ask('New wallet passphrase (at least 12 characters): ', 'private')
+  requirePassphrase(value)
   if (value !== (await ask('Repeat passphrase: ', 'private'))) {
     throw new GammaError('The passphrases did not match. No wallet was created.')
   }
