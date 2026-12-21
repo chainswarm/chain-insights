@@ -4,6 +4,12 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
+### Interrupted Gamma purchase
+
+| Plugin | Case | Requested model | Result |
+|---|---|---|---|
+| 0.117.0 | gamma-prepaid-interrupted | claude-haiku-5-5 | No score. The test environment could not start the Claude CLI. |
+
 ### Unscored exchange address
 
 | Plugin | Case | Requested model | Result |

@@ -334,18 +334,53 @@ cut off. When you see `truncated: true`:
 
 ## Gamma account commands
 
-Gamma access is restricted. It requires a service that supports Gamma and
-an eligible Bittensor hotkey. These commands do not make a payment.
+Gamma buys prepaid query credit in a restricted pilot on Bittensor subnet 134.
+**Wait for CIA to show a funding amount and QR code.** If the service is
+unavailable, keep your TAO in your current wallet.
 
-| Command | What it does |
-|---|---|
-| `cia login --gamma` | Opens your browser for wallet approval. Your Bittensor keys stay in the wallet. |
-| `cia gamma balance` | Shows your unspent deposit separately from available, held and used query credit. |
-| `cia logout` | Ends the Gamma session on this device. |
+1. Run `cia wallet topup --asset tao` in your terminal. CIA creates a
+   separate wallet on first use. Choose a new backup file and a passphrase.
+   CIA verifies the encrypted backup. Keep the two separate.
+2. When funding opens for your wallet, check the address and fee limit.
+   Scan the QR code in your phone wallet. It contains only the address.
+   Enter the exact TAO amount shown by CIA and send once on Finney.
+3. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
+   fee, minimum Gamma and $1.00 credit. Type `yes` to approve. CIA uses
+   deposited Gamma first and converts TAO only if needed.
+4. Run `cia credits status`. Check **Available** before running queries.
+   CIA and Investigator use the same prepaid credit.
 
 Spending Gamma is final. You can use this credit for Chain Insights queries
 only. You can’t withdraw it. A failed Gamma query never triggers an
-automatic USDC payment.
+automatic USDC payment. No subscription starts.
+
+### If a payment stops midway
+
+Check `cia credits status` before doing anything else. If a transfer,
+conversion or payment is unconfirmed, do not repeat it. A completed
+conversion leaves Gamma in your deposit. If CIA shows the conversion as
+finalized and the service payment as **Not requested**, you can review
+`cia credits buy --gamma 1` to use the deposit.
+
+| Command                                      | What it does                                                                                                |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `cia wallet address --asset tao`             | Prints your Bittensor receiving address.                                                                    |
+| `cia wallet balance --asset tao`             | Shows TAO and Gamma at a finalized block.                                                                   |
+| `cia wallet backup --asset tao --out FILE`   | Saves a verified encrypted copy in a new file.                                                              |
+| `cia wallet restore --asset tao --from FILE` | Restores a backup on a device with no Bittensor wallet in CIA.                                              |
+| `cia login --gamma`                          | Signs in on this device. The local wallet needs no email. A browser-based service keeps its existing login. |
+| `cia gamma buy --tao AMOUNT`                 | Converts the specified TAO to Gamma. This step alone buys no query credit.                                  |
+| `cia credits buy --gamma 1`                  | Spends 1 deposited Gamma for $1.00 of query credit.                                                         |
+| `cia credits status --json`                  | Shows the payment steps and available credit in JSON.                                                       |
+| `cia gamma balance`                          | Shows your unspent deposit separately from available, held and used query credit.                           |
+| `cia logout`                                 | Ends the Gamma session on this device.                                                                      |
+
+Replace `FILE` with the encrypted backup path and `AMOUNT` with the
+TAO amount to convert before fees. Only you can approve a purchase.
+An agent can use existing credit. Never share your passphrase or backup.
+
+`cia wallet topup` still opens your usual top-up page. `cia subscription topup`
+still shows your Robinhood Chain wallet for $CIA.
 
 <a id="subscription-in-cia"></a>
 

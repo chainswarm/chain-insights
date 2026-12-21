@@ -1,0 +1,236 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { encodeAddress } from '@polkadot/util-crypto'
+import { expect, it } from 'vitest'
+import { CURRENT_PUBLISHER } from '../src/gamma/identity.js'
+import { reconcile, type ObservedCall } from '../src/gamma/wallet/finality.js'
+import { approve, validateApproval } from '../src/gamma/wallet/approval.js'
+import {
+  parseOrder,
+  decide,
+  decideFunding,
+  formatReview,
+  parsePolicy,
+  type PurchaseInput,
+} from '../src/gamma/wallet/purchase.js'
+
+const address = () => encodeAddress(randomBytes(32), 42)
+const wallet = { owner: address(), payer: address() }
+const policy = {
+  source: address(),
+  owner: wallet.owner,
+  ledger_id: randomUUID(),
+  prior_rao: '1000000',
+  transfer_fee_rao: '500000',
+  mint_fee_rao: '800000',
+  orders: [],
+}
+const terms = {
+  height: 421,
+  fee_rao: '500000',
+  amount: '7300000',
+  terms_digest: 'd'.repeat(64),
+  call_hash: '',
+}
+const fund = { ...terms, phase: 'fund' as const }
+const mint = {
+  ...terms,
+  height: 422,
+  phase: 'mint' as const,
+  fee_rao: '800000',
+  amount: '6120000',
+  call_hash: 'e'.repeat(64),
+}
+const paid = {
+  ...terms,
+  height: 423,
+  phase: 'spend' as const,
+  fee_rao: '0',
+  amount: '1000000000',
+  call_hash: 'f'.repeat(64),
+}
+const request = parseOrder({ usd: '1', payWith: 'tao' })
+const facts: PurchaseInput = {
+  request,
+  policy: parsePolicy({ ...policy, orders: [fund] }, wallet),
+  position: { height: 423, hash: '0x' + 'b'.repeat(64) },
+  deposit: 0n,
+  free: 7_300_000n,
+  conversion: { input: 6_120_000n, minimum: 1_000_000_000n, output: 1_006_982_881n, fee: 644_296n },
+  evidence: { fund: 'final', mint: 'none', spend: 'none' },
+  spendFee: 0n,
+  spent: 0n,
+}
+
+it('keeps the existing deposit, standalone purchase and combined review distinct', () => {
+  const review = decide(facts)
+  expect(review).toMatchObject({ kind: 'review', spend: 1_000_000_000n, change: 6_982_881n })
+  if (review.kind !== 'review') throw new Error('Review missing')
+  const output = formatReview(review)
+  expect(output).toContain('0.00612 TAO')
+  expect(output).toContain('$1.00')
+  expect(output).toContain('0.006982881 Gamma')
+  expect(decide({ ...facts, request: parseOrder({ tao: '0.00612' }) })).toMatchObject({
+    kind: 'review',
+    spend: 0n,
+  })
+  expect(decide({ ...facts, request: parseOrder({ gamma: '1' }) }).kind).toBe('refused')
+  const resumed = {
+    ...facts,
+    free: 535_704n,
+    deposit: 1_006_982_881n,
+    conversion: null,
+    policy: parsePolicy({ ...policy, orders: [fund, mint] }, wallet),
+    evidence: { fund: 'final', mint: 'final', spend: 'none' } as const,
+  }
+  expect(decide(resumed)).toMatchObject({ kind: 'review', conversion: null, change: 6_982_881n })
+  expect(decide({ ...resumed, request: parseOrder({ gamma: '1' }) })).toMatchObject({
+    kind: 'review',
+    conversion: null,
+  })
+  expect(
+    decide({
+      ...resumed,
+      policy: parsePolicy({ ...policy, orders: [fund, mint, paid] }, wallet),
+      evidence: { ...resumed.evidence, spend: 'unknown' },
+    }).kind
+  ).toBe('pending')
+  expect(decide({ ...resumed, spent: 1_000_000_000n }).kind).toBe('refused')
+})
+
+it('counts prior exposure and transfer fees before the only funding prompt and never trusts a second phase', () => {
+  const before = parsePolicy(policy, wallet)
+  expect(decideFunding(before, 6_120_000n)).toMatchObject({ kind: 'fund', amount: 6_920_000n })
+  expect(decideFunding(facts.policy, 6_120_000n).kind).toBe('reserved')
+  expect(decideFunding(before, 27_700_000n).kind).toBe('fund')
+  expect(decideFunding(before, 27_700_001n).kind).toBe('refused')
+  for (const changed of [
+    { ...policy, owner: wallet.payer },
+    { ...policy, source: wallet.owner },
+    { ...policy, prior_rao: '-1' },
+    { ...policy, orders: [fund, fund] },
+    { ...policy, orders: [mint] },
+    { ...policy, orders: [fund, { ...mint, amount: '7000000' }] },
+    { ...policy, orders: [fund, { ...paid, amount: '1000000001' }] },
+  ])
+    expect(() => parsePolicy(changed, wallet)).toThrow()
+  for (const changed of [
+    { free: 6_919_999n },
+    { spendFee: 1n },
+    { conversion: null },
+    { conversion: { ...facts.conversion, fee: 800_001n } },
+    { conversion: { ...facts.conversion, output: 999_999_999n } },
+  ]) {
+    expect(decide({ ...facts, ...changed } as PurchaseInput).kind).toBe('refused')
+  }
+})
+
+it('rejects ambiguous prices, unknown methods and amounts outside the protected trial', () => {
+  for (const request of [
+    {},
+    { tao: '1', gamma: '1' },
+    { usd: '1' },
+    { usd: '1', payWith: 'gamma' },
+    { gamma: '-1' },
+    { tao: '1e-4' },
+    { tao: '1.0000000001' },
+    { gamma: '0' },
+    { usd: '1.001', payWith: 'tao' },
+    { tao: '01' },
+    { usd: '0', payWith: 'tao' },
+  ])
+    expect(() => parseOrder(request)).toThrow()
+  expect(decide({ ...facts, request: parseOrder({ usd: '10', payWith: 'tao' }) }).kind).toBe(
+    'refused'
+  )
+})
+
+it('counts one finalized phone transfer and only the exact successful calls, fees and deposit', () => {
+  const full = parsePolicy({ ...policy, orders: [fund, mint, paid] }, wallet)
+  const incoming: ObservedCall = {
+    phase: 'fund',
+    height: 422,
+    success: true,
+    hash: '9'.repeat(64),
+    signer: policy.source,
+    recipient: wallet.owner,
+    amount: 7_300_000n,
+    fee: 320_000n,
+    output: 0n,
+  }
+  const buy: ObservedCall = {
+    phase: 'mint',
+    height: 423,
+    success: true,
+    hash: mint.call_hash,
+    signer: wallet.owner,
+    recipient: wallet.payer,
+    amount: 6_120_000n,
+    fee: 663_046n,
+    output: 1_006_982_881n,
+  }
+  const spend: ObservedCall = {
+    phase: 'spend',
+    height: 424,
+    success: true,
+    hash: paid.call_hash,
+    signer: wallet.payer,
+    recipient: '',
+    amount: 1_000_000_000n,
+    fee: 0n,
+    output: 0n,
+  }
+  const final = { height: 425, deposit: 6_982_881n, spent: 1_000_000_000n, free: 516_954n }
+  const complete = [incoming, buy, { ...spend, recipient: CURRENT_PUBLISHER }]
+  const evidence = reconcile(full, wallet, final, complete)
+  expect(evidence).toEqual({ fund: 'final', mint: 'final', spend: 'final' })
+  expect(reconcile(full, wallet, { ...final, free: 516_953n }, complete).mint).toBe('failed')
+  expect(reconcile(full, wallet, { ...final, spent: 0n }, complete).spend).toBe('failed')
+  expect(reconcile(full, wallet, { ...final, deposit: 1n }, complete).spend).toBe('failed')
+  expect(
+    reconcile(full, wallet, { ...final, deposit: buy.output, spent: 0n }, [incoming, buy]).spend
+  ).toBe('unknown')
+  expect(reconcile(full, wallet, final, [...complete, incoming]).fund).toBe('failed')
+  for (const [index, patch] of [
+    [0, { fee: 500_001n }],
+    [0, { amount: 1n }],
+    [0, { signer: wallet.payer }],
+    [0, { recipient: wallet.payer }],
+    [1, { height: 420 }],
+    [1, { success: false }],
+    [1, { fee: 880_000n }],
+    [1, { hash: paid.call_hash }],
+    [2, { fee: 1n }],
+    [2, { recipient: wallet.owner }],
+    [2, { amount: 1n }],
+  ] as const) {
+    const changed = complete.map((item, i) => (i === index ? { ...item, ...patch } : item))
+    expect(Object.values(reconcile(full, wallet, final, changed))).toContain('failed')
+  }
+})
+
+it('binds confirmation to the account, order, fees, deadline and quote across finalized blocks', () => {
+  const review = decide(facts)
+  if (review.kind !== 'review') throw new Error('Review missing')
+  const approval = approve(review, wallet, 500)
+  expect(
+    validateApproval(
+      approval,
+      { ...review, position: { ...review.position, height: 424 } },
+      wallet,
+      501
+    )
+  ).toBe(true)
+  expect(validateApproval(approval, review, { ...wallet, payer: address() }, 501)).toBe(false)
+  expect(validateApproval(approval, review, wallet, approval.until)).toBe(false)
+  for (const changed of [
+    { spend: 0n },
+    { change: 0n },
+    { deposit: 1n },
+    { policy: { ...review.policy, ledger: randomUUID() } },
+    { policy: { ...review.policy, mintFee: 200n } },
+    { conversion: { ...facts.conversion!, output: 1_006_982_880n } },
+    { conversion: { ...facts.conversion!, fee: 2n } },
+  ]) {
+    expect(validateApproval(approval, { ...review, ...changed }, wallet, 501)).toBe(false)
+  }
+})

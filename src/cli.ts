@@ -1033,9 +1033,20 @@ program
       .action(sessionAction(deleteEverySession))
   )
 
+function walletAsset() {
+  return new Option(
+    '--asset <asset>',
+    'Use Base USDC by default or native TAO on Bittensor'
+  ).choices(['usdc', 'tao'])
+}
+function nativeAsset() {
+  return new Option('--asset <asset>', 'Select the Bittensor wallet')
+    .choices(['tao'])
+    .makeOptionMandatory()
+}
 program
   .command('wallet')
-  .description('Manage the local Base USDC payment wallet')
+  .description('Manage the local Base USDC and Bittensor TAO wallets')
   .addCommand(
     createCliCommand('create')
       .description('Generate a new local Base payment wallet')
@@ -1131,8 +1142,11 @@ program
   .addCommand(
     createCliCommand('address')
       .description('Print the local payment wallet address')
-      .action(async () => {
+      .addOption(walletAsset())
+      .action(async (options: { asset?: string }) => {
         try {
+          if (options.asset === 'tao')
+            return (await import('./gamma/wallet/cli.js')).nativeAddress()
           const { getWalletAccount } = await import('./wallet/tools.js')
           const account = await getWalletAccount()
           console.log(account.address)
@@ -1144,9 +1158,12 @@ program
   )
   .addCommand(
     createCliCommand('balance')
-      .description('Show the local payment wallet Base USDC balance')
-      .action(async () => {
+      .description('Show the local payment wallet balance')
+      .addOption(walletAsset())
+      .action(async (options: { asset?: string }) => {
         try {
+          if (options.asset === 'tao')
+            return (await import('./gamma/wallet/cli.js')).nativeBalance()
           const { getWalletBalanceText } = await import('./wallet/tools.js')
           console.log(await getWalletBalanceText())
         } catch (err) {
@@ -1208,11 +1225,13 @@ program
   )
   .addCommand(
     createCliCommand('topup')
-      .description('Open a local browser page to top up the payment wallet')
+      .description('Open the Base top-up page or prepare a Bittensor transfer')
+      .addOption(walletAsset())
       .option('--no-open', 'Print the top-up URL without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
-      .action(async (opts: { open?: boolean; json?: boolean }) => {
+      .action(async (opts: { open?: boolean; json?: boolean; asset?: string }) => {
         try {
+          if (opts.asset === 'tao') return (await import('./gamma/wallet/cli.js')).topup(opts.json)
           await requireOrdinaryWallet()
           const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
             await import('./wallet/tools.js')
@@ -1243,13 +1262,32 @@ program
       })
   )
 
+  .addCommand(
+    createCliCommand('backup')
+      .description('Save and verify a new encrypted Bittensor wallet backup')
+      .addOption(nativeAsset())
+      .requiredOption('--out <file>', 'Write a new file outside CIA settings')
+      .action(async (options: { out: string }) =>
+        (await import('./gamma/wallet/cli.js')).backup(options.out)
+      )
+  )
+  .addCommand(
+    createCliCommand('restore')
+      .description('Restore a Bittensor wallet on a new device')
+      .addOption(nativeAsset())
+      .requiredOption('--from <file>', 'Read an encrypted wallet backup')
+      .action(async (options: { from: string }) =>
+        (await import('./gamma/wallet/cli.js')).restore(options.from)
+      )
+  )
+
 registerSubscriptionCommands(program, createCliCommand)
 registerFreeKeyCommands(program, createCliCommand)
 
 program
   .addCommand(
     createCliCommand('login')
-      .description('Sign in with the paying Bittensor hotkey in your browser')
+      .description('Sign in to prepaid queries on this device')
       .requiredOption('--gamma', 'Select prepaid Gamma credit for graph queries')
       .option('--publisher <address>', 'Use credit at a specific current or previous publisher')
       .action(async (options: { publisher?: string }) => {
@@ -1274,7 +1312,7 @@ program
 
 program.addCommand(
   createCliCommand('gamma')
-    .description('Check prepaid graph query credit')
+    .description('Manage your Gamma deposit and check query credit')
     .addCommand(
       createCliCommand('balance')
         .description('Show your unspent Gamma deposit and Chain Insights query credit')
@@ -1286,6 +1324,37 @@ program.addCommand(
           const report = await gammaBalance(config.graphMcpEndpoint)
           console.log(options.json ? JSON.stringify(report, null, 2) : formatBalance(report))
         })
+    )
+    .addCommand(
+      createCliCommand('buy')
+        .description('Convert TAO into a Gamma deposit on Bittensor subnet 134')
+        .requiredOption('--tao <amount>', 'Amount of TAO to convert before fees')
+        .action(async (options: { tao: string }) =>
+          (await import('./gamma/wallet/cli.js')).purchase(options)
+        )
+    )
+)
+
+program.addCommand(
+  createCliCommand('credits')
+    .description('Buy or check prepaid query credit')
+    .addCommand(
+      createCliCommand('buy')
+        .description('Review a one-time purchase of prepaid query credit')
+        .option('--gamma <amount>', 'Spend deposited Gamma')
+        .option('--usd <amount>', 'Buy this much credit with --pay-with tao')
+        .option('--pay-with <asset>', 'Use tao to convert only the missing Gamma')
+        .action(async (options: { gamma?: string; usd?: string; payWith?: string }) =>
+          (await import('./gamma/wallet/cli.js')).purchase(options)
+        )
+    )
+    .addCommand(
+      createCliCommand('status')
+        .description('Check the transfer, conversion, payment and available credit')
+        .option('--json', 'Print verified amounts and payment status as JSON')
+        .action(async (options: { json?: boolean }) =>
+          (await import('./gamma/wallet/cli.js')).creditStatus(options.json)
+        )
     )
 )
 

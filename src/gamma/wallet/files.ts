@@ -1,0 +1,214 @@
+import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
+import { lstat, mkdir, open, realpath, rename, rm, statfs, type FileHandle } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
+import { lock } from 'proper-lockfile'
+import { z } from 'zod'
+import { GammaError } from '../identity.js'
+import { parseJson } from '../http.js'
+import { createWallet, inspectWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
+
+const MAX_BYTES = 16_384
+const owned = (uid: number) => typeof process.getuid === 'function' && uid === process.getuid()
+const settings = () => join(homedir(), '.chain-insights')
+const directory = () => join(settings(), 'bittensor')
+const local = () => join(directory(), 'wallet.json')
+const pending = () => join(directory(), 'order.json')
+
+function fileError(error: unknown): never {
+  if (error instanceof GammaError) throw error
+  if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+    throw new GammaError(
+      'That file already exists. Choose a new backup file. Nothing was replaced.'
+    )
+  }
+  throw new GammaError(
+    'Cannot access the native wallet. Check file permissions and available space.'
+  )
+}
+
+async function safeDirectory(path: string) {
+  const stat = await lstat(path)
+  if (
+    !stat.isDirectory() ||
+    !owned(stat.uid) ||
+    stat.mode & 0o022 ||
+    (await realpath(path)) !== path
+  ) {
+    throw new GammaError('Choose a directory you own, with no links or shared write access.')
+  }
+}
+
+async function prepare() {
+  await mkdir(settings(), { recursive: true, mode: 0o700 })
+  await safeDirectory(settings())
+  await mkdir(directory(), { recursive: true, mode: 0o700 })
+  await safeDirectory(directory())
+}
+
+async function backupPath(path: string) {
+  if (!path.trim() || /\p{Cc}/u.test(path)) {
+    throw new GammaError('Choose a new file to keep your encrypted backup.')
+  }
+  const file = resolve(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path)
+  if (
+    [settings(), tmpdir(), '/tmp', '/var/tmp', '/dev', '/proc', '/sys'].some(
+      (root) => file === root || file.startsWith(root + sep)
+    )
+  ) {
+    throw new GammaError('Keep the encrypted backup outside temporary storage and CIA settings.')
+  }
+  const parent = dirname(file)
+  await safeDirectory(parent)
+  const fs = await statfs(parent)
+  if (fs.type === 0x01021994 || fs.type === 0x858458f6 || fs.type === 0x794c7630) {
+    throw new GammaError('Choose permanent storage for this backup.')
+  }
+  return file
+}
+
+async function read(path: string): Promise<unknown | null> {
+  const file = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  ).catch((error) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (!file) return null
+  try {
+    const stat = await file.stat()
+    if (
+      !stat.isFile() ||
+      !owned(stat.uid) ||
+      stat.mode & 0o077 ||
+      stat.nlink !== 1 ||
+      stat.size > MAX_BYTES
+    ) {
+      throw new GammaError('Use a regular wallet file that only you can read.')
+    }
+    const data = Buffer.alloc(MAX_BYTES + 1)
+    const { bytesRead } = await file.read(data)
+    if (!bytesRead || bytesRead !== stat.size)
+      throw new GammaError('Cannot read this wallet file safely.')
+    const parsed: unknown = parseJson(
+      new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, bytesRead))
+    )
+    if (parsed === null) throw new GammaError('Empty wallet data. Restore a verified backup.')
+    return parsed
+  } finally {
+    await file.close()
+  }
+}
+
+async function syncDirectory(file: string) {
+  const dir = await open(dirname(file), 'r')
+  try {
+    await dir.sync()
+  } finally {
+    await dir.close()
+  }
+}
+
+async function exclusiveWrite(file: string, value: WalletEnvelope | OrderRecord) {
+  let out: FileHandle | undefined
+  try {
+    out = await open(file, 'wx', 0o600)
+    await out.writeFile(JSON.stringify(value) + '\n', 'utf8')
+    await out.sync()
+  } finally {
+    await out?.close()
+  }
+  await syncDirectory(file)
+}
+
+export async function readWallet() {
+  try {
+    await prepare()
+    const value = await read(local())
+    return value === null ? null : await inspectWallet(value)
+  } catch (error) {
+    fileError(error)
+  }
+}
+
+export async function requireWallet() {
+  const wallet = await readWallet()
+  if (!wallet) throw new GammaError('Set up your native wallet with cia wallet topup --asset tao.')
+  return wallet
+}
+
+async function checkedCopy(wallet: WalletEnvelope, file: string, passphrase: string) {
+  await exclusiveWrite(file, wallet)
+  const copy = await read(file)
+  const restored = await verifyRecovery(copy, passphrase)
+  if (restored.owner !== wallet.owner.address || restored.payer !== wallet.payer.address) {
+    throw new GammaError('Backup verification failed. Do not send funds.')
+  }
+}
+
+/** Backup first. A failed or interrupted copy can never replace an existing wallet. */
+export async function installWallet(source: 'new' | 'restore', path: string, passphrase: string) {
+  try {
+    if (await readWallet())
+      throw new GammaError('A native wallet already exists. Nothing was replaced.')
+    const file = await backupPath(path)
+    const wallet =
+      source === 'new' ? await createWallet(passphrase) : await inspectWallet(await read(file))
+    if (source === 'new') await checkedCopy(wallet, file, passphrase)
+    else await verifyRecovery(wallet, passphrase)
+    await checkedCopy(wallet, local(), passphrase)
+    return wallet
+  } catch (error) {
+    fileError(error)
+  }
+}
+
+export async function exportBackup(path: string, passphrase: string) {
+  try {
+    const wallet = await requireWallet()
+    await verifyRecovery(wallet, passphrase)
+    await checkedCopy(wallet, await backupPath(path), passphrase)
+  } catch (error) {
+    fileError(error)
+  }
+}
+
+const orderRecord = z.strictObject({
+  phase: z.enum(['mint', 'spend']),
+  terms_digest: z.string().regex(/^[0-9a-f]{64}$/),
+  call_hash: z.string().regex(/^[0-9a-f]{64}$/),
+  height: z.int().positive(),
+})
+export type OrderRecord = z.infer<typeof orderRecord>
+
+/** A second device recovers the same hash from the service before it may do anything. */
+export async function recordOrder(order: OrderRecord) {
+  const path = pending()
+  const temp = join(directory(), basename(path) + '.' + randomUUID())
+  try {
+    await exclusiveWrite(temp, orderRecord.parse(order))
+    await rename(temp, path)
+    await syncDirectory(path)
+  } catch (error) {
+    fileError(error)
+  } finally {
+    await rm(temp, { force: true }).catch(() => undefined)
+  }
+}
+
+export async function withOrderLock<T>(run: (saved: OrderRecord | null) => Promise<T>): Promise<T> {
+  await prepare()
+  const release = await lock(directory(), { stale: 30_000 }).catch(() => {
+    throw new GammaError('Another purchase is being checked. Review cia credits status.')
+  })
+  try {
+    const raw = await read(pending()).catch(fileError)
+    const state = orderRecord.nullable().safeParse(raw)
+    if (!state.success) throw new GammaError('The purchase record needs review. Do not pay again.')
+    return await run(state.data)
+  } finally {
+    await release()
+  }
+}

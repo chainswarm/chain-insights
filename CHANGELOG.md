@@ -4,6 +4,17 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-21
+
+### Added
+
+- The restricted Gamma pilot lets you prepare a separate Bittensor
+  wallet, verify an encrypted backup and restore it on another device.
+  Run `cia wallet topup --asset tao`. Base USDC stays the default.
+- Sign in with your local wallet. Review a conversion with `cia gamma buy`
+  or a prepaid query purchase with `cia credits buy`. Check an interrupted
+  order with `cia credits status`. Only you can approve a purchase.
+
 ## [0.116.1] - 2026-12-21
 
 ### Fixed

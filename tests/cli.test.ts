@@ -67,6 +67,16 @@ const commandHelpPaths: string[][] = [
   ['wallet', 'balance'],
   ['wallet', 'ready'],
   ['wallet', 'topup'],
+  ['wallet', 'backup'],
+  ['wallet', 'restore'],
+  ['login'],
+  ['logout'],
+  ['gamma'],
+  ['gamma', 'balance'],
+  ['gamma', 'buy'],
+  ['credits'],
+  ['credits', 'buy'],
+  ['credits', 'status'],
   ['buy'],
   ['buy', 'day'],
   ['buy', 'month'],
@@ -91,6 +101,9 @@ const incompleteCommandCases: Array<{ args: string[]; usage: string }> = [
     args: ['config', 'set', 'graphMcpEndpoint'],
     usage: 'Usage: cia config set [options] <key> <value>',
   },
+  { args: ['wallet', 'backup'], usage: 'Usage: cia wallet backup [options]' },
+  { args: ['wallet', 'restore'], usage: 'Usage: cia wallet restore [options]' },
+  { args: ['gamma', 'buy'], usage: 'Usage: cia gamma buy [options]' },
   { args: ['wallet', 'import'], usage: 'Usage: cia wallet import [options] <private-key>' },
   {
     args: ['workflow', 'aml-address-risk'],
@@ -336,6 +349,23 @@ describe('CLI scaffold (FOUND-02)', () => {
       ])
     )
   })
+
+  it('keeps TAO explicit and refuses background payment confirmation', () => {
+    for (const [args, expected] of [
+      [['wallet', 'topup', '--asset', 'toa'], /allowed choices|allowed values/i],
+      [['wallet', 'backup', '--out', 'elsewhere'], /--asset/],
+      [['gamma', 'buy', '--tao', '0.004', '--yes'], /unknown option/],
+      [['credits', 'buy', '--gamma', '1', '--usd', '1', '--pay-with', 'tao'], /Use --gamma/],
+      [['credits', 'buy', '--gamma', '1'], /interactive terminal/],
+    ] as const) {
+      const result = spawnSync(process.execPath, ['--import', tsxLoader, srcCli, ...args], {
+        encoding: 'utf8',
+      })
+      expect(result.status).toBe(1)
+      expect(result.stdout).toBe('')
+      expect(result.stderr).toMatch(expected)
+    }
+  }, 15000)
 
   it.each(commandHelpPaths.map((path) => [path.join(' ') || '<root>', path] as const))(
     '%s --help is a registered command path with usable help',
