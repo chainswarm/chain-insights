@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.116.1] - 2026-12-21
+
+### Fixed
+
+- `cia gamma balance` hides spending instructions when the service lists
+  an unexpected endpoint, payment method or signature scheme. You can
+  still read your verified balance.
+
 ## [0.116.0] - 2026-12-21
 
 ### Added

@@ -48,16 +48,21 @@ function publishedTerms(session: GammaSession, directory: unknown, prices: unkno
     .object({
       version: z.literal(1),
       network_genesis: z.literal(network_genesis),
-      publishers: z.tuple([z.object({ netuid: z.literal(netuid), hotkey: z.literal(publisher) })]),
+      publishers: z.tuple([
+        z.strictObject({ netuid: z.literal(netuid), hotkey: z.literal(publisher) }),
+      ]),
       services: z.tuple([
-        z.object({ type: z.literal('mcp'), endpoint: z.literal(origin + '/mcp') }),
+        z.strictObject({ type: z.literal('mcp'), endpoint: z.literal(origin + '/mcp') }),
       ]),
       pricing: z.literal(origin + '/pricing.json'),
       payments: z
         .array(
           z.discriminatedUnion('type', [
-            z.object({ type: z.literal('gamma'), balance: z.literal(origin + '/gamma/balance') }),
-            z.object({ type: z.literal('x402') }),
+            z.strictObject({
+              type: z.literal('gamma'),
+              balance: z.literal(origin + '/gamma/balance'),
+            }),
+            z.strictObject({ type: z.literal('x402') }),
           ])
         )
         .length(2),

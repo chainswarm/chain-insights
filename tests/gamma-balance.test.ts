@@ -33,12 +33,15 @@ const account = {
   queries_enabled: true,
   accepting_payments: true,
 }
+const mcp = { type: 'mcp', endpoint: origin + '/mcp' }
+const gamma = { type: 'gamma', balance: origin + '/gamma/balance' }
+const x402 = { type: 'x402' }
 const directory = {
   version: 1,
   network_genesis: FINNEY.network_genesis,
-  services: [{ type: 'mcp', endpoint: origin + '/mcp' }],
+  services: [mcp],
   publishers: [{ netuid: 134, hotkey: publisher }],
-  payments: [{ type: 'gamma', balance: origin + '/gamma/balance' }, { type: 'x402' }],
+  payments: [gamma, x402],
   pricing: origin + '/pricing.json',
   accepting_payments: true,
 }
@@ -78,6 +81,26 @@ describe('Gamma balance', () => {
     expect(minted.remaining_usd).toBe('0.00')
     expect(minted.payment?.warning).toBe(FINAL_SPEND_WARNING)
     expect(minted.payment?.instructions).toContain('1 Gamma')
+  })
+  it('requires one matching MCP service and both exact payment entries in either order', () => {
+    const reversed = { ...directory, payments: [x402, gamma] }
+    const report = balanceReport(session, account, reversed, prices)
+    expect(report.payment?.warning).toBe(FINAL_SPEND_WARNING)
+
+    for (const change of [
+      { services: [] },
+      { services: [mcp, mcp] },
+      { services: [mcp, { type: 'openapi', endpoint: origin + '/gamma/openapi.json' }] },
+      { services: [{ ...mcp, endpoint: 'https://other.example/mcp' }] },
+      { services: [{ ...mcp, spec: 'https://other.example/spec.json' }] },
+      { payments: [gamma, gamma] },
+      { payments: [{ ...gamma, balance: origin + '/other' }, x402] },
+      { payments: [{ ...gamma, signature: 'btauth/1' }, x402] },
+      { payments: [gamma, { ...x402, balance: origin + '/other' }] },
+    ]) {
+      const invalid = balanceReport(session, account, { ...directory, ...change }, prices)
+      expect(invalid, JSON.stringify(change)).toMatchObject({ remaining_usd: '0.99', payment: null })
+    }
   })
   it('keeps earlier credit readable and withholds spend instructions unless identity and terms agree', () => {
     const prior = { ...session, publisher: earlier }
