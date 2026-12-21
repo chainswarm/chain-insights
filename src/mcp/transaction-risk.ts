@@ -937,7 +937,7 @@ export function screenRowsOf(addresses: readonly string[], members: Map<string, 
 const MEDIUM_RANK = levelRank('medium')
 
 /** Any risk: a word of medium or above, or any label or mark that carries a level, or any pattern. */
-export function hasRisk(screen: Screen): boolean {
+export function hasRisk(screen: Pick<Screen,'word'|'reasons'>): boolean {
   if (riskWordRank(screen.word) >= MEDIUM_RANK) return true
   return screen.reasons.some(
     (reason) => reason.question !== 'model' && (levelRank(reason.level) > 0 || reason.question === 'judgement')
@@ -957,18 +957,36 @@ export function fullChecksOf(
   screens: ScreenRows,
   dictionary: CardWords
 ): Map<string, FullCheckReason> {
+  return selectFullChecks(
+    read.parties.filter((p) => !screens.unread.has(p.address)),
+    read.side_checked,
+    (p) => read.me_counterparties.includes(p.address),
+    (p) => screenOf(screens.rows.get(p.address), dictionary)
+  )
+}
+
+export function selectFullChecks<
+  T extends { address: string; roles: string[]; side: Side; dust: boolean; usd_moved: number },
+>(
+  parties: T[],
+  side: Side,
+  isCounterparty: (party: T) => boolean,
+  screen: (party: T) => Pick<Screen, 'word' | 'reasons'>
+) {
   const checks = new Map<string, FullCheckReason>()
-  const rest: PartyDraft[] = []
-  for (const party of read.parties) {
-    if (screens.unread.has(party.address)) continue
+  const rest: T[] = []
+  for (const party of parties) {
     if (party.roles.includes('sender')) checks.set(party.address, 'sender')
-    else if (read.me_counterparties.includes(party.address)) checks.set(party.address, 'counterparty_of_me')
-    else if (!onSide(party.side, read.side_checked)) continue
-    else if (hasRisk(screenOf(screens.rows.get(party.address), dictionary))) checks.set(party.address, 'risk')
+    else if (isCounterparty(party)) checks.set(party.address, 'counterparty_of_me')
+    else if (!onSide(party.side, side)) continue
+    else if (hasRisk(screen(party))) checks.set(party.address, 'risk')
     else if (!party.dust) rest.push(party)
   }
   rest
-    .sort((a, b) => b.usd_moved - a.usd_moved || (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
+    .sort(
+      (a, b) =>
+        b.usd_moved - a.usd_moved || (a.address < b.address ? -1 : a.address > b.address ? 1 : 0)
+    )
     .slice(0, PLAIN_PARTY_LIMIT)
     .forEach((party) => checks.set(party.address, 'top_by_usd'))
   return checks
@@ -1016,7 +1034,7 @@ function touchReasonsOf(reasons: readonly Reason[]): Map<TouchKind, Reason> {
  * malicious and sanctioned cases in case_judgements; a node label Mixer is a
  * mixer.
  */
-function partyTouchReasonsOf(row: Record<string, unknown> | undefined, screen: Screen): Map<TouchKind, Reason> {
+function partyTouchReasonsOf(row: Record<string, unknown> | undefined, screen: Pick<Screen, 'reasons'>): Map<TouchKind, Reason> {
   const found = touchReasonsOf(screen.reasons)
   if (!row) return found
   const marks = cardMarksOf(row)
@@ -1178,11 +1196,41 @@ export function transactionRiskOf(
 }
 
 /** The touches: each party's own (step 0), then each risky partner of a full check (step 1, via the party). */
-export function touchesOf(parties: readonly Party[], rows: Map<string, Record<string, unknown>>): Touches {
-  const touches = emptyTouches()
+export function touchesOf(
+  parties: readonly Party[],
+  rows: Map<string, Record<string, unknown>>
+): Touches {
+  return groupedTouches(
+    parties.map((p) => ({
+      address: p.address,
+      roles: p.roles,
+      screen: p.screen,
+      partners: p.answer?.exposure?.with_risk ?? [],
+    })),
+    rows
+  )
+}
+
+/** Both versions screen the party itself and only its direct money partners. */
+export function groupedTouches<R extends string>(
+  parties: readonly {
+    address: string
+    roles: R[]
+    screen: Pick<Screen, 'reasons'>
+    partners: readonly { address: string; reasons: Reason[] }[]
+  }[],
+  rows: Map<string, Record<string, unknown>>
+) {
+  type Finding = Omit<Touch, 'roles'> & { roles: R[] }
+  const touches: Record<TouchKind, Finding[]> = {
+    malicious: [],
+    sanctioned: [],
+    mixer: [],
+    pattern: [],
+  }
   const rolesOf = new Map(parties.map((party) => [party.address, party.roles]))
   const seen = new Set<string>()
-  const add = (kind: TouchKind, touch: Touch) => {
+  const add = (kind: TouchKind, touch: Finding) => {
     const key = `${kind}|${touch.address}|${touch.step}|${touch.via ?? ''}`
     if (seen.has(key)) return
     seen.add(key)
@@ -1194,7 +1242,7 @@ export function touchesOf(parties: readonly Party[], rows: Map<string, Record<st
     }
   }
   for (const party of parties) {
-    for (const partner of party.answer?.exposure?.with_risk ?? []) {
+    for (const partner of party.partners) {
       for (const [kind, reason] of touchReasonsOf(partner.reasons)) {
         add(kind, {
           address: partner.address,

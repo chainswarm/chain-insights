@@ -61,7 +61,7 @@
       "type": "object",
       "properties": {
         "schema": {
-          "$ref": "#/$defs/__schema50"
+          "$ref": "#/$defs/__schema61"
         },
         "network": {
           "$ref": "#/$defs/__schema1"
@@ -88,13 +88,13 @@
           "$ref": "#/$defs/__schema20"
         },
         "tool": {
-          "$ref": "#/$defs/__schema51"
+          "$ref": "#/$defs/__schema62"
         },
         "family": {
-          "$ref": "#/$defs/__schema52"
+          "$ref": "#/$defs/__schema63"
         },
         "body": {
-          "$ref": "#/$defs/__schema53"
+          "$ref": "#/$defs/__schema64"
         }
       },
       "required": [
@@ -117,7 +117,7 @@
       "type": "object",
       "properties": {
         "schema": {
-          "$ref": "#/$defs/__schema54"
+          "$ref": "#/$defs/__schema66"
         },
         "network": {
           "$ref": "#/$defs/__schema1"
@@ -144,13 +144,13 @@
           "$ref": "#/$defs/__schema20"
         },
         "tool": {
-          "$ref": "#/$defs/__schema55"
+          "$ref": "#/$defs/__schema67"
         },
         "family": {
-          "$ref": "#/$defs/__schema56"
+          "$ref": "#/$defs/__schema68"
         },
         "body": {
-          "$ref": "#/$defs/__schema57"
+          "$ref": "#/$defs/__schema69"
         }
       },
       "required": [
@@ -517,32 +517,38 @@
             "parties": {
               "$ref": "#/$defs/__schema34"
             },
-            "snapshot_id": {
-              "$ref": "#/$defs/__schema36"
+            "exchange_ends": {
+              "$ref": "#/$defs/__schema39"
             },
-            "evidence_revision": {
-              "$ref": "#/$defs/__schema36"
-            },
-            "risk": {
-              "$ref": "#/$defs/__schema37"
-            },
-            "exposure": {
-              "$ref": "#/$defs/__schema44"
-            },
-            "counterparties": {
+            "senders_read": {
               "$ref": "#/$defs/__schema45"
             },
-            "kind": {
+            "snapshot_id": {
               "$ref": "#/$defs/__schema46"
             },
-            "registry_name": {
+            "evidence_revision": {
+              "$ref": "#/$defs/__schema46"
+            },
+            "risk": {
               "$ref": "#/$defs/__schema47"
             },
+            "exposure": {
+              "$ref": "#/$defs/__schema54"
+            },
+            "counterparties": {
+              "$ref": "#/$defs/__schema55"
+            },
+            "kind": {
+              "$ref": "#/$defs/__schema57"
+            },
+            "registry_name": {
+              "$ref": "#/$defs/__schema58"
+            },
             "delegate": {
-              "$ref": "#/$defs/__schema48"
+              "$ref": "#/$defs/__schema59"
             },
             "authorizations": {
-              "$ref": "#/$defs/__schema49"
+              "$ref": "#/$defs/__schema60"
             }
           },
           "required": [
@@ -550,6 +556,8 @@
             "word",
             "raised_by",
             "parties",
+            "exchange_ends",
+            "senders_read",
             "snapshot_id",
             "evidence_revision",
             "risk",
@@ -625,84 +633,90 @@
     "__schema34": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "network": {
-            "type": "string",
-            "enum": [
-              "robinhood",
-              "bittensor",
-              "bittensor_evm"
-            ]
-          },
-          "address": {
-            "$ref": "#/$defs/__schema29"
-          },
-          "role": {
-            "$ref": "#/$defs/__schema29"
-          },
-          "side": {
-            "$ref": "#/$defs/__schema35"
-          },
-          "usd": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "snapshot_id": {
-            "$ref": "#/$defs/__schema36"
-          },
-          "evidence_revision": {
-            "$ref": "#/$defs/__schema36"
-          },
-          "risk": {
-            "$ref": "#/$defs/__schema37"
-          },
-          "exposure": {
-            "$ref": "#/$defs/__schema44"
-          },
-          "counterparties": {
-            "$ref": "#/$defs/__schema45"
-          },
-          "kind": {
-            "$ref": "#/$defs/__schema46"
-          },
-          "registry_name": {
-            "$ref": "#/$defs/__schema47"
-          },
-          "delegate": {
-            "$ref": "#/$defs/__schema48"
-          },
-          "authorizations": {
-            "$ref": "#/$defs/__schema49"
-          }
-        },
-        "required": [
-          "network",
-          "address",
-          "role",
-          "side",
-          "usd",
-          "snapshot_id",
-          "evidence_revision",
-          "risk",
-          "exposure",
-          "counterparties",
-          "kind",
-          "registry_name",
-          "delegate",
-          "authorizations"
-        ],
-        "additionalProperties": false
+        "$ref": "#/$defs/__schema35"
       }
     },
     "__schema35": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "$ref": "#/$defs/__schema36"
+        },
+        "address": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "role": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "side": {
+          "$ref": "#/$defs/__schema37"
+        },
+        "usd": {
+          "$ref": "#/$defs/__schema38"
+        },
+        "exchange_ends": {
+          "$ref": "#/$defs/__schema39"
+        },
+        "senders_read": {
+          "$ref": "#/$defs/__schema45"
+        },
+        "snapshot_id": {
+          "$ref": "#/$defs/__schema46"
+        },
+        "evidence_revision": {
+          "$ref": "#/$defs/__schema46"
+        },
+        "risk": {
+          "$ref": "#/$defs/__schema47"
+        },
+        "exposure": {
+          "$ref": "#/$defs/__schema54"
+        },
+        "counterparties": {
+          "$ref": "#/$defs/__schema55"
+        },
+        "kind": {
+          "$ref": "#/$defs/__schema57"
+        },
+        "registry_name": {
+          "$ref": "#/$defs/__schema58"
+        },
+        "delegate": {
+          "$ref": "#/$defs/__schema59"
+        },
+        "authorizations": {
+          "$ref": "#/$defs/__schema60"
+        }
+      },
+      "required": [
+        "network",
+        "address",
+        "role",
+        "side",
+        "usd",
+        "exchange_ends",
+        "senders_read",
+        "snapshot_id",
+        "evidence_revision",
+        "risk",
+        "exposure",
+        "counterparties",
+        "kind",
+        "registry_name",
+        "delegate",
+        "authorizations"
+      ],
+      "additionalProperties": false
+    },
+    "__schema36": {
+      "type": "string",
+      "enum": [
+        "robinhood",
+        "bittensor",
+        "bittensor_evm"
+      ]
+    },
+    "__schema37": {
       "type": "string",
       "enum": [
         "input",
@@ -710,11 +724,119 @@
         "both"
       ]
     },
-    "__schema36": {
+    "__schema38": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "__schema39": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema40"
+      }
+    },
+    "__schema40": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "direction": {
+          "$ref": "#/$defs/__schema41"
+        },
+        "tokens_worth_usd": {
+          "$ref": "#/$defs/__schema42"
+        },
+        "first_seen_utc": {
+          "$ref": "#/$defs/__schema43"
+        },
+        "last_seen_utc": {
+          "$ref": "#/$defs/__schema44"
+        },
+        "exchange": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema29"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exchange_role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema29"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "address",
+        "direction",
+        "tokens_worth_usd",
+        "first_seen_utc",
+        "last_seen_utc",
+        "exchange",
+        "exchange_role"
+      ],
+      "additionalProperties": false
+    },
+    "__schema41": {
+      "type": "string",
+      "enum": [
+        "received_from_subject",
+        "sent_to_subject"
+      ]
+    },
+    "__schema42": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "__schema43": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/__schema29"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "__schema44": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/__schema29"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "__schema45": {
+      "type": "boolean"
+    },
+    "__schema46": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
-    "__schema37": {
+    "__schema47": {
       "type": "object",
       "properties": {
         "word": {
@@ -726,7 +848,7 @@
         "rules_word": {
           "anyOf": [
             {
-              "$ref": "#/$defs/__schema38"
+              "$ref": "#/$defs/__schema48"
             },
             {
               "type": "null"
@@ -736,7 +858,7 @@
         "model_word": {
           "anyOf": [
             {
-              "$ref": "#/$defs/__schema39"
+              "$ref": "#/$defs/__schema49"
             },
             {
               "type": "null"
@@ -746,7 +868,7 @@
         "peak": {
           "anyOf": [
             {
-              "$ref": "#/$defs/__schema40"
+              "$ref": "#/$defs/__schema50"
             },
             {
               "type": "null"
@@ -756,7 +878,7 @@
         "current": {
           "anyOf": [
             {
-              "$ref": "#/$defs/__schema40"
+              "$ref": "#/$defs/__schema50"
             },
             {
               "type": "null"
@@ -766,7 +888,7 @@
         "reasons": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema42"
+            "$ref": "#/$defs/__schema52"
           }
         },
         "confirmation": {
@@ -780,13 +902,13 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                 },
                 "floor": {
-                  "$ref": "#/$defs/__schema38"
+                  "$ref": "#/$defs/__schema48"
                 },
                 "policy_id": {
                   "$ref": "#/$defs/__schema29"
                 },
                 "receipt": {
-                  "$ref": "#/$defs/__schema36"
+                  "$ref": "#/$defs/__schema46"
                 }
               },
               "required": [
@@ -811,12 +933,12 @@
                   "$ref": "#/$defs/__schema29"
                 },
                 "level": {
-                  "$ref": "#/$defs/__schema38"
+                  "$ref": "#/$defs/__schema48"
                 },
                 "score": {
                   "anyOf": [
                     {
-                      "$ref": "#/$defs/__schema41"
+                      "$ref": "#/$defs/__schema51"
                     },
                     {
                       "type": "null"
@@ -833,7 +955,7 @@
                   "minItems": 1,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema36"
+                    "$ref": "#/$defs/__schema46"
                   }
                 },
                 "raised_by": {
@@ -873,7 +995,7 @@
       ],
       "additionalProperties": false
     },
-    "__schema38": {
+    "__schema48": {
       "type": "string",
       "enum": [
         "low",
@@ -882,7 +1004,7 @@
         "critical"
       ]
     },
-    "__schema39": {
+    "__schema49": {
       "type": "string",
       "enum": [
         "low",
@@ -890,14 +1012,14 @@
         "high"
       ]
     },
-    "__schema40": {
+    "__schema50": {
       "type": "object",
       "properties": {
         "score": {
-          "$ref": "#/$defs/__schema41"
+          "$ref": "#/$defs/__schema51"
         },
         "level": {
-          "$ref": "#/$defs/__schema39"
+          "$ref": "#/$defs/__schema49"
         },
         "day": {
           "type": "string",
@@ -914,7 +1036,7 @@
           "$ref": "#/$defs/__schema29"
         },
         "receipt": {
-          "$ref": "#/$defs/__schema36"
+          "$ref": "#/$defs/__schema46"
         }
       },
       "required": [
@@ -928,12 +1050,12 @@
       ],
       "additionalProperties": false
     },
-    "__schema41": {
+    "__schema51": {
       "type": "number",
       "minimum": 0,
       "maximum": 1
     },
-    "__schema42": {
+    "__schema52": {
       "type": "object",
       "properties": {
         "word": {
@@ -968,13 +1090,13 @@
           "type": "object",
           "properties": {
             "uncertain_points": {
-              "$ref": "#/$defs/__schema43"
+              "$ref": "#/$defs/__schema53"
             },
             "path_certainty": {
-              "$ref": "#/$defs/__schema41"
+              "$ref": "#/$defs/__schema51"
             },
             "shown_level": {
-              "$ref": "#/$defs/__schema38"
+              "$ref": "#/$defs/__schema48"
             },
             "plain": {
               "$ref": "#/$defs/__schema29"
@@ -997,12 +1119,12 @@
       ],
       "additionalProperties": false
     },
-    "__schema43": {
+    "__schema53": {
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
     },
-    "__schema44": {
+    "__schema54": {
       "oneOf": [
         {
           "type": "object",
@@ -1025,10 +1147,10 @@
               "const": "ready"
             },
             "evidence_revision": {
-              "$ref": "#/$defs/__schema36"
+              "$ref": "#/$defs/__schema46"
             },
             "profile": {
-              "$ref": "#/$defs/__schema36"
+              "$ref": "#/$defs/__schema46"
             },
             "paths": {
               "type": "array",
@@ -1042,10 +1164,10 @@
                     "$ref": "#/$defs/__schema29"
                   },
                   "score": {
-                    "$ref": "#/$defs/__schema41"
+                    "$ref": "#/$defs/__schema51"
                   },
                   "steps": {
-                    "$ref": "#/$defs/__schema43"
+                    "$ref": "#/$defs/__schema53"
                   },
                   "trail_id": {
                     "$ref": "#/$defs/__schema29"
@@ -1057,7 +1179,7 @@
                     "$ref": "#/$defs/__schema29"
                   },
                   "link_payments": {
-                    "$ref": "#/$defs/__schema43"
+                    "$ref": "#/$defs/__schema53"
                   },
                   "link_two_way": {
                     "type": "boolean"
@@ -1092,92 +1214,22 @@
         }
       ]
     },
-    "__schema45": {
+    "__schema55": {
       "type": "object",
       "properties": {
         "checked": {
-          "$ref": "#/$defs/__schema43"
+          "$ref": "#/$defs/__schema53"
         },
         "flagged": {
-          "$ref": "#/$defs/__schema43"
+          "$ref": "#/$defs/__schema53"
         },
         "left_out": {
-          "$ref": "#/$defs/__schema43"
+          "$ref": "#/$defs/__schema53"
         },
         "partners": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "address": {
-                "$ref": "#/$defs/__schema29"
-              },
-              "direction": {
-                "type": "string",
-                "enum": [
-                  "received_from_subject",
-                  "sent_to_subject"
-                ]
-              },
-              "tokens_worth_usd": {
-                "type": "number",
-                "minimum": 1
-              },
-              "tx_count": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/__schema43"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "first_seen_utc": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/__schema29"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "last_seen_utc": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/__schema29"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "risk_word": {
-                "$ref": "#/$defs/__schema31"
-              },
-              "set_by": {
-                "$ref": "#/$defs/__schema32"
-              },
-              "reasons": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/__schema42"
-                }
-              }
-            },
-            "required": [
-              "address",
-              "direction",
-              "tokens_worth_usd",
-              "tx_count",
-              "first_seen_utc",
-              "last_seen_utc",
-              "risk_word",
-              "set_by",
-              "reasons"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/__schema56"
           }
         },
         "limits": {
@@ -1196,7 +1248,62 @@
       ],
       "additionalProperties": false
     },
-    "__schema46": {
+    "__schema56": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "direction": {
+          "$ref": "#/$defs/__schema41"
+        },
+        "tokens_worth_usd": {
+          "type": "number",
+          "minimum": 1
+        },
+        "tx_count": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema53"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_seen_utc": {
+          "$ref": "#/$defs/__schema43"
+        },
+        "last_seen_utc": {
+          "$ref": "#/$defs/__schema44"
+        },
+        "risk_word": {
+          "$ref": "#/$defs/__schema31"
+        },
+        "set_by": {
+          "$ref": "#/$defs/__schema32"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema52"
+          }
+        }
+      },
+      "required": [
+        "address",
+        "direction",
+        "tokens_worth_usd",
+        "tx_count",
+        "first_seen_utc",
+        "last_seen_utc",
+        "risk_word",
+        "set_by",
+        "reasons"
+      ],
+      "additionalProperties": false
+    },
+    "__schema57": {
       "type": "string",
       "enum": [
         "account",
@@ -1206,7 +1313,7 @@
         "unknown"
       ]
     },
-    "__schema47": {
+    "__schema58": {
       "anyOf": [
         {
           "$ref": "#/$defs/__schema29"
@@ -1216,7 +1323,7 @@
         }
       ]
     },
-    "__schema48": {
+    "__schema59": {
       "anyOf": [
         {
           "$ref": "#/$defs/__schema29"
@@ -1226,25 +1333,25 @@
         }
       ]
     },
-    "__schema49": {
+    "__schema60": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/__schema29"
       }
     },
-    "__schema50": {
+    "__schema61": {
       "type": "string",
       "const": "chain-insights.result.v3"
     },
-    "__schema51": {
+    "__schema62": {
       "type": "string",
       "const": "aml_transaction_risk"
     },
-    "__schema52": {
+    "__schema63": {
       "type": "string",
       "const": "judgement"
     },
-    "__schema53": {
+    "__schema64": {
       "anyOf": [
         {
           "type": "object",
@@ -1273,13 +1380,387 @@
               "$ref": "#/$defs/__schema33"
             },
             "parties": {
-              "$ref": "#/$defs/__schema34"
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "network": {
+                    "$ref": "#/$defs/__schema36"
+                  },
+                  "address": {
+                    "$ref": "#/$defs/__schema29"
+                  },
+                  "role": {
+                    "$ref": "#/$defs/__schema29"
+                  },
+                  "side": {
+                    "$ref": "#/$defs/__schema37"
+                  },
+                  "usd": {
+                    "$ref": "#/$defs/__schema38"
+                  },
+                  "exchange_ends": {
+                    "$ref": "#/$defs/__schema39"
+                  },
+                  "senders_read": {
+                    "$ref": "#/$defs/__schema45"
+                  },
+                  "snapshot_id": {
+                    "$ref": "#/$defs/__schema46"
+                  },
+                  "evidence_revision": {
+                    "$ref": "#/$defs/__schema46"
+                  },
+                  "risk": {
+                    "$ref": "#/$defs/__schema47"
+                  },
+                  "exposure": {
+                    "$ref": "#/$defs/__schema54"
+                  },
+                  "counterparties": {
+                    "$ref": "#/$defs/__schema55"
+                  },
+                  "kind": {
+                    "$ref": "#/$defs/__schema57"
+                  },
+                  "registry_name": {
+                    "$ref": "#/$defs/__schema58"
+                  },
+                  "delegate": {
+                    "$ref": "#/$defs/__schema59"
+                  },
+                  "authorizations": {
+                    "$ref": "#/$defs/__schema60"
+                  },
+                  "check": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "screen"
+                    ]
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema29"
+                    }
+                  },
+                  "dust": {
+                    "type": "boolean"
+                  },
+                  "usd_in": {
+                    "$ref": "#/$defs/__schema42"
+                  },
+                  "usd_out": {
+                    "$ref": "#/$defs/__schema42"
+                  },
+                  "full_check_reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "sender",
+                          "counterparty_of_me",
+                          "risk",
+                          "top_by_usd"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "network",
+                  "address",
+                  "role",
+                  "side",
+                  "usd",
+                  "exchange_ends",
+                  "senders_read",
+                  "snapshot_id",
+                  "evidence_revision",
+                  "risk",
+                  "exposure",
+                  "counterparties",
+                  "kind",
+                  "registry_name",
+                  "delegate",
+                  "authorizations",
+                  "check",
+                  "roles",
+                  "dust",
+                  "usd_in",
+                  "usd_out",
+                  "full_check_reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "direction": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "sent",
+                    "received",
+                    "both",
+                    "not_a_party"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reads": {
+              "type": "object",
+              "properties": {
+                "batches": {
+                  "$ref": "#/$defs/__schema53"
+                },
+                "queries": {
+                  "$ref": "#/$defs/__schema53"
+                }
+              },
+              "required": [
+                "batches",
+                "queries"
+              ],
+              "additionalProperties": false
+            },
+            "movements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "relationship": {
+                    "type": "string",
+                    "enum": [
+                      "TRANSFER",
+                      "SWAP",
+                      "LIQUIDITY_ADD",
+                      "LIQUIDITY_REMOVE",
+                      "BRIDGE_CROSSING"
+                    ]
+                  },
+                  "from_address": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "to_address": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "asset": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "asset_symbol": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "amount": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "usd": {
+                    "$ref": "#/$defs/__schema42"
+                  },
+                  "price_missing": {
+                    "type": "boolean"
+                  },
+                  "mint_or_burn": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "mint",
+                          "burn"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "read_by": {
+                    "type": "string",
+                    "enum": [
+                      "hash",
+                      "me"
+                    ]
+                  },
+                  "bought_asset": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "bought_usd": {
+                    "$ref": "#/$defs/__schema42"
+                  },
+                  "direction": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "relationship",
+                  "from_address",
+                  "to_address",
+                  "kind",
+                  "asset",
+                  "asset_symbol",
+                  "amount",
+                  "usd",
+                  "price_missing",
+                  "mint_or_burn",
+                  "read_by",
+                  "bought_asset",
+                  "bought_usd",
+                  "direction"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "movements_truncated": {
+              "type": "boolean"
+            },
+            "me": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema29"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "touches": {
+              "type": "object",
+              "properties": {
+                "malicious": {
+                  "$ref": "#/$defs/__schema65"
+                },
+                "sanctioned": {
+                  "$ref": "#/$defs/__schema65"
+                },
+                "mixer": {
+                  "$ref": "#/$defs/__schema65"
+                },
+                "pattern": {
+                  "$ref": "#/$defs/__schema65"
+                }
+              },
+              "required": [
+                "malicious",
+                "sanctioned",
+                "mixer",
+                "pattern"
+              ],
+              "additionalProperties": false
+            },
+            "source_of_funds": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "network": {
+                    "$ref": "#/$defs/__schema36"
+                  },
+                  "address": {
+                    "$ref": "#/$defs/__schema29"
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema29"
+                    }
+                  },
+                  "senders_read": {
+                    "type": "boolean"
+                  },
+                  "exchanges": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema40"
+                    }
+                  },
+                  "risky_senders": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema56"
+                    }
+                  }
+                },
+                "required": [
+                  "network",
+                  "address",
+                  "roles",
+                  "senders_read",
+                  "exchanges",
+                  "risky_senders"
+                ],
+                "additionalProperties": false
+              }
             },
             "block_height": {
-              "$ref": "#/$defs/__schema43"
+              "$ref": "#/$defs/__schema53"
             },
             "side_checked": {
-              "$ref": "#/$defs/__schema35"
+              "$ref": "#/$defs/__schema37"
             }
           },
           "required": [
@@ -1287,6 +1768,13 @@
             "word",
             "raised_by",
             "parties",
+            "direction",
+            "reads",
+            "movements",
+            "movements_truncated",
+            "me",
+            "touches",
+            "source_of_funds",
             "block_height",
             "side_checked"
           ],
@@ -1297,19 +1785,73 @@
         }
       ]
     },
-    "__schema54": {
+    "__schema65": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "$ref": "#/$defs/__schema29"
+          },
+          "network": {
+            "$ref": "#/$defs/__schema36"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema29"
+            }
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 1
+              }
+            ]
+          },
+          "via": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/__schema29"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/$defs/__schema52"
+          }
+        },
+        "required": [
+          "address",
+          "network",
+          "roles",
+          "step",
+          "via",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "__schema66": {
       "type": "string",
       "const": "chain-insights.result.v3"
     },
-    "__schema55": {
+    "__schema67": {
       "type": "string",
       "const": "aml_evm_token_risk"
     },
-    "__schema56": {
+    "__schema68": {
       "type": "string",
       "const": "judgement"
     },
-    "__schema57": {
+    "__schema69": {
       "anyOf": [
         {
           "type": "object",
@@ -1340,35 +1882,238 @@
             "parties": {
               "$ref": "#/$defs/__schema34"
             },
-            "snapshot_id": {
-              "$ref": "#/$defs/__schema36"
+            "exchange_ends": {
+              "$ref": "#/$defs/__schema39"
             },
-            "evidence_revision": {
-              "$ref": "#/$defs/__schema36"
-            },
-            "risk": {
-              "$ref": "#/$defs/__schema37"
-            },
-            "exposure": {
-              "$ref": "#/$defs/__schema44"
-            },
-            "counterparties": {
+            "senders_read": {
               "$ref": "#/$defs/__schema45"
             },
-            "kind": {
+            "snapshot_id": {
               "$ref": "#/$defs/__schema46"
             },
-            "registry_name": {
+            "evidence_revision": {
+              "$ref": "#/$defs/__schema46"
+            },
+            "risk": {
               "$ref": "#/$defs/__schema47"
             },
+            "exposure": {
+              "$ref": "#/$defs/__schema54"
+            },
+            "counterparties": {
+              "$ref": "#/$defs/__schema55"
+            },
+            "kind": {
+              "$ref": "#/$defs/__schema57"
+            },
+            "registry_name": {
+              "$ref": "#/$defs/__schema58"
+            },
             "delegate": {
-              "$ref": "#/$defs/__schema48"
+              "$ref": "#/$defs/__schema59"
             },
             "authorizations": {
-              "$ref": "#/$defs/__schema49"
+              "$ref": "#/$defs/__schema60"
+            },
+            "asked_as": {
+              "type": "string",
+              "enum": [
+                "token",
+                "pool"
+              ]
+            },
+            "founder": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema35"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "factory": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema35"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "deployer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema35"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "gas_wallets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema35"
+              }
+            },
+            "pool_tokens": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema35"
+              }
+            },
+            "pools_found": {
+              "$ref": "#/$defs/__schema53"
+            },
+            "pools_truncated": {
+              "type": "boolean"
+            },
+            "parties_truncated": {
+              "type": "boolean"
+            },
+            "pools": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pool": {
+                    "$ref": "#/$defs/__schema29"
+                  },
+                  "exchange": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema29"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "is_manager": {
+                    "type": "boolean"
+                  },
+                  "detail": {
+                    "type": "boolean"
+                  },
+                  "providers": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema53"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "token_side": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "added_usd": {
+                            "$ref": "#/$defs/__schema42"
+                          },
+                          "removed_usd": {
+                            "$ref": "#/$defs/__schema42"
+                          }
+                        },
+                        "required": [
+                          "added_usd",
+                          "removed_usd"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "liquidity": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "added_usd": {
+                            "$ref": "#/$defs/__schema42"
+                          },
+                          "removed_usd": {
+                            "$ref": "#/$defs/__schema42"
+                          },
+                          "net_usd": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "added_usd",
+                          "removed_usd",
+                          "net_usd"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "adders": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema70"
+                    }
+                  },
+                  "removers": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema70"
+                    }
+                  },
+                  "pools_inside": {
+                    "type": "null"
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema35"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "risk": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/__schema47"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "pool",
+                  "exchange",
+                  "is_manager",
+                  "detail",
+                  "providers",
+                  "token_side",
+                  "liquidity",
+                  "adders",
+                  "removers",
+                  "answer",
+                  "risk"
+                ],
+                "additionalProperties": false
+              }
             },
             "holders_through_block": {
-              "$ref": "#/$defs/__schema43"
+              "$ref": "#/$defs/__schema53"
             }
           },
           "required": [
@@ -1376,6 +2121,8 @@
             "word",
             "raised_by",
             "parties",
+            "exchange_ends",
+            "senders_read",
             "snapshot_id",
             "evidence_revision",
             "risk",
@@ -1385,6 +2132,16 @@
             "registry_name",
             "delegate",
             "authorizations",
+            "asked_as",
+            "founder",
+            "factory",
+            "deployer",
+            "gas_wallets",
+            "pool_tokens",
+            "pools_found",
+            "pools_truncated",
+            "parties_truncated",
+            "pools",
             "holders_through_block"
           ],
           "additionalProperties": false
@@ -1393,6 +2150,115 @@
           "type": "null"
         }
       ]
+    },
+    "__schema70": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "$ref": "#/$defs/__schema36"
+        },
+        "address": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "role": {
+          "$ref": "#/$defs/__schema29"
+        },
+        "side": {
+          "$ref": "#/$defs/__schema37"
+        },
+        "usd": {
+          "$ref": "#/$defs/__schema38"
+        },
+        "exchange_ends": {
+          "$ref": "#/$defs/__schema39"
+        },
+        "senders_read": {
+          "$ref": "#/$defs/__schema45"
+        },
+        "snapshot_id": {
+          "$ref": "#/$defs/__schema46"
+        },
+        "evidence_revision": {
+          "$ref": "#/$defs/__schema46"
+        },
+        "risk": {
+          "$ref": "#/$defs/__schema47"
+        },
+        "exposure": {
+          "$ref": "#/$defs/__schema54"
+        },
+        "counterparties": {
+          "$ref": "#/$defs/__schema55"
+        },
+        "kind": {
+          "$ref": "#/$defs/__schema57"
+        },
+        "registry_name": {
+          "$ref": "#/$defs/__schema58"
+        },
+        "delegate": {
+          "$ref": "#/$defs/__schema59"
+        },
+        "authorizations": {
+          "$ref": "#/$defs/__schema60"
+        },
+        "tokens_worth_usd": {
+          "$ref": "#/$defs/__schema42"
+        },
+        "events": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema53"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "first_seen_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema53"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_seen_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__schema53"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "network",
+        "address",
+        "role",
+        "side",
+        "usd",
+        "exchange_ends",
+        "senders_read",
+        "snapshot_id",
+        "evidence_revision",
+        "risk",
+        "exposure",
+        "counterparties",
+        "kind",
+        "registry_name",
+        "delegate",
+        "authorizations",
+        "tokens_worth_usd",
+        "events",
+        "first_seen_height",
+        "last_seen_height"
+      ],
+      "additionalProperties": false
     }
   },
   "$id": "chain-insights.result.v3",

@@ -37,11 +37,14 @@ export const EXPECT_KEYS = {
     'parties_min',
     'full_checks',
     'touches',
+    'touches_via',
+    'movement_count',
+    'funding_sources',
   ],
 }
 
 /** The transaction keys that hold a list: they match when they hold the same items, in any order. */
-const LIST_KEYS = new Set(['full_checks', 'touches'])
+const LIST_KEYS = new Set(['full_checks', 'touches', 'touches_via', 'funding_sources'])
 
 /** The same items, in any order. */
 const sameItems = (got, expected) =>
@@ -79,16 +82,18 @@ function riskValues(kind, answer) {
   const values = valuesOf(kind, {
     ...body, found, asked_as: body.kind,
     risk: { ...risk, word: body.word.value, set_by: body.word.set_by, raised_by: body.raised_by, own: risk },
+    factory: { name: body.factory?.registry_name },
     founder: parties.find(p => p.role === 'founder'),
   })
-  // Version 3 has no transaction touches, full-check list or movement truncation flag.
-  if (kind === 'transaction') {
-    delete values.full_checks
-    delete values.touches
-    delete values.movements_truncated
-  }
   return {
     ...values, result_version: 3,
+    ...(kind === 'transaction' ? {
+      movement_count: body.movements.length,
+      funding_sources: body.source_of_funds.map(row => row.address),
+      touches_via: Object.entries(body.touches).flatMap(([family, list]) =>
+        list.filter(t => t.step === 1).map(t => `${family}:${t.address}:${t.via}`)
+      ),
+    } : {}),
     exposure_state: exposure?.state,
     path_count: exposure?.state === 'ready' ? exposure.paths.length : null,
     checked: counterparties?.checked, flagged: counterparties?.flagged, left_out: counterparties?.left_out,

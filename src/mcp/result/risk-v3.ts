@@ -3,7 +3,8 @@ import { RISK_LEVELS, RISK_WORDS } from '../risk-word.js'
 import { coreShape } from './core.js'
 
 export const VERSION_THREE = 'chain-insights.result.v3'
-export const RISK_V3_READING = 'Use result_version 3 to separate personal risk, Exposure and direct counterparties. Report the peak before the current score, each with its day and model. A null score means no reading. When Exposure is updating, omit old paths. Ready with no paths means no qualifying path. A path alone proves neither participation nor victim status. Never call a possible victim confirmed. Give the direct counts and limits separately. Neither paths nor partners change personal risk.'
+export const RISK_V3_READING =
+  'Use result_version 3 to separate personal risk, Exposure and direct counterparties. Report the peak before the current score, each with its day and model. A null score means no reading. When Exposure is updating, omit old paths. Ready with no paths means no qualifying path. A path alone proves neither participation nor victim status. Never call a possible victim confirmed. Give the direct counts and limits separately. Neither paths nor partners change personal risk.'
 export const versionOption = z
   .union([z.literal(2), z.literal(3)])
   .optional()
@@ -122,7 +123,57 @@ export const party = z.strictObject({
   usd: z.number().nonnegative().nullable(),
 })
 export const kind = z.enum(['account', 'contract', 'token', 'pool', 'unknown'])
+const money = z.number().nonnegative().nullable()
+export const exchangeEnd = payment.omit({ tx_count: true }).extend({
+  tokens_worth_usd: money,
+  exchange: text.nullable(),
+  exchange_role: text.nullable(),
+})
+const partner = payment.extend({ risk_word: word, set_by: source, reasons: z.array(reason) })
+export const movement = z.strictObject({
+  relationship: z.enum([
+    'TRANSFER',
+    'SWAP',
+    'LIQUIDITY_ADD',
+    'LIQUIDITY_REMOVE',
+    'BRIDGE_CROSSING',
+  ]),
+  from_address: text.nullable(),
+  to_address: text.nullable(),
+  kind: text.nullable(),
+  asset: text.nullable(),
+  asset_symbol: text.nullable(),
+  amount: text.nullable(),
+  usd: money,
+  price_missing: z.boolean(),
+  mint_or_burn: z.enum(['mint', 'burn']).nullable(),
+  read_by: z.enum(['hash', 'me']),
+  bought_asset: text.nullable(),
+  bought_usd: money,
+  direction: text.nullable(),
+})
+const provider = z.strictObject({
+  address: text,
+  tokens_worth_usd: money,
+  events: count.nullable(),
+  first_seen_height: count.nullable(),
+  last_seen_height: count.nullable(),
+})
+const flows = z.strictObject({ added_usd: money, removed_usd: money })
+export const pool = z.strictObject({
+  pool: text,
+  exchange: text.nullable(),
+  is_manager: z.boolean(),
+  detail: z.boolean(),
+  providers: count.nullable(),
+  token_side: flows.nullable(),
+  liquidity: flows.extend({ net_usd: z.number().nullable() }).nullable(),
+  adders: z.array(provider).max(5),
+  removers: z.array(provider).max(5),
+})
 const assessment = {
+  exchange_ends: z.array(exchangeEnd),
+  senders_read: z.boolean(),
   snapshot_id: digest,
   evidence_revision: digest,
   risk,
@@ -131,9 +182,7 @@ const assessment = {
     checked: count,
     flagged: count,
     left_out: count,
-    partners: z.array(
-      payment.extend({ risk_word: word, set_by: source, reasons: z.array(reason) })
-    ),
+    partners: z.array(partner),
     limits: z.array(text),
   }),
   kind,
@@ -141,10 +190,22 @@ const assessment = {
   delegate: text.nullable(),
   authorizations: z.array(text),
 }
+const assessed = party.extend(assessment)
+const providerAnswer = assessed.extend(provider.shape)
+const touches = z.array(
+  z.strictObject({
+    address: text,
+    network,
+    roles: z.array(text),
+    step: z.union([z.literal(0), z.literal(1)]),
+    via: text.nullable(),
+    reason,
+  })
+)
 const shared = {
   word: z.strictObject({ scale: z.literal('risk'), value: word, set_by: source }),
   raised_by: text.nullable(),
-  parties: z.array(party.extend(assessment)),
+  parties: z.array(assessed),
 }
 const subject = (type: string) => z.strictObject({ kind: z.literal(type), id: text })
 const bodies = {
@@ -152,6 +213,39 @@ const bodies = {
   aml_transaction_risk: z.strictObject({
     subject: subject('transaction'),
     ...shared,
+    parties: z.array(
+      assessed.extend({
+        check: z.enum(['full', 'screen']),
+        roles: z.array(text),
+        dust: z.boolean(),
+        usd_in: money,
+        usd_out: money,
+        full_check_reason: z
+          .enum(['sender', 'counterparty_of_me', 'risk', 'top_by_usd'])
+          .nullable(),
+      })
+    ),
+    direction: z.enum(['sent', 'received', 'both', 'not_a_party']).nullable(),
+    reads: z.strictObject({ batches: count, queries: count }),
+    movements: z.array(movement),
+    movements_truncated: z.boolean(),
+    me: text.nullable(),
+    touches: z.strictObject({
+      malicious: touches,
+      sanctioned: touches,
+      mixer: touches,
+      pattern: touches,
+    }),
+    source_of_funds: z.array(
+      z.strictObject({
+        network,
+        address: text,
+        roles: z.array(text),
+        senders_read: z.boolean(),
+        exchanges: z.array(exchangeEnd),
+        risky_senders: z.array(partner),
+      })
+    ),
     block_height: count,
     side_checked: party.shape.side,
   }),
@@ -159,6 +253,24 @@ const bodies = {
     subject: subject('token'),
     ...shared,
     ...assessment,
+    asked_as: z.enum(['token', 'pool']),
+    founder: assessed.nullable(),
+    factory: assessed.nullable(),
+    deployer: assessed.nullable(),
+    gas_wallets: z.array(assessed),
+    pool_tokens: z.array(assessed),
+    pools_found: count,
+    pools_truncated: z.boolean(),
+    parties_truncated: z.boolean(),
+    pools: z.array(
+      pool.extend({
+        pools_inside: z.null().optional(),
+        answer: assessed.nullable(),
+        risk: risk.nullable(),
+        adders: z.array(providerAnswer),
+        removers: z.array(providerAnswer),
+      })
+    ),
     holders_through_block: count,
   }),
 }

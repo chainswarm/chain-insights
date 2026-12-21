@@ -53,15 +53,28 @@ const values = {
   registry: { name: null },
   delegation: { delegate: null },
   authorization: [],
-  payment: { partners: [], left_out: 0, limits: [] },
+  payment: { exchange_ends: [], senders_read: true, partners: [], left_out: 0, limits: [] },
   dictionary: Object.fromEntries(
     ['address-card', 'address-card-next', 'address-card-v5'].map((name, i) => [
       ['frozen', 'next', 'severity'][i],
       JSON.parse(readFileSync(join(repoRoot, 'registry', name + '.json'), 'utf8')).words,
     ])
   ),
-  transaction: { block_height: 19, parties: [party] },
-  holder: { holders_through_block: 18, holder_hash: '0x' + key, parties: [party] },
+  transaction: {
+    block_height: 19,
+    movements: [],
+    movements_truncated: false,
+    parties: [{ ...party, role: 'payer' }],
+  },
+  holder: {
+    pools: [],
+    pools_found: 0,
+    pools_truncated: false,
+    parties_truncated: false,
+    holders_through_block: 18,
+    holder_hash: '0x' + key,
+    parties: [party],
+  },
 }
 function source(changes: Json = {}, changedPin = false, route = view) {
   const pin = { view: route, expires_at: Math.floor(Date.now() / 1000) + 60, token: key }

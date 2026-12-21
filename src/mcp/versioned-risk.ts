@@ -1,8 +1,14 @@
+import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { rowRisk, isZeroAddress, PARTNER_LIMIT } from './address-risk.js'
 import { parseNetworkAddress } from './network-address.js'
 import { withBody, twinReasonPlain } from './body-risk.js'
-import { raisingWordOf } from './transaction-risk.js'
+import {
+  DUST_FLOOR_USD,
+  groupedTouches,
+  raisingWordOf,
+  selectFullChecks,
+} from './transaction-risk.js'
 import {
   NEXT_CARD_VERSION,
   RISK_LEVELS,
@@ -22,6 +28,9 @@ import {
   network,
   party,
   payment,
+  exchangeEnd,
+  movement,
+  pool,
   text,
   wallet,
   type RiskTool,
@@ -56,14 +65,25 @@ const facts = z.strictObject({
   }),
 })
 const payments = z.strictObject({
+  exchange_ends: z.array(exchangeEnd),
+  senders_read: z.boolean(),
   partners: z.array(payment).max(2 * PARTNER_LIMIT),
   left_out: count,
   limits: z.array(text),
 })
-const transaction = z.strictObject({ block_height: count, parties: z.array(party).nonempty() })
+const transaction = z.strictObject({
+  movements: z.array(movement),
+  movements_truncated: z.boolean(),
+  block_height: count,
+  parties: z.array(party).nonempty(),
+})
 const holder = z.strictObject({
   holders_through_block: count,
   holder_hash: hash,
+  pools_found: count,
+  pools_truncated: z.boolean(),
+  parties_truncated: z.boolean(),
+  pools: z.array(pool),
   parties: z.array(party),
 })
 type Reader = Awaited<ReturnType<typeof openRiskView>>
@@ -111,11 +131,7 @@ function judge(reader: Reader, { network, address }: Identity, dict: z.infer<typ
     claims
   )
   requireView(local.unknown_words.length === 0)
-  if (
-    local.set_by !== 'mark' &&
-    confirmation &&
-    levelRank(confirmation.floor) > levelRank(rulesWordOf(local.reasons))
-  ) {
+  if (confirmation && levelRank(confirmation.floor) > levelRank(rulesWordOf(local.reasons))) {
     Object.assign(
       local,
       riskOf({ rulesWord: confirmation.floor, modelWord: local.model_word, score: local.score })
@@ -128,13 +144,6 @@ function judge(reader: Reader, { network, address }: Identity, dict: z.infer<typ
       plain: 'A confirmed act sets the minimum risk level.',
       value: confirmation.act_day,
     })
-  }
-  if (body) {
-    const twinNetwork = body.twin_address.startsWith('0x') ? 'bittensor_evm' : 'bittensor'
-    requireView(
-      body.twin_address !== address &&
-        canonical(twinNetwork, body.twin_address) === body.twin_address
-    )
   }
   const result = withBody(local, body)
   return {
@@ -163,26 +172,70 @@ function judge(reader: Reader, { network, address }: Identity, dict: z.infer<typ
   }
 }
 
-async function assess(reader: Reader, ids: Identity[]) {
-  await reader.load(ids.flatMap((id) => queries(id, 'full')))
+async function verifyPairs(reader: Reader, ids: Identity[]) {
+  const pairs = ids.flatMap(({ network, address }) => {
+    const { body } = reader.get(network, 'address', address, wallet)
+    if (!body) return []
+    requireView(network === 'bittensor' || network === 'bittensor_evm')
+    const other = network === 'bittensor' ? 'bittensor_evm' : 'bittensor'
+    requireView(canonical(other, body.twin_address) === body.twin_address)
+    return [{ address, body, other }]
+  })
+  await reader.load(
+    pairs.map(({ body, other }) => ({ network: other, kind: 'address', key: body.twin_address }))
+  )
+  for (const { address, body, other } of pairs) {
+    const twin = reader.get(other, 'address', body.twin_address, wallet)
+    requireView(isDeepStrictEqual(twin.body, { ...body, twin_address: address }))
+  }
+}
+
+async function assess(
+  reader: Reader,
+  ids: Identity[],
+  full: (id: Identity) => boolean = () => true
+) {
+  await reader.load(
+    ids.flatMap((id) => queries(id, 'full').filter((q) => q.kind !== 'payment' || full(id)))
+  )
   const dictionaries = new Map(
     [...new Set(ids.map((id) => id.network))].map((net) => [
       net,
       reader.get(net, 'dictionary', 'address-card', dictionary),
     ])
   )
-  const screens = ids.map(({ network, address }) =>
-    reader.get(network, 'payment', address, payments)
+  const screens = ids.map((id) =>
+    full(id)
+      ? reader.get(id.network, 'payment', id.address, payments)
+      : {
+          partners: [],
+          limits: ['Screen only. Direct payments were not checked.'],
+          left_out: 0,
+          exchange_ends: [],
+          senders_read: false,
+        }
   )
   await reader.load(
     screens.flatMap((s, i) =>
       s.partners.flatMap((p) => queries({ network: ids[i].network, address: p.address }, 'partner'))
     )
   )
+  await verifyPairs(reader, [
+    ...ids,
+    ...screens.flatMap((s, i) =>
+      s.partners.map((p) => ({ network: ids[i].network, address: p.address }))
+    ),
+  ])
   return ids.map(({ network, address }, i) => {
     const dict = dictionaries.get(network)
     requireView(dict)
-    const { partners, limits, left_out } = screens[i]
+    const { partners, limits, left_out, exchange_ends, senders_read } = screens[i]
+    for (const end of exchange_ends) requireView(canonical(network, end.address) === end.address)
+    requireView(
+      senders_read ||
+        (!partners.some((p) => p.direction === 'sent_to_subject') &&
+          !exchange_ends.some((e) => e.direction === 'sent_to_subject'))
+    )
     const inbound = partners.filter((p) => p.direction === 'sent_to_subject').length
     requireView(inbound <= PARTNER_LIMIT && partners.length - inbound <= PARTNER_LIMIT)
     const flagged = partners.flatMap((p) => {
@@ -201,6 +254,8 @@ async function assess(reader: Reader, ids: Identity[]) {
     if (delegate) requireView(canonical(network, delegate) === delegate)
     return {
       ...judge(reader, { network, address }, dict),
+      exchange_ends,
+      senders_read,
       counterparties: {
         checked: partners.length,
         flagged: flagged.length,
@@ -235,7 +290,13 @@ function highest(votes: Vote[]) {
   }
 }
 
-async function read(reader: Reader, tool: RiskTool, net: string, id: string, me: string | null) {
+async function read(
+  reader: Reader,
+  tool: RiskTool,
+  net: z.infer<typeof network>,
+  id: string,
+  me: string | null
+) {
   const cut = reader.cut(net)
   if (tool === 'aml_address_risk') {
     const [own] = await assess(reader, [{ network: net, address: id }])
@@ -258,21 +319,129 @@ async function read(reader: Reader, tool: RiskTool, net: string, id: string, me:
       data.holder_hash === cut.holder_hash &&
         data.holders_through_block === cut.holders_through_block
     )
-  const answers = await assess(
-    reader,
-    tx ? data.parties : [...data.parties, { network: net, address: id }]
-  )
-  const parties = data.parties.map((p, i) => ({ ...p, ...answers[i] }))
   if ('block_height' in data) {
     const sides = new Set(
-      parties.filter((p) => p.network === net && p.address === me).map((p) => p.side)
+      data.parties.filter((p) => p.network === net && p.address === me).map((p) => p.side)
     )
+    const sent = me !== null && data.movements.some((m) => m.from_address === me)
+    const received = me !== null && data.movements.some((m) => m.to_address === me)
+    const direction =
+      me === null
+        ? null
+        : sent && received
+          ? 'both'
+          : sent
+            ? 'sent'
+            : received
+              ? 'received'
+              : !sides.size
+                ? 'not_a_party'
+                : sides.size > 1 || sides.has('both')
+                  ? 'both'
+                  : sides.has('input')
+                    ? 'sent'
+                    : 'received'
     const side_checked =
-      sides.size === 1 && sides.has('input')
-        ? 'output'
-        : sides.size === 1 && sides.has('output')
-          ? 'input'
-          : 'both'
+      direction === 'received' ? 'input' : direction === 'sent' ? 'output' : 'both'
+    const grouped = new Map<string, z.infer<typeof party> & { roles: string[] }>()
+    for (const p of data.parties) {
+      if ((p.network === net && p.address === me) || isZeroAddress(p.address)) continue
+      const k = JSON.stringify([p.network, p.address])
+      const existing = grouped.get(k)
+      if (!existing) grouped.set(k, { ...p, roles: [p.role] })
+      else {
+        requireView(existing.usd === p.usd)
+        if (existing.side !== p.side) existing.side = 'both'
+        if (!existing.roles.includes(p.role)) existing.roles.push(p.role)
+      }
+    }
+    const ids = [...grouped.values()]
+    await reader.load(ids.flatMap((id) => queries(id, 'partner')))
+    const screened = ids.map((p) => {
+      const dict = reader.get(p.network, 'dictionary', 'address-card', dictionary)
+      const { risk } = judge(reader, p, dict)
+      const rows = data.movements.filter(
+        (m) => p.network === net && (m.from_address === p.address || m.to_address === p.address)
+      )
+      const sum = (field: 'from_address' | 'to_address') =>
+        rows.reduce<number | null>(
+          (n, m) =>
+            m.relationship === 'TRANSFER' && m[field] === p.address && m.usd !== null
+              ? (n ?? 0) + m.usd
+              : n,
+          null
+        )
+      const dust =
+        p.usd !== null &&
+        p.usd < DUST_FLOOR_USD &&
+        !rows.some((m) => m.price_missing && m.amount !== '0')
+      const counterparty =
+        me !== null && rows.some((m) => m.from_address === me || m.to_address === me)
+      return {
+        ...p,
+        risk,
+        usd_in: sum('to_address'),
+        usd_out: sum('from_address'),
+        usd_moved: p.usd ?? 0,
+        dust,
+        counterparty,
+      }
+    })
+    const checks = selectFullChecks(
+      screened.map((p) => ({ ...p, address: JSON.stringify([p.network, p.address]) })),
+      side_checked,
+      (p) => p.counterparty,
+      (p) => p.risk
+    )
+    const answers = await assess(reader, ids, (p) =>
+      checks.has(JSON.stringify([p.network, p.address]))
+    )
+    const parties = screened.map(({ usd_moved, counterparty, ...p }, i) => {
+      const full_check_reason = checks.get(JSON.stringify([p.network, p.address])) ?? null
+      return {
+        ...p,
+        ...answers[i],
+        check: full_check_reason ? 'full' : 'screen',
+        full_check_reason,
+      }
+    })
+    const groups = [...new Set(parties.map((p) => p.network))].map((network) => {
+      const local = parties.filter((p) => p.network === network)
+      const rows = new Map(
+        local.map(({ address }) => {
+          const { card } = reader.get(network, 'facts', address, facts)
+          const { marks } = reader.get(network, 'address', address, wallet)
+          return [address, { ...card, node_labels: marks }]
+        })
+      )
+      const findings = groupedTouches(
+        local.map((p) => ({
+          ...p,
+          screen: p.risk,
+          partners: p.check === 'full' ? p.counterparties.partners : [],
+        })),
+        rows
+      )
+      return { network, findings }
+    })
+    const family = (name: keyof (typeof groups)[number]['findings']) =>
+      groups.flatMap(({ network, findings }) => findings[name].map((t) => ({ ...t, network })))
+    const touches = {
+      malicious: family('malicious'),
+      sanctioned: family('sanctioned'),
+      mixer: family('mixer'),
+      pattern: family('pattern'),
+    }
+    const source_of_funds = parties
+      .filter((p) => p.check === 'full' && p.side !== 'output')
+      .map((p) => ({
+        network: p.network,
+        address: p.address,
+        roles: p.roles,
+        senders_read: p.senders_read,
+        exchanges: p.exchange_ends.filter((e) => e.direction === 'sent_to_subject'),
+        risky_senders: p.counterparties.partners.filter((e) => e.direction === 'sent_to_subject'),
+      }))
     const votes = parties
       .filter((p) => side_checked === 'both' || p.side === 'both' || p.side === side_checked)
       .map((p) => ({
@@ -287,15 +456,81 @@ async function read(reader: Reader, tool: RiskTool, net: string, id: string, me:
       ...highest(votes),
       parties,
       side_checked,
+      me,
+      direction,
+      reads: reader.reads,
+      touches,
+      source_of_funds,
+      movements: data.movements,
+      movements_truncated: data.movements_truncated,
       block_height: data.block_height,
     }
   }
-  const own = answers[parties.length]
+  requireView(
+    data.pools_found >= data.pools.length &&
+      (data.pools_truncated || data.pools_found === data.pools.length)
+  )
+  const listings = new Map(data.pools.map((p) => [p.pool, p]))
+  requireView(listings.size === data.pools.length)
+  const nested = new Map<string, z.infer<typeof party>>()
+  const key = (network: string, address: string, role: string) =>
+    JSON.stringify([network, address, role])
+  function include(address: string, role: string, usd: number | null) {
+    const k = key(net, address, role)
+    if (!nested.has(k)) nested.set(k, { network: net, address, role, side: 'both', usd })
+  }
+  for (const p of data.parties) nested.set(key(p.network, p.address, p.role), p)
+  for (const p of data.pools) {
+    requireView(canonical(net, p.pool) === p.pool)
+    if (p.detail && !p.is_manager) include(p.pool, 'pool', null)
+    for (const a of p.adders) include(a.address, 'adder', a.tokens_worth_usd)
+    for (const r of p.removers) include(r.address, 'remover', r.tokens_worth_usd)
+  }
+  const ids = [...nested.values()]
+  const [own, ...answers] = await assess(reader, [{ network: net, address: id }, ...ids])
   requireView(own.kind === 'token' || own.kind === 'pool')
+  const parties = ids.map((p, i) => ({ ...p, ...answers[i] }))
+  const byRole = new Map(parties.map((p) => [key(p.network, p.address, p.role), p]))
+  const pools = data.pools.map((p) => {
+    const answer = p.detail && !p.is_manager ? (byRole.get(key(net, p.pool, 'pool')) ?? null) : null
+    const providers = (role: string, list: typeof p.adders) =>
+      list.map((provider) => {
+        const assessed = byRole.get(key(net, provider.address, role))
+        requireView(assessed)
+        return { ...assessed, ...provider, usd: provider.tokens_worth_usd }
+      })
+    return {
+      ...p,
+      ...(p.is_manager ? { pools_inside: null } : {}),
+      answer,
+      risk: answer?.risk ?? null,
+      adders: providers('adder', p.adders),
+      removers: providers('remover', p.removers),
+    }
+  })
   const votes = parties
-    .filter((p) => p.role === 'founder' || p.role === 'pool')
+    .filter(
+      (p) =>
+        p.role === 'founder' ||
+        (p.role === 'pool' && p.network === net && pools.some((row) => row.answer === p))
+    )
     .map((p) => ({ ...p.risk, address: p.address, usd: null }))
+  const single = (role: string) => {
+    const matches = parties.filter((p) => p.role === role)
+    requireView(matches.length <= 1)
+    return matches[0] ?? null
+  }
   return {
+    asked_as: own.kind,
+    founder: single('founder'),
+    factory: single('factory'),
+    deployer: single('deployer'),
+    gas_wallets: parties.filter((p) => p.role === 'gas_wallet'),
+    pool_tokens: parties.filter((p) => p.role === 'pool_token' || p.role === 'token'),
+    pools,
+    pools_found: data.pools_found,
+    pools_truncated: data.pools_truncated,
+    parties_truncated: data.parties_truncated,
     subject: { kind: 'token', id },
     ...highest([{ ...own.risk, address: id, usd: null }, ...votes]),
     parties,
@@ -314,7 +549,7 @@ export async function handleRiskVersion(
   if (request.result_version === undefined || request.result_version === 2) return legacy()
   if (request.result_version !== 3)
     return respond(tool, args, failedWith('invalid_result_version: choose 2 or 3.'))
-  let net: string | null = null
+  let net: z.infer<typeof network> | null = null
   let reading = false
   try {
     net = network.parse(request.network)

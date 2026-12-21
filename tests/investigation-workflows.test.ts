@@ -56,3 +56,66 @@ it('prints the version 3 assessment in reading order and keeps the full reply in
   )
   expect(formatCiaWorkflows(CIA_WORKFLOWS).match(/--result-version 3/g)).toHaveLength(3)
 })
+
+it('runs each workflow with the same versioned arguments and public reply as its tool', async () => {
+  const { Command } = await import('commander')
+  const { registerRiskWorkflows } = await import('../src/investigation/workflows.js')
+  const {
+    riskSample: { network, address, key, source },
+  } = await import('./helpers/risk-view.js')
+  const { handleAmlAddressRisk } = await import('../src/mcp/address-risk.js')
+  const { handleAmlTransactionRisk } = await import('../src/mcp/transaction-risk.js')
+  const { handleAmlTokenRisk } = await import('../src/mcp/token-risk.js')
+  const { formatToolReply } = await import('../src/mcp/print-result.js')
+  const { readFileSync } = await import('node:fs')
+  const { default: Ajv } = await import('ajv/dist/2020.js')
+  const validate = new Ajv({ strict: false, validateFormats: false }).compile(
+    JSON.parse(readFileSync(new URL('../schemas/result.v3.json', import.meta.url), 'utf8'))
+  )
+  const handlers = {
+    aml_address_risk: handleAmlAddressRisk,
+    aml_transaction_risk: handleAmlTransactionRisk,
+    aml_evm_token_risk: handleAmlTokenRisk,
+  }
+  for (const [name, tool] of [
+    ['aml-address-risk', 'aml_address_risk'],
+    ['aml-transaction-risk', 'aml_transaction_risk'],
+    ['aml-token-risk', 'aml_evm_token_risk'],
+  ] as const) {
+    const tx = tool === 'aml_transaction_risk'
+    const id = tx ? '0x' + key : address
+    const args = { network, [tx ? 'tx_hash' : 'address']: id, result_version: 3 }
+    const call = (input: unknown) =>
+      handlers[tool](
+        input,
+        source() as Parameters<typeof handleAmlAddressRisk>[1] &
+          Parameters<typeof handleAmlTransactionRisk>[1] &
+          Parameters<typeof handleAmlTokenRisk>[1]
+      )
+    const direct = await call(args)
+    expect(direct.isError).toBe(false)
+    expect(validate(direct.structuredContent)).toBe(true)
+    const cli = new Command()
+    let reply: unknown
+    registerRiskWorkflows(cli.command('workflow'), async (request, json) => {
+      expect(request.tool).toBe(tool)
+      expect(request.args).toEqual(args)
+      reply = JSON.parse(formatToolReply(await call(request.args), { json }).text)
+    })
+    await cli.parseAsync(
+      [
+        'workflow',
+        name,
+        '--network',
+        network,
+        tx ? '--tx-hash' : '--address',
+        id,
+        '--result-version',
+        '3',
+        '--json',
+      ],
+      { from: 'user' }
+    )
+    expect(reply).toEqual(direct.structuredContent)
+  }
+})

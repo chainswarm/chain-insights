@@ -416,7 +416,7 @@ export function versionedJudgement(
     found: body ? true : null,
     page: pageOf(0, null, false),
     next: [],
-    not_read: [],
+    not_read: [...cut(body?.movements_truncated,'movements'),...cut(body?.pools_truncated,'pools'),...cut(body?.parties_truncated,'parties')],
     hint: body ? hint : null,
     body,
     error_detail: failure

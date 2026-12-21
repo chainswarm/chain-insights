@@ -298,6 +298,9 @@ function bodyLines(family: unknown, body: JsonRecord): string[] {
       ...jsonBlock('Personal risk', body.risk),
       ...jsonBlock('Exposure', body.exposure),
       ...jsonBlock('Direct counterparties', body.counterparties),
+      ...(body.counterparties || body.touches ? jsonBlock('Findings',Object.fromEntries(
+        Object.entries(body).filter(([key])=>!['word','subject','risk','exposure','counterparties','parties','raised_by'].includes(key))
+      )):[]),
       ...(Array.isArray(body.parties) ? body.parties.filter(isRecord).flatMap(party =>
         jsonBlock(`${displayValue(party.role)} on ${displayValue(party.network)} ${displayValue(party.address)}`, party)) : []),
       ...jsonBlock('Detail', body.detail),

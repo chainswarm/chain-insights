@@ -823,7 +823,7 @@ it('keeps a qualifying path and flagged direct partner separate from the address
     {
       address: { ...wallet, exposure },
       ['address:' + address]: { ...wallet, marks: [], exposure },
-      payment: { partners: [partner], left_out: 1, limits: ['Newest 25'] },
+      payment: { exchange_ends: [], senders_read: true, partners: [partner], left_out: 1, limits: ['Newest 25'] },
     },
     false,
     { ...view, exposure_id: key }

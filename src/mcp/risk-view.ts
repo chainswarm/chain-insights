@@ -60,6 +60,7 @@ export async function openRiskView(call: RiskViewCall) {
     requireView(value)
     return value
   }
+  const reads = { batches: 0, queries: 0 }
   const cache = new Map<string, unknown>()
   const keyOf = (q: Query) => JSON.stringify([q.network, q.kind, q.key])
   async function load(queries: Query[]) {
@@ -71,6 +72,8 @@ export async function openRiskView(call: RiskViewCall) {
     }
     const requested = [...pending.values()]
     if (!requested.length) return
+    reads.batches++
+    reads.queries += requested.length
     const reply = response.parse(
       await call('risk_view_read', {
         pin: structuredClone(pin),
@@ -101,5 +104,5 @@ export async function openRiskView(call: RiskViewCall) {
     return schema.parse(cache.get(keyOf({ network, kind, key })))
   }
   check()
-  return { view, cut, load, get, check }
+  return { view, cut, load, get, check, reads }
 }
