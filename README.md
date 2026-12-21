@@ -387,8 +387,9 @@ flowchart LR
 
 **With TAO and an empty deposit**
 
-1. Run `cia wallet topup --asset tao`. Wait for the amount and QR code.
-   Check the receiving address and fee limit. Send the exact amount once on Finney.
+1. Run `cia wallet topup --asset tao` once. This reserves the transfer before the QR appears.
+   Scan the receiving address. Check **Sending wallet** and the transfer fee limit.
+   Send the exact amount once on Finney. If interrupted, check `cia credits status` before doing anything else.
 2. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
    fee, minimum Gamma and $1.00 credit. Type `yes` to approve.
    Stop if you already have a partial Gamma deposit.

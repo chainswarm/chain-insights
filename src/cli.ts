@@ -1138,11 +1138,11 @@ program
   .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
-      .description('Add USDC on Base or TAO or Gamma on Bittensor')
+      .description('Add USDC on Base, or TAO or Gamma on Bittensor')
       .addOption(
         new Option('--asset <asset>', 'Choose the asset to transfer').choices(['usdc', 'tao', 'gamma'])
       )
-      .option('--no-open', 'Print the top-up URL without opening a browser')
+      .option('--no-open', 'Show the QR code without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
       .action(async (opts: { open?: boolean; json?: boolean; asset?: string }, command: Command) => {
         if (!opts.asset && !opts.json) {
@@ -1168,12 +1168,11 @@ program
             console.log(JSON.stringify(info, null, 2))
           } else {
             const { qrTerminalText } = await import('./wallet/mcp-proxy/qr.js')
-            console.log('Chain Insights  ·  USDC on Base\n')
-            console.log(qrTerminalText(account.address, { invert: true }))
-            console.log(`Top-up URL: ${url}`)
-            console.log(`Wallet:     ${account.address}`)
-            console.log('Network:    Base')
-            console.log('Token:      USDC')
+            const { topupText } = await import('./wallet/topup-text.js')
+            console.log(topupText({
+              token: 'USDC', network: 'Base', address: account.address, url,
+              qr: qrTerminalText(account.address, { invert: true }),
+            }))
             console.log('Press Ctrl+C to stop the top-up server.')
           }
 

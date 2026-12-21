@@ -344,24 +344,8 @@ export function gammaInstructions(
     )
   if (estimate < 0n || estimate > policy.transferFee || estimate + policy.prior > PILOT_CAP)
     throw new GammaError('Cannot confirm a transfer within the fee limit. Do not transfer.')
-  return [
-    'Finney subnet 134 · 1 Gamma',
-    'Destination coldkey  ' + wallet.owner,
-    'Destination hotkey   ' + wallet.payer,
-    'Transfer estimate    ' + decimal(estimate) + ' TAO',
-    'Transfer fee limit   ' + decimal(policy.transferFee) + ' TAO',
-    'Service spend fee    0 TAO',
-    '',
-    'Check both addresses. Omitting the hotkey leaves Gamma unallocated and may cost TAO to allocate.',
-    'Use your external wallet. Stop if the fee is unknown or exceeds the limit. Sign once.',
-    '',
-    'btcli gamma transfer --netuid 134 --dest-coldkey ' +
-      wallet.owner +
-      ' --destination-hotkey ' +
-      wallet.payer +
-      ' --amount-gamma 1 --network finney',
-    '',
-    'A transfer buys no credit. Check cia wallet balance for 1 deposited Gamma.',
-    'Then run cia credits buy --gamma 1 to review the $1.00 purchase.',
-  ].join('\n')
+  return (
+    'btcli gamma transfer --netuid 134 --dest-coldkey ' + wallet.owner +
+    ' --destination-hotkey ' + wallet.payer + ' --amount-gamma 1 --network finney'
+  )
 }

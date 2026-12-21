@@ -388,8 +388,8 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     const { policy, snap } = await view()
     if ((await fee(api, snap, wallet, serviceCall)) !== 0n) throw new GammaError(closed)
     const preview = await gammaTransferPreview(api, snap, wallet, policy.source)
-    const instructions = gammaInstructions(wallet, policy, snap.state, preview.fee)
-    return { instructions, call: preview.call }
+    const command = gammaInstructions(wallet, policy, snap.state, preview.fee)
+    return { command, call: preview.call, transferFee: policy.transferFee }
   }
   return { funding, gammaFunding, buy }
 }

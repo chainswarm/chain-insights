@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.120.1] - 2026-12-21
+
+### Fixed
+
+- TAO and Gamma now use the same top-up card and terminal layout as USDC. The card shows what to send and the maximum transfer fee. Review the purchase separately with `cia credits buy`.
+
 ## [0.120.0] - 2026-12-21
 
 ### Added
