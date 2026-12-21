@@ -32,6 +32,7 @@ function orderDigest(review: Review, wallet: WalletAddresses, position: Position
     position,
     until,
     funding: policy.fund,
+    historyStart: review.historyStart,
     mint: policy.mint,
     conversion,
     spend,

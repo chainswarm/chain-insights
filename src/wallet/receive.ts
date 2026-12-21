@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
+import { writeReceivePage } from '../gamma/wallet/files.js'
 import qrcode from 'qrcode-generator'
 import { bgPatternPng, logoPng } from './mcp-proxy/topup-assets.js'
 import { generateQrSvg, qrTerminalText, terminalMatrix } from './mcp-proxy/qr.js'
@@ -11,7 +12,8 @@ type Receive = { address: string; feeLimit: string } & (
   | { asset: 'Gamma'; call: string; hotkey: string; command: string }
 )
 
-const copyScript = copyAddressScript + "document.getElementById('addr').addEventListener('click', selectAndCopy);"
+const copyScript =
+  copyAddressScript + "document.getElementById('addr').addEventListener('click', selectAndCopy);"
 const scriptHash = createHash('sha256').update(copyScript).digest('base64')
 
 function qrFor(request: Receive) {
@@ -24,7 +26,9 @@ function qrFor(request: Receive) {
   // An address alone would leave Gamma unallocated. Encode both destinations
   // in the unsigned call. Its URL exceeds the address encoder's byte limit.
   if (!/^0x(?:[\da-f]{2})+$/i.test(request.call)) throw new Error('Invalid transfer call.')
-  const url = 'https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Fentrypoint-finney.opentensor.ai#/extrinsics/decode/' + request.call
+  const url =
+    'https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Fentrypoint-finney.opentensor.ai#/extrinsics/decode/' +
+    request.call
   const qr = qrcode(0, 'M')
   qr.addData(url)
   qr.make()
@@ -32,7 +36,11 @@ function qrFor(request: Receive) {
   const matrix = Array.from({ length: size }, (_, i) =>
     Array.from({ length: size }, (_, j) => Number(qr.isDark(i, j)))
   )
-  return { url, terminal: terminalMatrix(matrix, { invert: true }), svg: qr.createSvgTag({ scalable: true }) }
+  return {
+    url,
+    terminal: terminalMatrix(matrix, { invert: true }),
+    svg: qr.createSvgTag({ scalable: true }),
+  }
 }
 
 export function receiveView(request: Receive, url?: string) {
@@ -48,7 +56,11 @@ export function receiveView(request: Receive, url?: string) {
     : 'Send this exact amount once from ' + sender + '.'
   const text = [
     topupText({
-      token: request.asset, address: request.address, network, url, qr: qr.terminal,
+      token: request.asset,
+      address: request.address,
+      network,
+      url,
+      qr: qr.terminal,
       ...(gamma ? { hotkey: request.hotkey } : {}),
     }),
     'Send:       ' + amount,
@@ -97,43 +109,28 @@ ${gamma ? '' : '<script>' + copyScript + '</script>'}
   return { text, html }
 }
 
+export async function receivePage(request: Receive) {
+  const policy =
+    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-" +
+    scriptHash +
+    "'; base-uri 'none'; form-action 'none'"
+  const html = receiveView(request).html.replace(
+    '<head>',
+    '<head><meta http-equiv="Content-Security-Policy" content="' +
+      policy +
+      '">' +
+      '<meta name="referrer" content="no-referrer"><title>Chain Insights · ' +
+      request.asset +
+      '</title>'
+  )
+  return pathToFileURL(await writeReceivePage(request.asset, html))
+}
+
 export async function showReceive(request: Receive, openBrowser: boolean) {
-  if (!openBrowser) {
-    console.log(receiveView(request).text)
-    return
+  const url = openBrowser ? await receivePage(request) : undefined
+  console.log(receiveView(request, url?.href).text)
+  if (url) {
+    const open = (await import('open')).default
+    await open(url.href).catch(() => console.error('Open the top-up URL above.'))
   }
-  const path = '/' + randomUUID()
-  let host = ''
-  let page = ''
-  const server = createServer((req, res) => {
-    if (req.method !== 'GET' || req.url !== path || req.headers.host !== host) {
-      res.writeHead(404).end()
-      return
-    }
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-" +
-        scriptHash + "'; frame-ancestors 'none'; base-uri 'none'",
-    }).end(page)
-    server.close()
-  })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', resolve)
-  })
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    server.close()
-    return
-  }
-  host = '127.0.0.1:' + address.port
-  const url = 'http://' + host + path
-  setTimeout(() => server.close(), 120_000).unref()
-  const view = receiveView(request, url)
-  page = view.html
-  console.log(view.text)
-  const open = (await import('open')).default
-  await open(url).catch(() => console.error('Open the top-up URL above.'))
 }

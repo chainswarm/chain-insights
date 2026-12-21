@@ -4,6 +4,13 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.120.2] - 2026-12-21
+
+### Fixed
+
+- Reopen an unfunded TAO top-up with the same address and amount. Time spent waiting to send no longer consumes the payment verification window when the chain confirms the wallet was empty.
+- TAO and Gamma open local QR pages. The command exits without leaving a web server running.
+
 ## [0.120.1] - 2026-12-21
 
 ### Fixed

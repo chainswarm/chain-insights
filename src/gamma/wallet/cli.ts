@@ -178,11 +178,10 @@ export async function creditStatus(json = false) {
     const { policy, report } = await readAccount(endpoint, w, saved)
     return withFinney(async (api) => {
       const { state } = await snapshot(api, w)
-      const evidence = await history(api, w)(policy, state, 'status')
-      const first = policy.fund ?? policy.spend
+      const { evidence, start } = await history(api, w)(policy, state, 'status')
       const old =
-        first &&
-        state.height - first.height > MAX_HISTORY &&
+        start !== undefined &&
+        state.height - start > MAX_HISTORY &&
         Object.values(evidence).some((phase) => phase === 'unknown')
       if (saved) await finishOrder(saved, policy, evidence)
       observe({

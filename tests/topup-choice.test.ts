@@ -29,7 +29,13 @@ function scan(text: string) {
   return jsQR(pixels, side, side)?.data
 }
 const address = '5' + 'x'.repeat(47)
-const tao = { asset: 'TAO', address, amount: '0.0071', feeLimit: '0.003', source: '5' + 'y'.repeat(47) } as const
+const tao = {
+  asset: 'TAO',
+  address,
+  amount: '0.0071',
+  feeLimit: '0.003',
+  source: '5' + 'y'.repeat(47),
+} as const
 
 it('uses the Base receive card and terminal labels for TAO without a checkout report', () => {
   const view = receiveView(tao)
@@ -42,7 +48,9 @@ it('uses the Base receive card and terminal labels for TAO without a checkout re
     expect(part).toContain('0.0071 TAO')
     expect(part).toContain('0.003 TAO')
     expect(part).toContain('cia credits buy --usd 1 --pay-with tao')
-    expect(part).not.toMatch(/Quote at block|Total reserved|From your phone|Mint fee|Fee reserve|Phone estimate|<pre>/i)
+    expect(part).not.toMatch(
+      /Quote at block|Total reserved|From your phone|Mint fee|Fee reserve|Phone estimate|<pre>/i
+    )
   }
   expect(view.text.split('0.0071 TAO')).toHaveLength(2)
   expect(view.text).not.toContain(tao.source)
@@ -59,7 +67,14 @@ it('uses the Base receive card and terminal labels for TAO without a checkout re
 it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   const call = '0x' + 'ab'.repeat(78)
   const address = '5' + 'x'.repeat(47)
-  const gamma = receiveView({ asset: 'Gamma', call, address, hotkey: '5' + 'z'.repeat(47), feeLimit: '0.003', command: '<check>' })
+  const gamma = receiveView({
+    asset: 'Gamma',
+    call,
+    address,
+    hotkey: '5' + 'z'.repeat(47),
+    feeLimit: '0.003',
+    command: '<check>',
+  })
   const url =
     'https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Fentrypoint-finney.opentensor.ai#/extrinsics/decode/' +
     call
@@ -74,7 +89,16 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   expect(gamma.text).toContain('Hotkey:')
   expect(gamma.text).toContain('cia credits buy --gamma 1')
   expect(scan(receiveView(tao).text)).toBe(address)
-  expect(() => receiveView({ asset: 'Gamma', call: '0x', address, hotkey: address, feeLimit: '0.003', command: '' })).toThrow()
+  expect(() =>
+    receiveView({
+      asset: 'Gamma',
+      call: '0x',
+      address,
+      hotkey: address,
+      feeLimit: '0.003',
+      command: '',
+    })
+  ).toThrow()
 })
 
 it('requires a terminal before preparing TAO funding', async () => {
@@ -100,4 +124,18 @@ it('prints the QR and instructions without opening a page with --no-open', async
   } finally {
     output.mockRestore()
   }
+})
+
+it('reopens a self-contained TAO page without a server or a second transfer request', async () => {
+  const { readFile, stat } = await import('node:fs/promises')
+  const { receivePage } = await import('../src/wallet/receive.js')
+  const url = await receivePage(tao)
+  expect(url.protocol).toBe('file:')
+  const page = await readFile(url, 'utf8')
+  expect(page).toContain('Content-Security-Policy')
+  expect(page).toContain(address)
+  expect(page).not.toMatch(/localhost|127\.0\.0\.1|fetch\(|WebSocket|setInterval/)
+  expect((await stat(url)).mode & 0o077).toBe(0)
+  expect((await receivePage(tao)).href).toBe(url.href)
+  expect(await readFile(url, 'utf8')).toBe(page)
 })

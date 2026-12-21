@@ -2,7 +2,7 @@ import type { ApiPromise } from '@polkadot/api'
 import type { EventRecord } from '@polkadot/types/interfaces'
 import { CURRENT_PUBLISHER, FINNEY, GammaError } from '../identity.js'
 import type { Reservation } from './device.js'
-import type { State } from './finney.js'
+import { beforeFunding, type State } from './finney.js'
 import { PAYMENT_ERA, MINIMUM_MINT, type Evidence, type Policy } from './purchase.js'
 import type { WalletAddresses } from './vault.js'
 
@@ -229,24 +229,53 @@ export function historyEnd(start: number, finalized: number, purpose: 'status' |
   return Math.min(finalized, start + MAX_HISTORY)
 }
 
+// Search only the recent payment window. Never move a reservation or infer
+// payment from balances. The actual transfer still needs its signed event and fee.
+export async function fundingStart(
+  reserved: number,
+  through: number,
+  emptyAt: (height: number) => Promise<boolean>
+) {
+  let low = Math.max(reserved, through - MAX_HISTORY)
+  if (low > reserved && !(await emptyAt(low))) return reserved
+  let high = through
+  while (high - low > 1) {
+    const mid = low + Math.floor((high - low) / 2)
+    if (await emptyAt(mid)) low = mid
+    else high = mid
+  }
+  return low
+}
+
 /** Scan only the approved half-hour. Retain the verified prefix during one command. */
 export function history(api: ApiPromise, wallet: WalletAddresses) {
   let previous: { height: number; hash: string; policy: Policy } | undefined
   let calls: ObservedCall[] = []
-  return async (
-    p: Policy,
-    state: State,
-    purpose: 'status' | 'purchase' = 'purchase'
-  ): Promise<Evidence> => {
-    const start = (p.fund ?? p.spend)?.height
-    if (!start) return reconcile(p, wallet, state, [])
+  let anchor: number | undefined
+  return async (p: Policy, state: State, purpose: 'status' | 'purchase' = 'purchase') => {
+    const reserved = (p.fund ?? p.spend)?.height
+    if (!reserved) return { evidence: reconcile(p, wallet, state, []), start: undefined }
+    if (
+      previous &&
+      (previous.height > state.height || !canExtend(previous.policy, previous.height, p))
+    ) {
+      previous = undefined
+      calls = []
+      anchor = undefined
+    }
+    const through = Math.min(state.height, p.mint?.height ?? state.height)
+    if (anchor === undefined) {
+      anchor =
+        p.fund && through - reserved > 12
+          ? await fundingStart(reserved, through, (h) =>
+              beforeFunding(api, h, p.source, wallet.owner)
+            )
+          : reserved
+    }
+    const start = anchor
     const end = historyEnd(start, state.height, purpose)
     const endHash =
       end === state.height ? state.hash : (await api.rpc.chain.getBlockHash(end)).toHex()
-    if (previous && (previous.height > end || !canExtend(previous.policy, previous.height, p))) {
-      previous = undefined
-      calls = []
-    }
     if (!previous)
       previous = {
         height: start,
@@ -267,6 +296,6 @@ export function history(api: ApiPromise, wallet: WalletAddresses) {
       }
     }
     if (previous.hash !== endHash) throw conflicting()
-    return reconcile(p, wallet, state, calls)
+    return { evidence: reconcile(p, wallet, state, calls), start }
   }
 }

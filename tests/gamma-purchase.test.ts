@@ -118,7 +118,7 @@ it('keeps the existing deposit, standalone purchase and combined review distinct
 it('counts prior exposure and transfer fees before the only funding prompt and never trusts a second phase', () => {
   const before = parsePolicy(policy, wallet)
   expect(decideFunding(before, 6_120_000n)).toMatchObject({ kind: 'fund', amount: 6_920_000n })
-  expect(decideFunding(facts.policy, 6_120_000n).kind).toBe('reserved')
+  expect(decideFunding(facts.policy, 6_120_000n).kind).toBe('reopen')
   expect(decideFunding(before, 27_700_000n).kind).toBe('fund')
   expect(decideFunding(before, 27_700_001n).kind).toBe('refused')
   const phone = { balance: 100_000_000n, estimate: 104_319n, nonce: 0, pendingNonce: 0 }
@@ -311,6 +311,7 @@ it('binds confirmation to the account, order, fees, deadline and quote across fi
   ).rejects.toThrow(/changed/)
   expect(validateApproval(approval, review, { ...wallet, payer: address() }, 501)).toBe(false)
   expect(validateApproval(approval, review, wallet, approval.until)).toBe(false)
+  expect(validateApproval(approval, { ...review, historyStart: 422 }, wallet, 501)).toBe(false)
   for (const changed of [
     { spend: 0n },
     { change: 0n },
@@ -434,4 +435,46 @@ it('guides one external Gamma transfer with both destinations only for an empty 
   ])
     expect(() => gammaInstructions(wallet, offer, { ...state, ...change }, 0n)).toThrow()
   expect(() => gammaInstructions(wallet, offer, state, offer.transferFee + 1n)).toThrow()
+})
+
+it('reopens the same unfunded transfer without reserving or pricing a second one', () => {
+  const phone = { balance: 100_000_000n, estimate: 104_319n, nonce: 0, pendingNonce: 0 }
+  const p = facts.policy
+  expect(decideFunding(p, 6_120_000n)).toEqual({
+    kind: 'reopen',
+    amount: 7_300_000n,
+    digest: fund.terms_digest,
+  })
+  expect(permitsTransfer(p, 7_300_000n, phone)).toBe(true)
+  expect(permitsTransfer(p, 7_300_001n, phone)).toBe(false)
+  expect(permitsTransfer(p, 7_300_000n, { ...phone, pendingNonce: 1 })).toBe(false)
+  expect(permitsTransfer(p, 7_300_000n, { ...phone, nonce: 1 })).toBe(false)
+  expect(decideFunding(p, 6_500_001n).kind).toBe('refused')
+  for (const later of [
+    { ...p, mint },
+    { ...p, spend: paid },
+  ]) {
+    expect(decideFunding(later, 6_120_000n).kind).toBe('refused')
+    expect(permitsTransfer(later, 7_300_000n, phone)).toBe(false)
+  }
+})
+
+it('counts the payment window from the last verified empty block, never past the transfer', async () => {
+  const { fundingStart } = await import('../src/gamma/wallet/finality.js')
+  const seen: number[] = []
+  const start = await fundingStart(421, 5012, async (height) => {
+    seen.push(height)
+    return height < 5000
+  })
+  expect(start).toBe(4999)
+  expect(seen.length).toBeLessThan(16)
+  expect(historyEnd(start, 5012, 'purchase')).toBe(5012)
+  expect(() => historyEnd(start, 5118, 'purchase')).toThrow(/history/)
+  expect(await fundingStart(421, 5012, async () => false)).toBe(421)
+  expect(await fundingStart(421, 5012, async () => true)).toBe(5011)
+  await expect(
+    fundingStart(421, 5012, async () => {
+      throw new Error('unavailable')
+    })
+  ).rejects.toThrow('unavailable')
 })
