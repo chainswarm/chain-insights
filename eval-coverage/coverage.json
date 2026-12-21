@@ -1,19 +1,20 @@
 {
   "schema": "eval-coverage.coverage.v2",
   "version": "0.118.0",
-  "eval_cases": 203,
+  "eval_cases": 204,
   "tools": [
     {
       "tool": "aml_address_risk",
-      "proof": 39,
+      "proof": 40,
       "calls": 0,
       "reads": 0,
-      "plans": 39,
+      "plans": 40,
       "evm": 38,
       "bittensor": 1,
       "named_only": 16,
       "skills": [
         "chain-insights-address-risk",
+        "chain-insights-aml-exchange",
         "chain-insights-token-risk",
         "chain-insights-transaction-risk"
       ],
@@ -49,10 +50,10 @@
     },
     {
       "tool": "aml_evm_token_risk",
-      "proof": 39,
+      "proof": 40,
       "calls": 0,
       "reads": 0,
-      "plans": 39,
+      "plans": 40,
       "evm": 38,
       "bittensor": 1,
       "named_only": 17,
@@ -103,10 +104,10 @@
     },
     {
       "tool": "aml_transaction_risk",
-      "proof": 39,
+      "proof": 40,
       "calls": 0,
       "reads": 0,
-      "plans": 39,
+      "plans": 40,
       "evm": 38,
       "bittensor": 1,
       "named_only": 16,

@@ -1,3 +1,4 @@
+import {riskSample} from './helpers/risk-view.js'
 // The five judgement tools reply in chain-insights.result.v2: one builder for
 // the family (decideJudgementReply), every recorded raw reply through it, the
 // placement of each key of a tool's answer, and the errors with their codes.
@@ -287,4 +288,111 @@ describe('judgement tools: the handler files', () => {
       expect(source).toMatch(/respond\('aml_/)
     }
   )
+})
+
+describe('versioned risk', () => {
+  const { key, network, other, input, view, score, wallet, source } = riskSample
+  it('refuses other versions, native tokens and invalid transactions before asking for a view', async () => {
+    let calls = 0
+    const deps = {
+      riskView: async () => {
+        calls++
+        throw Error()
+      },
+    }
+    for (const result of [
+      await handleAmlAddressRisk({ ...input, result_version: 4 }, deps as AddressRiskDependencies),
+      await handleAmlTokenRisk({ ...input, network: 'bittensor' }, deps as TokenRiskDependencies),
+      await handleAmlTransactionRisk(
+        { ...input, tx_hash: 'bad' },
+        deps as TransactionRiskDependencies
+      ),
+    ])
+      expect(result.isError).toBe(true)
+    expect(calls).toBe(0)
+  })
+
+  it('keeps marks, peaks, twins and paths distinct across answers', async () => {
+    const read = async (data: Json, route = view) =>
+      (
+        await handleAmlAddressRisk(
+          input,
+          source({ address: { ...wallet, ...data } }, false, route) as AddressRiskDependencies
+        )
+      ).structuredContent
+    expect(await read({})).toMatchObject({
+      schema: 'chain-insights.result.v3',
+      body: {
+        risk: { word: 'critical', set_by: 'mark', peak: null, current: null },
+        exposure: { state: 'updating' },
+        counterparties: { checked: 0 },
+      },
+    })
+    const ready = { state: 'ready', evidence_revision: key, profile: key, paths: [] }
+    const data = { marks: [], peak: score, current: score, exposure: ready }
+    const route = { ...view, exposure_id: key }
+    expect(
+      await read(
+        {
+          ...data,
+          body: {
+            twin_address: other,
+            level: 'high',
+            score: null,
+            confirmed: true,
+            set_by_side: 'evm',
+            receipts: [key],
+          },
+        },
+        route
+      )
+    ).toMatchObject({
+      body: {
+        risk: { word: 'high', set_by: 'model', body: { raised_by: 'twin' } },
+        exposure: ready,
+      },
+    })
+    expect(await read(data, route)).toMatchObject({
+      body: { risk: { word: 'low', body: null }, exposure: ready },
+    })
+    expect(await read({ ...data, peak: { ...score, receipt: '' } }, route)).toMatchObject({
+      body: null,
+    })
+    expect(await read({ ...data, exposure: { state: 'updating', paths: [] } })).toMatchObject({
+      body: null,
+    })
+    expect(
+      await read({ ...data, exposure: { ...ready, profile: 'c'.repeat(64) } }, route)
+    ).toMatchObject({ body: null })
+    const confirmation = { act_day: score.day, policy_id: key, receipt: key, floor: 'high' }
+    expect(await read({ marks: [], confirmation })).toMatchObject({
+      body: { risk: { word: 'high', set_by: 'rules', current: null, peak: null, confirmation } },
+    })
+    expect(await read({ marks: [], labels: ['sanctioned'] })).toMatchObject({
+      body: { risk: { word: 'critical', set_by: 'rules', peak: null, current: null } },
+    })
+    const expired = {
+      ...source(),
+      riskView: async () => ({ structuredContent: { view, expires_at: 1, token: key } }),
+    }
+    expect((await handleAmlAddressRisk(input, expired as AddressRiskDependencies)).isError).toBe(
+      true
+    )
+  })
+
+  it('checks nested parties under one view', async () => {
+    const tx = { network, tx_hash: '0x' + key, result_version: 3 }
+    const expected = {
+      body: {
+        parties: [{ address: other, risk: { word: 'critical' }, exposure: { state: 'updating' } }],
+      },
+    }
+    expect(
+      (await handleAmlTransactionRisk(tx, source() as TransactionRiskDependencies))
+        .structuredContent
+    ).toMatchObject(expected)
+    expect(
+      (await handleAmlTokenRisk(input, source() as TokenRiskDependencies)).structuredContent
+    ).toMatchObject(expected)
+  })
 })

@@ -94,11 +94,48 @@ The proxy:
 
 Every one of the 20 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
 `trade_*` and `dex_*` tools; not the wallet and account tools) replies in
-one format, `chain-insights.result.v2`. The reply is the tool's
+`chain-insights.result.v2` by default. The reply is the tool's
 `structuredContent`; its text block is the same reply as JSON, except for
 `meta_rules`, `meta_help` and `meta_schema`, whose text block stays the text a
 model reads. Each tool declares the reply as its MCP `outputSchema`, and the
 MCP library checks it on every call.
+
+### Version 3 risk replies
+
+Set the numeric argument `result_version` to `3` on `aml_address_risk`,
+`aml_transaction_risk` or `aml_evm_token_risk`. Omit it or use `2` to
+keep the direct-payment meaning of `exposure`. The version 3 schema is
+[`schemas/result.v3.json`](../schemas/result.v3.json).
+
+Use these workflows with your own address, transaction hash or contract.
+
+```bash
+cia workflow aml-address-risk --network robinhood --address "$ADDRESS" --result-version 3 --json
+cia workflow aml-transaction-risk --network robinhood --tx-hash "$TX_HASH" --result-version 3 --json
+cia workflow aml-token-risk --network robinhood --address "$CONTRACT" --result-version 3 --json
+```
+
+Read `body.word.value` and `body.word.set_by` for the overall judgement.
+For tokens and transactions, `body.raised_by` identifies the party behind
+the word. A model prediction about a contract alone cannot raise a
+transaction's word. Check each wallet in `body.parties` in the same order
+as the subject of an address or token check.
+
+1. **Personal risk** comes from `risk.word` and `risk.reasons`. Give the
+   peak before the current score. Each has its own day and model. A label
+   can set the word even when both scores are null. Explain a raise from
+   a linked address using `risk.body.reason`.
+2. **Exposure** shows traced connections. When `exposure.state` is
+   `updating`, wait for a new answer before describing any path. When it
+   is `ready`, an empty `paths` array means no qualifying path. A path
+   alone proves neither participation nor victim status.
+3. **Direct counterparties** lists flagged money partners. Give the
+   `checked`, `flagged` and `left_out` counts and any `limits`.
+   Neither this sample nor the traced paths change personal risk.
+
+Version 3 is a summary. For detailed movements or `surroundings`, use
+version 2 separately. A version 3 error has a null body. Retry the whole
+call if the view is unavailable. Never combine partial answers.
 
 ### The core
 
@@ -106,7 +143,7 @@ Every reply holds these keys, and its body:
 
 | Key | What it holds |
 |---|---|
-| `schema` | `chain-insights.result.v2` |
+| `schema` | `chain-insights.result.v2` by default, or `chain-insights.result.v3` on request for risk tools |
 | `tool` | the tool that replied |
 | `family` | its tool family (below) |
 | `network` | the network read, or `null` for a tool that takes none |

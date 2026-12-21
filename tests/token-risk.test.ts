@@ -860,3 +860,11 @@ describe('aml_evm_token_risk: the answer', () => {
     }
   })
 })
+
+it('rejects a holder position beyond the pinned block', async () => {
+  const {
+    riskSample: { input, source, values },
+  } = await import('./helpers/risk-view.js')
+  const deps = source({ holder: { ...values.holder, holders_through_block: 19 } })
+  expect((await handleAmlTokenRisk(input, deps as TokenRiskDependencies)).isError).toBe(true)
+})

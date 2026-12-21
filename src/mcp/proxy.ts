@@ -1,3 +1,4 @@
+import { RISK_V3_READING, versionOption } from './result/risk-v3.js'
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
 import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
@@ -441,7 +442,7 @@ const ANSWER_RULES = [
 const CHAIN_INSIGHTS_WORKFLOW = [
   'Workflow:',
   '1. Do not call investigation tools until required arguments are known. Network is required; use meta_network_capabilities to check supported networks and available tools, or ask the user if missing.',
-  '2. Use graph_query(_batch) for every question about addresses, money flow and transactions.',
+  `2. Use the matching risk tool for wallet, transaction or token checks. ${RISK_V3_READING} Use graph_query(_batch) for other questions about addresses, money flow and transactions.`,
   '3. Preserve tool summaries and structured facts as returned. Keep full blockchain addresses intact.',
 ].join('\n')
 
@@ -1819,6 +1820,11 @@ export async function createProxy(): Promise<void> {
   // partners and its exchange ends. One topology batch of three reads anchored
   // on the address, billed as any read. Facts and measures, no verdict.
   const addressRiskDependencies: AddressRiskDependencies = {
+    riskView: async (name, args) => {
+      await ensureRemote()
+      if (!remoteConnected || !remoteToolNames.has(name)) throw new Error('Risk view unavailable.')
+      return remoteClient.callTool({ name, arguments: args })
+    },
     loadAddressCard: loadCard,
     loadAddressCardNext: loadCardNext,
     loadAddressCardV5: loadCardV5,
@@ -1834,6 +1840,7 @@ export async function createProxy(): Promise<void> {
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_ADDRESS_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_address_risk,
       inputSchema: {
+        result_version: versionOption,
         network: NETWORK_SCHEMA,
         address: z
           .string()
@@ -1863,6 +1870,7 @@ export async function createProxy(): Promise<void> {
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TOKEN_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_evm_token_risk,
       inputSchema: {
+        result_version: versionOption,
         network: NETWORK_SCHEMA,
         address: z
           .string()
@@ -1900,6 +1908,7 @@ export async function createProxy(): Promise<void> {
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_TRANSACTION_RISK_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.aml_transaction_risk,
       inputSchema: {
+        result_version: versionOption,
         network: NETWORK_SCHEMA,
         tx_hash: z
           .string()

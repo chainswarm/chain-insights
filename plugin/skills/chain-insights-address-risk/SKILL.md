@@ -19,6 +19,23 @@ hold even when it cannot load:
   one with `…` or `...`.
 - A transfer moves tokens: "tokens worth about N USD", never "sent N USD".
 
+## Reading a version 3 risk reply
+
+For one wallet, call `aml_address_risk`. Read `body.risk`, `body.exposure` and
+`body.counterparties`.
+
+Use result_version 3 to separate personal risk, Exposure and direct counterparties.
+Report the peak before the current score, each with its day and model. A null score
+means no reading. When Exposure is updating, omit old paths. Ready with no paths
+means no qualifying path. A path alone proves neither participation nor victim
+status. Never call a possible victim confirmed. Give the direct counts and limits
+separately. Neither paths nor partners change personal risk.
+
+Apply the same order to each party. Give the source and reasons, including any twin
+raise. An unscored address has no risk word to rely on. Version 2 remains the
+default. Its exposure field covers direct money partners only. The version 2
+examples below apply only to that format.
+
 ## How to present an address check
 
 For a successful lookup, give a short answer in the parts of `answer.v1`

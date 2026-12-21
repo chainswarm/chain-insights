@@ -348,3 +348,26 @@ describe('aml_transaction_risk', () => {
     expect(behind.risk.word).toBe('unscored')
   })
 })
+
+it('rejects a changed block hash and keeps contract predictions out of the transaction word', async () => {
+  const { handleAmlTransactionRisk } = await import('../src/mcp/transaction-risk.js')
+  const {
+    riskSample: { key, network, source, values, score, wallet },
+  } = await import('./helpers/risk-view.js')
+  const args = { network, tx_hash: '0x' + key, result_version: 3 }
+  const read = (deps: ReturnType<typeof source>) =>
+    handleAmlTransactionRisk(
+      args,
+      deps as import('../src/mcp/transaction-risk.js').TransactionRiskDependencies
+    )
+  expect((await read(source({}, true))).isError).toBe(true)
+  const result = await read(
+    source({
+      facts: { ...values.facts, kind: 'contract' },
+      address: { ...wallet, marks: [], peak: { ...score, score: 0.9, level: 'HIGH' } },
+    })
+  )
+  expect(result.structuredContent).toMatchObject({
+    body: { word: { value: 'unscored' }, parties: [{ risk: { word: 'high' } }] },
+  })
+})

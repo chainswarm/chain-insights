@@ -261,8 +261,8 @@ export interface PrintedReply {
   readonly failed: boolean
 }
 
-function isResultV2(value: unknown): value is JsonRecord {
-  return isRecord(value) && value.schema === 'chain-insights.result.v2'
+function isToolResult(value: unknown): value is JsonRecord {
+  return isRecord(value) && (value.schema === 'chain-insights.result.v2' || value.schema === 'chain-insights.result.v3')
 }
 
 /** An error reply in one line: the code and the argument or rule it names, then its words. */
@@ -294,7 +294,12 @@ function bodyLines(family: unknown, body: JsonRecord): string[] {
       `Subject: ${displayValue(subject.kind) || 'not placed'} ${displayValue(subject.id)}`,
       ...(word ? [`Word: ${displayValue(word.value)} (${displayValue(word.scale)}, set by ${displayValue(word.set_by)})`] : []),
       ...(reasons.length > 0 ? ['', 'Reasons:', ...reasons.map((reason) => `- ${displayValue(reason.plain)} [${displayValue(reason.standing)}]`)] : []),
+      ...(body.raised_by ? [`Raised by ${displayValue(body.raised_by)}`] : []),
+      ...jsonBlock('Personal risk', body.risk),
       ...jsonBlock('Exposure', body.exposure),
+      ...jsonBlock('Direct counterparties', body.counterparties),
+      ...(Array.isArray(body.parties) ? body.parties.filter(isRecord).flatMap(party =>
+        jsonBlock(`${displayValue(party.role)} on ${displayValue(party.network)} ${displayValue(party.address)}`, party)) : []),
       ...jsonBlock('Detail', body.detail),
     ]
   }
@@ -344,7 +349,7 @@ export function formatToolReply(result: McpTextResult, options: Pick<McpPrintOpt
   const reply = result.structuredContent
   const texts = (result.content ?? []).filter((item) => item.type === 'text').map((item) => item.text ?? '')
   const failed = result.isError === true
-  if (!isResultV2(reply)) return { stream: failed ? 'stderr' : 'stdout', text: texts.join('\n'), failed }
+  if (!isToolResult(reply)) return { stream: failed ? 'stderr' : 'stdout', text: texts.join('\n'), failed }
   if (options.json) return { stream: failed ? 'stderr' : 'stdout', text: JSON.stringify(reply, null, 2), failed }
   if (failed || isRecord(reply.error_detail)) {
     return { stream: 'stderr', text: errorLineOf(isRecord(reply.error_detail) ? reply.error_detail : {}), failed: true }

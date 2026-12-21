@@ -1,5 +1,6 @@
 {
-  "generated_from": "AP1000 docs/domain/label-vocabulary.yaml",
+  "generated_from": "Chain Insights address card vocabulary",
+  "result_v3": "Use result_version 3 to separate personal risk, Exposure and direct counterparties. Report the peak before the current score, each with its day and model. A null score means no reading. When Exposure is updating, omit old paths. Ready with no paths means no qualifying path. A path alone proves neither participation nor victim status. Never call a possible victim confirmed. Give the direct counts and limits separately. Neither paths nor partners change personal risk.",
   "version": "4",
   "rule": "Read the address card (identity, names, address_roles, behaviour, evidence, judgements, categories, case_judgements, risk), not the labels list.",
   "properties": [

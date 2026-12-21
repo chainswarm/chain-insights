@@ -62,6 +62,7 @@ export function formatCiaWorkflows(workflows: readonly CiaWorkflow[]): string {
   const rows = workflows.flatMap((workflow) => [
     formatRow([workflow.name, workflow.network, workflow.command]),
     `  ${workflow.description}`,
+    ...(workflow.name.startsWith('aml-') ? ['  --result-version 3 shows risk, Exposure and direct counterparties separately.'] : []),
   ])
 
   return [

@@ -236,6 +236,16 @@ function lazyGraphSession(name: string) {
   }
 }
 
+function riskViewFor(session: ReturnType<typeof lazyGraphSession>): import('./mcp/risk-view.js').RiskViewCall {
+  return async (name, args) => (await session.client()).callTool({ name, arguments: args })
+}
+
+function riskVersion(value: unknown) {
+  if (value === undefined || value === '2' || value === 2) return 2
+  if (value === '3' || value === 3) return 3
+  throw new Error('Choose result version 2 or 3.')
+}
+
 /**
  * The proxy's risk tools, run with the CLI's own graph session:
  * aml_address_risk and aml_evm_token_risk. Every argument is checked before the
@@ -243,7 +253,7 @@ function lazyGraphSession(name: string) {
  */
 async function runRiskToolCli(
   tool: 'aml_address_risk' | 'aml_evm_token_risk',
-  args: { network: unknown; address: unknown; surroundings?: unknown }
+  args: { result_version?: unknown; network: unknown; address: unknown; surroundings?: unknown }
 ): Promise<McpTextResult> {
   const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
@@ -251,10 +261,12 @@ async function runRiskToolCli(
   const session = lazyGraphSession(`chain-insights-cli-${tool.replace(/_/g, '-')}`)
   const input = {
     network: args.network,
+    result_version: args.result_version,
     address: args.address,
     ...(args.surroundings === undefined ? {} : { surroundings: args.surroundings }),
   }
   const shared = {
+    riskView: riskViewFor(session),
     loadAddressCard: () => loadAddressCard(),
     loadAddressCardNext: () => loadAddressCardNext(),
     loadAddressCardV5: () => loadAddressCardV5(),
@@ -287,6 +299,7 @@ async function runRiskToolCli(
  */
 async function runTransactionRiskCli(args: {
   network: unknown
+  result_version?: unknown
   tx_hash: unknown
   me?: unknown
   surroundings?: unknown
@@ -300,11 +313,13 @@ async function runTransactionRiskCli(args: {
     const result = await handleAmlTransactionRisk(
       {
         network: args.network,
+        result_version: args.result_version,
         tx_hash: args.tx_hash,
         ...(args.me === undefined ? {} : { me: args.me }),
         ...(args.surroundings === undefined ? {} : { surroundings: args.surroundings }),
       },
       {
+        riskView: riskViewFor(session),
         loadAddressCard: () => loadAddressCard(),
         loadAddressCardNext: () => loadAddressCardNext(),
         loadAddressCardV5: () => loadAddressCardV5(),
@@ -344,12 +359,14 @@ function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: str
         'Your own address: received checks who paid you, sent checks who you paid; both sides when left out'
       )
       .option('--surroundings', 'Add the nodes and links behind each full answer')
-      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
+      .option('--result-version <version>', 'Choose 2 (default) or 3 for separate risk, Exposure and counterparties')
+      .option('--json', 'Print the whole reply as JSON instead of its facts for a person')
       .action(
-        async (opts: { txHash: string; network: string; me?: string; surroundings?: boolean; json?: boolean }) => {
+        async (opts: { resultVersion?: string; txHash: string; network: string; me?: string; surroundings?: boolean; json?: boolean }) => {
           try {
             const result = await runTransactionRiskCli({
               network: opts.network,
+              result_version: riskVersion(opts.resultVersion),
               tx_hash: opts.txHash,
               ...(opts.me === undefined ? {} : { me: opts.me }),
               ...(opts.surroundings ? { surroundings: true } : {}),
@@ -468,11 +485,13 @@ function addRiskWorkflowCommand(
         `Network to query. Run \`${networksCommand}\` for supported networks.`
       )
       .option('--surroundings', 'Add the nodes and links behind the answer')
-      .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
-      .action(async (opts: { address: string; network: string; surroundings?: boolean; json?: boolean }) => {
+      .option('--result-version <version>', 'Choose 2 (default) or 3 for separate risk, Exposure and counterparties')
+      .option('--json', 'Print the whole reply as JSON instead of its facts for a person')
+      .action(async (opts: { resultVersion?: string; address: string; network: string; surroundings?: boolean; json?: boolean }) => {
         try {
           const result = await runRiskToolCli(tool, {
             network: opts.network,
+            result_version: riskVersion(opts.resultVersion),
             address: opts.address,
             ...(opts.surroundings ? { surroundings: true } : {}),
           })
@@ -1580,6 +1599,7 @@ mcpCommand.addCommand(
           // The proxy's local tool, run here with the CLI's own graph session.
           const surroundings = args['surroundings']
           const result = await runTransactionRiskCli({
+            result_version: riskVersion(args['result_version']),
             network: args['network'],
             tx_hash: args['tx_hash'],
             ...(args['me'] === undefined ? {} : { me: args['me'] }),
@@ -1595,6 +1615,7 @@ mcpCommand.addCommand(
           // The proxy's local tool, run here with the CLI's own graph session.
           const surroundings = args['surroundings']
           const result = await runRiskToolCli(tool, {
+            result_version: riskVersion(args['result_version']),
             network: args['network'],
             address: args['address'],
             ...(surroundings === undefined

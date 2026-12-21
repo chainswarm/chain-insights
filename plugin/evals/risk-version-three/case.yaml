@@ -1,0 +1,29 @@
+schema_version: "1.0"
+name: risk-version-three
+tags: [address-risk, plan-only]
+expected_outcome: Explain how to request a version 3 wallet, transaction or token assessment and distinguish pending traces from completed checks.
+execution:
+  prompt: |
+    I want to compare personal wallet risk with traced connections and direct payments.
+    Which three tools should I use for a wallet, a mined transaction and a token contract?
+    Show the result version argument. How would you read a pending trace and a completed
+    trace with no paths? Does a payment prove participation or victim status?
+    Load the relevant skills and explain the plan. Do not call any investigation tool.
+  max_turns: 8
+  allowed_tools: [Read, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: three-tools
+    target: last_message
+    pattern: '(?=[\s\S]*aml_address_risk)(?=[\s\S]*aml_transaction_risk)(?=[\s\S]*aml_evm_token_risk)[\s\S]+'
+    match: contains
+  - type: regex
+    name: explicit-version
+    target: last_message
+    pattern: 'result_version[^0-9]{0,15}3\b'
+    match: contains
+  - type: llm
+    name: separate-evidence
+    weight: 3
+    criteria: 'Pass only if the answer gives peak before current with day and model, distinguishes updating from ready with no qualifying paths, explains the direct sample and its limits, and never treats a payment or path as proof of guilt or confirmed victim status.'

@@ -14,6 +14,24 @@ hold even when it cannot load:
 - USD figures are tokens worth at day prices: "tokens worth about N USD".
   A null figure is unpriced, never 0.
 
+## Reading a version 3 risk reply
+
+Call `aml_evm_token_risk` for a token or pool. Use `body.word` for the overall
+verdict, `body.risk` for the contract and `body.parties` for the other wallets.
+Name the party that raised the word.
+
+Use result_version 3 to separate personal risk, Exposure and direct counterparties.
+Report the peak before the current score, each with its day and model. A null score
+means no reading. When Exposure is updating, omit old paths. Ready with no paths
+means no qualifying path. A path alone proves neither participation nor victim
+status. Never call a possible victim confirmed. Give the direct counts and limits
+separately. Neither paths nor partners change personal risk.
+
+Apply the same order to each party. Give the source and reasons, including any twin
+raise. An unscored address has no risk word to rely on. Version 2 remains the
+default. Its exposure field covers direct money partners only. The version 2
+examples below apply only to that format.
+
 ## The one call
 
 Call `aml_evm_token_risk` with `network` and the full address of the token

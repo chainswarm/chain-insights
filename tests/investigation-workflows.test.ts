@@ -38,3 +38,21 @@ describe('CIA workflow catalog', () => {
     expect(formatCiaWorkflows([])).toBe('No CIA workflow tools available.')
   })
 })
+
+it('prints the version 3 assessment in reading order and keeps the full reply in JSON mode', async () => {
+  const {
+    riskSample: { input, source },
+  } = await import('./helpers/risk-view.js')
+  const { formatToolReply } = await import('../src/mcp/print-result.js')
+  const { handleAmlAddressRisk } = await import('../src/mcp/address-risk.js')
+  const result = await handleAmlAddressRisk(
+    input,
+    source() as import('../src/mcp/address-risk.js').AddressRiskDependencies
+  )
+  expect(JSON.parse(formatToolReply(result, { json: true }).text)).toEqual(result.structuredContent)
+  const summary = formatToolReply(result).text
+  expect(summary).toMatch(
+    /Personal risk[\s\S]*peak[\s\S]*current[\s\S]*Exposure[\s\S]*Direct counterparties/
+  )
+  expect(formatCiaWorkflows(CIA_WORKFLOWS).match(/--result-version 3/g)).toHaveLength(3)
+})

@@ -3,6 +3,8 @@ import { NOT_OFFERED_TOOLS, isOfferedTool } from './result/core.js'
 import { RENAMED_TOOLS, renamedTo } from './tool-names.js'
 
 export const HIDDEN_REMOTE_TOOL_NAMES = new Set([
+  'risk_view_pin',
+  'risk_view_read',
   'topup',
   'address_risk',
   'trace_victim_funds',
@@ -60,11 +62,11 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   // A local tool of the proxy (src/mcp/exchange-deposit-check.ts): is this address an exchange deposit.
   aml_exchange_deposit_check: ['network', 'address'],
   // A local tool of the proxy (src/mcp/address-risk.ts): who an address is and how risky.
-  aml_address_risk: ['network', 'address', 'surroundings'],
+  aml_address_risk: ['network', 'address', 'surroundings', 'result_version'],
   // A local tool of the proxy (src/mcp/token-risk.ts): a token or a pool, its founder, factory and pools.
-  aml_evm_token_risk: ['network', 'address', 'surroundings'],
+  aml_evm_token_risk: ['network', 'address', 'surroundings', 'result_version'],
   // A local tool of the proxy (src/mcp/transaction-risk.ts): every party of one mined transaction and its word.
-  aml_transaction_risk: ['network', 'tx_hash', 'me', 'surroundings'],
+  aml_transaction_risk: ['network', 'tx_hash', 'me', 'surroundings', 'result_version'],
   trade_bittensor_subnet_activity: ['network', 'subnet', 'hours', 'end_timestamp'],
   // A local tool of the proxy (src/mcp/volume-origin.ts): who made a token's volume, who is net buying it.
   trade_evm_volume_origin: ['network', 'token', 'as_of'],
