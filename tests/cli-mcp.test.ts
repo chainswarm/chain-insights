@@ -4,7 +4,7 @@
  * Strategy: mock all I/O modules (wallet, schema-cache, mcp/client, MCP SDK) and invoke
  * the action handlers directly via vitest. Commander parsing tested via the existing cli.test.ts.
  *
- * These tests import src/cli.ts indirectly — they exercise the action handler logic by
+ * These tests import src/cli-main.ts indirectly — they exercise the action handler logic by
  * calling the underlying module functions with mocks injected via vi.mock.
  */
 
@@ -757,7 +757,7 @@ describe('CLI mcp subcommand (MCP-02)', () => {
   })
 })
 
-// These tests run the real src/cli.ts command, not the mirror above. The mirror
+// These tests run the real src/cli-main.ts command, not the mirror above. The mirror
 // cannot notice when cli.ts stops passing the request options.
 describe('cia mcp call — real command passes the request timeout', () => {
   const savedArgv = process.argv
@@ -787,7 +787,7 @@ describe('cia mcp call — real command passes the request timeout', () => {
   async function runCia(...args: string[]): Promise<void> {
     process.argv = ['node', 'cia', ...args]
     vi.resetModules()
-    await import('../src/cli.js')
+    await import('../src/cli-main.js')
     await vi.waitFor(() => expect(mockClientClose).toHaveBeenCalledOnce())
   }
 
@@ -836,7 +836,7 @@ describe('cia mcp call — real command passes the request timeout', () => {
 })
 
 // A tool reply flagged isError is the graph server answering. These tests run
-// the real src/cli.ts command against saved server replies, one for each class
+// the real src/cli-main.ts command against saved server replies, one for each class
 // of the refusal envelope, and keep them from reading as a dead endpoint. The
 // first reply text holds the word "network" and "network_capabilities", which a
 // transport pattern once took for a failed connection.
@@ -869,7 +869,7 @@ describe('cia mcp call - a tool error is the server answering', () => {
   async function runCiaToTheEnd(...args: string[]): Promise<string> {
     process.argv = ['node', 'cia', ...args]
     vi.resetModules()
-    await import('../src/cli.js')
+    await import('../src/cli-main.js')
     await vi.waitFor(() => expect(exitSpy).toHaveBeenCalled())
     return errorSpy.mock.calls.map((call) => call.join(' ')).join('\n')
   }
@@ -1097,7 +1097,7 @@ describe('cia mcp tools — the real command', () => {
     ])
     process.argv = ['node', 'cia', 'mcp', 'tools']
     vi.resetModules()
-    await import('../src/cli.js')
+    await import('../src/cli-main.js')
     await vi.waitFor(() => expect(mockFormatToolsTable).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ name: 'meta_session_context' })]),
       'Local proxy tool'

@@ -4,6 +4,17 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-21
+
+### Added
+
+- Run exchange deposit checks, counterparty and bridge rankings, deployer screening and DEX transaction decoding from `cia workflow`.
+
+### Changed
+
+- `cia workflows` groups ten screens by network family. Both `cia workflows` and `cia networks` show identifiers first. Use `--json` for scripts.
+- Bare commands that require input now print standard help on stdout and exit successfully. Invalid arguments still fail. Unknown installer flags stop before installation.
+
 ## [0.118.3] - 2026-12-21
 
 ### Fixed

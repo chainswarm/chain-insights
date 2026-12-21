@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown'
 
 export default defineConfig({
   entry: {
-    cli: 'src/cli.ts',
+    cli: 'src/cli-main.ts',
     index: 'src/index.ts',
     'mcp-proxy': 'src/mcp/proxy.ts',
   },

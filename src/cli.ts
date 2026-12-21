@@ -1,13 +1,12 @@
 import type { GraphAnswer } from './mcp/token-lookup.js'
-import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
+import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
 import { Command, Option } from 'commander'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
-import { assertGraphOpen, requireOrdinaryWallet, selectGammaRetry, withGraphOperation } from './gamma/transport.js'
-import { formatReceipt, GammaReceiptOnly } from './gamma/receipt.js'
-import { CIA_WORKFLOWS, formatCiaWorkflows } from './investigation/workflows.js'
+import { assertGraphOpen, requireOrdinaryWallet, selectGammaRetry } from './gamma/transport.js'
+import { CIA_WORKFLOWS, formatCiaWorkflows, workflowGroup, workflowSummary } from './investigation/workflows.js'
 import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
 
 /**
@@ -36,7 +35,7 @@ async function printGraphEndpoint(requested?: string): Promise<void> {
 }
 const installerPath = path.resolve(__dirname, '..', 'bin', 'install.cjs')
 
-const program = new Command()
+export const program = new Command()
 
 function createCliCommand(name: string): Command {
   return new Command(name).showHelpAfterError()
@@ -55,29 +54,7 @@ program
     'Install Hermes skills globally to ~/.hermes/skills/chain-insights/ and register MCP'
   )
 
-// Handle installer flags when invoked with no subcommand (bare `chain-insights --claude`)
-const rawArgs = process.argv.slice(2)
-const installerFlags = rawArgs.filter(
-  (a) => a === '--claude' || a === '--claude-desktop' || a === '--codex' || a === '--hermes'
-)
-
-// A help/version request must never trigger a global install side effect — let
-// commander handle it and print help/version instead.
-const wantsHelpOrVersion = rawArgs.some(
-  (a) => a === '--help' || a === '-h' || a === '--version' || a === '-V'
-)
-const installOnly = installerFlags.length > 0 && !wantsHelpOrVersion && rawArgs.every((a) => a.startsWith('-'))
-
-// Legacy mcp aliases for retired graph tools are not commands; reject them
-// before Commander can mis-parse them. Members are built by concatenation so
-// retired names never appear as literal source strings.
-const retiredMcpAliases = new Set([['trace', '-funds'].join(''), ['track', '-funds'].join('')])
-if (rawArgs[0] === 'mcp' && retiredMcpAliases.has(rawArgs[1] ?? '')) {
-  console.error(`error: unknown command '${rawArgs[1]}'`)
-  process.exit(1)
-}
-
-async function runInstaller(...flags: string[]): Promise<void> {
+export async function runInstaller(...flags: string[]): Promise<void> {
   try {
     const { announceFreeKeyForSetup } = await import('./wallet/free-key.js')
     await announceFreeKeyForSetup()
@@ -328,6 +305,69 @@ async function runTransactionRiskCli(args: {
   }
 }
 
+type ScreenTool =
+  | 'aml_exchange_deposit_check'
+  | 'aml_top_counterparties'
+  | 'aml_bridge_top_wallets'
+  | 'aml_evm_deployer_screen'
+  | typeof DEX_TRANSACTION_TOOL
+
+/** Share the MCP handlers. Invalid requests finish before a client opens. */
+async function runScreenCli(tool: ScreenTool, args: Record<string, unknown>, json?: boolean) {
+  const session = lazyGraphSession(`chain-insights-cli-${tool.replace(/_/g, '-')}`)
+  const call = async (name: string, input: Record<string, unknown>, signal?: AbortSignal) =>
+    (await session.client()).callTool({ name, arguments: input }, undefined, { signal })
+  const deps: import('./mcp/top-counterparties.js').TopCounterpartiesDependencies = {
+    graphQuery: async (input) => (await call('graph_query', input)) as GraphAnswer,
+    graphQueryBatch: async (input) => (await call('graph_query_batch', input)) as GraphAnswer,
+    describeFailure: (err) => (err as Error).message,
+  }
+  try {
+    let result: McpTextResult
+    switch (tool) {
+      case 'aml_exchange_deposit_check': {
+        const { handleAmlExchangeDepositCheck } = await import('./mcp/exchange-deposit-check.js')
+        const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
+        result = await handleAmlExchangeDepositCheck(args, { ...deps, loadExchangeRegistry })
+        break
+      }
+      case 'aml_top_counterparties': {
+        const { handleAmlTopCounterparties } = await import('./mcp/top-counterparties.js')
+        result = await handleAmlTopCounterparties(args, deps)
+        break
+      }
+      case 'aml_bridge_top_wallets': {
+        const { handleAmlBridgeTopWallets } = await import('./mcp/bridge-top-wallets.js')
+        result = await handleAmlBridgeTopWallets(args, deps)
+        break
+      }
+      case 'aml_evm_deployer_screen': {
+        const { handleAmlDeployerScreen } = await import('./mcp/deployer-screen.js')
+        result = await handleAmlDeployerScreen(args, deps)
+        break
+      }
+      case DEX_TRANSACTION_TOOL:
+        result = await handleDexDecodeTransaction(args, call)
+    }
+    if (printToolReply(result, json)) process.exitCode = 1
+  } finally {
+    await session.close()
+  }
+}
+
+function screenCommand(name: string, description: string) {
+  return createCliCommand(name)
+    .description(description)
+    .requiredOption('--network <network>', 'Network identifier from cia networks')
+    .option('--json', 'Print the complete result as JSON')
+}
+
+function rankingCommand(name: string, description: string) {
+  return screenCommand(name, description)
+    .option('--days <days>', 'Days to read, 1 to 30 (default 7)')
+    .option('--limit <limit>', 'Rows to return, 1 to 20 (default 10)')
+}
+
 function addTransactionRiskWorkflowCommand(parent: Command, networksCommand: string): void {
   parent.addCommand(
     createCliCommand('aml-transaction-risk')
@@ -528,7 +568,7 @@ program
 
 program
   .command('workflows')
-  .description('List CIA workflow tools')
+  .description('List workflows by network family')
   .option('--json', 'Print the workflow catalog as JSON')
   .action((opts: { json?: boolean }) => {
     if (opts.json) {
@@ -538,12 +578,45 @@ program
     console.log(formatCiaWorkflows(CIA_WORKFLOWS))
   })
 
-const workflowCommand = program.command('workflow').description('Run a high-level CIA workflow')
+const workflowCommand = program.command('workflow').description('Run an investigation workflow')
 
 addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_address_risk')
-addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_evm_token_risk')
 addTransactionRiskWorkflowCommand(workflowCommand, 'cia networks')
+workflowCommand.addCommand(
+  screenCommand('aml-exchange-deposit-check', 'Check an exchange deposit and where it was swept')
+    .requiredOption('--address <address>', 'Address to check')
+    .action(({ json, ...args }) => runScreenCli('aml_exchange_deposit_check', args, json))
+)
+workflowCommand.addCommand(
+  rankingCommand('aml-top-counterparties', 'Rank the largest senders or receivers of an address')
+    .requiredOption('--address <address>', 'Address to check')
+    .addOption(new Option('--side <side>', 'Rank receivers by default').choices(['receivers', 'senders']))
+    .action(({ json, ...args }) => runScreenCli('aml_top_counterparties', args, json))
+)
+workflowCommand.addCommand(
+  rankingCommand('aml-bridge-top-wallets', 'Rank wallets by bridge arrivals or departures')
+    .addOption(new Option('--direction <direction>', 'Rank arrivals by default').choices(['arrivals', 'departures']))
+    .option('--endpoint <address>', 'Bridge endpoint on the selected network')
+    .option('--remote-network <network>', 'Network at the other end of the bridge (requires --endpoint)')
+    .action(({ json, remoteNetwork, ...args }) =>
+      runScreenCli('aml_bridge_top_wallets', { ...args, remote_network: remoteNetwork }, json))
+)
+addRiskWorkflowCommand(workflowCommand, 'cia networks', 'aml_evm_token_risk')
 addVolumeOriginWorkflowCommand(workflowCommand, 'cia networks')
+workflowCommand.addCommand(
+  screenCommand('aml-deployer-screen', 'Identify the launcher and first funder on an EVM network')
+    .requiredOption('--address <address>', 'Token contract or wallet address')
+    .action(({ json, ...args }) => runScreenCli('aml_evm_deployer_screen', args, json))
+)
+workflowCommand.addCommand(
+  screenCommand('dex-decode-transaction', 'Decode swaps in one EVM transaction')
+    .requiredOption('--tx-hash <hash>', 'Transaction hash')
+    .option('--expected-block-hash <hash>', 'Pin the read to this block hash')
+    .action(({ json, network, txHash, expectedBlockHash }) =>
+      runScreenCli(DEX_TRANSACTION_TOOL, {
+        network, tx_hash: txHash, expected_block_hash: expectedBlockHash,
+      }, json))
+)
 workflowCommand.addCommand(
   createCliCommand('trade-subnet-activity')
     .description('Read Bittensor subnet price action, wallet activity and sandwich evidence')
@@ -555,6 +628,11 @@ workflowCommand.addCommand(
     .action(({network, subnet, hours, endTimestamp, json}) =>
       runSubnetCli({network, subnet, hours, end_timestamp: endTimestamp}, json))
 )
+
+for (const command of workflowCommand.commands) {
+  const workflow = CIA_WORKFLOWS.find(row => row.name === command.name())
+  if (workflow) command.helpGroup(workflowGroup(workflow)).summary(workflowSummary(workflow))
+}
 
 program
   .command('status')
@@ -1477,24 +1555,6 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'aml_evm_deployer_screen') {
-          // The proxy's local tool, run here with the CLI's own graph session.
-          const { handleAmlDeployerScreen } = await import('./mcp/deployer-screen.js')
-          type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
-          const result = await withGraphMcpClient('chain-insights-cli-deployer-screen', (client) =>
-            handleAmlDeployerScreen(
-              { network: args['network'], address: args['address'] },
-              {
-                graphQueryBatch: async (batchArgs) =>
-                  (await client.callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
-                describeFailure: (err) => (err as Error).message,
-              }
-            )
-          )
-          if (printToolReply(result, opts.json)) process.exitCode = 1
-          return
-        }
-
         if (tool === 'meta_exchange_lookup') {
           // The proxy's local tool: the lookup file alone, no graph session.
           const { handleMetaExchangeLookup } = await import('./mcp/exchange-tool.js')
@@ -1507,70 +1567,10 @@ mcpCommand.addCommand(
           return
         }
 
-        if (tool === 'aml_exchange_deposit_check') {
-          // The proxy's local tool, run here with the CLI's own graph session.
-          const { handleAmlExchangeDepositCheck } = await import('./mcp/exchange-deposit-check.js')
-          const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
-          type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
-          const result = await withGraphMcpClient('chain-insights-cli-exchange-deposit-check', (client) =>
-            handleAmlExchangeDepositCheck(
-              { network: args['network'], address: args['address'] },
-              {
-                loadExchangeRegistry: (network) => loadExchangeRegistry(network),
-                graphQueryBatch: async (batchArgs) =>
-                  (await client.callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
-                describeFailure: (err) => (err as Error).message,
-              }
-            )
-          )
-          if (printToolReply(result, opts.json)) process.exitCode = 1
-          return
-        }
-
-        if (tool === 'aml_top_counterparties') {
-          // The proxy's local tool, run here with the CLI's own graph session.
-          const { handleAmlTopCounterparties } = await import('./mcp/top-counterparties.js')
-          type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
-          const result = await withGraphMcpClient('chain-insights-cli-top-counterparties', (client) =>
-            handleAmlTopCounterparties(
-              { network: args['network'], address: args['address'], side: args['side'], days: args['days'], limit: args['limit'] },
-              {
-                graphQuery: async (queryArgs) =>
-                  (await client.callTool({ name: 'graph_query', arguments: queryArgs })) as Answer,
-                graphQueryBatch: async (batchArgs) =>
-                  (await client.callTool({ name: 'graph_query_batch', arguments: batchArgs })) as Answer,
-                describeFailure: (err) => (err as Error).message,
-              }
-            )
-          )
-          if (printToolReply(result, opts.json)) process.exitCode = 1
-          return
-        }
-
-        if (tool === 'aml_bridge_top_wallets') {
-          // The proxy's local tool, run here with the CLI's own graph session.
-          const { handleAmlBridgeTopWallets } = await import('./mcp/bridge-top-wallets.js')
-          type Answer = { content?: unknown[]; structuredContent?: unknown; isError?: boolean }
-          const result = await withGraphMcpClient('chain-insights-cli-bridge-top-wallets', (client) =>
-            handleAmlBridgeTopWallets(
-              {
-                network: args['network'],
-                direction: args['direction'],
-                days: args['days'],
-                limit: args['limit'],
-                endpoint: args['endpoint'],
-                remote_network: args['remote_network'],
-              },
-              {
-                graphQuery: async (queryArgs) =>
-                  (await client.callTool({ name: 'graph_query', arguments: queryArgs })) as Answer,
-                describeFailure: (err) => (err as Error).message,
-              }
-            )
-          )
-          if (printToolReply(result, opts.json)) process.exitCode = 1
-          return
-        }
+        if (
+          tool === 'aml_exchange_deposit_check' || tool === 'aml_top_counterparties' ||
+          tool === 'aml_bridge_top_wallets' || tool === 'aml_evm_deployer_screen'
+        ) return runScreenCli(tool, args, opts.json)
 
         if (tool === 'trade_bittensor_subnet_activity') return runSubnetCli(args, opts.json)
 
@@ -1717,23 +1717,3 @@ mcpCommand.addCommand(
       }
     })
 )
-
-// parseAsync (not parse) so a rejected async action surfaces as a clean
-// one-line error and a non-zero exit, instead of an unhandled-rejection stack
-// trace. Commands with their own try/catch still exit(1) before this fires.
-// Keep ordinary results on stdout. A terminal replay has a receipt instead of query output.
-const command = installOnly
-  ? runInstaller(...installerFlags)
-  : withGraphOperation(
-      () => program.parseAsync(process.argv),
-      (receipt) => process.stderr.write(formatReceipt(receipt) + '\n')
-    )
-command.catch((err) => {
-  if (err instanceof GammaReceiptOnly) {
-    console.log(rawArgs.includes('--json') ? formatReceipt(err.receipt, 'json') : err.message)
-    if (err.receipt.status !== 'charged') process.exitCode = 1
-    return
-  }
-  console.error((err as Error).message)
-  process.exit(1)
-})

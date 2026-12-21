@@ -11,7 +11,7 @@ chain, stores a graph or scores risk.
 flowchart LR
   person(["Investigator or agent<br/>terminal, Claude, Codex, ChatGPT, Hermes"])
   subgraph pkg["npm package chain-insights"]
-    cli["cia CLI<br/>bin/cli.js → src/cli.ts"]
+    cli["cia CLI<br/>bin/cli.js → src/cli-main.ts"]
     proxy["MCP proxy<br/>bin/mcp-proxy.cjs → src/mcp/proxy.ts"]
     config[("~/.chain-insights/config.json<br/>src/config")]
     wallet[("~/.chain-insights/wallet.json<br/>src/wallet")]

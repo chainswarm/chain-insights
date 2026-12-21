@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const srcCli = join(process.cwd(), 'src', 'cli.ts')
+const srcCli = join(process.cwd(), 'src', 'cli-main.ts')
 const tsxLoader = join(process.cwd(), 'node_modules', 'tsx', 'dist', 'loader.mjs')
 const cliBin = join(process.cwd(), 'bin', 'cli.js')
 const cli = `node ${JSON.stringify(cliBin)}`
@@ -73,27 +73,11 @@ const commandHelpPaths: string[][] = [
 ]
 
 const incompleteCommandCases: Array<{ args: string[]; usage: string }> = [
-  { args: ['network'], usage: 'Usage: cia network [options] <name>' },
-  { args: ['debug', 'on'], usage: 'Usage: cia debug on [options]' },
-  { args: ['access-key', 'set'], usage: 'Usage: cia access-key set [options] <key>' },
-  { args: ['config', 'get'], usage: 'Usage: cia config get [options] <key>' },
-  {
-    args: ['config', 'set', 'graphMcpEndpoint'],
-    usage: 'Usage: cia config set [options] <key> <value>',
-  },
+  { args: ['network', '--schema'], usage: 'Usage: cia network [options] <name>' },
+  { args: ['config', 'set', 'graphMcpEndpoint'], usage: 'Usage: cia config set [options] <key> <value>' },
   { args: ['wallet', 'backup', '--out'], usage: 'Usage: cia wallet backup [options]' },
   { args: ['wallet', 'restore', '--from'], usage: 'Usage: cia wallet restore [options]' },
-  { args: ['gamma', 'buy'], usage: 'Usage: cia gamma buy [options]' },
-  { args: ['wallet', 'import'], usage: 'Usage: cia wallet import [options] <private-key>' },
-  {
-    args: ['workflow', 'aml-address-risk'],
-    usage: 'Usage: cia workflow aml-address-risk [options]',
-  },
-  {
-    args: ['workflow', 'aml-transaction-risk'],
-    usage: 'Usage: cia workflow aml-transaction-risk [options]',
-  },
-  { args: ['mcp', 'call'], usage: 'Usage: cia mcp call [options] <tool> [args...]' },
+  { args: ['workflow', 'aml-address-risk', '--json'], usage: 'Usage: cia workflow aml-address-risk [options]' },
 ]
 
 describe('CLI scaffold (FOUND-02)', () => {
@@ -311,10 +295,10 @@ describe('CLI scaffold (FOUND-02)', () => {
       encoding: 'utf8',
       env: { ...process.env, HOME: '/tmp/chain-insights-workflows-test' },
     })
-    expect(out).toContain('CIA workflow tools')
+    expect(out).toContain('Generic')
     expect(out).toContain('aml-address-risk')
-    expect(out).toContain('cia workflow aml-address-risk')
-    expect(out).toContain('cia workflow aml-transaction-risk')
+    expect(out).toContain('aml-transaction-risk')
+    expect(out.match(/cia workflow <name> --help/g)).toHaveLength(1)
   })
 
   it('workflows --json prints the workflow catalog', () => {
@@ -710,7 +694,7 @@ describe('CLI scaffold (FOUND-02)', () => {
         'npx',
         [
           'tsdown',
-          'src/cli.ts',
+          'src/cli-main.ts',
           '--no-config',
           '--format',
           'esm',

@@ -1,3 +1,5 @@
+import { toolChainFamily } from '../mcp/tool-names.js'
+
 export interface CiaWorkflow {
   name: string
   tool: string
@@ -42,33 +44,75 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     description: "Who made a token's DEX volume over the last 30 days and who is net buying it, by wallet kind.",
     command: 'cia workflow trade-volume-origin',
   },
+  {
+    name: 'aml-exchange-deposit-check',
+    tool: 'aml_exchange_deposit_check',
+    network: 'robinhood',
+    description: 'Trace an exchange deposit sweep.',
+    command: 'cia workflow aml-exchange-deposit-check',
+  },
+  {
+    name: 'aml-top-counterparties',
+    tool: 'aml_top_counterparties',
+    network: 'robinhood',
+    description: 'Rank the largest senders or receivers.',
+    command: 'cia workflow aml-top-counterparties',
+  },
+  {
+    name: 'aml-bridge-top-wallets',
+    tool: 'aml_bridge_top_wallets',
+    network: 'robinhood',
+    description: 'Rank wallets by bridge activity.',
+    command: 'cia workflow aml-bridge-top-wallets',
+  },
+  {
+    name: 'aml-deployer-screen',
+    tool: 'aml_evm_deployer_screen',
+    network: 'robinhood',
+    description: 'Find the launcher and first funder.',
+    command: 'cia workflow aml-deployer-screen',
+  },
+  {
+    name: 'dex-decode-transaction',
+    tool: 'dex_evm_decode_transaction',
+    network: 'robinhood',
+    description: 'Identify swap payers and receivers.',
+    command: 'cia workflow dex-decode-transaction',
+  },
 ]
 
-const NAME_WIDTH = 22
-const NETWORK_WIDTH = 12
-const COMMAND_WIDTH = 34
+// Keep the full descriptions in JSON. A terminal row has room for one short action.
+const summaries: Record<string, string> = {
+  'aml-address-risk': 'Check address risk and exchange ties.',
+  'aml-transaction-risk': 'Check risk for each transaction party.',
+  'aml-token-risk': 'Check a token, its founder and pools.',
+  'trade-volume-origin': 'See who drove 30 days of trading.',
+  'trade-subnet-activity': 'See prices, stake flows and sandwiches.',
+}
 
-function formatRow(values: string[]): string {
-  return [
-    values[0]?.padEnd(NAME_WIDTH),
-    values[1]?.padEnd(NETWORK_WIDTH),
-    values[2]?.padEnd(COMMAND_WIDTH),
-  ].join('  ')
+export function workflowGroup(workflow: CiaWorkflow) {
+  const family = toolChainFamily(workflow.tool)
+  return family === 'all' ? 'Generic' : family
+}
+
+export function workflowSummary(workflow: CiaWorkflow) {
+  return summaries[workflow.name] ?? workflow.description
 }
 
 export function formatCiaWorkflows(workflows: readonly CiaWorkflow[]): string {
   if (workflows.length === 0) return 'No CIA workflow tools available.'
 
-  const rows = workflows.flatMap((workflow) => [
-    formatRow([workflow.name, workflow.network, workflow.command]),
-    `  ${workflow.description}`,
-  ])
-
-  return [
-    'CIA workflow tools',
-    '',
-    formatRow(['Workflow', 'Network', 'Run with']),
-    formatRow(['-'.repeat(NAME_WIDTH), '-'.repeat(NETWORK_WIDTH), '-'.repeat(COMMAND_WIDTH)]),
-    ...rows,
-  ].join('\n')
+  const width = Math.max(...workflows.map(({ name }) => name.length))
+  const rows: string[] = []
+  for (const group of ['Generic', 'EVM', 'Bittensor']) {
+    const screens = workflows.filter(workflow => workflowGroup(workflow) === group)
+    if (screens.length === 0) continue
+    rows.push(group)
+    for (const workflow of screens) {
+      rows.push(`${workflow.name.padEnd(width)}  ${workflowSummary(workflow)}`)
+    }
+    rows.push('')
+  }
+  rows.push('cia workflow <name> --help')
+  return rows.join('\n')
 }
