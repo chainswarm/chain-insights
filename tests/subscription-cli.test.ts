@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { pad, toHex } from 'viem'
 
-const srcCli = join(process.cwd(), 'src', 'cli.ts')
+const srcCli = join(process.cwd(), 'src', 'cli-main.ts')
 const tsxLoader = join(process.cwd(), 'node_modules', 'tsx', 'dist', 'loader.mjs')
 
 describe('cia subscription', () => {

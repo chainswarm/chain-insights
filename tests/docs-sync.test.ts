@@ -30,7 +30,7 @@ import { CONFIG_KEYS } from '../src/config/schema.js'
 import { RESULT_SETTING_ENV } from '../src/mcp/result/settings.js'
 
 const root = process.cwd()
-const srcCli = join(root, 'src', 'cli.ts')
+const srcCli = join(root, 'src', 'cli-main.ts')
 const tsxLoader = join(root, 'node_modules', 'tsx', 'dist', 'loader.mjs')
 const readme = readFileSync(join(root, 'README.md'), 'utf8')
 

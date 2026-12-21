@@ -379,6 +379,8 @@ describe('MCP network capabilities', () => {
       ],
     })
 
+    expect(output).toMatch(/^robinhood +Robinhood Chain/m)
+    expect(output.match(/cia network <name>/g)).toHaveLength(1)
     expect(output).toContain('Robinhood Chain')
     expect(output).toContain('live')
     expect(output).toContain('84..7440268 / 2023-03-20..2026-01-31')

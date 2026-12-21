@@ -12,6 +12,25 @@ npm run build
 node bin/cli.js --help
 ```
 
+## CLI conventions
+
+Use plural nouns to list items and singular nouns to inspect or run one.
+Put the exact identifier first and show the next command once below the table.
+For example, `cia workflows` groups investigations by family. `cia workflow`
+lists the commands. Use `cia workflow <name> --help` for per-screen flags.
+
+- A bare command that needs input prints its own `--help` to stdout and exits
+  with status 0. Discovery never prompts or accesses a wallet, browser or network.
+- A complete command still runs. For example, `cia privacy` shows settings
+  even though `cia privacy forget` is a separate action.
+- A typo or a partial invocation such as `cia network --schema` fails with
+  a diagnostic on stderr. Keep successful `--json` output free of prose.
+- Register required arguments and flags in Commander. Classify new commands
+  and aliases in `tests/cli-conventions.test.ts`. Preserve payment confirmations.
+- Add a workflow to `src/investigation/workflows.ts` only with a working
+  command and a tested mapping to its tool. The canonical tool name determines
+  whether it is generic, EVM or Bittensor. Keep existing CLI names stable.
+
 ## Adding AML Tools
 
 Seven AML tools live in the Chain Insights layer today, all local tools of
@@ -82,9 +101,8 @@ git diff --check
   paths, internal planning catalogs, private deployment details, or
   org-only workflow names in tracked files. Use the name
   "Chain Insights Graph" for the graph layer.
-- Public workflow network support is one network: robinhood. The wallet
-  pays on Base mainnet as the payment chain only — not a graph-support
-  claim.
+- Check network support with `cia mcp networks`. Payment support on a
+  network does not imply graph coverage.
 - Node 22.12 or newer is required (`package.json` engines). CI installs with
   `npm ci --ignore-scripts`.
 
