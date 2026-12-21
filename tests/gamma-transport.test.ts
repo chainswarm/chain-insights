@@ -3,6 +3,7 @@ import {
   claimGraphRoute,
   decideGammaReply,
   decideGammaWallet,
+  allowanceSource,
   decideRoute,
   mayResubmitGraphCall,
   planGammaRequest,
@@ -43,6 +44,8 @@ it('allows ordinary access only before Gamma is selected and pins the route acro
 })
 
 it('retries one lost tool response with the same body and UUID and accepts only a matching direct retry', () => {
+  expect(allowanceSource('wallet-v1')).toBe('device')
+  expect(allowanceSource(undefined)).toBe('browser')
   const source = new Headers({ 'Content-Type': 'application/json' })
   source.set('X-CIA-Gamma-Receipt-Only', 'true')
   const excluded = [

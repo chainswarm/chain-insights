@@ -279,14 +279,19 @@ export function planNextRequest(body: string | null, headers: Headers): Planned 
   return { ...plan, id: query.id }
 }
 
+export function allowanceSource(method: 'wallet-v1' | undefined) {
+  return method === 'wallet-v1' ? 'device' : 'browser'
+}
+
 /** Only a lost tool response permits one retry. A terminal receipt never enters the SDK's row validator. */
 export async function sendGammaRequest(
   request: Request,
   baseFetch: typeof fetch,
-  withAllowanceProof: (send: typeof fetch) => Promise<typeof fetch>
+  withAllowanceProof: ((send: typeof fetch) => Promise<typeof fetch>) | null
 ): Promise<Response> {
   const plan = planNextRequest(request.body ? await request.text() : null, request.headers)
-  const send = plan.kind === 'call' ? await withAllowanceProof(baseFetch) : baseFetch
+  const send =
+    plan.kind === 'call' && withAllowanceProof ? await withAllowanceProof(baseFetch) : baseFetch
   async function attempt(call: Planned, number: 1 | 2): Promise<Response> {
     let response: Response | undefined
     let current: GammaReceipt | undefined

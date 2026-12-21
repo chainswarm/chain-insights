@@ -10,6 +10,7 @@ import {
   assertGraphOpen,
   claimGraphRoute,
   decideGammaWallet,
+  allowanceSource,
   gammaSelected,
   requireOrdinaryWallet,
   sendGammaRequest,
@@ -471,7 +472,8 @@ export async function createConfiguredGraphMcpFetch(
       }
       if (request.url !== new URL(endpoint).href)
         throw new GammaError('This destination does not accept a Gamma session.')
-      return await sendGammaRequest(request, sessionFetch(access.fetch, session), gammaAllowanceProof)
+      const allowance = allowanceSource(access.session.method) === 'device' ? null : gammaAllowanceProof
+      return await sendGammaRequest(request, sessionFetch(access.fetch, session), allowance)
     } catch (error) {
       if (error instanceof GammaError) stopGraphOperation(error)
       throw error

@@ -240,7 +240,7 @@ export async function loginGamma(
       })
     }
     const signInDevice = async () => {
-      const { beginDevice, connectDevice } = await import('./wallet/device.js')
+      const { authorizeAllowance, beginDevice, connectDevice } = await import('./wallet/device.js')
       const { withSigner } = await import('./wallet/vault.js')
       const local = wallet?.data ?? (await (await import('./wallet/files.js')).requireWallet())
       const login = beginDevice(endpoint, data, local.payer.address, publisher)
@@ -248,7 +248,15 @@ export async function loginGamma(
       if (!wallet) (await import('./wallet/prompt.js')).requireTerminal()
       const password =
         wallet?.passphrase ?? (await (await import('./wallet/keychain.js')).unlockLocal(local))
-      return withSigner(local, password, 'payer', (key) => connectDevice(login, key))
+      const { isWalletConfigured } = await import('../wallet/index.js')
+      const installationOnly = local.version !== 2 && !(await isWalletConfigured())
+      const allowance = installationOnly
+        ? (await (await import('../wallet/free-key.js')).ensureFreeKey()).account
+        : await (await import('../wallet/free-key-link.js')).paymentAccount()
+      const request = await authorizeAllowance(login.request, allowance).catch(() => {
+        throw new GammaError('Cannot verify your query allowance. Your wallet was not charged.')
+      })
+      return withSigner(local, password, 'payer', (key) => connectDevice(login, key, request))
     }
     const signInBrowser = async () => {
       const login = beginLogin(origin, data, publisher, now())

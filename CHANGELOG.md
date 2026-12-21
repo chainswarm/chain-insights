@@ -4,7 +4,7 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.117.2] - 2026-12-21
+## [0.117.3] - 2026-12-21
 
 ### Added
 
@@ -16,6 +16,8 @@ All notable changes to Chain Insights are recorded here.
   New wallet files are unencrypted. Hold only what you are willing to spend.
 - Run `cia wallet topup --asset tao` for the restricted Gamma pilot.
   Base USDC stays the default.
+- CIA signs a proof of your query allowance at device sign-in. Later
+  queries use the session and leave your private keys on disk.
 - Sign in with your local wallet. Review a conversion with `cia gamma buy`
   or a prepaid query purchase with `cia credits buy`. Check an interrupted
   order with `cia credits status`. Only you can approve a purchase.

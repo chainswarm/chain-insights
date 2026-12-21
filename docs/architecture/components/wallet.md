@@ -44,6 +44,10 @@ flowchart TD
 - Two independently generated keys control the payment and Gamma accounts.
   The Gamma key restores the Bittensor receiving address and the distinct
   spending address at `//cia//gamma//0`. Both use sr25519 with SS58 format 42.
+- Device sign-in binds the payment address to a short-lived request for
+  this service, signer and nonce. The server uses this address to check
+  free and subscription allowances before charging prepaid credit.
+  Subsequent queries use the device session and make no wallet signatures.
 - The CLI checks public addresses against the stored keys. It rejects
   shared files, links, an active session and unresolved purchase records
   before replacing a wallet.

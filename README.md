@@ -352,6 +352,10 @@ unavailable, keep your TAO in your current wallet.
 4. Run `cia wallet balance`. Check **Available** before running queries.
    CIA and Investigator use the same prepaid credit.
 
+At sign-in, CIA verifies which wallet gets your free and subscription
+allowances. Queries use those allowances first. After sign-in, a query
+uses the device session without reading your private keys.
+
 Spending Gamma is final. You can use this credit for Chain Insights queries
 only. You can’t withdraw it. A failed Gamma query never triggers an
 automatic USDC payment. No subscription starts.

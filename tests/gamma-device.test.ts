@@ -1,10 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { decodeAddress, encodeAddress, sr25519Verify } from '@polkadot/util-crypto'
+import { verifyMessage } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { expect, it } from 'vitest'
 import { parseJson } from '../src/gamma/http.js'
 import { CURRENT_PUBLISHER, FINNEY } from '../src/gamma/identity.js'
 import { STAGING_GRAPH_MCP_ENDPOINT } from '../src/config/mcp-endpoint.js'
-import { beginDevice, confirmDevice, signedRequest } from '../src/gamma/wallet/device.js'
+import {
+  authorizeAllowance,
+  beginDevice,
+  confirmDevice,
+  signedRequest,
+} from '../src/gamma/wallet/device.js'
 import { createWallet, withSigner } from '../src/gamma/wallet/vault.js'
 
 const origin = new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
@@ -22,11 +29,41 @@ it('binds an opaque query grant to the exact device, body and receiver without s
   const wallet = await createWallet(password)
   const login = beginDevice(origin, config, wallet.payer.address)
   await withSigner(wallet, password, 'payer', async (signer) => {
-    const signed = signedRequest(signer, login.request)
+    const base = privateKeyToAccount(generatePrivateKey())
+    const request = await authorizeAllowance(login.request, base)
+    const signed = signedRequest(signer, request)
     const headers = signed.headers
     const text = await signed.text()
     const content = JSON.parse(text)
     expect(content.hotkey).toBe(wallet.payer.address)
+    expect(content.allowance_wallet).toBe(base.address.toLowerCase())
+    const proof = {
+      address: base.address,
+      signature: content.allowance_signature,
+      message: [
+        'cia-gamma-allowance-v1',
+        origin,
+        FINNEY.network_genesis,
+        134,
+        1,
+        CURRENT_PUBLISHER,
+        signer.address,
+        login.attempt,
+        content.token_digest,
+        base.address.toLowerCase(),
+      ].join('\n'),
+    }
+    expect(await verifyMessage(proof)).toBe(true)
+    for (const text of [
+      login.attempt,
+      origin,
+      content.token_digest,
+      signer.address,
+      base.address.toLowerCase(),
+    ])
+      expect(await verifyMessage({ ...proof, message: proof.message.replace(text, 'other') })).toBe(
+        false
+      )
     expect(headers.get('Authorization')).toBeNull()
     expect(headers.get('X-Bittensor-Crypto')).toBeNull()
     expect(headers.get('X-Bittensor-Receiver')).toBe(CURRENT_PUBLISHER)

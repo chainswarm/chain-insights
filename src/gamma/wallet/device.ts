@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import type { Account } from 'viem'
 import { z } from 'zod'
 import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
 import { isSs58Key } from '../../mcp/network-address.js'
@@ -45,9 +46,12 @@ export type Reservation = Readonly<{
   call_hash: string
 }>
 type Binding = ReturnType<typeof publicBinding>
-type DeviceProof = {
+type Challenge = {
   path: '/gamma/device'
   body: Binding & { attempt: string; token_digest: string }
+}
+type DeviceProof = Challenge & {
+  body: { allowance_wallet: string; allowance_signature: string }
 }
 type PurchaseProof = {
   path: '/gamma/purchase'
@@ -82,7 +86,7 @@ export function beginDevice(endpoint: string, raw: unknown, payer: string, reque
   const { target, publisher } = checkDeviceService(endpoint, raw, payer, requested)
   const attempt = randomBytes(32).toString('hex')
   const token = 'gw1.' + randomBytes(32).toString('hex')
-  const request: DeviceProof = {
+  const request: Challenge = {
     path: '/gamma/device',
     body: { ...publicBinding(payer, publisher), attempt, token_digest: digest(token) },
   }
@@ -92,6 +96,35 @@ export function beginDevice(endpoint: string, raw: unknown, payer: string, reque
     attempt,
     request,
     bind: (session: GammaSession) => new GammaCredential(session, token),
+  }
+}
+
+// Bind the free and subscription allowance to this grant once. A query
+// gets only the session. No transfer or other login can reuse this message.
+export async function authorizeAllowance(
+  request: Challenge,
+  account: Pick<Account, 'address' | 'signMessage'>
+): Promise<DeviceProof> {
+  const b = request.body
+  const wallet = account.address.toLowerCase()
+  if (!account.signMessage || !/^0x[0-9a-f]{40}$/u.test(wallet) || b.audience !== origin)
+    throw new GammaError('Cannot authorize the allowance for this device.')
+  const message = [
+    'cia-gamma-allowance-v1',
+    origin,
+    b.network_genesis,
+    b.netuid,
+    b.registration,
+    b.publisher,
+    b.hotkey,
+    b.attempt,
+    b.token_digest,
+    wallet,
+  ].join('\n')
+  const signature = await account.signMessage({ message })
+  return {
+    path: request.path,
+    body: { ...b, allowance_wallet: wallet, allowance_signature: signature },
   }
 }
 
@@ -157,8 +190,13 @@ export function confirmDevice(login: Device, raw: unknown, now: number) {
   return { session, credential: login.bind(session) }
 }
 
-export async function connectDevice(login: Device, signer: Signer) {
-  const response = await readJson(signedRequest(signer, login.request))
+export async function connectDevice(login: Device, signer: Signer, request: DeviceProof) {
+  if (
+    request.body.attempt !== login.attempt ||
+    request.body.token_digest !== login.request.body.token_digest
+  )
+    throw new GammaError('This allowance belongs to another device.')
+  const response = await readJson(signedRequest(signer, request))
   return confirmDevice(login, response, Math.floor(Date.now() / 1000))
 }
 
