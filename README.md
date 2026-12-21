@@ -436,8 +436,8 @@ Keep the original backup for older wallets. For an older word backup use
 `cia wallet restore --asset tao --from FILE`. Never reuse exposed keys.
 Signed-in Gamma sessions still use the system password manager.
 
-`cia wallet topup` offers three choices. Choose USDC (Base), TAO (Bittensor) or Gamma (subnet 134).
-Use `--asset usdc`, `--asset tao` or `--asset gamma` to skip the menu.
+`cia wallet topup` prints the command help. Specify `--asset usdc` for Base,
+`--asset tao` for Bittensor or `--asset gamma` for subnet 134.
 You can receive funds without logging out. Use `--no-open` for the terminal QR. `cia subscription topup`
 still shows your Robinhood Chain wallet for $CIA.
 
