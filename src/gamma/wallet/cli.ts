@@ -7,6 +7,8 @@ import { askBackupPath, askPassphrase, requireTerminal } from './prompt.js'
 import { decimal, parseOrder, PILOT_CAP, TRIAL_PAYMENT, type Evidence } from './purchase.js'
 import type { WalletAddresses } from './vault.js'
 
+import { observe } from './events.js'
+
 export async function nativeAddress() {
   console.log((await requireWallet()).owner.address)
 }
@@ -89,7 +91,7 @@ export async function topup(json = false) {
     return
   }
   const { prepareFunding } = await import('./checkout.js')
-  const { amount, policy, quote, block, phoneFee } = await prepareFunding({
+  const { amount, policy, quote, block, phoneFee, digest } = await prepareFunding({
     data,
     endpoint,
     passphrase: passphrase ?? (await askPassphrase()),
@@ -124,6 +126,16 @@ export async function topup(json = false) {
       'After confirmation, run cia credits buy --usd 1 --pay-with tao.',
     ].join('\n')
   )
+  observe({
+    kind: 'funding',
+    digest,
+    input: quote.input,
+    estimated: quote.output,
+    fee: quote.fee,
+    phone: phoneFee,
+    allocation: amount,
+    block,
+  })
 }
 
 export async function purchase(options: Parameters<typeof parseOrder>[0]) {

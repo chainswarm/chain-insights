@@ -12,6 +12,7 @@ type Retry = { tool: 'graph_query' | 'graph_query_batch'; id: string }
 type Operation = {
   route?: Route
   retry?: Retry
+  query?: { id: string; state: 'fresh' | 'sent' }
   stopped?: GammaError
   onReceipt?: (receipt: GammaReceipt) => void
 }
@@ -67,6 +68,7 @@ export function claimGraphRoute<T extends Selection>(
 ): asserts access is Exclude<T, Blocked> {
   const scope = operation.getStore()
   if (scope?.stopped) throw scope.stopped
+  if (scope?.query && access.kind === 'unselected') stopGraphOperation(new GammaError(signIn))
   const route = decideRoute(scope?.route, access, scope?.retry)
   if (route.kind === 'blocked') stopGraphOperation(new GammaError(route.message))
   if (scope) scope.route = route
@@ -136,7 +138,7 @@ function validateRetry(retry: { tool: string; id: string }): asserts retry is Re
 /** The CLI option belongs to one direct call. It is never a tool argument. */
 export function selectGammaRetry(tool: string, id: string) {
   const scope = operation.getStore()
-  if (!scope || scope.route || scope.retry) throw new GammaError(changed)
+  if (!scope || scope.route || scope.retry || scope.query) throw new GammaError(changed)
   const retry = { tool, id }
   validateRetry(retry)
   scope.retry = retry
@@ -252,18 +254,33 @@ export function decideGammaReply(
   }
 }
 
+/** Assign a new query ID before one SDK call. It can never override a receipt lookup. */
+export function bindGammaQuery(id: string) {
+  const scope = operation.getStore()
+  if (!scope || scope.route || scope.retry || scope.query) throw new GammaError(changed)
+  validateRetry({tool: 'graph_query', id})
+  scope.query = {id: id.toLowerCase(), state: 'fresh'}
+}
+
+export function planNextRequest(body: string | null, headers: Headers): Planned {
+  const scope = operation.getStore()
+  const plan = planGammaRequest(body, headers, randomUUID(), scope?.retry)
+  const query = scope?.query
+  if (!query || plan.kind === 'control') return plan
+  if (scope.route?.kind !== 'gamma' || plan.kind !== 'call' ||
+      plan.tool !== 'graph_query' || query.state !== 'fresh') throw new GammaError(changed)
+  query.state = 'sent'
+  plan.headers.set('Idempotency-Key', query.id)
+  return { ...plan, id: query.id }
+}
+
 /** Only a lost tool response permits one retry. A terminal receipt never enters the SDK's row validator. */
 export async function sendGammaRequest(
   request: Request,
   baseFetch: typeof fetch,
   withAllowanceProof: (send: typeof fetch) => Promise<typeof fetch>
 ): Promise<Response> {
-  const plan = planGammaRequest(
-    request.body ? await request.text() : null,
-    request.headers,
-    randomUUID(),
-    operation.getStore()?.retry
-  )
+  const plan = planNextRequest(request.body ? await request.text() : null, request.headers)
   const send = plan.kind === 'call' ? await withAllowanceProof(baseFetch) : baseFetch
   async function attempt(call: Planned, number: 1 | 2): Promise<Response> {
     let response: Response | undefined

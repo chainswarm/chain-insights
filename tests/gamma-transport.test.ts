@@ -6,6 +6,8 @@ import {
   decideRoute,
   mayResubmitGraphCall,
   planGammaRequest,
+  bindGammaQuery,
+  planNextRequest,
   selectGammaRetry,
   stopGraphOperation,
   withGraphOperation,
@@ -248,5 +250,26 @@ it('retains allowance eligibility without permitting a purchase or charging thro
   expect(decideGammaWallet({ kind: 'purchase' })).toMatchObject({
     kind: 'blocked',
     message: expect.stringContaining('cia logout'),
+  })
+})
+it('binds one prepaid SDK query before sending without changing the receipt-only CLI option', async () => {
+  await expect(
+    withGraphOperation(() => {
+      bindGammaQuery(id)
+      expect(() => bindGammaQuery(next)).toThrow()
+      expect(() => selectGammaRetry(tool, next)).toThrow()
+      claimGraphRoute({ kind: 'unselected' })
+    })
+  ).rejects.toBeInstanceOf(GammaError)
+  await withGraphOperation(() => {
+    bindGammaQuery(id)
+    claimGraphRoute({ kind: 'active', session: { attempt: 'session' } })
+    expect(planNextRequest(null, new Headers()).kind).toBe('control')
+    const body = JSON.stringify({ method: 'tools/call', params: { name: tool } })
+    const planned = planNextRequest(body, new Headers())
+    expect(planned.kind).toBe('call')
+    expect(planned.headers.get('Idempotency-Key')).toBe(id)
+    expect(planned.headers.has('X-CIA-Gamma-Receipt-Only')).toBe(false)
+    expect(() => planNextRequest(body, new Headers())).toThrow()
   })
 })

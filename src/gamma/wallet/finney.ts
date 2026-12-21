@@ -2,6 +2,7 @@ import { ApiPromise, WsProvider } from '@polkadot/api'
 import type { ApiDecoration } from '@polkadot/api/types'
 import { z } from 'zod'
 import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
+import { observe } from './events.js'
 import { CURRENT_PUBLISHER, FINNEY, GammaError } from '../identity.js'
 import {
   KEEP_ALIVE,
@@ -334,6 +335,7 @@ export function signCall(
   }
   const tx = transaction(api, wallet, call)
   const original = tx.method.toHex()
+  observe({ kind: 'signing', phase: call.phase })
   tx.sign(signer, options)
   if (
     !tx.isSigned ||
@@ -354,6 +356,7 @@ export function signCall(
     async send() {
       if (sent) throw new GammaError('This payment has already been submitted.')
       sent = true
+      observe({ kind: 'submitting', phase: call.phase, hash: hash.slice(2) })
       const accepted = await api.rpc.author.submitExtrinsic(tx).catch(() => null)
       if (accepted?.toHex() !== hash)
         throw new GammaError(

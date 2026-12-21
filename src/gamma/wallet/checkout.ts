@@ -12,6 +12,7 @@ import {
 } from './account.js'
 import { approve, termsDigest, validateApproval, type Approval } from './approval.js'
 import { reserve, type Reservation } from './device.js'
+import { observe } from './events.js'
 import { recordOrder, withOrderLock, type OrderRecord } from './files.js'
 import { history } from './finality.js'
 import {
@@ -117,7 +118,15 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     )
     if (!permitsTransfer(policy, plan.amount, repeated) || repeated.estimate !== source.estimate)
       throw changed()
-    return { wallet, policy, quote, amount: plan.amount, block: height, phoneFee: source.estimate }
+    return {
+      wallet,
+      policy,
+      quote,
+      amount: plan.amount,
+      block: height,
+      phoneFee: source.estimate,
+      digest,
+    }
   }
 
   async function review({ policy, snap }: View, request: RequestAmount): Promise<Review> {
@@ -208,6 +217,15 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       call_hash: '',
     }
     const held = await claim(p, reserveCall)
+    observe({
+      kind: 'reserved',
+      phase,
+      digest: approval.digest,
+      amount: BigInt(reserveCall.amount),
+      fee: BigInt(reserveCall.fee_rao),
+      height: reserveCall.height,
+      anchor: fresh.snap.state.hash,
+    })
     // The new reservation is ours. Revalidate its exact pre-reservation state before signing.
     await validate({ policy: p, snap: held.snap })
     const role = phase === 'mint' ? 'owner' : 'payer'
@@ -223,8 +241,10 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       call_hash: signed.hash,
     }
     await recordOrder(savedOrder)
+    observe({ kind: 'saved', phase, hash: signed.hash })
     const linked = await claim(held.policy, record)
     saved = savedOrder
+    observe({ kind: 'attached', phase, hash: signed.hash })
     await validate({ policy: p, snap: linked.snap })
     if (Date.now() >= approval.until) throw changed()
     await signed.send()
@@ -235,7 +255,25 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     const initial = await review(await view(), request)
     const approval = approve(initial, wallet, Date.now())
     process.stderr.write(formatReview(initial, approval.until) + '\n\n')
-    if (!(await confirmPurchase())) throw new GammaError('Cancelled. Nothing was submitted.')
+    observe({
+      kind: 'review',
+      digest: approval.digest,
+      until: approval.until,
+      height: initial.position.height,
+      anchor: initial.position.hash,
+      fee: initial.conversion?.fee ?? 0n,
+      input: initial.conversion?.input ?? 0n,
+      minimum: initial.conversion?.minimum ?? 0n,
+      output: initial.conversion?.output ?? 0n,
+      deposit: initial.deposit,
+      spend: initial.spend,
+      change: initial.change,
+    })
+    if (!(await confirmPurchase())) {
+      observe({ kind: 'cancelled', digest: approval.digest })
+      throw new GammaError('Cancelled. Nothing was submitted.')
+    }
+    observe({ kind: 'approved', digest: approval.digest })
     const recheck = async (v: View) => {
       if (
         !validateApproval(approval, await review(v, request), wallet, Date.now()) ||
