@@ -1,6 +1,7 @@
 import type { Command } from 'commander'
 import { Option } from 'commander'
 import { PACKAGE_VERSION } from '../version.js'
+import { requireOrdinaryWallet } from '../gamma/transport.js'
 import type { SubscriptionStatusFacts } from '../mcp/subscription-status.js'
 
 // `cia subscription topup | buy --days N | status`. Registered by src/cli.ts.
@@ -44,6 +45,7 @@ async function withStatusReader<T>(fn: (reader: StatusReader) => Promise<T>): Pr
     )
     let wallet: string | null = null
     if (remote && subscriptionStatusNeedsWallet(remote)) {
+      await requireOrdinaryWallet()
       const { getWalletAccount } = await import('../wallet/tools.js')
       wallet = (await getWalletAccount()).address
     }

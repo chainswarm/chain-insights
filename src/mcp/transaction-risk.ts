@@ -34,6 +34,7 @@
  * summary, no advice and no verdict.
  */
 
+import { mayResubmitGraphCall } from '../gamma/transport.js'
 import { cardDictionariesOf, type LoadedAddressCard } from './address-card.js'
 import { TWIN_RAISE_RULE } from './body-risk.js'
 import { MALICIOUS_LABEL_RULE } from './malicious-labels.js'
@@ -1323,7 +1324,7 @@ async function readAmlTransactionRisk(
       const member = members.get(id)
       return member?.ok === false && JSON.stringify(member.error ?? '').includes('chain_busy')
     })
-    if (busy.length > 0) await sendOnce(busy)
+    if (busy.length > 0 && mayResubmitGraphCall()) await sendOnce(busy)
   }
 
   // Batch 1: the chain row and the facts rows by hash, and me's rows.

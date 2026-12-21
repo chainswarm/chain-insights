@@ -112,6 +112,8 @@ export interface PrepareWalletOptions {
   // many USDC units. Callers that escalate to an endpoint-dictated amount must
   // pass this so an untrusted endpoint cannot drive an unbounded approval.
   maxApprovalUnits?: bigint
+  // The graph client rechecks the selected account after asynchronous balance and allowance reads.
+  beforeApproval?: () => Promise<void>
   approve?: boolean
   rpcUrl?: string
 }
@@ -375,7 +377,8 @@ export function formatWalletReadiness(
 export async function approvePaymentAllowance(
   account?: PaymentWalletAccount,
   minimumApprovalUnits = DEFAULT_PAYMENT_APPROVAL_UNITS,
-  rpcUrl = process.env['BASE_RPC_URL']
+  rpcUrl = process.env['BASE_RPC_URL'],
+  beforeApproval?: () => Promise<void>
 ): Promise<PaymentApprovalResult> {
   const wallet = account ?? (await getWalletAccount())
   assertWalletKeyNotPublic(wallet)
@@ -390,6 +393,7 @@ export async function approvePaymentAllowance(
 
   const clientAccount = privateKeyToAccount(wallet.privateKey)
   for (const url of baseRpcUrls(rpcUrl)) {
+    await beforeApproval?.()
     try {
       const publicClient = createPublicClient({ chain: base, transport: http(url) })
       const walletClient = createWalletClient({
@@ -452,7 +456,12 @@ export async function prepareWalletForPaidCalls(
     return { readiness }
   }
 
-  const approval = await approvePaymentAllowance(wallet, minimumApprovalUnits, options.rpcUrl)
+  const approval = await approvePaymentAllowance(
+    wallet,
+    minimumApprovalUnits,
+    options.rpcUrl,
+    options.beforeApproval
+  )
   const updatedReadiness = buildWalletReadiness({
     address: wallet.address,
     balanceUsdc: readiness.balanceUsdc,

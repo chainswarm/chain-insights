@@ -1,0 +1,244 @@
+import { gammaOrigin, GammaError, type GammaCredential, type GammaSession } from './identity.js'
+import {
+  changeSelection,
+  osCredentials,
+  readSelection,
+  saveSelection,
+  type GammaSelection,
+} from './storage.js'
+
+export type { GammaSession } from './identity.js'
+export type { GammaSelection } from './storage.js'
+
+type Blocked = { kind: 'blocked'; message: string }
+type Unselected = { kind: 'unselected' }
+type Active = { kind: 'active'; session: GammaSession }
+
+export type GammaAccess = Unselected | Blocked | (Active & { fetch: typeof fetch })
+
+type Command =
+  | { kind: 'login'; now: number }
+  | { kind: 'logout'; now: number }
+  | {
+      kind: 'access'
+      now: number
+      endpoint: string
+      credential: 'unchecked' | 'available' | 'missing' | 'unavailable'
+    }
+  | { kind: 'revocation'; result: 'offline' | 'confirmed' }
+
+type Pending = { kind: 'revoking'; session: GammaSession }
+type Decision =
+  | Blocked
+  | Unselected
+  | Active
+  | { kind: 'begin' }
+  | { kind: 'clear' }
+  | { kind: 'lookup'; session: GammaSession }
+  | { kind: 'revoke'; pending: Pending }
+
+const signIn = 'Sign in with the paying hotkey. Run cia login --gamma.'
+const pending = 'Gamma logout is pending. Reconnect and run cia logout again.'
+const unlock = 'Unlock the operating system credential store and retry Gamma sign-in.'
+const changedEndpoint =
+  'Gamma is selected for another endpoint. Run cia logout before changing services.'
+const blocked = (message: string): Blocked => ({ kind: 'blocked', message })
+const now = () => Math.floor(Date.now() / 1000)
+
+/** Only the absence of a selection allows the ordinary payment client. */
+export function decide(state: GammaSelection, command: Command): Decision {
+  if (command.kind === 'revocation') {
+    return state?.kind === 'revoking' && command.result === 'confirmed'
+      ? { kind: 'clear' }
+      : blocked(pending)
+  }
+  const live = state && state.kind !== 'selected' && state.session.expires_at > command.now
+  if (
+    command.kind === 'logout' ||
+    (command.kind === 'login' && live && state.kind === 'rejected')
+  ) {
+    return live && state.kind !== 'revoked'
+      ? { kind: 'revoke', pending: { kind: 'revoking', session: state.session } }
+      : { kind: 'clear' }
+  }
+  if (live && state.kind === 'revoking') return blocked(pending)
+  if (command.kind === 'login') {
+    return live && state.kind === 'active'
+      ? blocked('Already signed in to Gamma. Run cia logout before changing accounts.')
+      : { kind: 'begin' }
+  }
+  if (!state) return { kind: 'unselected' }
+  if (!live || state.kind !== 'active') return blocked(signIn)
+  try {
+    if (gammaOrigin(command.endpoint) !== state.session.origin) return blocked(changedEndpoint)
+  } catch {
+    return blocked(changedEndpoint)
+  }
+  if (command.credential === 'unchecked') return { kind: 'lookup', session: state.session }
+  if (command.credential === 'unavailable') return blocked(unlock)
+  if (command.credential === 'missing') {
+    return blocked(
+      'The Gamma credential is missing. Restore your credential store or sign in after this session expires.'
+    )
+  }
+  return { kind: 'active', session: state.session }
+}
+
+async function currentAccess(endpoint: string) {
+  let state: GammaSelection
+  try {
+    state = await readSelection()
+  } catch {
+    return blocked('Cannot read the Gamma selection. Check the local settings and try again.')
+  }
+  const command = { kind: 'access', now: now(), endpoint, credential: 'unchecked' } as const
+  const lookup = decide(state, command)
+  if (lookup.kind === 'unselected' || lookup.kind === 'blocked') return lookup
+  if (lookup.kind !== 'lookup') return blocked(signIn)
+  try {
+    const credential = await osCredentials.read(lookup.session).catch(() => undefined)
+    // Unlocking the store can take time. A logout or another login may have completed meanwhile.
+    const latest = await readSelection()
+    const result = decide(latest, {
+      ...command,
+      now: now(),
+      credential:
+        credential === undefined ? 'unavailable' : credential === null ? 'missing' : 'available',
+    })
+    if (result.kind === 'blocked') return result
+    if (
+      result.kind !== 'active' ||
+      !credential ||
+      result.session.attempt !== credential.attempt ||
+      result.session.origin !== credential.origin
+    )
+      return blocked(signIn)
+    return { ...result, credential }
+  } catch {
+    return blocked(unlock)
+  }
+}
+
+async function rejectSession(session: GammaSession) {
+  await changeSelection(async (state) => {
+    if (state?.kind === 'active' && state.session.attempt === session.attempt) {
+      await saveSelection({ kind: 'rejected', session })
+    }
+  })
+}
+
+/** A long-running proxy cannot reuse an old login after expiry, rejection or sign-out. */
+export async function readGammaAccess(endpoint: string): Promise<GammaAccess> {
+  const access = await currentAccess(endpoint)
+  if (access.kind !== 'active') return access
+  const session = Object.freeze(access.session)
+  return {
+    kind: 'active',
+    session,
+    fetch: async (input, init) => {
+      const current = await currentAccess(endpoint)
+      if (current.kind === 'blocked') throw new GammaError(current.message)
+      if (current.kind !== 'active' || current.session.attempt !== session.attempt) {
+        throw new GammaError(signIn)
+      }
+      const request = current.credential.request(input, init)
+      const target = new URL(request.url)
+      const keys = target.searchParams.getAll('hotkey')
+      const balance =
+        target.pathname === '/gamma/balance' &&
+        request.method === 'GET' &&
+        (keys.length === 0 || (keys.length === 1 && keys[0] === session.hotkey))
+      if (target.href !== new URL(endpoint).href && !balance) {
+        throw new GammaError('This destination does not accept a Gamma session.')
+      }
+      const response = await fetch(request)
+      if (response.status === 401) await rejectSession(session)
+      return response
+    },
+  }
+}
+
+async function revoke(credential: GammaCredential) {
+  try {
+    const request = credential.request(credential.origin + '/gamma/logout', {
+      method: 'POST',
+      signal: AbortSignal.timeout(10_000),
+    })
+    const response = await fetch(request)
+    await response.body?.cancel()
+    if (response.status === 200 || response.status === 204) return 'confirmed'
+  } catch {
+    // A failed request might have reached the service. Keep the handle for a retry.
+  }
+  return 'offline'
+}
+
+async function clear(state: GammaSelection) {
+  if (state && state.kind !== 'selected') {
+    await osCredentials.forget(state.session).catch(() => {
+      throw new GammaError(unlock)
+    })
+  }
+  await saveSelection(null)
+}
+
+async function revokeSelected(previous: Pending) {
+  await saveSelection(previous)
+  const credential = await osCredentials.read(previous.session).catch(() => null)
+  if (!credential) throw new GammaError(pending)
+  const complete = decide(previous, {
+    kind: 'revocation',
+    result: await revoke(credential),
+  })
+  if (complete.kind !== 'clear') throw new GammaError(pending)
+  // A 401 alone cannot prove revocation. Only a confirmed logout permits local cleanup.
+  await saveSelection({ kind: 'revoked', session: previous.session })
+}
+
+export async function logoutGamma(): Promise<void> {
+  await changeSelection(async (state) => {
+    const action = decide(state, { kind: 'logout', now: now() })
+    if (action.kind === 'clear') return clear(state)
+    if (action.kind !== 'revoke') throw new GammaError(pending)
+    await revokeSelected(action.pending)
+    await clear(action.pending)
+  })
+}
+
+export async function loginGamma(
+  endpoint: string,
+  publisher: string | undefined,
+  show: (line: string) => void
+): Promise<GammaSession> {
+  return changeSelection(async (state) => {
+    const action = decide(state, { kind: 'login', now: now() })
+    if (action.kind === 'blocked') throw new GammaError(action.message)
+    if (action.kind === 'revoke') await revokeSelected(action.pending)
+    if (state && state.kind !== 'selected') {
+      await osCredentials.forget(state.session).catch(() => {
+        throw new GammaError(unlock)
+      })
+    }
+    await saveSelection({ kind: 'selected' })
+    const { prepareLogin, browserLogin } = await import('./browser.js')
+    const login = await prepareLogin(endpoint, publisher)
+    await osCredentials.check(login).catch(() => {
+      throw new GammaError(unlock)
+    })
+    const { session, credential } = await browserLogin(login, show)
+    // Interrupting either write leaves queries blocked. A stored credential can still be revoked.
+    try {
+      await saveSelection({ kind: 'revoking', session })
+      await osCredentials.save(credential)
+      if (session.expires_at <= now()) throw new GammaError(signIn)
+      await saveSelection({ kind: 'active', session })
+    } catch {
+      const expired = session.expires_at <= now()
+      if (!expired && (await revoke(credential)) !== 'confirmed') throw new GammaError(pending)
+      await osCredentials.forget(session).catch(() => undefined)
+      await saveSelection({ kind: 'selected' })
+      throw new GammaError(expired ? signIn : unlock)
+    }
+    return session
+  })
+}

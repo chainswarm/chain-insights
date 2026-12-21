@@ -1,4 +1,5 @@
 import type { InvestigatorConfig } from '../config/schema.js'
+import { gammaSelected } from '../gamma/transport.js'
 import { applyMcpAuthHeaders, resolveGraphMcpEndpoint } from './client.js'
 import { sessionFetch } from './session-context.js'
 import { swapLinkShape, type SwapLinkShape } from './layer-routing.js'
@@ -339,7 +340,7 @@ export async function fetchNetworkCapabilities(
   const request = metadataNetworksUrl(endpoint)
   const headers = new Headers()
   const token = config.graphMcpAuthToken?.trim()
-  if (token) {
+  if (token && !(await gammaSelected())) {
     applyMcpAuthHeaders(headers, token)
   }
   let response: Response

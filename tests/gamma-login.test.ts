@@ -1,0 +1,218 @@
+import { createHash } from 'node:crypto'
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { expect, it } from 'vitest'
+
+import {
+  FINNEY,
+  beginLogin,
+  bindSession,
+  decideCallback,
+  gammaOrigin,
+  verifyTokens,
+} from '../src/gamma/identity.js'
+import { decide, type GammaSelection } from '../src/gamma/session.js'
+
+// Public development accounts, under the SS58 prefix used by Bittensor.
+const payer = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+const publisher = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty'
+const origin = 'https://mcp.chain-insights.ai'
+const now = 2_000_000_000
+const config = {
+  ...FINNEY,
+  version: 1,
+  issuer: 'https://example.eu.auth0.com/',
+  client_id: 'native',
+  connection: 'browser',
+  audience: origin,
+  publisher,
+  previous_publishers: [payer],
+}
+
+it('limits discovery, publisher choice and login to the configured service and one browser attempt', () => {
+  for (const endpoint of [
+    'http://mcp.chain-insights.ai/',
+    'https://mcp.chain-insights.ai.example.org/',
+    'https://mcp.chain-insights.ai:444/',
+    'https://example.org@mcp.chain-insights.ai/',
+    'http://127.0.0.1:39189/callback',
+    'https://example.org',
+  ])
+    expect(() => gammaOrigin(endpoint)).toThrow()
+  for (const change of [
+    { issuer: 'https://example.auth0.com.example.org/' },
+    { issuer: 'https://example.auth0.com/a/' },
+    { issuer: 'https://example.auth0.com@other.auth0.com/' },
+    { audience: 'https://example.org' },
+    { publisher: payer.toLowerCase() },
+    { netuid: 1 },
+    { registration: 2 },
+    { network_genesis: 'untrusted' },
+    { previous_publishers: undefined },
+    { connection: '' },
+  ])
+    expect(() => beginLogin(origin, { ...config, ...change }, undefined, now)).toThrow()
+  expect(() => beginLogin(origin, { ...config, previous_publishers: [] }, payer, now)).toThrow()
+  const login = beginLogin(origin, config, payer, now)
+  const second = beginLogin(origin, config, payer, now)
+  const url = new URL(login.authorize)
+  const params = url.searchParams
+  expect(url.origin + url.pathname).toBe(config.issuer + 'authorize')
+  expect(login.attempt).toMatch(/^[a-f0-9]{64}$/)
+  expect(Object.fromEntries(params)).toMatchObject({
+    login_hint: `gamma.${login.attempt}.${payer}`,
+    scope: 'openid gamma:query',
+    response_type: 'code',
+    prompt: 'login',
+    max_age: '0',
+    audience: origin,
+    connection: config.connection,
+    redirect_uri: 'http://127.0.0.1:39189/callback',
+    code_challenge_method: 'S256',
+    code_challenge: createHash('sha256').update(login.verifier).digest('base64url'),
+  })
+  expect(params.has('code_verifier')).toBe(false)
+  for (const key of ['state', 'nonce', 'attempt', 'verifier'] as const) {
+    expect(login[key]).not.toBe(second[key])
+  }
+
+  const callback = {
+    host: '127.0.0.1:39189',
+    address: '127.0.0.1',
+    method: 'GET',
+    target: `/callback?code=one&state=${login.state}`,
+  }
+  for (const change of [
+    { address: '127.0.0.2' },
+    { method: 'POST' },
+    { host: 'example.org' },
+    { target: '/other' },
+    { target: '/other/../' + callback.target.slice(1) },
+    { target: '/callback?code=one&state=wrong' },
+    { target: callback.target + '&code=two' },
+    { target: callback.target + '&state=wrong' },
+    { target: callback.target + '&error=denied' },
+  ])
+    expect(decideCallback(login, { ...callback, ...change }, now).kind).not.toBe('accepted')
+  expect(decideCallback(login, callback, now + 300).kind).toBe('timeout')
+  const result = decideCallback(login, callback, now)
+  expect(result).toMatchObject({ kind: 'accepted', code: 'one' })
+  expect(decideCallback(result.next, callback, now).kind).toBe('refused')
+})
+
+it('requires signed, fresh tokens for the same subject, trusted client and nonce', async () => {
+  const login = beginLogin(origin, config, undefined, now)
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const keys = { keys: [{ ...(await exportJWK(publicKey)), kid: 'one' }] }
+  const claims = { sub: 'account', iss: config.issuer, iat: now, exp: now + 900 }
+  const sign = (attributes: Record<string, unknown>) =>
+    new SignJWT({ ...claims, ...attributes })
+      .setProtectedHeader({ alg: 'RS256', kid: 'one' })
+      .sign(privateKey)
+  const access = {
+    aud: [origin, config.issuer + 'userinfo'],
+    scope: 'openid gamma:query',
+    azp: config.client_id,
+  }
+  const id = { aud: config.client_id, nonce: login.nonce, auth_time: now }
+  const tokens = {
+    token_type: 'Bearer',
+    access_token: await sign(access),
+    id_token: await sign(id),
+  }
+  const verified = await verifyTokens(login, tokens, keys, now)
+  expect(verified.expiresAt).toBe(claims.exp)
+  expect(JSON.stringify(verified)).not.toContain(tokens.access_token)
+  for (const change of [
+    { aud: 'other' },
+    { exp: now },
+    { iss: 'https://other.auth0.com/' },
+    { sub: 'different' },
+    { iat: now + 100 },
+    { scope: 'openid' },
+    { azp: 'other' },
+  ]) {
+    const access_token = await sign({ ...access, ...change })
+    await expect(verifyTokens(login, { ...tokens, access_token }, keys, now)).rejects.toThrow()
+  }
+  for (const change of [
+    { nonce: 'wrong' },
+    { aud: 'other' },
+    { sub: 'different' },
+    { auth_time: now - 900 },
+  ]) {
+    const id_token = await sign({ ...id, ...change })
+    await expect(verifyTokens(login, { ...tokens, id_token }, keys, now)).rejects.toThrow()
+  }
+  const other = await generateKeyPair('RS256')
+  const otherKeys = { keys: [{ ...(await exportJWK(other.publicKey)), kid: 'one' }] }
+  await expect(verifyTokens(login, tokens, otherKeys, now)).rejects.toThrow()
+
+  const binding = {
+    ...FINNEY,
+    attempt: login.attempt,
+    hotkey: payer,
+    publisher,
+    expires_at: now + 800,
+  }
+  expect(bindSession(login, verified, binding, now)).toEqual({ origin, ...binding })
+  for (const change of [
+    { hotkey: payer.toLowerCase() },
+    { publisher: payer },
+    { attempt: '0'.repeat(64) },
+    { expires_at: now },
+    { expires_at: now + 901 },
+    { expires_at: 'later' },
+    { netuid: 1 },
+    { registration: 2 },
+    { network_genesis: 'another' },
+  ])
+    expect(() => bindSession(login, verified, { ...binding, ...change }, now)).toThrow()
+  const request = verified.request(origin + '/gamma/session')
+  expect(request.redirect).toBe('error')
+  expect(request.headers.has('authorization')).toBe(true)
+  for (const target of [
+    'https://example.org',
+    config.issuer,
+    'http://127.0.0.1:39189/',
+    origin + '.example.org',
+  ]) {
+    expect(() => verified.request(target)).toThrow()
+  }
+})
+
+it('keeps Gamma selected on credential failures and allows only the matching active session', () => {
+  const session = {
+    ...FINNEY,
+    origin: gammaOrigin(origin),
+    attempt: 'a'.repeat(64),
+    hotkey: payer,
+    publisher,
+    expires_at: now + 60,
+  }
+  const selected: GammaSelection = { kind: 'active', session }
+  const read = { kind: 'access', now, endpoint: origin, credential: 'available' } as const
+  expect(decide(null, read).kind).toBe('unselected')
+  expect(decide(selected, read).kind).toBe('active')
+  expect(decide(selected, { kind: 'login', now }).kind).toBe('blocked')
+  expect(decide(selected, { kind: 'login', now: now + 60 }).kind).toBe('begin')
+  for (const change of [
+    { endpoint: 'https://other.example.com' },
+    { now: now + 60 },
+    { credential: 'missing' },
+    { credential: 'unavailable' },
+  ] as const)
+    expect(decide(selected, { ...read, ...change }).kind).toBe('blocked')
+  for (const kind of ['rejected', 'revoking', 'selected'] as const) {
+    expect(decide({ kind, session }, read).kind).toBe('blocked')
+  }
+  const logout = decide(selected, { kind: 'logout', now })
+  expect(decide({ kind: 'rejected', session }, { kind: 'logout', now }).kind).toBe('revoke')
+  expect(decide({ kind: 'revoked', session }, { kind: 'logout', now }).kind).toBe('clear')
+  expect(decide({ kind: 'rejected', session }, { kind: 'login', now }).kind).toBe('revoke')
+  if (logout.kind !== 'revoke') throw new Error('The active session must be revoked first.')
+  expect(decide(logout.pending, read).kind).toBe('blocked')
+  expect(decide(logout.pending, { kind: 'login', now }).kind).toBe('blocked')
+  expect(decide(logout.pending, { kind: 'revocation', result: 'offline' }).kind).toBe('blocked')
+  expect(decide(logout.pending, { kind: 'logout', now }).kind).toBe('revoke')
+  expect(decide(logout.pending, { kind: 'revocation', result: 'confirmed' }).kind).toBe('clear')
+})

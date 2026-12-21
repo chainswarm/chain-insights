@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
+import { requireOrdinaryWallet, selectGammaRetry, withGraphOperation } from './gamma/transport.js'
 import { CIA_WORKFLOWS, formatCiaWorkflows } from './investigation/workflows.js'
 import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
 
@@ -1229,6 +1230,49 @@ program
 registerSubscriptionCommands(program, createCliCommand)
 registerFreeKeyCommands(program, createCliCommand)
 
+program
+  .addCommand(
+    createCliCommand('login')
+      .description('Sign in with the paying Bittensor hotkey in your browser')
+      .requiredOption('--gamma', 'Select prepaid Gamma credit for graph queries')
+      .option('--publisher <address>', 'Use credit at a specific current or previous publisher')
+      .action(async (options: { publisher?: string }) => {
+        const { loadConfig } = await import('./config/index.js')
+        const { loginGamma } = await import('./gamma/session.js')
+        const config = await loadConfig()
+        await loginGamma(config.graphMcpEndpoint, options.publisher, line => {
+          process.stderr.write(line + '\n')
+        })
+        console.log('Signed in. Run cia gamma balance to check your account or cia logout to sign out.')
+      })
+  )
+  .addCommand(
+    createCliCommand('logout')
+      .description('Revoke the Gamma session on this device and return to your configured payments')
+      .action(async () => {
+        const { logoutGamma } = await import('./gamma/session.js')
+        await logoutGamma()
+        console.log('Signed out of Gamma. Your configured payment method applies to new queries.')
+      })
+  )
+
+program.addCommand(
+  createCliCommand('gamma')
+    .description('Check prepaid graph query credit')
+    .addCommand(
+      createCliCommand('balance')
+        .description('Show your unspent Gamma deposit and Chain Insights query credit')
+        .option('--json', 'Print verified amounts and account details as JSON')
+        .action(async (options: { json?: boolean }) => {
+          const { loadConfig } = await import('./config/index.js')
+          const { gammaBalance, formatBalance } = await import('./gamma/balance.js')
+          const config = await loadConfig()
+          const report = await gammaBalance(config.graphMcpEndpoint)
+          console.log(options.json ? JSON.stringify(report, null, 2) : formatBalance(report))
+        })
+    )
+)
+
 const mcpCommand = program
   .command('mcp')
   .description('Low-level access to the Chain Insights MCP endpoint')
@@ -1327,10 +1371,12 @@ mcpCommand.addCommand(
   createCliCommand('call')
     .description('Call a low-level MCP tool directly (advanced)')
     .option('--json', 'Print machine-readable JSON output')
+    .option('--gamma-request-id <uuid>', 'Reuse the original Gamma UUID v4 for an identical graph_query or graph_query_batch')
     .argument('<tool>', 'Tool name to call')
     .argument('[args...]', 'Key=value arguments (e.g. address=0x1234... network=robinhood)')
-    .action(async (tool: string, rawArgs: string[], opts: { json?: boolean }) => {
+    .action(async (tool: string, rawArgs: string[], opts: { json?: boolean; gammaRequestId?: string }) => {
       try {
+        if (opts.gammaRequestId !== undefined) selectGammaRetry(tool, opts.gammaRequestId)
         const { parseMcpCallArgs } = await import('./mcp/call-args.js')
         const { assertPublicMcpToolName, validatePublicMcpToolArguments } =
           await import('./mcp/tool-visibility.js')
@@ -1339,6 +1385,7 @@ mcpCommand.addCommand(
         validatePublicMcpToolArguments(tool, args)
 
         if (tool === 'account_wallet_balance') {
+          await requireOrdinaryWallet()
           const { getWalletBalanceText } = await import('./wallet/tools.js')
           console.log(await getWalletBalanceText())
           return
@@ -1605,6 +1652,7 @@ mcpCommand.addCommand(
               )
               let wallet: string | null = null
               if (subscriptionStatusNeedsWallet(remote)) {
+                await requireOrdinaryWallet()
                 const { getWalletAccount } = await import('./wallet/tools.js')
                 wallet = (await getWalletAccount()).address
               }
@@ -1662,7 +1710,7 @@ mcpCommand.addCommand(
 // parseAsync (not parse) so a rejected async action surfaces as a clean
 // one-line error and a non-zero exit, instead of an unhandled-rejection stack
 // trace. Commands with their own try/catch still exit(1) before this fires.
-const command = installOnly ? runInstaller(...installerFlags) : program.parseAsync(process.argv)
+const command = installOnly ? runInstaller(...installerFlags) : withGraphOperation(() => program.parseAsync(process.argv))
 command.catch((err) => {
   console.error((err as Error).message)
   process.exit(1)
