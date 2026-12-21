@@ -176,7 +176,9 @@ describe('shipped Chain Insights skills contract', () => {
     for (const command of [
       'cia wallet create',
       'cia wallet restore',
-      '24-word recovery phrase',
+      'two private keys unencrypted',
+      'cia wallet backup',
+      'Enter keeps the current wallet',
       'cia wallet topup --asset tao',
       'cia credits status',
       'cia gamma balance',

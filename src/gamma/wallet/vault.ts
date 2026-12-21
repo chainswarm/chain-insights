@@ -5,6 +5,7 @@ import { PAIRSSR25519 } from '@polkadot/keyring/testing'
 import { cryptoWaitReady, decodeAddress, sr25519Verify } from '@polkadot/util-crypto'
 import { z } from 'zod'
 import { isSs58Key } from '../../mcp/network-address.js'
+import { isPrivateKeyPublic } from '../../wallet/known-keys.js'
 import { FINNEY, GammaError } from '../identity.js'
 
 const encryptedKey = z.strictObject({
@@ -36,6 +37,73 @@ export type Signer = Pick<KeyringPair, 'address' | 'publicKey' | 'addressRaw' | 
 
 function keyring() {
   return new Keyring({ type: 'sr25519', ss58Format: 42 })
+}
+
+// The wallet passed to the payment code contains public addresses only. The
+// underlying key must never be serialized into an order or diagnostic event.
+type LocalWallet = Readonly<{
+  version: 2
+  owner: Readonly<{ address: string }>
+  payer: Readonly<{ address: string }>
+}>
+export type NativeWallet = WalletEnvelope | LocalWallet
+const localKeys = new WeakMap<LocalWallet, string>()
+
+function nativePair(seed: string, role: Role) {
+  return keyring().addFromUri(seed + (role === 'payer' ? '//cia//gamma//0' : ''))
+}
+
+export async function nativeWallet(seed: string): Promise<LocalWallet> {
+  if (!/^0x[0-9a-f]{64}$/i.test(seed) || isPrivateKeyPublic(seed))
+    throw new GammaError('Check the Gamma private key.')
+  await cryptoWaitReady()
+  const address = (role: Role) => {
+    const pair = nativePair(seed, role)
+    try {
+      const pub = '0x' + Buffer.from(pair.publicKey).toString('hex')
+      if (PAIRSSR25519.some((v) => v.p === pub)) throw new Error()
+      return Object.freeze({ address: pair.address })
+    } finally {
+      pair.lock()
+    }
+  }
+  try {
+    const wallet = Object.freeze({
+      version: 2 as const,
+      owner: address('owner'),
+      payer: address('payer'),
+    })
+    if (wallet.owner.address === wallet.payer.address) throw new Error()
+    localKeys.set(wallet, seed)
+    return wallet
+  } catch {
+    throw new GammaError('Check the Gamma private key.')
+  }
+}
+
+function openLocal(wallet: LocalWallet, role: Role) {
+  const key = localKeys.get(wallet)
+  if (!key) throw new GammaError('Open your local wallet again.')
+  const pair = nativePair(key, role)
+  if (pair.address !== wallet[role].address) {
+    pair.lock()
+    throw new GammaError('Check your wallet address.')
+  }
+  return pair
+}
+
+/** Only an explicit portable backup request uses the old password-protected format. */
+export function exportNative(wallet: LocalWallet, password: string) {
+  requirePassphrase(password)
+  const owner = openLocal(wallet, 'owner')
+  let payer: KeyringPair | undefined
+  try {
+    payer = openLocal(wallet, 'payer')
+    return protect(owner, payer, password)
+  } finally {
+    owner.lock()
+    payer?.lock()
+  }
 }
 
 export function requirePassphrase(passphrase: string) {
@@ -148,25 +216,30 @@ export async function inspectWallet(data: unknown): Promise<WalletEnvelope> {
 }
 
 export async function withSigner<T>(
-  data: unknown,
-  passphrase: string,
+  data: NativeWallet,
+  passphrase: string | null,
   role: Role,
   use: (signer: Signer) => Promise<T>
 ): Promise<T> {
-  requirePassphrase(passphrase)
-  const wallet = await inspectWallet(data)
   let pair: KeyringPair | undefined
   try {
-    try {
-      pair = keyring().addFromJson(wallet[role])
-      pair.unlock(passphrase)
-      const bytes = manifest(wallet)
-      const key = decodeAddress(wallet[role].address, false, 42)
-      if (pair.address !== wallet[role].address || !sr25519Verify(bytes, pair.sign(bytes), key)) {
-        throw new GammaError('Unexpected key.')
+    if (data.version === 2) {
+      pair = openLocal(data, role)
+    } else {
+      if (passphrase === null) throw new GammaError('Unlock the older wallet first.')
+      requirePassphrase(passphrase)
+      const wallet = await inspectWallet(data)
+      try {
+        pair = keyring().addFromJson(wallet[role])
+        pair.unlock(passphrase)
+        const bytes = manifest(wallet)
+        const key = decodeAddress(wallet[role].address, false, 42)
+        if (pair.address !== wallet[role].address || !sr25519Verify(bytes, pair.sign(bytes), key)) {
+          throw new GammaError('Unexpected key.')
+        }
+      } catch {
+        throw new GammaError('Could not unlock the wallet. Check the passphrase and backup.')
       }
-    } catch {
-      throw new GammaError('Could not unlock the wallet. Check the passphrase and backup.')
     }
     const { address, publicKey, addressRaw, type } = pair
     return await use({ address, publicKey, addressRaw, type, sign: pair.sign.bind(pair) })
@@ -175,8 +248,14 @@ export async function withSigner<T>(
   }
 }
 
-export async function verifyRecovery(data: unknown, passphrase: string): Promise<WalletAddresses> {
-  const wallet = await inspectWallet(data)
+export async function verifyRecovery(
+  data: unknown,
+  passphrase: string | null
+): Promise<WalletAddresses> {
+  const wallet: NativeWallet =
+    typeof data === 'object' && data !== null && localKeys.has(data as LocalWallet)
+      ? (data as LocalWallet)
+      : await inspectWallet(data)
   const owner = await withSigner(wallet, passphrase, 'owner', async (pair) => pair.address)
   const payer = await withSigner(wallet, passphrase, 'payer', async (pair) => pair.address)
   return { owner, payer }

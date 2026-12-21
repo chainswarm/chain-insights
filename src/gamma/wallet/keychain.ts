@@ -1,6 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { GammaError } from '../identity.js'
-import { rewrapWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
+import {
+  exportNative,
+  rewrapWallet,
+  verifyRecovery,
+  type NativeWallet,
+  type WalletEnvelope,
+} from './vault.js'
 
 const unavailable =
   'Unlock your system password manager and try again. Keep your recovery information.'
@@ -48,7 +54,20 @@ export async function deviceSecret(id: string) {
   }
 }
 
-export async function unlockLocal(wallet: WalletEnvelope) {
+export async function backupMaterial(wallet: NativeWallet) {
+  if (wallet.version === 1) {
+    const code = await unlockLocal(wallet)
+    if (!code) throw new GammaError(missing)
+    return { wallet, code }
+  }
+  const code = randomBytes(32).toString('base64url')
+  const backup = exportNative(wallet, code)
+  await store(backup, code)
+  return { wallet: backup, code }
+}
+
+export async function unlockLocal(wallet: NativeWallet) {
+  if (wallet.version === 2) return null
   const code = await savedCode(wallet)
   if (code === null) throw new GammaError(missing)
   await verifyRecovery(wallet, code)

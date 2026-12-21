@@ -338,9 +338,9 @@ Gamma buys prepaid query credit in a restricted pilot on Bittensor subnet 134.
 **Wait for CIA to show a funding amount and QR code.** If the service is
 unavailable, keep your TAO in your current wallet.
 
-1. Run `cia wallet create` once. Write down the 24 recovery words in order
-   and type `BACKED UP`. With a new wallet, the same words recover your
-   EVM and Bittensor accounts. No backup file is required.
+1. Run `cia wallet create` in a private terminal. Copy both private keys
+   together and type `BACKED UP`. One command prepares your spending wallet.
+   **Local keys are unencrypted. Only hold what you are willing to spend.**
 2. Run `cia wallet topup --asset tao`. When funding opens for your wallet,
    check the address and fee limit.
    Scan the QR code in your phone wallet. It contains only the address.
@@ -378,20 +378,28 @@ finalized and the service payment as **Not requested**, you can review
 
 Replace `FILE` with the encrypted backup path and `AMOUNT` with the
 TAO amount to convert before fees. Only you can approve a purchase.
-An agent can use existing credit. Never give an agent your recovery words.
+An agent can use existing credit. Never give an agent your private keys.
 
-### Restore a wallet
+### Back up or replace a wallet
 
-Run `cia wallet restore` in your own terminal. Enter the 24 words at the
-hidden prompt. Check the EVM and Bittensor addresses before funding. Keep
-the words private. Never pass them as a command argument or send them in chat.
+CIA stores the private keys in `~/.chain-insights/wallet.json` without
+encryption. The file is readable only by your user account. Anyone who can
+read it can spend the balance. Use this wallet for top-ups and query payments.
+Keep larger balances elsewhere.
 
-If you already had an EVM wallet, CIA keeps it when adding Bittensor. A new
-phrase cannot recover an older account. Keep its original backup. For an
-earlier Bittensor file, use `cia wallet restore --asset tao --from FILE`.
+- To copy the keys again, run `cia wallet backup` in private. Type `SHOW`.
+  Save the keys together. Never paste them in chat or into a shell command.
+- If a wallet exists, `cia wallet create` asks before generating new keys.
+  **Press Enter to keep the current wallet.** Type `REPLACE` only when you
+  have saved the old keys and want to overwrite it. Funds stay at the old
+  addresses. CIA saves the previous file beside the new one.
+- To restore, run `cia wallet restore`. Enter the payment key and Gamma key
+  at the hidden prompts. Check both addresses before typing `RESTORE`.
 
-CIA protects local keys with your system password manager. On Linux this
-requires an unlocked Secret Service collection.
+Keep the original backup for older wallets. For an older word backup use
+`cia wallet restore --legacy-phrase`. For an earlier Bittensor file use
+`cia wallet restore --asset tao --from FILE`. Never reuse exposed keys.
+Signed-in Gamma sessions still use the system password manager.
 
 `cia wallet topup` still opens your usual top-up page. `cia subscription topup`
 still shows your Robinhood Chain wallet for $CIA.
@@ -477,10 +485,10 @@ Create a local payment wallet when paid access is needed:
 cia wallet create
 ```
 
-Write down the 24 recovery words in order. Type `BACKED UP` to finish.
-For a new wallet, this one phrase restores both EVM and Bittensor with
-`cia wallet restore`. CIA saves encrypted keys locally. Continue with
-`cia wallet ready` to prepare Base payments.
+Copy the two private keys in a private terminal and type `BACKED UP`.
+The local wallet file is unencrypted. Keep only what you are willing to
+spend. Run `cia wallet ready` to prepare Base payments. See
+[Back up or replace a wallet](#back-up-or-replace-a-wallet) for recovery.
 
 Example queries. Direct topology:
 

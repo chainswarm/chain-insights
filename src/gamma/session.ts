@@ -220,7 +220,7 @@ export async function loginGamma(
   endpoint: string,
   publisher: string | undefined,
   show: (line: string) => void,
-  wallet?: { data: import('./wallet/vault.js').WalletEnvelope; passphrase: string }
+  wallet?: { data: import('./wallet/vault.js').NativeWallet; passphrase: string | null }
 ): Promise<GammaSession> {
   return changeSelection(async (state) => {
     const action = decide(state, { kind: 'login', now: now() })

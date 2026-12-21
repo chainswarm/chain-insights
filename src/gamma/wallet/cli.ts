@@ -5,13 +5,13 @@ import { addresses, checkEndpoint, closed, readAccount } from './account.js'
 import {
   activate,
   openBackup,
-  preparePrivateSettings,
+  withWalletChange,
   requireWallet,
   saveBackup,
   withOrderLock,
 } from './files.js'
 import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
-import { protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
+import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
 import { decimal, parseOrder, PILOT_CAP, TRIAL_PAYMENT, type Evidence } from './purchase.js'
 import type { WalletAddresses, WalletEnvelope } from './vault.js'
 
@@ -58,29 +58,32 @@ function recoveryInstructions(wallet: WalletEnvelope, file: string) {
 
 export async function backup(out: string) {
   requireTerminal()
-  const wallet = await requireWallet()
-  await saveBackup(wallet, out, await unlockLocal(wallet))
+  const { wallet, code } = await backupMaterial(await requireWallet())
+  await saveBackup(wallet, out, code)
   console.log('Encrypted backup verified.')
   recoveryInstructions(wallet, out)
 }
 
 export async function restore(from: string) {
   requireTerminal()
-  await preparePrivateSettings()
-  const original = await openBackup(from)
-  const known = await savedCode(original)
-  let local
-  if (known === null) {
-    local = await protectDevice({ wallet: original, password: await askRecovery() })
-  } else {
-    // A previous setup may have stopped before backup confirmation.
-    recoveryInstructions(original, from)
-    await confirmBackup()
-    local = { wallet: original, code: known }
-  }
-  await activate(local.wallet, local.code)
-  console.log('Wallet restored. Check your public address.\n\n' + identity(addresses(local.wallet)))
-  console.log('\nKeep the original backup. Run cia login --gamma to sign in on this device.')
+  return withWalletChange(async () => {
+    const original = await openBackup(from)
+    const known = await savedCode(original)
+    let local
+    if (known === null) {
+      local = await protectDevice({ wallet: original, password: await askRecovery() })
+    } else {
+      // A previous setup may have stopped before backup confirmation.
+      recoveryInstructions(original, from)
+      await confirmBackup()
+      local = { wallet: original, code: known }
+    }
+    await activate(local.wallet, local.code)
+    console.log(
+      'Wallet restored. Check your public address.\n\n' + identity(addresses(local.wallet))
+    )
+    console.log('\nKeep the original backup. Run cia login --gamma to sign in on this device.')
+  })
 }
 
 export async function topup(json = false) {

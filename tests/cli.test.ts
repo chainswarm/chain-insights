@@ -80,7 +80,7 @@ const incompleteCommandCases: Array<{ args: string[]; usage: string }> = [
     args: ['config', 'set', 'graphMcpEndpoint'],
     usage: 'Usage: cia config set [options] <key> <value>',
   },
-  { args: ['wallet', 'backup'], usage: 'Usage: cia wallet backup [options]' },
+  { args: ['wallet', 'backup', '--out'], usage: 'Usage: cia wallet backup [options]' },
   { args: ['wallet', 'restore', '--from'], usage: 'Usage: cia wallet restore [options]' },
   { args: ['gamma', 'buy'], usage: 'Usage: cia gamma buy [options]' },
   { args: ['wallet', 'import'], usage: 'Usage: cia wallet import [options] <private-key>' },
@@ -418,19 +418,19 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(out).toContain('topup')
   })
 
-  it('refuses piped backup confirmations before showing a recovery phrase or activating an account', () => {
+  it('refuses piped backup confirmations before showing private keys or activating an account', () => {
     const home = mkdtempSync(join(tmpdir(), 'chain-insights-wallet-create-'))
     try {
-      for (const action of ['create', 'restore']) {
+      for (const action of ['create', 'restore', 'backup']) {
         const result = spawnSync(process.execPath, ['--import', tsxLoader, srcCli, 'wallet', action], {
           encoding: 'utf8',
-          input: 'BACKED UP\n',
+          input: 'REPLACE\nBACKED UP\n',
           env: { ...process.env, HOME: home, NO_COLOR: '1' },
         })
         expect(result.status).toBe(1)
         expect(result.stderr).toContain('interactive terminal')
         expect(result.stdout).toBe('')
-        expect(result.stderr).not.toContain('Private key:')
+        expect(result.stderr).not.toMatch(/0x[0-9a-f]{64}|Payment key|Gamma key/i)
         expect(result.stderr).not.toContain('Type BACKED UP')
         expect(existsSync(join(home, '.chain-insights', 'wallet.json'))).toBe(false)
         expect(existsSync(join(home, '.chain-insights', 'bittensor', 'wallet.json'))).toBe(false)
@@ -440,15 +440,15 @@ describe('CLI scaffold (FOUND-02)', () => {
     }
   })
 
-  it('keeps an existing account and refuses mismatched restores, even if the other account is missing', async () => {
+  it('requires explicit backup and replacement consent whenever a wallet exists', async () => {
     const { decideSetup } = await import('../src/wallet/setup.js')
-    expect(decideSetup('create', 'missing', 'missing')).toEqual({ kind: 'activate', keep: 'none' })
-    expect(decideSetup('create', 'different', 'missing')).toEqual({ kind: 'activate', keep: 'evm' })
-    expect(decideSetup('create', 'missing', 'different')).toEqual({ kind: 'activate', keep: 'bittensor' })
-    expect(decideSetup('restore', 'same', 'missing')).toEqual({ kind: 'activate', keep: 'evm' })
-    expect(decideSetup('restore', 'different', 'missing').kind).toBe('blocked')
-    expect(decideSetup('restore', 'missing', 'different').kind).toBe('blocked')
-    expect(decideSetup('create', 'different', 'different').kind).toBe('blocked')
+    expect(decideSetup(false, false)).toBe('create')
+    for (const [payment, native] of [[true, false], [false, true], [true, true]] as const) {
+      expect(decideSetup(payment, native)).toBe('ask')
+      for (const input of ['', 'yes', 'BACKED UP', 'replace', ' REPLACE '])
+        expect(decideSetup(payment, native, input)).toBe('keep')
+      expect(decideSetup(payment, native, 'REPLACE')).toBe('replace')
+    }
   })
 
   it('wallet --help exposes a user-facing wallet import command', () => {

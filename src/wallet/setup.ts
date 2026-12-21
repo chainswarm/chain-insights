@@ -1,136 +1,94 @@
-import { lstat } from 'node:fs/promises'
 import { GammaError } from '../gamma/identity.js'
 import {
-  activate,
+  paymentFile,
   preparePrivateSettings,
+  publishWallet,
   readWallet,
   withOrderLock,
+  withWalletChange,
 } from '../gamma/wallet/files.js'
-import { deviceId, deviceSecret, store, unlockLocal } from '../gamma/wallet/keychain.js'
-import { askPhrase, confirmPhrase, requireTerminal } from '../gamma/wallet/prompt.js'
-import { linkAfterWalletSaved } from './free-key-link.js'
 import {
-  assertStoredWalletReplaceable,
-  decryptKey,
-  isWalletConfigured,
-  setWalletPrivateKey,
-  storedWalletKeyIsPublic,
-  walletAddressFromPrivateKey,
-  walletPath,
-} from './index.js'
-import { createPhrase, recoverFromPhrase } from './recovery.js'
+  askKeys,
+  askPhrase,
+  askReplacement,
+  confirmRestore,
+  requireTerminal,
+  showPrivateKeys,
+} from '../gamma/wallet/prompt.js'
+import { linkAfterWalletSaved } from './free-key-link.js'
+import { assertStoredWalletReplaceable, decryptKey, storedWalletKeyIsPublic } from './index.js'
+import { newSpendingWallet, recoverFromPhrase, spendingWallet } from './recovery.js'
 
-type Intent = 'create' | 'replace' | 'restore'
-type Account = 'missing' | 'same' | 'different'
-type Setup =
-  { kind: 'blocked'; message: string } | { kind: 'activate'; keep: 'evm' | 'bittensor' | 'none' }
+type Intent = 'create' | 'replace' | 'restore' | 'legacy'
 
-export function decideSetup(intent: Intent, evm: Account, native: Account): Setup {
-  if (intent === 'restore' && (evm === 'different' || native === 'different'))
-    return { kind: 'blocked', message: 'A different wallet is present. No account was replaced.' }
-  if (intent !== 'replace' && evm !== 'missing' && native !== 'missing')
-    return {
-      kind: 'blocked',
-      message:
-        'Your CIA wallet is already set up. Run cia wallet address or cia wallet address --asset tao.',
-    }
-  return {
-    kind: 'activate',
-    keep:
-      evm !== 'missing' && intent !== 'replace'
-        ? 'evm'
-        : native !== 'missing'
-          ? 'bittensor'
-          : 'none',
-  }
+export function decideSetup(payment: boolean, native: boolean, answer?: string) {
+  if (!payment && !native) return 'create'
+  if (answer === undefined) return 'ask'
+  return answer === 'REPLACE' ? 'replace' : 'keep'
 }
 
-async function currentEvm() {
-  if (!(await isWalletConfigured())) return null
-  const file = await lstat(walletPath())
-  if (
-    !file.isFile() ||
-    file.nlink !== 1 ||
-    file.size > 16384 ||
-    (typeof process.getuid === 'function' && file.uid !== process.getuid())
-  )
-    throw new GammaError('Check your wallet file. No account was changed.')
-  return walletAddressFromPrivateKey(await decryptKey())
+export async function showBackup() {
+  requireTerminal()
+  await preparePrivateSettings()
+  return withOrderLock(async () => {
+    const file = await paymentFile()
+    const legacy =
+      'For an earlier Gamma wallet, keep its original backup or use cia wallet backup --asset tao --out <file>.'
+    if (!file) {
+      if (await readWallet()) throw new GammaError(legacy)
+      throw new GammaError('No wallet found. Run cia wallet create.')
+    }
+    const gamma = file.kind === 'local' && 'gamma' in file.data ? file.data.gamma.key : undefined
+    const payment = file.kind === 'local' ? file.data.paymentKey : await decryptKey()
+    await showPrivateKeys(payment, gamma, true, file.kind === 'legacy')
+    if (!gamma && (await readWallet())) console.log(legacy)
+  })
+}
+
+async function restore(legacy: boolean) {
+  if (legacy) return recoverFromPhrase(await askPhrase())
+  const { payment, gamma } = await askKeys()
+  return spendingWallet(payment, gamma)
 }
 
 export async function setupWallet(intent: Intent) {
-  if (intent === 'replace') await assertStoredWalletReplaceable()
-  else if (await storedWalletKeyIsPublic())
-    throw new GammaError('This wallet key is public. Run cia wallet create --replace.')
+  if (intent === 'create' && !process.stdin.isTTY && (await storedWalletKeyIsPublic()))
+    throw new GammaError(
+      'This wallet key is public. Run cia wallet create --replace in an interactive terminal.'
+    )
   requireTerminal()
-  await preparePrivateSettings()
-  const result = await withOrderLock(async (pending) => {
-    if (pending) throw new GammaError('Check cia credits status before changing a wallet.')
-    const evm = await currentEvm()
-    const native = await readWallet()
-    if (evm && native && intent !== 'replace')
-      throw new GammaError(
-        'Your CIA wallet is already set up. Run cia wallet address or cia wallet address --asset tao.'
+  const restoring = intent === 'restore' || intent === 'legacy'
+  const replaced = await withWalletChange(async (state) => {
+    if (intent === 'replace') {
+      try {
+        await assertStoredWalletReplaceable()
+      } catch {
+        throw new GammaError(
+          'Use cia wallet create. The --replace option only replaces a publicly known key.'
+        )
+      }
+    }
+    const plan = decideSetup(state.payment, state.native)
+    if (plan === 'ask') {
+      if (decideSetup(state.payment, state.native, await askReplacement()) !== 'replace')
+        throw new GammaError('Cancelled. Your current wallet is unchanged.')
+    }
+    const next = restoring ? await restore(intent === 'legacy') : await newSpendingWallet()
+    if (restoring) {
+      process.stderr.write(
+        'Keys are stored unencrypted in ~/.chain-insights/wallet.json.\nKeep only what you are willing to spend.\n'
       )
-    if (native) await unlockLocal(native)
-    const phrase = intent === 'restore' ? await askPhrase() : createPhrase()
-    const next = await recoverFromPhrase(phrase)
-    const address = walletAddressFromPrivateKey(next.evm)
-    const plan = decideSetup(
-      intent,
-      !evm ? 'missing' : evm === address ? 'same' : 'different',
-      !native
-        ? 'missing'
-        : native.owner.address === next.wallet.owner.address &&
-            native.payer.address === next.wallet.payer.address
-          ? 'same'
-          : 'different'
-    )
-    if (plan.kind === 'blocked') throw new GammaError(plan.message)
-    const id = deviceId(next.wallet)
-    if ((await deviceSecret(id)) !== null)
-      throw new GammaError('Cannot reserve a new wallet. Try again.')
-    if (intent !== 'restore') await confirmPhrase(phrase, plan.keep)
-    if (
-      (await currentEvm()) !== evm ||
-      (await readWallet())?.owner.address !== native?.owner.address
-    )
-      throw new GammaError('Wallet changed during setup. No account was replaced.')
-    await store(next.wallet, next.code)
-    // An interrupted install can be finished by restoring the same phrase.
-    if (plan.keep !== 'evm') {
-      if (intent === 'replace') await assertStoredWalletReplaceable()
-      await setWalletPrivateKey(next.evm, {
-        force: intent === 'replace',
-        device: { id, secret: next.code },
-      })
-      if ((await currentEvm()) !== address)
-        throw new GammaError('Check the EVM address. Keep the recovery phrase.')
+      if (!(await confirmRestore(next.address, next.gamma.owner)))
+        throw new GammaError('Cancelled. No wallet was restored.')
+    } else {
+      await showPrivateKeys(next.paymentKey, next.gamma.key)
     }
-    if (!native) await activate(next.wallet, next.code)
-    return {
-      evm: plan.keep === 'evm' ? evm : address,
-      tao: (native ?? next.wallet).owner.address,
-      link: plan.keep !== 'evm',
-      kept: plan.keep,
-    }
+    await publishWallet(next, state)
+    return state.payment
   })
-  console.log(
-    [
-      intent === 'restore' ? 'Wallet restored.' : 'Wallet created.',
-      '',
-      'EVM          ' + result.evm,
-      'Bittensor    ' + result.tao,
-      '',
-    ].join('\n')
-  )
-  if (intent !== 'restore' && result.kept !== 'none')
-    console.log(
-      'Your existing ' +
-        (result.kept === 'evm' ? 'EVM' : 'Bittensor') +
-        ' account still uses its original backup.'
-    )
-  if (result.link) await linkAfterWalletSaved()
-  console.log('Base USDC    cia wallet topup')
-  console.log('TAO          cia wallet topup --asset tao')
+  console.log(restoring ? 'Spending wallet restored.' : 'Spending wallet created.')
+  if (replaced) console.log('Previous wallet saved next to ~/.chain-insights/wallet.json.')
+  console.log('Keep only what you are willing to spend. Local keys are unencrypted.')
+  await linkAfterWalletSaved()
+  console.log('Next: cia wallet topup --help')
 }

@@ -44,43 +44,92 @@ export function askPhrase() {
   return ask('Recovery phrase (hidden): ', 'private')
 }
 
-export async function confirmPhrase(phrase: string, kept: 'evm' | 'bittensor' | 'none') {
+export function askReplacement() {
   requireTerminal()
-  const { isWalletBackupConfirmed } = await import('../../wallet/create.js')
-  const words = phrase.split(' ')
-  const columns = (process.stderr.columns || 80) >= 60 ? 4 : 2
-  const lines = []
-  for (let offset = 0; offset < words.length; offset += columns) {
-    lines.push(
-      words
-        .slice(offset, offset + columns)
-        .map((word, i) => (offset + i + 1).toString().padStart(2) + '. ' + word.padEnd(10))
-        .join('  ')
-        .trimEnd()
-    )
-  }
-  // Alternate screen only, while a human is present. Never print recovery words to stdout.
+  process.stderr.write(
+    [
+      '',
+      'A spending wallet already exists.',
+      'Replacing it overwrites this wallet. Funds stay at the old addresses.',
+      'Save your current private keys or original recovery information first.',
+      'You need them to restore the old wallet. Run cia wallet backup to check.',
+      '',
+    ].join('\n')
+  )
+  return ask(
+    'Type REPLACE to confirm you have a backup and want to overwrite. Enter keeps it: ',
+    'visible'
+  )
+}
+
+export async function confirmImportReplacement() {
+  if ((await askReplacement()) !== 'REPLACE')
+    throw new GammaError('Cancelled. Your current wallet is unchanged.')
+}
+
+export async function askKeys() {
+  requireTerminal()
+  process.stderr.write('Restore your spending wallet. Both entries are hidden.\n')
+  const payment = await ask('Payment key: ', 'private')
+  const gamma = await ask('Gamma key: ', 'private')
+  return { payment: payment.trim(), gamma: gamma.trim() }
+}
+
+export async function confirmRestore(address: string, owner: string) {
+  requireTerminal()
+  process.stderr.write(
+    'Check these addresses against your backup.\nPayment    ' +
+      address +
+      '\nGamma      ' +
+      owner +
+      '\n'
+  )
+  return (await ask('Type RESTORE to use these addresses: ', 'visible')) === 'RESTORE'
+}
+
+export async function showPrivateKeys(
+  payment: string,
+  gamma?: string,
+  existing = false,
+  legacy = false
+) {
+  requireTerminal()
+  if (
+    existing &&
+    (await ask('Only in a private terminal. Type SHOW to reveal the private keys: ', 'visible')) !==
+      'SHOW'
+  )
+    throw new GammaError('Cancelled. No keys shown.')
   process.stderr.write('\x1b[?1049h\x1b[2J\x1b[H')
   try {
     process.stderr.write(
       [
-        'Chain Insights  ·  Back up your wallet',
+        'Chain Insights  ·  Spending wallet',
         '',
-        kept === 'none'
-          ? 'These 24 words recover your EVM and Bittensor accounts.'
-          : kept === 'evm'
-            ? 'These words cover only the new Bittensor account. Keep your original EVM backup.'
-            : 'These words cover only the new EVM account. Keep your original Bittensor backup.',
-        'Write them down in order. Never share them or paste them into chat.',
+        'Use this wallet for top-ups and x402 payments.',
+        'Keep only what you are willing to spend.',
+        legacy
+          ? 'This is an earlier wallet. Keep its original backup.'
+          : 'Keys are stored unencrypted in ~/.chain-insights/wallet.json.',
+        'Anyone who can read the file can spend your balance.',
         '',
-        ...lines,
+        gamma ? 'Save both private keys together.' : 'Save your payment private key.',
+        'Never share them or paste them into chat.',
         '',
-        'You will see these words only once.',
+        'Payment key',
+        payment,
+        ...(gamma ? ['', 'Gamma key', gamma] : []),
+        '',
         '',
       ].join('\n')
     )
-    if (!isWalletBackupConfirmed(await ask('Type BACKED UP to continue: ', 'visible')))
-      throw new GammaError('Wallet creation cancelled. No wallet was saved.')
+    if (existing) {
+      await ask('Press Enter to hide the keys: ', 'visible')
+      return
+    }
+    const { isWalletBackupConfirmed } = await import('../../wallet/create.js')
+    if (!isWalletBackupConfirmed(await ask('Type BACKED UP to save. Enter cancels: ', 'visible')))
+      throw new GammaError('Cancelled. No wallet was saved.')
   } finally {
     process.stderr.write('\x1b[2J\x1b[H\x1b[?1049l')
   }

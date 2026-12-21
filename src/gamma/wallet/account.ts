@@ -8,13 +8,13 @@ import { checkDeviceService } from './device.js'
 import type { OrderRecord } from './files.js'
 import type { State } from './finney.js'
 import { parsePolicy, type Policy } from './purchase.js'
-import type { WalletAddresses, WalletEnvelope } from './vault.js'
+import type { WalletAddresses, NativeWallet } from './vault.js'
 
 export const closed = 'Gamma purchases are unavailable. Do not send funds.'
 export const uncertain =
   'Payment not confirmed. Run cia credits status. Do not send another payment.'
 
-export function addresses(data: WalletEnvelope): WalletAddresses {
+export function addresses(data: NativeWallet): WalletAddresses {
   return { owner: data.owner.address, payer: data.payer.address }
 }
 
@@ -41,7 +41,7 @@ async function current(endpoint: string, wallet: WalletAddresses) {
 }
 
 /** Device access alone can read order history. It cannot reserve an order. */
-export async function connect(endpoint: string, data: WalletEnvelope, passphrase: string) {
+export async function connect(endpoint: string, data: NativeWallet, passphrase: string | null) {
   const origin = checkEndpoint(endpoint)
   const wallet = addresses(data)
   const access = await readGammaAccess(endpoint)

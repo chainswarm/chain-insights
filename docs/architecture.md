@@ -10,7 +10,7 @@ flowchart LR
   Agent[Agent or CLI user] --> Proxy[Chain Insights MCP proxy]
   Agent --> CLI[Chain Insights CLI]
   CLI --> Config[Local config]
-  CLI --> Wallet[Encrypted wallet]
+  CLI --> Wallet[Local spending wallet]
   Proxy --> ChainInsightsGraph[Chain Insights Graph]
   CLI --> ChainInsightsGraph
   ChainInsightsGraph --> GraphData[(Graph intelligence)]
@@ -27,7 +27,7 @@ against the unified topology graph and facts.
 | ---------------- | ----------------------------------------------------------- |
 | CLI              | Command routing and user-facing workflows                   |
 | Config           | Local config schema and owner-only storage                  |
-| Wallet           | Encrypted EVM wallet and Base USDC balance checks           |
+| Wallet           | Spending wallet, Base USDC and Bittensor balances           |
 | MCP client/proxy | x402, debug-token, test-key auth, schema cache, stdio proxy |
 
 ## Data Flow
@@ -71,7 +71,7 @@ Supported config keys:
 | `dataDir`           | Local Chain Insights data directory                                            |
 | `version`           | Config schema version                                                          |
 
-Wallet private keys are intercepted before config write and stored encrypted in
+Wallet private keys are intercepted before config write and stored in
 `~/.chain-insights/wallet.json`.
 
 ## Local Data
@@ -94,7 +94,7 @@ Default local data directory:
 
 - `wallet.json`, `config.json`, and schema cache files use owner-only
   permissions.
-- Wallet private keys are encrypted with AES-256-GCM.
+- New spending wallet files are unencrypted. Keep only the amount you are willing to spend.
 - Debug bearer tokens are redacted in CLI output.
 - Test access keys are payment bypass credentials.
 - Production x402 should use a hot wallet with limited funds.

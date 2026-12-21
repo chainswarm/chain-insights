@@ -55,31 +55,52 @@ it('moves an earlier backup to device protection without changing either address
   await expect(verifyRecovery(local, prior)).rejects.toThrow(/unlock/)
 }, 30000)
 
-it('restores EVM, Bittensor and its distinct spending role from one phrase with no file', async () => {
-  const { createPhrase, recoverFromPhrase } = await import('../src/wallet/recovery.js')
-  const { mnemonicToAccount } = await import('viem/accounts')
+it('recovers earlier phrase backups without changing the address of either role', async () => {
+  const { recoverFromPhrase } = await import('../src/wallet/recovery.js')
+  const { english, generateMnemonic, mnemonicToAccount } = await import('viem/accounts')
   const { Keyring } = await import('@polkadot/keyring')
-  const { walletAddressFromPrivateKey } = await import('../src/wallet/index.js')
-  const words = createPhrase()
-  expect(words.split(' ')).toHaveLength(24)
+  const words = generateMnemonic(english, 256)
   const first = await recoverFromPhrase(words)
   const other = await recoverFromPhrase(words.split(' ').join('   '))
-  expect(first.evm === other.evm).toBe(true)
-  expect(walletAddressFromPrivateKey(first.evm)).toBe(mnemonicToAccount(words).address)
-  const a = await verifyRecovery(first.wallet, first.code)
-  const b = await verifyRecovery(other.wallet, other.code)
-  expect(a).toEqual(b)
+  expect(first.address).toBe(mnemonicToAccount(words).address)
+  expect(first.gamma.payer).toEqual(other.gamma.payer)
   const ring = new Keyring({ type: 'sr25519', ss58Format: 42 })
-  expect(a.owner).toBe(ring.addFromMnemonic(words).address)
-  expect(a.payer).toBe(ring.addFromUri(words + '//cia//gamma//0').address)
-  expect(first.code === other.code).toBe(false)
-  expect(JSON.stringify(first.wallet).includes(words)).toBe(false)
+  expect(first.gamma.owner).toBe(ring.addFromMnemonic(words).address)
+  expect(first.gamma.payer).toBe(ring.addFromUri(words + '//cia//gamma//0').address)
   for (const bad of [
     '',
     words.split(' ').slice(0, 23).join(' '),
     words + '//other',
     'absent '.repeat(24),
-  ]) {
+  ])
     await expect(recoverFromPhrase(bad)).rejects.toThrow(/phrase/)
-  }
 }, 25000)
+
+it('recovers the whole spending wallet from two raw keys without a password or keychain', async () => {
+  const { newSpendingWallet, spendingWallet, readSpendingWallet } =
+    await import('../src/wallet/recovery.js')
+  const { privateKeyToAccount } = await import('viem/accounts')
+  const { Keyring } = await import('@polkadot/keyring')
+  const a = await newSpendingWallet()
+  const b = await spendingWallet(a.paymentKey, a.gamma.key)
+  const restored = await readSpendingWallet(JSON.parse(JSON.stringify(b)))
+  expect(restored.address).toBe(privateKeyToAccount(a.paymentKey).address)
+  const ring = new Keyring({ type: 'sr25519', ss58Format: 42 })
+  expect(restored.gamma.owner).toBe(ring.addFromUri(a.gamma.key).address)
+  expect(restored.gamma.payer).toBe(ring.addFromUri(a.gamma.key + '//cia//gamma//0').address)
+  expect(restored.gamma.owner).not.toBe(a.gamma.payer)
+  const { nativeWallet } = await import('../src/gamma/wallet/vault.js')
+  const w = await nativeWallet(restored.gamma.key)
+  expect(JSON.stringify(w).includes(a.gamma.key)).toBe(false)
+  const payer = await withSigner(w, null, 'payer', async (key) => key.address)
+  expect(payer).toBe(a.gamma.payer)
+  for (const bad of [a.paymentKey, 'bad', '0x' + '00'.repeat(32)]) {
+    await expect(spendingWallet(a.paymentKey, bad)).rejects.toThrow(/key/)
+  }
+  for (const bad of [
+    { ...b, address: a.gamma.payer },
+    { ...b, gamma: { ...a.gamma, payer: a.gamma.owner } },
+    { ...b, extra: true },
+  ])
+    await expect(readSpendingWallet(bad)).rejects.toThrow(/wallet/i)
+})

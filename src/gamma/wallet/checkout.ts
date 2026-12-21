@@ -38,9 +38,9 @@ import {
   type RequestAmount,
   type Review,
 } from './purchase.js'
-import { verifyRecovery, withSigner, type WalletEnvelope } from './vault.js'
+import { verifyRecovery, withSigner, type NativeWallet } from './vault.js'
 
-type Customer = { endpoint: string; data: WalletEnvelope; passphrase: string }
+type Customer = { endpoint: string; data: NativeWallet; passphrase: string | null }
 type View = { policy: Policy; snap: Snapshot }
 const changed = () =>
   new GammaError('The quote or payment state changed. Check cia credits status before continuing.')

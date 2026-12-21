@@ -1,6 +1,6 @@
 {
   "name": "chain-insights",
-  "version": "0.117.0",
+  "version": "0.117.1",
   "description": "AML investigation CLI and MCP proxy for blockchain risk screening and Chain Insights Graph access",
   "homepage": "https://chain-insights.ai",
   "repository": {
@@ -113,7 +113,7 @@
     "dexRegistryVersion": 9
   },
   "overrides": {
-    "ws": "8.21.0",
+    "ws": "8.23.4",
     "proxy-addr": "2.0.8"
   }
 }

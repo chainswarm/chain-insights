@@ -1,18 +1,31 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, realpath, rename, rm, statfs, type FileHandle } from 'node:fs/promises'
+import {
+  link,
+  lstat,
+  mkdir,
+  open,
+  realpath,
+  rename,
+  rm,
+  statfs,
+  type FileHandle,
+} from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { lock } from 'proper-lockfile'
 import { z } from 'zod'
 import { GammaError } from '../identity.js'
+import { changeSelection } from '../storage.js'
 import { parseJson } from '../http.js'
-import { inspectWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
+import { readLocalWallet, type WalletFile } from '../../wallet/recovery.js'
+import { inspectWallet, nativeWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
 
 const MAX_BYTES = 16_384
 const owned = (uid: number) => typeof process.getuid === 'function' && uid === process.getuid()
 const settings = () => join(homedir(), '.chain-insights')
 const directory = () => join(settings(), 'bittensor')
+const primary = () => join(settings(), 'wallet.json')
 const local = () => join(directory(), 'wallet.json')
 const pending = () => join(directory(), 'order.json')
 
@@ -86,7 +99,7 @@ async function backupPath(path: string) {
   return file
 }
 
-async function read(path: string): Promise<unknown | null> {
+async function readText(path: string): Promise<string | null> {
   const file = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -110,14 +123,18 @@ async function read(path: string): Promise<unknown | null> {
     const { bytesRead } = await file.read(data)
     if (!bytesRead || bytesRead !== stat.size)
       throw new GammaError('Cannot read this wallet file safely.')
-    const parsed: unknown = parseJson(
-      new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, bytesRead))
-    )
-    if (parsed === null) throw new GammaError('Empty wallet data. Restore a verified backup.')
-    return parsed
+    return new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, bytesRead))
   } finally {
     await file.close()
   }
+}
+
+async function read(path: string): Promise<unknown | null> {
+  const text = await readText(path)
+  if (text === null) return null
+  const parsed = parseJson(text)
+  if (parsed === null) throw new GammaError('Empty wallet data. Restore a verified backup.')
+  return parsed
 }
 
 async function syncDirectory(file: string) {
@@ -129,21 +146,130 @@ async function syncDirectory(file: string) {
   }
 }
 
-async function exclusiveWrite(file: string, value: WalletEnvelope | OrderRecord) {
+async function exclusiveWrite(
+  file: string,
+  value: WalletEnvelope | OrderRecord | WalletFile | string
+) {
   let out: FileHandle | undefined
   try {
     out = await open(file, 'wx', 0o600)
-    await out.writeFile(JSON.stringify(value) + '\n', 'utf8')
-    await out.sync()
-  } finally {
-    await out?.close()
+    try {
+      await out.writeFile(typeof value === 'string' ? value : JSON.stringify(value) + '\n', 'utf8')
+      await out.sync()
+    } finally {
+      await out.close()
+    }
+    await syncDirectory(file)
+  } catch (error) {
+    // Remove only the new file this call created, never an existing destination.
+    if (out) await rm(file, { force: true }).catch(() => undefined)
+    throw error
   }
-  await syncDirectory(file)
+}
+
+// Only this file changes when a wallet is replaced. A legacy encrypted file
+// remains untouched if a newer combined wallet takes precedence.
+export async function paymentFile() {
+  try {
+    const raw = await readText(primary())
+    if (raw === null) return null
+    await safeDirectory(settings())
+    const value = parseJson(raw)
+    if (!value || typeof value !== 'object') throw new Error()
+    if ('version' in value) return { kind: 'local' as const, data: await readLocalWallet(value) }
+    const legacy = z
+      .strictObject({
+        device: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/)
+          .optional(),
+        salt: z.string().regex(/^[0-9a-f]{32}$/),
+        iv: z.string().regex(/^[0-9a-f]{24}$/),
+        tag: z.string().regex(/^[0-9a-f]{32}$/),
+        data: z.string().regex(/^[0-9a-f]{132}$/),
+      })
+      .parse(value)
+    return { kind: 'legacy' as const, data: legacy }
+  } catch {
+    throw new GammaError('Cannot read the payment wallet. Check file permissions and your backup.')
+  }
+}
+
+export async function withWalletChange<T>(
+  run: (state: Awaited<ReturnType<typeof walletState>>) => Promise<T>
+) {
+  await preparePrivateSettings()
+  return withOrderLock(async (pending) => {
+    if (pending) throw new GammaError('Check cia credits status before changing a wallet.')
+    return changeSelection(async (selection) => {
+      if (selection) throw new GammaError('Run cia logout before changing your spending wallet.')
+      const current = await walletState()
+      return run(current)
+    })
+  })
+}
+
+export async function walletState() {
+  try {
+    const payment = await readText(primary())
+    const native = await readText(local())
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([payment, native]))
+      .digest('hex')
+    return { payment: payment !== null, native: native !== null, fingerprint }
+  } catch (error) {
+    fileError(error)
+  }
+}
+
+/** Called with the enclosing order and account locks. Publish a complete file at once. */
+export async function publishWallet(
+  wallet: WalletFile,
+  expected: Awaited<ReturnType<typeof walletState>>
+) {
+  const target = primary()
+  const temp = target + '.new-' + randomUUID()
+  let staged = false
+  try {
+    await readLocalWallet(wallet)
+    await exclusiveWrite(temp, wallet)
+    staged = true
+    const saved = await readLocalWallet(await read(temp))
+    if (JSON.stringify(saved) !== JSON.stringify(wallet)) throw new Error()
+    const unchanged = async () => {
+      if ((await walletState()).fingerprint !== expected.fingerprint)
+        throw new GammaError('Wallet changed during setup. Nothing was replaced.')
+    }
+    await unchanged()
+    if (expected.payment) {
+      const current = await readText(target)
+      if (!current) throw new Error()
+      const backup =
+        target + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
+      await exclusiveWrite(backup, current)
+      if ((await readText(backup)) !== current) throw new Error()
+      await unchanged()
+      await rename(temp, target)
+      staged = false
+    } else {
+      await link(temp, target)
+      await rm(temp)
+      staged = false
+    }
+    await syncDirectory(target)
+  } catch (error) {
+    fileError(error)
+  } finally {
+    if (staged) await rm(temp, { force: true }).catch(() => undefined)
+  }
 }
 
 export async function readWallet() {
   try {
     await prepare()
+    const main = await paymentFile()
+    if (main?.kind === 'local' && 'gamma' in main.data)
+      return await nativeWallet(main.data.gamma.key)
     const value = await read(local())
     return value === null ? null : await inspectWallet(value)
   } catch (error) {
@@ -153,8 +279,7 @@ export async function readWallet() {
 
 export async function requireWallet() {
   const wallet = await readWallet()
-  if (!wallet)
-    throw new GammaError('Run cia wallet create to set up your EVM and Bittensor accounts.')
+  if (!wallet) throw new GammaError('Run cia wallet create to set up your spending wallet.')
   return wallet
 }
 

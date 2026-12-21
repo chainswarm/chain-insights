@@ -1,85 +1,31 @@
-# wallet acceptance
+# Check a spending wallet
 
-## Scenario: run
+Use two isolated home folders and a private terminal. Use disposable keys
+and leave both accounts unfunded. Keep private keys out of logs and chat.
 
-### Given
+## Create and restore
 
-- Chain Insights installed
-- No existing ~/.chain-insights/wallet.json
+1. Run `cia wallet create`. Verify the warning about unencrypted storage and
+   the spending limit. Save both private keys together. Type `BACKED UP`.
+2. Run `cia wallet address` and `cia wallet topup --asset tao --json`.
+   Keep the three public addresses for comparison. No private keys or
+   funding amounts should appear in that JSON.
+3. Check permissions with `ls -l ~/.chain-insights/wallet.json`. Expect
+   `-rw-------`. Never print the file.
+4. In the second home, run `cia wallet restore`. Enter the keys at the hidden
+   prompts. Check the addresses and type `RESTORE`. Repeat step 2.
+   All three public addresses must match.
 
-### Run
+## Protect an existing wallet
 
-```bash
-# Use a private terminal. Write down all 24 words and type BACKED UP.
-cia wallet create
-# Check the EVM and Bittensor addresses.
-cia wallet address
-cia wallet address --asset tao
-# On another device, enter the phrase at the hidden prompt.
-cia wallet restore
-# Verify both addresses match. No backup file is needed.
+1. Run `cia wallet create` again. Press Enter. The old wallet must stay in
+   place and no new private keys should appear.
+2. Repeat the command. Confirm you have saved the previous keys by typing
+   `REPLACE`. Press Enter at the backup prompt. The old wallet must remain.
+3. Repeat with `REPLACE` and `BACKED UP`. Check that the addresses changed
+   and the previous owner-only file was saved beside `wallet.json`.
+4. Run `cia wallet backup`. Decline the prompt. No keys should appear.
+5. Check that redirected input cannot create a wallet or reveal its keys.
 
-# Verify the generated wallet file
-ls -la ~/.chain-insights/wallet.json
-# Expected: -rw------- (0o600 permissions)
-
-# Test wallet ready (checks configuration and funding)
-cia wallet ready
-# Expected: Returns wallet address, network (Base), token (USDC), amount, or funding guidance
-
-# Verify wallet structure
-jq -e '(.salt | length) == 32 and (.iv | length) == 24 and (.tag | length) == 32 and (.data | length) > 0' ~/.chain-insights/wallet.json
-# Expected: Hex-encoded salt (32 chars), iv (24 chars), tag (32 chars), data (variable)
-
-# Test wallet balance (MCP tool)
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"account_wallet_balance","arguments":{}}}' | chain-insights-mcp-proxy | jq '.result.structuredContent'
-# Expected: Returns address, network, token, amount fields
-
-# Test decryption failure (simulate machine change)
-# This test requires actual hostname/username change; skip in automated tests
-
-# Test invalid private key format
-cia wallet import invalid-key 2>&1 | grep -i "invalid"
-# Expected: Error message containing "not a valid 0x-prefixed EVM private key"
-
-# Test re-import refusal (existing wallet is protected)
-cia wallet import 0x1234...cdef (example 64-hex private key) 2>&1 | grep -i "already exists"
-# Expected: Refuses; the error names the existing wallet address and the --force path
-
-# Test forced re-import
-cia wallet import 0x1234...cdef (example 64-hex private key) --force
-# Expected: Backs up the previous encrypted key next to wallet.json, overwrites, returns same address
-
-# Test address derivation consistency
-ADDR1=$(cia wallet import 0xaaaa... --force | grep -o '0x[a-fA-F0-9]\{40\}' | head -1)
-ADDR2=$(cia wallet import 0xaaaa... --force | grep -o '0x[a-fA-F0-9]\{40\}' | head -1)
-[ "$ADDR1" = "$ADDR2" ]
-# Expected: Same address for same private key (deterministic derivation)
-```
-
-### Expected
-
-- Wallet creation does not persist until `BACKED UP` is entered
-- Wallet creation shows one phrase only in an interactive terminal and protects both local accounts
-- Wallet import creates encrypted wallet.json with 0o600 permissions
-- Wallet structure contains salt, iv, tag, data fields
-- Wallet ready returns address, network, token, amount
-- Decryption succeeds on same machine
-- Invalid private key format throws validation error
-- Re-import without `--force` is refused; `--force` backs up and overwrites
-- Address derivation is deterministic (viem privateKeyToAccount)
-
-### Alternative: import an existing wallet
-
-Run this setup instead of wallet creation, using a fresh home with no existing
-`~/.chain-insights/wallet.json`:
-
-```bash
-cia wallet import 0x1234...cdef # example 64-hex private key
-# Expected: Reminds the user to retain the original private-key backup
-cia wallet ready
-```
-
----
-
-See [components/wallet.md](../architecture/components/wallet.md) for component details.
+See the [wallet component](../architecture/components/wallet.md) for storage
+and signing details.

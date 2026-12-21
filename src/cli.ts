@@ -830,7 +830,7 @@ program
           try {
             const { setWalletPrivateKey } = await import('./wallet/index.js')
             const address = await setWalletPrivateKey(value)
-            console.log('Wallet private key encrypted and stored in ~/.chain-insights/wallet.json')
+            console.log('Private key stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.')
             console.log(`Wallet address: ${address}`)
           } catch (err) {
             console.error((err as Error).message)
@@ -1039,18 +1039,13 @@ function walletAsset() {
     'Use Base USDC by default or native TAO on Bittensor'
   ).choices(['usdc', 'tao'])
 }
-function nativeAsset() {
-  return new Option('--asset <asset>', 'Select the Bittensor wallet')
-    .choices(['tao'])
-    .makeOptionMandatory()
-}
 program
   .command('wallet')
-  .description('Manage the local Base USDC and Bittensor TAO wallets')
+  .description('Manage your local spending wallet')
   .addCommand(
     createCliCommand('create')
-      .description('Create one wallet for EVM and Bittensor with a single recovery phrase')
-      .option('--replace', 'Replace a public EVM key and keep a backup of the old wallet file')
+      .description('Create a local spending wallet and back up your private keys')
+      .option('--replace', 'Replace a publicly known key after confirming your backup')
       .action(async (options: { replace?: boolean }) => {
         await (await import('./wallet/setup.js')).setupWallet(options.replace ? 'replace' : 'create')
       })
@@ -1067,15 +1062,16 @@ program
         try {
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
-          const address = await setWalletPrivateKey(privateKey, { force: opts.force })
+          const { confirmImportReplacement } = await import('./gamma/wallet/prompt.js')
+          const address = await setWalletPrivateKey(privateKey, { force: opts.force, confirm: confirmImportReplacement })
           if (replacing) {
             console.log('Previous wallet key backed up next to ~/.chain-insights/wallet.json')
           }
           console.log(`Wallet imported: ${address}`)
           console.log(
-            'Keep your original private key backed up securely; it cannot be recovered from the encrypted local copy.'
+            'Keep your private key safe. Only hold what you are willing to spend.'
           )
-          console.log('Encrypted local copy: ~/.chain-insights/wallet.json')
+          console.log('Unencrypted local copy: ~/.chain-insights/wallet.json')
           await linkAfterWalletSaved()
           console.log('Next: cia wallet ready')
         } catch (err) {
@@ -1209,21 +1205,27 @@ program
 
   .addCommand(
     createCliCommand('backup')
-      .description('Save and verify a new encrypted Bittensor wallet backup')
-      .addOption(nativeAsset())
-      .requiredOption('--out <file>', 'Write a new file outside CIA settings')
-      .action(async (options: { out: string }) =>
-        (await import('./gamma/wallet/cli.js')).backup(options.out)
-      )
+      .description('Show your private keys in a private terminal or export an encrypted TAO backup')
+      .addOption(new Option('--asset <asset>', 'Export a Bittensor backup').choices(['tao']))
+      .option('--out <file>', 'Write a new file outside CIA settings with --asset tao')
+      .action(async (options: { asset?: string; out?: string }) => {
+        if (options.asset === undefined && options.out === undefined)
+          return (await import('./wallet/setup.js')).showBackup()
+        if (options.asset !== 'tao' || !options.out)
+          throw new Error('To export a file, use cia wallet backup --asset tao --out <file>.')
+        await (await import('./gamma/wallet/cli.js')).backup(options.out)
+      })
   )
   .addCommand(
     createCliCommand('restore')
-      .description('Restore EVM and Bittensor from your 24 recovery words')
+      .description('Restore your spending wallet from your private keys')
+      .option('--legacy-phrase', 'Recover a wallet made by an earlier release')
       .addOption(new Option('--asset <asset>', 'Restore an older Bittensor file').choices(['tao']))
       .option('--from <file>', 'Use an older encrypted Bittensor backup with --asset tao')
-      .action(async (options: { from?: string; asset?: string }) => {
+      .action(async (options: { from?: string; asset?: string; legacyPhrase?: boolean }) => {
         if (options.asset === undefined && options.from === undefined)
-          return (await import('./wallet/setup.js')).setupWallet('restore')
+          return (await import('./wallet/setup.js')).setupWallet(options.legacyPhrase ? 'legacy' : 'restore')
+        if (options.legacyPhrase) throw new Error('Choose a single recovery method.')
         if (options.asset !== 'tao' || !options.from)
           throw new Error('To restore a file, use cia wallet restore --asset tao --from <file>.')
         await (await import('./gamma/wallet/cli.js')).restore(options.from)

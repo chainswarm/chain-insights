@@ -4,13 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.117.0] - 2026-12-21
+## [0.117.1] - 2026-12-21
 
 ### Added
 
-- `cia wallet create` now creates EVM and Bittensor accounts together.
-  Restore a new wallet with `cia wallet restore` and your 24 words.
-  Keep the original backup for any older account.
+- Create one spending wallet with `cia wallet create`. Copy both private keys
+  in one step. Use `cia wallet restore` to recover the wallet.
+- CIA asks before replacing an existing wallet. Press Enter to keep it.
+  New wallet files are unencrypted. Hold only what you are willing to spend.
 - Run `cia wallet topup --asset tao` for the restricted Gamma pilot.
   Base USDC stays the default.
 - Sign in with your local wallet. Review a conversion with `cia gamma buy`

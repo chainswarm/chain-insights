@@ -145,9 +145,11 @@ The one case without the tool is at the end, Shell without the tool.
    The restricted Gamma pilot uses the Bittensor account of the CIA wallet.
    Only the user can approve a purchase or run `cia wallet create`
    or `cia wallet restore` in a private terminal.
-   A new wallet has one 24-word recovery phrase for EVM and Bittensor.
-   Keep the original backup for any older account. Never request recovery
+   New wallets store two private keys unencrypted. Keep only what you are
+   willing to spend. Only the user can run `cia wallet backup` or confirm
+   replacement. Enter keeps the current wallet. Never request recovery
    words, private keys, passwords or files. Never create or restore a wallet.
+   Never open the wallet file or ask for terminal output containing keys.
    The user runs `cia wallet topup --asset tao` in a private terminal.
    If funding is closed, stop. Never run setup or payment commands.
    Buying Gamma leaves it in the wallet. Spending it on Chain Insights

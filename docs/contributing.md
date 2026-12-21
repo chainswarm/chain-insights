@@ -101,7 +101,7 @@ git diff --check
 - `package.json` `files[]` ships `bin`, `dist`, `skills` and `docs/*.md`.
   Adding a skill or doc changes the published tarball.
   `verify.yml` runs `npm pack` and lists contents.
-- npm overrides pin `ws` to 8.21.0 (`package.json`).
+- npm overrides pin `ws` to 8.23.4 (`package.json`).
 
 ### CI Gotchas
 

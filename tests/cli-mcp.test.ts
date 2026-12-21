@@ -235,7 +235,7 @@ async function runConfigSetAction(key: string, value: string): Promise<void> {
     try {
       const { setWalletPrivateKey } = await import('../src/wallet/index.js')
       const address = await setWalletPrivateKey(value)
-      const stored = 'Wallet private key encrypted and stored in ~/.chain-insights/wallet.json'
+      const stored = 'Private key stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.'
       console.log(stored)
       console.log(`Wallet address: ${address}`)
     } catch (err) {
@@ -1141,7 +1141,7 @@ describe('config set walletPrivateKey interceptor (D-01)', () => {
     )
     // Critical per D-01: saveConfig must NEVER be called for walletPrivateKey
     expect(mockSaveConfig).not.toHaveBeenCalled()
-    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('encrypted and stored'))
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('stored unencrypted'))
     expect(consoleLogSpy).toHaveBeenCalledWith(
       'Wallet address: 0xC96aAa54E2d44c299564da76e1cD3184A2386B8D'
     )

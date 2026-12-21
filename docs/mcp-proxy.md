@@ -1584,7 +1584,7 @@ Paid x402 mode:
 cia config set graphMcpEndpoint https://mcp.chain-insights.ai/
 cia debug off
 cia wallet create
-# Write down all 24 recovery words, then type BACKED UP.
+# Copy both keys privately, then type BACKED UP. The local wallet is unencrypted.
 cia wallet topup
 cia wallet ready
 ```
@@ -1598,7 +1598,7 @@ cia wallet ready
 
 If `graphMcpAuthToken` is set, Chain Insights sends both
 `X-MCP-Debug-Token` and `Authorization: Bearer <token>`. If it is empty,
-Chain Insights uses the encrypted wallet private key with x402 payment
+Chain Insights uses the local spending wallet key with x402 payment
 handling. `wallet ready` is the user-facing preflight: it checks Base USDC,
 Base ETH gas, and one-time payment setup. A normal user does not need payment
 protocol details; run `cia wallet ready` and retry the paid tool
