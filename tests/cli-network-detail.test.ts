@@ -295,6 +295,76 @@ describe('cia network <name>: the layer families', () => {
 })
 
 describe('cia network <name>: names', () => {
+  it('shows both Bittensor sources and measures every lag from the displayed head', () => {
+    const writers = [
+      { lane: 'core_bridge_follow', height: 97 },
+      { lane: 'core_transfers_source_head', height: 99 },
+      { lane: 'core_smart_account_follow', height: 96 },
+      { lane: 'core_dex_follow', height: 95 },
+      { lane: 'evm_core_transfers_source_head', height: 98 },
+    ]
+    const [entry] = mirrorGraphNetworkCapabilities({
+      networks: [
+        {
+          network: 'bittensor',
+          display_name: 'Bittensor',
+          freshness: { chain_head_block: 100 },
+          lane_progress: writers,
+          graph_progress: {
+            complete_through_block: 90,
+            layers: [
+              { layer: 'gamma_funding', position: 87 },
+              { layer: 'transfers_by_asset', position: 110 },
+            ],
+            families: [
+              {
+                name: 'substrate',
+                layers: ['gamma_funding'],
+                complete_through_block: 87,
+                blocks_behind_head: 43,
+              },
+              {
+                name: 'transfers',
+                layers: ['transfers_by_asset'],
+                complete_through_block: 110,
+                blocks_behind_head: 20,
+              },
+            ],
+          },
+        },
+      ],
+    }).networks
+    if (!entry) throw new Error('Bittensor is missing')
+    const output = lines(entry)
+    const rows = (name: string) => table(output, name).map((row) => row.trim().split(/\s{2,}/))
+    expect(rows('Indexing')).toEqual([
+      ['native receipts', '99', '1'],
+      ['EVM receipts', '98', '2'],
+      ['dex', '95', '5'],
+      ['bridge', '97', '3'],
+      ['smart accounts', '96', '4'],
+    ])
+    expect(rows('Families')).toEqual([
+      ['substrate', '87', '13'],
+      ['transfers', '110', '0'],
+    ])
+    expect(rows('Graph')).toEqual([
+      ['gamma_funding', '87', '13'],
+      ['transfers_by_asset', '110', '0'],
+    ])
+    expect(rows('Evidence')).toEqual([['evidence', 'not reported']])
+    expect(entry.lane_progress).toEqual(writers)
+    expect(entry.graph_progress?.families?.map((row) => row.blocks_behind_head)).toEqual([43, 20])
+    expect(JSON.stringify(entry)).not.toContain('receipts')
+    const native = {
+      ...entry,
+      lane_progress: writers.filter(({ lane }) => lane === 'core_transfers_source_head'),
+    }
+    expect(table(lines(native), 'Indexing').map((row) => row.trim())).toEqual([
+      expect.stringMatching(/^native receipts\s+99\s+1$/),
+    ])
+  })
+
   it('prints the five known lanes by plain name, and no internal lane name', () => {
     const text = formatNetworkCapability(recorded())
 

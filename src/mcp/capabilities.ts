@@ -461,13 +461,20 @@ export function findNetworkCapability(
   )
 }
 
-/** The writer lanes a customer sees, in screen order, by their plain names. */
-const KNOWN_LANES: readonly (readonly [string, string])[] = [
-  ['core_transfers_source_head', 'receipts'],
+/** Only writers present in the reply appear, in this order. */
+const FOLLOW_LANES = [
   ['core_transfers_internal_follow', 'traces'],
   ['core_dex_follow', 'dex'],
   ['core_bridge_follow', 'bridge'],
   ['core_smart_account_follow', 'smart accounts'],
+] as const
+
+type LaneNames = readonly (readonly [string, string])[]
+const KNOWN_LANES: LaneNames = [['core_transfers_source_head', 'receipts'], ...FOLLOW_LANES]
+const BITTENSOR_LANES: LaneNames = [
+  ['core_transfers_source_head', 'native receipts'],
+  ['evm_core_transfers_source_head', 'EVM receipts'],
+  ...FOLLOW_LANES,
 ]
 
 /** The evidence worker's lane. It has its own table and never joins Indexing. */
@@ -528,11 +535,15 @@ function notReportedRow(label: string): ProgressRow {
 
 /**
  * The family rows, in the order the server sends them. A block family's lag is
- * the server's `blocks_behind_head`, or head minus height when the server knows
- * no head. A family with no block (annotations) prints "fresh" or "walking" and
- * no lag.
+ * the server's `blocks_behind_head` when available. On Bittensor that value
+ * can refer to a warehouse ahead of the node. Count from the displayed
+ * blockchain head for every table there. Annotations have no height or lag.
  */
-function familyRows(families: NetworkGraphFamily[], head: number | undefined): ProgressRow[] {
+function familyRows(
+  families: NetworkGraphFamily[],
+  head: number | undefined,
+  network: string
+): ProgressRow[] {
   return families.map((family) => {
     const label = familyDisplayName(family.name)
     const height = family.complete_through_block
@@ -541,7 +552,8 @@ function familyRows(families: NetworkGraphFamily[], head: number | undefined): P
       return { label, height: null, note }
     }
     if (head === undefined) return { label, height }
-    const behind = family.blocks_behind_head ?? Math.max(0, head - height)
+    const nodeLag = Math.max(0, head - height)
+    const behind = network === 'bittensor' ? nodeLag : family.blocks_behind_head ?? nodeLag
     return { label, height, behind }
   })
 }
@@ -608,12 +620,13 @@ export function formatNetworkCapability(network: NetworkCapability): string {
   }
 
   const lanes = network.lane_progress ?? []
-  const known = KNOWN_LANES.flatMap(([name, label]) =>
+  const names = network.network === 'bittensor' ? BITTENSOR_LANES : KNOWN_LANES
+  const known = names.flatMap(([name, label]) =>
     lanes.filter((lane) => lane.lane === name).map((lane) => ({ label, height: lane.height }))
   )
   const unknown = lanes
     .filter(
-      (lane) => lane.lane !== EVIDENCE_LANE && !KNOWN_LANES.some(([name]) => name === lane.lane)
+      (lane) => lane.lane !== EVIDENCE_LANE && !names.some(([name]) => name === lane.lane)
     )
     .map((lane) => ({ label: laneDisplayName(lane.lane), height: lane.height }))
   const indexing = [...known, ...unknown]
@@ -634,7 +647,7 @@ export function formatNetworkCapability(network: NetworkCapability): string {
     },
     // Absent on a server that sends no families: the table is left out, so the
     // screen of such a server stays as it was.
-    ...(families ? [{ title: 'Families', rows: familyRows(families, head) }] : []),
+    ...(families ? [{ title: 'Families', rows: familyRows(families, head, network.network) }] : []),
     {
       title: 'Graph',
       rows: layers.length > 0 ? progressRows(layers, head) : [notReportedRow('graph')],

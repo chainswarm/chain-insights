@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.117.7] - 2026-12-21
+
+### Fixed
+
+- `cia network bittensor` shows native and EVM receipt heights side by side
+  when both are reported. All Bittensor tables measure lag from the displayed
+  blockchain head. Use `--json` for the original identifiers and lag values.
+
 ## [0.117.6] - 2026-12-21
 
 ### Changed

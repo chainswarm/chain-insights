@@ -1,7 +1,7 @@
 {
   "name": "chain-insights",
   "displayName": "Chain Insights",
-  "version": "0.117.6",
+  "version": "0.117.7",
   "description": "AML investigation on Robinhood Chain and Bittensor: query the Chain Insights Graph and trace money flows through the local Chain Insights MCP proxy.",
   "author": {
     "name": "Chainswarm Technology",
