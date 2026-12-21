@@ -236,8 +236,11 @@ export interface QrTerminalOptions {
  * A block is a dark module; the quiet zone is light.
  */
 export function qrTerminalText(text: string, options: QrTerminalOptions = {}): string {
+  return terminalMatrix(qrModules(text), options)
+}
+
+export function terminalMatrix(modules: number[][], options: QrTerminalOptions = {}): string {
   const quiet = options.quietZone ?? 4
-  const modules = qrModules(text)
   const size = modules.length + quiet * 2
   const dark = (row: number, col: number): boolean => {
     const r = row - quiet

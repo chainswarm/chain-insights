@@ -18,7 +18,7 @@ import { history, historyEnd } from './finality.js'
 import {
   conversionQuote,
   estimateTransfer,
-  gammaTransferFee,
+  gammaTransferPreview,
   fee,
   signCall,
   snapshot,
@@ -387,12 +387,9 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
   async function gammaFunding() {
     const { policy, snap } = await view()
     if ((await fee(api, snap, wallet, serviceCall)) !== 0n) throw new GammaError(closed)
-    return gammaInstructions(
-      wallet,
-      policy,
-      snap.state,
-      await gammaTransferFee(api, snap, wallet, policy.source)
-    )
+    const preview = await gammaTransferPreview(api, snap, wallet, policy.source)
+    const instructions = gammaInstructions(wallet, policy, snap.state, preview.fee)
+    return { instructions, call: preview.call }
   }
   return { funding, gammaFunding, buy }
 }

@@ -420,7 +420,7 @@ export async function conversionQuote(
 }
 
 /** Estimate the external transfer with a public placeholder signer. Only the sender knows its nonce. */
-export async function gammaTransferFee(
+export async function gammaTransferPreview(
   api: ApiPromise,
   snap: Snapshot,
   wallet: WalletAddresses,
@@ -433,10 +433,11 @@ export async function gammaTransferFee(
     SUBNET,
     TRIAL_PAYMENT
   )
+  const call = preview.method.toHex()
   preview.signFake(source, {
     ...signingOptions(api, snap.state, { phase: 'spend', amount: TRIAL_PAYMENT }),
     nonce: 0,
   })
   const estimate = await api.rpc.payment.queryInfo.raw(preview.toHex(), snap.state.hash)
-  return feeInfo.parse(estimate).partialFee
+  return { call, fee: feeInfo.parse(estimate).partialFee }
 }
