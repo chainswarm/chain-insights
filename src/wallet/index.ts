@@ -104,7 +104,7 @@ export async function setWalletPrivateKey(
   const normalized = normalizeWalletPrivateKey(privateKey)
   assertPrivateKeyNotPublic(normalized)
   const { paymentFile, publishWallet, withWalletChange } = await import('../gamma/wallet/files.js')
-  const { paymentWallet, spendingWallet } = await import('./recovery.js')
+  const { paymentWallet, walletFromKeys } = await import('./recovery.js')
   const { GammaError } = await import('../gamma/identity.js')
   const next = paymentWallet(normalized)
   return withWalletChange(async (state) => {
@@ -116,15 +116,14 @@ export async function setWalletPrivateKey(
         throw new GammaError(
           'A payment wallet already exists' +
             which +
-            '. Back up your private keys before replacing it. Run cia wallet import --help.'
+            '. Back up your private keys before replacing it. Run cia wallet restore.'
         )
       }
       await options.confirm?.()
     }
-    const value =
-      current?.kind === 'local' && 'gamma' in current.data
-        ? await spendingWallet(normalized, current.data.gamma.key)
-        : next
+    const value = current?.kind === 'local'
+      ? await walletFromKeys(normalized, '', current.data)
+      : next
     await publishWallet(value, state)
     return value.address
   })
@@ -153,7 +152,7 @@ export async function assertStoredWalletReplaceable(): Promise<void> {
   throw new Error(
     stored === null
       ? '`--replace` replaces a wallet whose key is public, and no readable wallet exists. Run `cia wallet create`.'
-      : "`--replace` works only for a wallet whose key is public. This wallet's key is private; keep it, or use `cia wallet import <key> --force`."
+      : "`--replace` works only for a wallet whose key is public. This wallet's key is private. To replace it, run `cia wallet restore`."
   )
 }
 
@@ -172,7 +171,7 @@ export async function decryptKey(): Promise<string> {
   const file = await paymentFile()
   if (!file)
     throw new Error(
-      'Wallet not configured. Run `cia wallet create` to generate one, or `cia wallet import <private-key>` to use an existing key. Then run `cia wallet ready`.'
+      'Wallet not configured. Run `cia wallet create` or `cia wallet restore`.'
     )
   if (file.kind === 'local') return file.data.paymentKey
   const stored = file.data
@@ -203,7 +202,7 @@ export async function decryptKey(): Promise<string> {
         'Wallet decryption failed. Unlock your system password manager. Keep your recovery phrase private.'
       )
     throw new Error(
-      'Wallet decryption failed. If you changed your hostname or username, re-import it with `cia wallet import <private-key>`.'
+      'Wallet decryption failed. If you changed your hostname or username, run `cia wallet restore` with your backup.'
     )
   }
 }

@@ -22,6 +22,7 @@ function printToolReply(result: McpTextResult, json?: boolean): boolean {
   return printed.failed
 }
 import { registerSubscriptionCommands } from './subscription/cli.js'
+import { walletApproval } from './wallet/approval.js'
 import { linkAfterWalletSaved, registerFreeKeyCommands } from './wallet/free-key-link.js'
 
 // Resolve bin/install.cjs relative to this file's location in dist/
@@ -1044,7 +1045,7 @@ program
   .description('Manage your local spending wallet')
   .addCommand(
     createCliCommand('create')
-      .description('Create a local spending wallet and back up your private keys')
+      .description('Create a local wallet')
       .option('--replace', 'Replace a publicly known key after confirming your backup')
       .action(async (options: { replace?: boolean }) => {
         await (await import('./wallet/setup.js')).setupWallet(options.replace ? 'replace' : 'create')
@@ -1073,16 +1074,17 @@ program
           )
           console.log('Unencrypted local copy: ~/.chain-insights/wallet.json')
           await linkAfterWalletSaved()
-          console.log('Next: cia wallet ready')
+          console.log('Next: cia wallet balance')
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
         }
-      })
+      }),
+    { hidden: true }
   )
   .addCommand(
     createCliCommand('address')
-      .description('Print the local payment wallet address')
+      .description('Show your receiving address')
       .addOption(walletAsset())
       .action(async (options: { asset?: string }) => {
         try {
@@ -1099,7 +1101,7 @@ program
   )
   .addCommand(
     createCliCommand('balance')
-      .description('Show USDC, gas, TAO, Gamma and prepaid query credit')
+      .description('Show your balances and prepaid credit')
       .addOption(new Option('--asset <asset>', 'Limit balances to Base or Bittensor').choices(['usdc', 'tao']))
       .option('--json', 'Print verified balances and credit as JSON')
       .action(async (options: { asset?: 'usdc' | 'tao'; json?: boolean }) => {
@@ -1112,60 +1114,11 @@ program
         }
       })
   )
-  .addCommand(
-    createCliCommand('ready')
-      .description('Check and prepare the wallet for paid Chain Insights Graph calls')
-      .option('--check-only', 'Only check readiness; do not submit the one-time payment setup')
-      .addOption(new Option('--no-approve', 'Deprecated alias for --check-only').hideHelp())
-      .option('--payment-usdc <amount>', 'USDC setup cap to prepare for paid calls', '1')
-      .addOption(
-        new Option('--approval-usdc <amount>', 'Deprecated alias for --payment-usdc').hideHelp()
-      )
-      .option('--json', 'Print machine-readable readiness metadata')
-      .action(
-        async (opts: {
-          checkOnly?: boolean
-          approve?: boolean
-          paymentUsdc?: string
-          approvalUsdc?: string
-          json?: boolean
-        }) => {
-          try {
-            const { formatWalletReadiness, parsePaymentApprovalUnits, prepareWalletForPaidCalls } =
-              await import('./wallet/tools.js')
-            const approve = !opts.checkOnly && opts.approve !== false
-            if (approve) await requireOrdinaryWallet()
-            const minimumApprovalUnits = parsePaymentApprovalUnits(
-              opts.paymentUsdc ?? opts.approvalUsdc ?? '1'
-            )
-            const result = await prepareWalletForPaidCalls({
-              minimumApprovalUnits,
-              approve,
-              beforeApproval: requireOrdinaryWallet,
-            })
-
-            if (opts.json) {
-              console.log(
-                JSON.stringify(
-                  result,
-                  (_key, value) => (typeof value === 'bigint' ? value.toString() : value),
-                  2
-                )
-              )
-              return
-            }
-
-            console.log(formatWalletReadiness(result.readiness, result.approval))
-          } catch (err) {
-            console.error((err as Error).message)
-            process.exit(1)
-          }
-        }
-      )
-  )
+  .addCommand(walletApproval('approval'), { hidden: true })
+  .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
-      .description('Open the Base top-up page or prepare a Bittensor transfer')
+      .description('Add USDC on Base or TAO on Bittensor')
       .addOption(walletAsset())
       .option('--no-open', 'Print the top-up URL without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
@@ -1204,7 +1157,7 @@ program
 
   .addCommand(
     createCliCommand('backup')
-      .description('Show your private keys in a private terminal or export an encrypted TAO backup')
+      .description('Show your private keys for backup')
       .addOption(new Option('--asset <asset>', 'Export a Bittensor backup').choices(['tao']))
       .option('--out <file>', 'Write a new file outside CIA settings with --asset tao')
       .action(async (options: { asset?: string; out?: string }) => {
@@ -1217,7 +1170,7 @@ program
   )
   .addCommand(
     createCliCommand('restore')
-      .description('Restore your spending wallet from your private keys')
+      .description('Restore your wallet from private keys')
       .option('--legacy-phrase', 'Recover a wallet made by an earlier release')
       .addOption(new Option('--asset <asset>', 'Restore an older Bittensor file').choices(['tao']))
       .option('--from <file>', 'Use an older encrypted Bittensor backup with --asset tao')
@@ -1247,8 +1200,9 @@ program
         await loginGamma(config.graphMcpEndpoint, options.publisher, line => {
           process.stderr.write(line + '\n')
         })
-        console.log('Signed in. Run cia wallet balance to check your credit or cia logout to sign out.')
-      })
+        console.log('Prepaid credit is available on this device. Check cia wallet balance.')
+      }),
+    { hidden: true }
   )
   .addCommand(
     createCliCommand('logout')
@@ -1256,8 +1210,9 @@ program
       .action(async () => {
         const { logoutGamma } = await import('./gamma/session.js')
         await logoutGamma()
-        console.log('Signed out of Gamma. Your configured payment method applies to new queries.')
-      })
+        console.log('Prepaid access ended on this device. Your configured payment method applies to new queries.')
+      }),
+    { hidden: true }
   )
 
 program.addCommand(

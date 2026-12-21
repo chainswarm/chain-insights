@@ -1,10 +1,13 @@
 import { loadConfig } from '../config/index.js'
 import { formatBalance, gammaBalance, publicBalance } from '../gamma/balance.js'
 import { GammaError } from '../gamma/identity.js'
+import { loginGamma, renewsWallet } from '../gamma/session.js'
 import { readSelection } from '../gamma/storage.js'
 import { readWallet } from '../gamma/wallet/files.js'
-import type { WalletAddresses } from '../gamma/wallet/vault.js'
+import { isTerminal } from '../gamma/wallet/prompt.js'
+import type { NativeWallet, WalletAddresses } from '../gamma/wallet/vault.js'
 import { formatWallet, walletSummary } from './balance.js'
+import { retryAllowanceSetup } from './free-key-link.js'
 import { isWalletConfigured } from './index.js'
 import { formatWalletBalanceResult, getWalletBalanceResult } from './tools.js'
 
@@ -20,21 +23,39 @@ async function readBittensor(wallet: WalletAddresses) {
   }
 }
 
-async function readCredit() {
-  if (!(await readSelection())) return undefined
-  return gammaBalance((await loadConfig()).graphMcpEndpoint)
+async function readCredit(native: NativeWallet | null, interactive: boolean) {
+  const state = await readSelection()
+  if (!state) return undefined
+  const { graphMcpEndpoint: endpoint } = await loadConfig()
+  if (interactive && native?.version === 2 && state.kind === 'active') {
+    const request = {
+      endpoint,
+      payer: native.payer.address,
+      attempt: state.session.attempt,
+      now: Math.floor(Date.now() / 1000),
+    }
+    if (renewsWallet(state, request)) {
+      await loginGamma(endpoint, undefined, () => undefined, {
+        data: native,
+        passphrase: null,
+        renew: request.attempt,
+      })
+    }
+  }
+  return gammaBalance(endpoint)
 }
 
-// Reads are independent. Never authorize a new session or reserve a payment here.
+// A balance read never selects a payment method, reserves funds or retries a query.
 export async function showWalletBalance(options: { asset?: 'usdc' | 'tao'; json?: boolean }) {
   const { asset, json } = options
   const includeBase = asset !== 'tao' && (await isWalletConfigured())
+  if (includeBase && !json) await retryAllowanceSetup()
   const native = asset === 'usdc' ? null : await readWallet()
   const wallet = native ? { owner: native.owner.address, payer: native.payer.address } : undefined
   const [base, funds, report] = await Promise.all([
     includeBase ? getWalletBalanceResult().catch(() => null) : undefined,
     wallet ? readBittensor(wallet).catch(() => null) : undefined,
-    asset !== 'usdc' ? readCredit().catch(() => null) : undefined,
+    asset !== 'usdc' ? readCredit(native, !json && isTerminal()).catch(() => null) : undefined,
   ])
 
   if (!includeBase && !wallet && !report) {

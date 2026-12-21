@@ -70,6 +70,7 @@ describe('Gamma balance', () => {
       expect(formatBalance(report)).not.toContain(payer)
       expect(formatBalance(report)).not.toMatch(/paying hotkey|spending address/i)
       expect(formatBalance(report)).toContain('$0.99')
+      expect(formatBalance(report)).not.toMatch(/finalized block|0x[b]{64}/iu)
     }
     expect(() => balanceReport(local, { ...account, hotkey: earlier }, directory, prices)).toThrow()
     const external = balanceReport(session, account, directory, prices)
@@ -93,6 +94,9 @@ describe('Gamma balance', () => {
     expect(text).toContain('4 Gamma')
     expect(text).toContain('$0.99')
     expect(text).toContain('$0.01')
+    expect(text).not.toMatch(/block|finalized|signed out|login/iu)
+    expect(view.bittensor?.finalized_height).toBe(901)
+    expect(view.credit?.finalized_height).toBe(900)
     expect(text.match(/5[1-9A-HJ-NP-Za-km-z]{47}/gu)).toEqual([earlier])
     expect(JSON.stringify(view)).not.toContain(payer)
     expect(() => walletSummary(base, native, report, publisher)).toThrow(/wallet/i)
@@ -102,7 +106,7 @@ describe('Gamma balance', () => {
     expect(offline).not.toMatch(/0 TAO|0 Gamma|\$0.00/u)
     const signedOut = formatWallet(walletSummary(undefined, native, undefined, payer))
     expect(signedOut).toContain('0.006 TAO')
-    expect(signedOut).toContain('Signed out')
+    expect(signedOut).not.toMatch(/signed out|login|credit|block|finalized/iu)
     expect(signedOut).not.toContain('USDC')
     expect(signedOut).not.toContain('send')
   })
@@ -186,8 +190,8 @@ describe('Gamma balance', () => {
       expect(report.payment).toBeNull()
       expect(formatBalance(report)).not.toContain('Verify the publisher')
     }
-    expect(responseError(401).message).toContain('cia login --gamma')
-    expect(responseError(500).message).not.toContain('cia login --gamma')
+    expect(responseError(401).message).toContain('cia credits status')
+    expect(responseError(500).message).not.toContain('cia credits status')
     for (const d of [
       { ...directory, pricing: origin + '/other' },
       { ...directory, publishers: [] },

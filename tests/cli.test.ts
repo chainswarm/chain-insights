@@ -44,6 +44,7 @@ const commandHelpPaths: string[][] = [
   ['wallet', 'import'],
   ['wallet', 'address'],
   ['wallet', 'balance'],
+  ['wallet', 'approval'],
   ['wallet', 'ready'],
   ['wallet', 'topup'],
   ['wallet', 'backup'],
@@ -361,8 +362,9 @@ describe('CLI scaffold (FOUND-02)', () => {
       expect(result.stderr).toBe('')
       expect(result.stdout).toMatch(/^Usage: cia /)
       if (_label === 'gamma') expect(result.stdout).not.toMatch(/^ +balance\b/mu)
+      if (_label === '<root>') expect(result.stdout).not.toMatch(/^ +(login|logout)\b/mu)
       if (_label === 'wallet balance') {
-        expect(result.stdout).toMatch(/TAO.*Gamma.*credit/u)
+        expect(result.stdout).toContain('balances and prepaid credit')
         expect(result.stdout).toContain('--json')
       }
       expect(result.stdout).not.toContain('error:')
@@ -415,12 +417,10 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(out).toContain('--hermes')
   })
 
-  it('wallet --help lists create, balance, ready, and topup subcommands', () => {
+  it('wallet --help lists only the six everyday wallet commands', () => {
     const out = execSync('node bin/cli.js wallet --help', { encoding: 'utf8' })
-    expect(out).toContain('create')
-    expect(out).toContain('balance')
-    expect(out).toContain('ready')
-    expect(out).toContain('topup')
+    const commands = Array.from(out.matchAll(/^  ([a-z-]+)\s+/gm), match => match[1])
+    expect(commands).toEqual(['create', 'address', 'balance', 'topup', 'backup', 'restore', 'help'])
   })
 
   it('refuses piped backup confirmations before showing private keys or activating an account', () => {
@@ -456,12 +456,11 @@ describe('CLI scaffold (FOUND-02)', () => {
     }
   })
 
-  it('wallet --help exposes a user-facing wallet import command', () => {
-    const out = execFileSync('node', ['--import', 'tsx', srcCli, 'wallet', '--help'], {
+  it.each(['import', 'ready', 'link', 'unlink'])('keeps wallet %s available by name', action => {
+    const out = execFileSync('node', ['--import', 'tsx', srcCli, 'wallet', action, '--help'], {
       encoding: 'utf8',
     })
-    expect(out).toContain('import')
-    expect(out).toContain('Import a Base payment wallet')
+    expect(out).toContain('Usage: cia wallet ' + action + ' ')
     expect(out).not.toContain('walletPrivateKey')
   })
 
@@ -487,6 +486,24 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(out).not.toContain('--approval-usdc')
     expect(out).not.toContain('approval')
     expect(out).not.toContain('Permit2')
+  })
+
+  it('explains how to check and approve USDC without changing legacy defaults', async () => {
+    const out = execFileSync('node', ['--import', tsxLoader, srcCli, 'wallet', 'approval', '--help'], {
+      encoding: 'utf8',
+    })
+    expect(out).toContain('USDC spending on Base')
+    expect(out).toContain('--usdc <amount>')
+    expect(out).toContain('Without an amount')
+    const { approvalRequest } = await import('../src/wallet/approval.js')
+    expect(approvalRequest('approval', {})).toEqual({ approve: false, amount: '1' })
+    expect(approvalRequest('approval', { usdc: '4.21' })).toEqual({ approve: true, amount: '4.21' })
+    expect(approvalRequest('approval', { usdc: '4.21', checkOnly: true }).approve).toBe(false)
+    expect(approvalRequest('ready', {})).toEqual({ approve: true, amount: '1' })
+    expect(approvalRequest('ready', { approve: false, paymentUsdc: '9' })).toEqual({
+      approve: false, amount: '9',
+    })
+    expect(approvalRequest('ready', { checkOnly: true }).approve).toBe(false)
   })
 
   it.each([

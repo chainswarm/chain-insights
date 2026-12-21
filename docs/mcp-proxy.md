@@ -1538,8 +1538,8 @@ Schema reads (`meta_schema`) cost nothing on every door.
 On HTTP 402, `X-CIA-Free-Spent: global` means a shared limit stopped the call.
 `X-CIA-Free-Full` names the limit (`units`, `calls` or `slots`).
 `X-CIA-Free-Until` gives the retry time when known.
-Wallet users receive the same free tier first; after it is exhausted, x402
-payment continues automatically when `wallet ready` reports ready.
+Wallet users receive the same free tier first. Once it runs out, x402 can
+pay for further calls from a funded wallet.
 
 The free tier includes `graph_query_batch`. Pay as you go on x402 (and the ACP
 offering) costs one cent per 100 units. Paid per call in USDC, the queries of
@@ -1586,23 +1586,26 @@ cia debug off
 cia wallet create
 # Copy both keys privately, then type BACKED UP. The local wallet is unencrypted.
 cia wallet topup
-cia wallet ready
+cia wallet approval
 ```
 
 To use an existing wallet instead:
 
 ```bash
-cia wallet import 0xYOUR_EVM_PRIVATE_KEY
-cia wallet ready
+cia wallet restore
+cia wallet approval
 ```
 
 If `graphMcpAuthToken` is set, Chain Insights sends both
 `X-MCP-Debug-Token` and `Authorization: Bearer <token>`. If it is empty,
 Chain Insights uses the local spending wallet key with x402 payment
-handling. `wallet ready` is the user-facing preflight: it checks Base USDC,
-Base ETH gas, and one-time payment setup. A normal user does not need payment
-protocol details; run `cia wallet ready` and retry the paid tool
-after it reports ready.
+handling. `cia wallet approval` shows USDC, ETH for gas and the current
+USDC allowance on Base. By itself it never signs a transaction. CIA handles
+eligible approvals automatically up to 10 USDC by default.
+
+To grant an allowance yourself, run `cia wallet approval --usdc AMOUNT`.
+This can send a transaction and use ETH. CIA leaves a higher allowance
+unchanged. Add `--check-only` to check without spending.
 
 ## Agent Installers
 

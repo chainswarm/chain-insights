@@ -40,6 +40,12 @@ export async function spendingWallet(paymentKey: string, gammaKey: string) {
 export type SpendingWallet = Awaited<ReturnType<typeof spendingWallet>>
 export type WalletFile = SpendingWallet | ReturnType<typeof paymentWallet>
 
+/** An older Base backup replaces only the payment key. */
+export function walletFromKeys(paymentKey: string, gammaKey: string, previous?: WalletFile) {
+  const key = gammaKey || (previous && 'gamma' in previous ? previous.gamma.key : undefined)
+  return key ? spendingWallet(paymentKey, key) : paymentWallet(paymentKey)
+}
+
 export function newSpendingWallet() {
   return spendingWallet(generateWalletPrivateKey(), toHex(randomBytes(32)))
 }

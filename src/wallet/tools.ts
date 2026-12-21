@@ -9,6 +9,7 @@ import {
   type Hex,
 } from 'viem'
 import { base } from 'viem/chains'
+import { runApproval } from './allowance.js'
 import { privateKeyToAccount } from 'viem/accounts'
 import { decryptKey, normalizeWalletPrivateKey } from './index.js'
 import { PUBLIC_KEY_WALLET_TEXT, isPrivateKeyPublic } from './known-keys.js'
@@ -23,7 +24,7 @@ export const DEFAULT_PAYMENT_APPROVAL_UNITS = 1_000_000n
 // malicious or compromised endpoint could otherwise demand — and have the
 // client silently sign — an allowance up to the wallet's entire balance.
 // Override with CHAIN_INSIGHTS_MAX_AUTO_APPROVAL_USDC; larger one-off
-// allowances go through the explicit `wallet ready --payment-usdc` path.
+// allowances go through the explicit `wallet approval --usdc` path.
 export const DEFAULT_MAX_AUTO_APPROVAL_UNITS = 10_000_000n
 export const PUBLIC_BASE_RPC_URLS = [
   DEFAULT_BASE_RPC_URL,
@@ -219,28 +220,36 @@ export async function getBalanceEth(
   return 'unknown'
 }
 
-export async function getPaymentApprovalUnits(
+async function readAllowance(
   address: Address | string,
   rpcUrl = process.env['BASE_RPC_URL']
-): Promise<bigint | null> {
+) {
   for (const url of baseRpcUrls(rpcUrl)) {
     try {
       const client = createPublicClient({
         chain: base,
         transport: http(url),
       })
-      return await client.readContract({
+      const units = await client.readContract({
         address: USDC_ADDRESS,
         abi: USDC_ABI,
         functionName: 'allowance',
         args: [address as Address, PERMIT2_ADDRESS],
       })
+      if (typeof units === 'bigint' && units >= 0n) return { url, units }
     } catch {
       // Try the next public Base RPC endpoint.
     }
   }
 
   return null
+}
+
+export async function getPaymentApprovalUnits(
+  address: Address | string,
+  rpcUrl = process.env['BASE_RPC_URL']
+): Promise<bigint | null> {
+  return (await readAllowance(address, rpcUrl))?.units ?? null
 }
 
 export async function getPaymentApprovalUsdc(
@@ -285,7 +294,7 @@ function readinessNextSteps(
     nextSteps.push('Add a small amount of ETH on Base for the one-time payment setup gas.')
   }
   if (readiness.needsPaymentApproval && readiness.hasGas !== false) {
-    nextSteps.push('Run `cia wallet ready` to finish the one-time payment setup.')
+    nextSteps.push('Check your USDC allowance with `cia wallet approval`.')
   }
   if (readiness.hasGas === null) {
     nextSteps.push(
@@ -348,6 +357,27 @@ export async function getWalletReadiness(
   })
 }
 
+export function formatAllowance(readiness: WalletReadiness, approval?: PaymentApprovalResult) {
+  const amount = (value: string, unit: string) => value === 'unknown' ? 'Unavailable' : value + ' ' + unit
+  const lines = [
+    'Chain Insights  ·  USDC approval',
+    '',
+    'Base',
+    '  Wallet      ' + readiness.address,
+    '  Allowance   ' + amount(readiness.paymentApprovalUsdc, 'USDC'),
+    '  Balance     ' + amount(readiness.balanceUsdc, 'USDC'),
+    '  Gas         ' + amount(readiness.balanceEth, 'ETH'),
+  ]
+  if (approval?.status === 'approved') lines.push('', 'USDC approval confirmed.')
+  else if (readiness.paymentApprovalUsdc === 'unknown')
+    lines.push('', 'Could not verify the allowance. Try again.')
+  else if (readiness.needsPaymentApproval) {
+    if (readiness.hasGas === false) lines.push('', 'Approving USDC needs ETH on Base for gas.')
+    lines.push('', 'To approve an amount, run cia wallet approval --usdc <amount>.')
+  }
+  return lines.join('\n')
+}
+
 export function formatWalletReadiness(
   readiness: WalletReadiness,
   approval?: PaymentApprovalResult
@@ -382,48 +412,40 @@ export async function approvePaymentAllowance(
 ): Promise<PaymentApprovalResult> {
   const wallet = account ?? (await getWalletAccount())
   assertWalletKeyNotPublic(wallet)
-  const initialApprovalUnits = await getPaymentApprovalUnits(wallet.address, rpcUrl)
-  if (initialApprovalUnits !== null && initialApprovalUnits >= minimumApprovalUnits) {
-    return {
-      status: 'already_ready',
-      paymentApprovalUnits: initialApprovalUnits,
-      minimumApprovalUnits,
-    }
-  }
-
-  const clientAccount = privateKeyToAccount(wallet.privateKey)
-  for (const url of baseRpcUrls(rpcUrl)) {
-    await beforeApproval?.()
-    try {
-      const publicClient = createPublicClient({ chain: base, transport: http(url) })
-      const walletClient = createWalletClient({
-        account: clientAccount,
+  const current = await readAllowance(wallet.address, rpcUrl)
+  if (!current) throw new Error('Cannot verify your USDC allowance. No approval was sent.')
+  const { url, units } = current
+  if (units < minimumApprovalUnits) await beforeApproval?.()
+  return runApproval(units, minimumApprovalUnits, {
+    submit() {
+      const client = createWalletClient({
+        account: privateKeyToAccount(wallet.privateKey),
         chain: base,
-        transport: http(url),
+        transport: http(url, { retryCount: 0 }),
       })
-      const txHash = await walletClient.writeContract({
+      return client.writeContract({
         address: USDC_ADDRESS,
         abi: USDC_ABI,
         functionName: 'approve',
         args: [PERMIT2_ADDRESS, minimumApprovalUnits],
       })
-      const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
-      if (receipt.status === 'reverted') {
-        throw new Error(`Payment setup transaction reverted: ${txHash}`)
+    },
+    async confirm(hash) {
+      // A different provider may confirm this hash, but must never broadcast again.
+      for (const endpoint of new Set([url, ...baseRpcUrls(rpcUrl)])) {
+        const client = createPublicClient({ chain: base, transport: http(endpoint) })
+        try {
+          const receipt = await client.waitForTransactionReceipt({ hash, timeout: 30_000 })
+          if (receipt.transactionHash && receipt.transactionHash !== hash) continue
+          if (receipt.status === 'success' || receipt.status === 'reverted') return receipt.status
+        } catch {
+          // Continue with the same hash.
+        }
       }
-      const paymentApprovalUnits = await getPaymentApprovalUnits(wallet.address, url)
-      return {
-        status: 'approved',
-        txHash,
-        paymentApprovalUnits: paymentApprovalUnits ?? minimumApprovalUnits,
-        minimumApprovalUnits,
-      }
-    } catch (err) {
-      if (url === baseRpcUrls(rpcUrl).at(-1)) throw err
-    }
-  }
-
-  throw new Error('Unable to submit payment setup transaction on Base.')
+      throw new Error('Receipt unavailable.')
+    },
+    read: () => getPaymentApprovalUnits(wallet.address, url),
+  })
 }
 
 export async function prepareWalletForPaidCalls(
@@ -435,7 +457,7 @@ export async function prepareWalletForPaidCalls(
     throw new Error(
       `Requested payment approval of ${requested} USDC exceeds the automatic payment-approval ceiling ` +
         `of ${formatUnits(options.maxApprovalUnits, 6)} USDC. If this amount is expected, approve it deliberately with ` +
-        `\`cia wallet ready --payment-usdc ${requested}\`, or raise the ceiling via ` +
+        `\`cia wallet approval --usdc ${requested}\`, or raise the ceiling via ` +
         `CHAIN_INSIGHTS_MAX_AUTO_APPROVAL_USDC.`
     )
   }

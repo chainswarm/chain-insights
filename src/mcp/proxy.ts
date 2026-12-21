@@ -34,7 +34,7 @@ import {
   answerUnknownToolsByName,
   isAppOnlyTool,
 } from './tool-visibility.js'
-import { PaymentRequiredError } from './client.js'
+import { PAYMENT_NEXT_STEPS, PaymentRequiredError } from './client.js'
 import {
   createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
   sessionContextInput, shareSessionContext,
@@ -921,9 +921,7 @@ function remoteCallFailureText(toolName: string, err: unknown): string {
   if (/\b402\b/.test(msg) || msg.toLowerCase().includes('payment')) {
     return (
       `Payment required for ${toolName}. This tool costs USDC on Base via x402 micropayments. ` +
-      'Next steps: run `cia wallet ready` to check funding and finish one-time payment setup, ' +
-      'run `cia wallet topup` if it says the wallet needs USDC, ' +
-      'or `cia access-key set <key>` if you have been given test access.'
+      PAYMENT_NEXT_STEPS
     )
   }
   return `MCP call failed: ${msg}`

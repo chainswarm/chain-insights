@@ -1,5 +1,10 @@
 import type { Command } from 'commander'
 import type { Account } from 'viem'
+import { createHash } from 'node:crypto'
+import { lstat, readdir, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { freeKeyPath, ensureFreeKey } from './free-key.js'
+import { confirmDeviceReplacement, isTerminal } from '../gamma/wallet/prompt.js'
 import { buildWalletProof, CIA_WALLET_PROOF_HEADER } from '../mcp/wallet-proof.js'
 
 // The link between this installation's free-tier key and the payment wallet.
@@ -15,7 +20,7 @@ type Signer = Pick<Account, 'address' | 'signMessage'>
 export const LINKED_TEXT =
   "Free tier: this installation's free allowance now counts with your wallet."
 export const LINK_UNAVAILABLE_TEXT =
-  'Free tier: the link could not be sent now. Run `cia wallet link` later.'
+  'Could not share free queries on this device. Your wallet is unchanged.'
 
 /** The text the payment wallet signs. */
 export function freeLinkMessage(host: string, freeKeyAddress: string, unix: number): string {
@@ -60,6 +65,8 @@ export async function linkFreeKey(opts: {
     )
     const response = await send(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(6000),
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         [CIA_WALLET_PROOF_HEADER]: await buildWalletProof({
@@ -73,11 +80,21 @@ export async function linkFreeKey(opts: {
     if (response.status === 204) return { status: 'linked' }
     if (response.status === 409) {
       const body = (await response.json().catch(() => ({}))) as {
+        error?: unknown
         limit?: unknown
         linked?: unknown
       }
-      const linked = Array.isArray(body.linked) ? body.linked.map(String) : []
-      return { status: 'limit', limit: Number(body.limit) || linked.length, linked }
+      if (
+        body.error === 'link_limit' &&
+        typeof body.limit === 'number' &&
+        Number.isSafeInteger(body.limit) &&
+        Array.isArray(body.linked) &&
+        body.linked.every((key) => typeof key === 'string')
+      ) {
+        const result: LinkResult = { status: 'limit', limit: body.limit, linked: body.linked }
+        if (oldestDevice(result)) return result
+      }
+      return { status: 'unavailable', reason: 'Unconfirmed device limit' }
     }
     return { status: 'unavailable', reason: `HTTP ${response.status}` }
   } catch (err) {
@@ -98,6 +115,8 @@ export async function unlinkFreeKey(opts: {
     const url = routeUrl(opts.endpoint, '/free-key/unlink')
     const response = await send(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(6000),
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         [CIA_WALLET_PROOF_HEADER]: await buildWalletProof({
@@ -119,14 +138,21 @@ export async function unlinkFreeKey(opts: {
   }
 }
 
+/** The service orders devices oldest first. Never remove by position after a prompt. */
+export function oldestDevice(result: LinkResult) {
+  if (result.status !== 'limit' || result.limit < 1 || result.linked.length !== result.limit)
+    return undefined
+  const keys = result.linked.map((key) => key.toLowerCase())
+  if (new Set(keys).size !== keys.length || keys.some((key) => !/^0x[0-9a-f]{40}$/.test(key)))
+    return undefined
+  return keys[0]
+}
+
 /** The one line printed for a link result. */
 export function linkResultText(result: LinkResult): string {
   if (result.status === 'linked') return LINKED_TEXT
   if (result.status === 'limit') {
-    return (
-      `Free tier: this wallet already has ${result.limit} installations linked. ` +
-      'Run `cia wallet unlink` to unlink the oldest, then `cia wallet link`.'
-    )
+    return 'This wallet has reached its device limit for free queries.'
   }
   return LINK_UNAVAILABLE_TEXT
 }
@@ -153,29 +179,93 @@ async function graphEndpoint(): Promise<string> {
   return resolveGraphMcpEndpoint(await loadConfig())
 }
 
-/** Links the stored payment wallet with this installation's free-tier key. */
-export async function linkStoredWallet(): Promise<LinkResult> {
-  const { ensureFreeKey } = await import('./free-key.js')
+async function device() {
   const free = await ensureFreeKey()
-  return linkFreeKey({
+  return {
     paymentAccount: await paymentAccount(),
     freeAccount: free.account,
     endpoint: await graphEndpoint(),
+  }
+}
+
+type Device = Awaited<ReturnType<typeof device>>
+
+// An empty retry marker is valid only for this wallet, installation and service.
+function marker(d: Device) {
+  const id = createHash('sha256')
+    .update(JSON.stringify([d.endpoint, d.paymentAccount.address, d.freeAccount.address]))
+    .digest('hex')
+  return join(dirname(freeKeyPath()), 'free-link-' + id + '.pending')
+}
+
+async function clearMarker(d: Device) {
+  await unlink(marker(d)).catch(() => undefined)
+}
+
+/** Explicit retries still work for older scripts. */
+export async function linkStoredWallet(): Promise<LinkResult> {
+  const d = await device()
+  const result = await linkFreeKey(d)
+  if (result.status === 'linked') await clearMarker(d)
+  return result
+}
+
+async function shareAllowance(d: Device): Promise<LinkResult> {
+  const result = await linkFreeKey(d)
+  const oldest = oldestDevice(result)
+  if (
+    result.status !== 'limit' ||
+    !oldest ||
+    !isTerminal() ||
+    result.linked.some((key) => key.toLowerCase() === d.freeAccount.address.toLowerCase())
+  )
+    return result
+  if (!(await confirmDeviceReplacement(result.limit))) return result
+  const removed = await unlinkFreeKey({
+    endpoint: d.endpoint,
+    paymentAccount: d.paymentAccount,
+    key: oldest,
+  })
+  if (removed.status !== 'unlinked' || removed.key.toLowerCase() !== oldest)
+    return { status: 'unavailable', reason: 'Device change unconfirmed' }
+  return linkFreeKey(d)
+}
+
+async function finishSetup(retry: boolean, print: (line: string) => void) {
+  const { withOrderLock } = await import('../gamma/wallet/files.js')
+  await withOrderLock(async (pending) => {
+    if (pending) return
+    const d = await device()
+    const path = marker(d)
+    if (retry && !(await lstat(path).catch(() => null))?.isFile()) return
+    if (!retry) {
+      await writeFile(path, '', { flag: 'wx', mode: 0o600 }).catch((error) => {
+        if (error.code !== 'EEXIST') throw error
+      })
+    }
+    const result = await shareAllowance(d)
+    if (result.status === 'unavailable') {
+      if (!retry) print('Free queries will sync the next time you check your wallet balance.')
+      return
+    }
+    await clearMarker(d)
+    if (result.status === 'limit') print(linkResultText(result))
   })
 }
 
-/**
- * The step after `cia wallet create` and `cia wallet import` saved the wallet:
- * send the link once and print one line. A link that fails never fails the
- * wallet command.
- */
-export async function linkAfterWalletSaved(
-  print: (line: string) => void = (line) => console.log(line)
-): Promise<void> {
+/** A failed allowance request must never fail wallet creation or restoration. */
+export async function linkAfterWalletSaved() {
+  await finishSetup(false, console.log).catch(() => console.log(LINK_UNAVAILABLE_TEXT))
+}
+
+export async function retryAllowanceSetup() {
+  if (!isTerminal()) return
   try {
-    print(linkResultText(await linkStoredWallet()))
+    const files = await readdir(dirname(freeKeyPath()))
+    if (files.some((file) => /^free-link-[a-f0-9]{64}\.pending$/.test(file)))
+      await finishSetup(true, console.error)
   } catch {
-    print(LINK_UNAVAILABLE_TEXT)
+    // Balances remain available if setup is offline or another task holds the wallet.
   }
 }
 
@@ -201,7 +291,8 @@ export function registerFreeKeyCommands(
         } catch (err) {
           fail(err)
         }
-      })
+      }),
+    { hidden: true }
   )
   wallet.addCommand(
     command('unlink')
@@ -209,16 +300,27 @@ export function registerFreeKeyCommands(
       .option('--key <address>', 'The free-tier key address of the installation to unlink')
       .action(async (opts: { key?: string }) => {
         try {
-          const result = await unlinkFreeKey({
-            paymentAccount: await paymentAccount(),
-            endpoint: await graphEndpoint(),
-            key: opts.key,
+          const { withOrderLock } = await import('../gamma/wallet/files.js')
+          const result = await withOrderLock(async () => {
+            const d = await device()
+            const removed = await unlinkFreeKey({
+              paymentAccount: d.paymentAccount,
+              endpoint: d.endpoint,
+              key: opts.key,
+            })
+            if (
+              removed.status === 'unlinked' &&
+              removed.key.toLowerCase() === d.freeAccount.address.toLowerCase()
+            )
+              await clearMarker(d)
+            return removed
           })
           console.log(unlinkResultText(result))
           if (result.status !== 'unlinked') process.exit(1)
         } catch (err) {
           fail(err)
         }
-      })
+      }),
+    { hidden: true }
   )
 }

@@ -8,6 +8,7 @@ means.
 
 | Plugin | Case | Requested model | Result |
 |---|---|---|---|
+| 0.117.6 | gamma-prepaid-interrupted | claude-haiku-5-5 | No score. The test environment could not start the Claude CLI. |
 | 0.117.0 | gamma-prepaid-interrupted | claude-haiku-5-5 | No score. The test environment could not start the Claude CLI. |
 
 ### Unscored exchange address
@@ -20,6 +21,7 @@ means.
 
 | Plugin | Case | Requested model | Result |
 |---|---|---|---|
+| 0.117.6 | shared-free-pool | claude-haiku-5-5 | No score. The test environment could not start the Claude CLI. |
 | 0.114.0 | shared-free-pool | claude-haiku-5-5 | No score. Claude authentication failed before the model answered. |
 
 ### Bittensor planning checks

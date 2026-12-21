@@ -144,7 +144,6 @@ export function formatBalance(b: ReturnType<typeof balanceReport>) {
     ...(previous || !b.local
       ? [(previous ? 'Previous publisher  ' : 'Publisher           ') + b.publisher]
       : []),
-    `Finalized block     ${b.finalized_height} (${b.finalized_hash})`,
     '',
     'Unspent deposit     ' + gamma(b.deposit_gamma),
     'Pending credit      ' + gamma(b.pending_gamma),
@@ -168,7 +167,7 @@ export async function gammaBalance(endpoint: string) {
   const access = await readGammaAccess(endpoint)
   if (access.kind === 'blocked') throw new GammaError(access.message)
   if (access.kind === 'unselected')
-    throw new GammaError('Run cia login --gamma to check your balance.')
+    throw new GammaError('Run cia credits status in your terminal to check prepaid access.')
   const { session } = access
   // Only the private balance call may carry the bearer token. Discovery is optional for reads.
   const [account, directory, prices] = await Promise.all([

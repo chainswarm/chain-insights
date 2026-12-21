@@ -4,6 +4,23 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.117.6] - 2026-12-21
+
+### Changed
+
+- `cia wallet` lists create, address, balance, topup, backup and restore.
+  Import, ready, link and unlink still work by name.
+- `cia wallet approval` checks the USDC allowance on Base. With
+  `--usdc AMOUNT` it can approve spending and pay gas in ETH.
+- `cia wallet restore` accepts older Base-only backups. Leave the Gamma key
+  blank to keep any Bittensor key on this device. CIA retries interrupted
+  free allowance setup and asks before replacing an older device.
+- `cia wallet balance` shows balances without block numbers. Use `--json`
+  for verification details. Inactive credit no longer shows a sign-in prompt.
+- The wallet verifies prepaid access automatically. After restoring your
+  wallet, use `cia credits status` to check existing credit without paying.
+  Earlier login and logout commands still work by name.
+
 ## [0.117.5] - 2026-12-21
 
 ### Added

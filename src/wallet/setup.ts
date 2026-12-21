@@ -17,7 +17,7 @@ import {
 } from '../gamma/wallet/prompt.js'
 import { linkAfterWalletSaved } from './free-key-link.js'
 import { assertStoredWalletReplaceable, decryptKey, storedWalletKeyIsPublic } from './index.js'
-import { newSpendingWallet, recoverFromPhrase, spendingWallet } from './recovery.js'
+import { newSpendingWallet, recoverFromPhrase, walletFromKeys } from './recovery.js'
 
 type Intent = 'create' | 'replace' | 'restore' | 'legacy'
 
@@ -45,10 +45,15 @@ export async function showBackup() {
   })
 }
 
-async function restore(legacy: boolean) {
-  if (legacy) return recoverFromPhrase(await askPhrase())
+async function restoreKeys() {
   const { payment, gamma } = await askKeys()
-  return spendingWallet(payment, gamma)
+  const current = gamma ? null : await paymentFile()
+  const wallet = await walletFromKeys(
+    payment,
+    gamma,
+    current?.kind === 'local' ? current.data : undefined
+  )
+  return { wallet, paymentOnly: gamma === '' }
 }
 
 export async function setupWallet(intent: Intent) {
@@ -73,17 +78,28 @@ export async function setupWallet(intent: Intent) {
       if (decideSetup(state.payment, state.native, await askReplacement()) !== 'replace')
         throw new GammaError('Cancelled. Your current wallet is unchanged.')
     }
-    const next = restoring ? await restore(intent === 'legacy') : await newSpendingWallet()
     if (restoring) {
+      const { wallet, paymentOnly } =
+        intent === 'legacy'
+          ? { wallet: await recoverFromPhrase(await askPhrase()), paymentOnly: false }
+          : await restoreKeys()
       process.stderr.write(
         'Keys are stored unencrypted in ~/.chain-insights/wallet.json.\nKeep only what you are willing to spend.\n'
       )
-      if (!(await confirmRestore(next.address, next.gamma.owner)))
+      if (
+        !(await confirmRestore(
+          wallet.address,
+          'gamma' in wallet ? wallet.gamma.owner : undefined,
+          paymentOnly
+        ))
+      )
         throw new GammaError('Cancelled. No wallet was restored.')
+      await publishWallet(wallet, state)
     } else {
+      const next = await newSpendingWallet()
       await showPrivateKeys(next.paymentKey, next.gamma.key)
+      await publishWallet(next, state)
     }
-    await publishWallet(next, state)
     return state.payment
   })
   console.log(restoring ? 'Spending wallet restored.' : 'Spending wallet created.')

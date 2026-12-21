@@ -61,7 +61,7 @@ export async function changeSelection<T>(
   } catch (error) {
     if (error instanceof GammaError) throw error
     throw new GammaError(
-      'Cannot update the Gamma session. Check for another sign-in or sign-out and retry.'
+      'Cannot update prepaid access. Check whether another wallet command is running.'
     )
   }
 }

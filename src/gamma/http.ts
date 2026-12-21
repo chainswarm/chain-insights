@@ -3,7 +3,7 @@ import { GammaError } from './identity.js'
 export function responseError(status?: number) {
   return new GammaError(
     status === 401
-      ? 'Sign in to use your prepaid credit. Run cia login --gamma.'
+      ? 'Prepaid access is unavailable. Run cia credits status in your terminal.'
       : 'Could not verify the Gamma response. Check the service and try again.'
   )
 }

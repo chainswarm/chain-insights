@@ -9,6 +9,22 @@ import {
   withSigner,
 } from '../src/gamma/wallet/vault.js'
 
+it('restores a single payment key and keeps the existing Bittensor wallet if present', async () => {
+  const { newSpendingWallet, walletFromKeys, readLocalWallet } = await import('../src/wallet/recovery.js')
+  const previous = await newSpendingWallet()
+  const next = await newSpendingWallet()
+  const only = await walletFromKeys(next.paymentKey, '')
+  expect('gamma' in only).toBe(false)
+  expect((await readLocalWallet(only)).address).toBe(next.address)
+  const kept = await readLocalWallet(await walletFromKeys(next.paymentKey, '', previous))
+  expect(kept.address).toBe(next.address)
+  expect('gamma' in kept && kept.gamma.owner).toBe(previous.gamma.owner)
+  const both = await readLocalWallet(await walletFromKeys(next.paymentKey, next.gamma.key, previous))
+  expect('gamma' in both && both.gamma.owner).toBe(next.gamma.owner)
+  await expect(walletFromKeys(next.paymentKey, 'bad', previous)).rejects.toThrow()
+  await expect(walletFromKeys('', next.gamma.key, previous)).rejects.toThrow()
+})
+
 it('recovers both native roles from one encrypted backup without exposing a signing key', async () => {
   const password = randomBytes(24).toString('base64')
   const wallet = await createWallet(password)

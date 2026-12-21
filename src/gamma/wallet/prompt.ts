@@ -3,8 +3,12 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { GammaError } from '../identity.js'
 
+export function isTerminal() {
+  return Boolean(process.stdin.isTTY && process.stderr.isTTY && process.stdout.isTTY)
+}
+
 export function requireTerminal() {
-  if (!process.stdin.isTTY || !process.stderr.isTTY || !process.stdout.isTTY) {
+  if (!isTerminal()) {
     throw new GammaError('Only you can do this. Run this command in an interactive terminal.')
   }
 }
@@ -73,20 +77,27 @@ export async function askKeys() {
   requireTerminal()
   process.stderr.write('Restore your spending wallet. Both entries are hidden.\n')
   const payment = await ask('Payment key: ', 'private')
+  process.stderr.write('For a Base-only backup, leave the Gamma key blank.\n')
   const gamma = await ask('Gamma key: ', 'private')
   return { payment: payment.trim(), gamma: gamma.trim() }
 }
 
-export async function confirmRestore(address: string, owner: string) {
+export async function confirmRestore(address: string, owner?: string, paymentOnly = false) {
   requireTerminal()
-  process.stderr.write(
-    'Check these addresses against your backup.\nPayment    ' +
-      address +
-      '\nGamma      ' +
-      owner +
-      '\n'
-  )
+  if (paymentOnly) {
+    process.stderr.write('Only the Base payment key will change.\nPayment    ' + address + '\n')
+    if (owner) process.stderr.write('Bittensor stays at ' + owner + '.\n')
+    return (await ask('Type RESTORE to use this address: ', 'visible')) === 'RESTORE'
+  }
+  process.stderr.write('Check these addresses against your backup.\nPayment    ' + address +
+    '\nGamma      ' + owner + '\n')
   return (await ask('Type RESTORE to use these addresses: ', 'visible')) === 'RESTORE'
+}
+
+export async function confirmDeviceReplacement(count: number) {
+  requireTerminal()
+  process.stderr.write('This wallet already shares its free queries with ' + count + ' devices.\n')
+  return (await ask('Replace the oldest device with this one? [y/N] ', 'visible')).trim().toLowerCase() === 'y'
 }
 
 export async function showPrivateKeys(

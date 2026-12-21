@@ -332,7 +332,7 @@ cut off. When you see `truncated: true`:
 - Page through results with `SKIP` to fetch the next batch.
 - Add a tighter `WHERE` filter before raising the limit.
 
-## Gamma account commands
+## Prepaid queries with Gamma
 
 Gamma buys prepaid query credit in a restricted pilot on Bittensor subnet 134.
 **Wait for CIA to show a funding amount and QR code.** If the service is
@@ -352,9 +352,14 @@ unavailable, keep your TAO in your current wallet.
 4. Run `cia wallet balance`. Check **Available** before running queries.
    CIA and Investigator use the same prepaid credit.
 
-At sign-in, CIA verifies which wallet gets your free and subscription
-allowances. Queries use those allowances first. After sign-in, a query
-uses the device session without reading your private keys.
+CIA verifies your wallet automatically. You don’t need an account or a
+separate login. Queries use your free allowance and subscription first,
+then your prepaid credit. A query uses a short-lived device session
+without reading your private keys.
+
+After restoring a wallet, run `cia credits status` in your terminal.
+It checks your order and reconnects this device without making a payment.
+Use `cia wallet balance --json` if you need the block numbers for a balance check.
 
 Spending Gamma is final. You can use this credit for Chain Insights queries
 only. You can’t withdraw it. A failed Gamma query never triggers an
@@ -375,11 +380,10 @@ finalized and the service payment as **Not requested**, you can review
 | `cia wallet balance --asset tao`            | Shows TAO, Gamma and prepaid credit. Use `--asset usdc` for Base. Add `--json` for machine-readable output. |
 | `cia wallet backup --asset tao --out FILE`   | Saves a verified encrypted copy in a new file.                                                              |
 | `cia wallet restore --asset tao --from FILE` | Restores a backup on a device with no Bittensor wallet in CIA.                                              |
-| `cia login --gamma`                          | Signs in on this device. The local wallet needs no email. A browser-based service keeps its existing login. |
 | `cia gamma buy --tao AMOUNT`                 | Converts the specified TAO to Gamma. This step alone buys no query credit.                                  |
 | `cia credits buy --gamma 1`                  | Spends 1 deposited Gamma for $1.00 of query credit.                                                         |
 | `cia credits status --json`                  | Shows the payment steps and available credit in JSON.                                                       |
-| `cia logout`                                 | Ends the Gamma session on this device.                                                                      |
+| `cia logout`                                 | Stops this device from using prepaid credit. Your other devices keep access.                                 |
 
 Replace `FILE` with the encrypted backup path and `AMOUNT` with the
 TAO amount to convert before fees. Only you can approve a purchase.
@@ -406,6 +410,8 @@ Keep larger balances elsewhere.
   addresses. CIA saves the previous file beside the new one.
 - To restore, run `cia wallet restore`. Enter the payment key and Gamma key
   at the hidden prompts. Check both addresses before typing `RESTORE`.
+  For an older Base-only backup, leave the Gamma key blank. CIA keeps any
+  existing Bittensor key and replaces only the Base payment key.
 
 Keep the original backup for older wallets. For an older word backup use
 `cia wallet restore --legacy-phrase`. For an earlier Bittensor file use
@@ -498,7 +504,7 @@ cia wallet create
 
 Copy the two private keys in a private terminal and type `BACKED UP`.
 The local wallet file is unencrypted. Keep only what you are willing to
-spend. Run `cia wallet ready` to prepare Base payments. See
+spend. Run `cia wallet balance` to check the funds. See
 [Back up or replace a wallet](#back-up-or-replace-a-wallet) for recovery.
 
 Example queries. Direct topology:
@@ -578,9 +584,15 @@ Validation rules:
 
 For free graph access, `cia` creates a local signing key automatically.
 No approved access key or prepared wallet is needed for free queries.
-For paid access, run `cia wallet ready`. It checks
-funding and finishes one-time payment setup. Setup commands live in
-[MCP proxy](docs/mcp-proxy.md).
+For Base payments, `cia wallet approval` shows the USDC allowance, balance
+and ETH for gas. This check is free. CIA can approve eligible payments
+automatically, up to 10 USDC per approval by default.
+
+To approve an amount yourself, run `cia wallet approval --usdc 5` for example.
+If the current allowance is below 5 USDC, CIA submits an approval for 5 USDC.
+The transaction uses ETH for gas. An existing higher allowance stays in place.
+The allowance lets Permit2 move USDC for signed payments. Each payment is
+separate. See [MCP proxy](docs/mcp-proxy.md).
 
 ### Free tier
 
@@ -621,10 +633,10 @@ If the file is missing, `cia` creates a new key. Never send funds to it.
 If setup cannot read or save the key, check file and folder permissions
 before retrying. Free calls stop locally until signing works.
 
-`cia wallet create` and `cia wallet import` link the installation to your
-wallet. Up to three installations can share one wallet allowance.
-Linking does not raise the limit. `cia wallet unlink` removes the oldest
-link. `cia wallet link` sends the link again.
+Up to three devices share the same free allowance. CIA sets this up when
+you create or restore a wallet. If the service is offline, the next
+interactive `cia wallet balance` retries setup. At the device limit, CIA
+asks before replacing the oldest device. Press Enter to keep all devices.
 
 ## Test
 

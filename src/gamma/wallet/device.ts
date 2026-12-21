@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Account } from 'viem'
 import { z } from 'zod'
-import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
 import { isSs58Key } from '../../mcp/network-address.js'
 import {
   CURRENT_PUBLISHER,
@@ -9,13 +8,14 @@ import {
   GammaCredential,
   GammaError,
   gammaOrigin,
+  isWalletEndpoint,
+  WALLET_ORIGIN as origin,
   sessionSchema,
   type GammaSession,
 } from '../identity.js'
 import { readJson } from '../http.js'
 import type { Signer } from './vault.js'
 
-const origin = new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
 const address = z
   .string()
   .length(48)
@@ -68,8 +68,7 @@ export function checkDeviceService(
   const target = gammaOrigin(endpoint)
   const publisher = requested ?? CURRENT_PUBLISHER
   if (
-    target !== origin ||
-    ![origin, origin + '/', origin + '/mcp', origin + '/mcp/'].includes(endpoint) ||
+    !isWalletEndpoint(endpoint) ||
     !config.success ||
     new Set([CURRENT_PUBLISHER, payer, ...config.data.previous_publishers]).size !==
       config.data.previous_publishers.length + 2 ||

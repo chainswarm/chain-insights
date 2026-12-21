@@ -30,7 +30,7 @@ echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"meta_netwo
 
 # Test payment-required scenario through the CLI (if wallet not configured)
 cia mcp call graph_query network=robinhood "query=USE topology MATCH (a:Address) RETURN a.address AS address LIMIT 1" 2>&1 | grep -i "payment"
-# Expected: Error message mentioning "Payment required" and next steps (wallet ready, access-key set)
+# Expected: Payment required with wallet approval and access-key set as next steps.
 
 # Test the local address risk tool: a malformed address is refused before any read
 echo '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"aml_address_risk","arguments":{"network":"robinhood","address":"0xtest"}}}' | chain-insights-mcp-proxy 2>&1 | grep -i "invalid_address"
