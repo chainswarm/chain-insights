@@ -155,7 +155,7 @@ The one case without the tool is at the end, Shell without the tool.
    replacement. Enter keeps the current wallet. Never request recovery
    words, private keys, passwords or files. Never create or restore a wallet.
    Never open the wallet file or ask for terminal output containing keys.
-   `cia wallet topup` offers USDC, TAO and Gamma without logging out.
+   `cia wallet topup` prints help. Specify `--asset usdc`, `--asset tao` or `--asset gamma`.
    The Gamma QR opens the unsigned transfer in Polkadot.js.
    With Gamma, the user runs `cia wallet topup --asset gamma` and signs
    once in their external wallet. Check both the coldkey and destination

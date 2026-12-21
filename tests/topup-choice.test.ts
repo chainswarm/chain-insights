@@ -1,17 +1,18 @@
 import { expect, it, vi } from 'vitest'
 import jsQR from 'jsqr'
-import { chooseTopup, topupChoice, topupMenu } from '../src/gamma/wallet/prompt.js'
+import { execFileSync } from 'node:child_process'
 import { receiveView, showReceive } from '../src/wallet/receive.js'
 
-it('offers all three assets without selecting a wallet or payment route', () => {
-  expect(topupMenu).toMatch(/USDC.*Base[\s\S]*TAO.*Bittensor[\s\S]*Gamma.*134/)
-  for (const [i, name] of ['usdc', 'tao', 'gamma'].entries()) {
-    expect(topupChoice(String(i + 1))).toBe(name)
-    expect(topupChoice(' ' + name.toUpperCase())).toBe(name)
-  }
-  expect(topupChoice('')).toBe('cancel')
-  expect(topupChoice('q')).toBe('cancel')
-  expect(topupChoice('4')).toBe('invalid')
+it('prints the standard help and exits when no asset is given', () => {
+  const run = (...args: string[]) =>
+    execFileSync(process.execPath, ['bin/cli.js', 'wallet', 'topup', ...args], {
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+  const help = run('--help')
+  expect(run()).toBe(help)
+  expect(help).toContain('--asset <asset>')
+  expect(help).toContain('"usdc", "tao", "gamma"')
 })
 
 function scan(text: string) {
@@ -41,21 +42,15 @@ it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
   expect(() => receiveView({ asset: 'Gamma', call: '0x', details: '' })).toThrow()
 })
 
-it('lists asset options without reading a wallet when input is piped', async () => {
+it('requires a terminal before preparing TAO funding', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY')
-  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
   try {
     Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: false })
-    expect(await chooseTopup()).toBe('cancel')
-    expect(output).toHaveBeenCalledWith(
-      topupMenu + '\nUse --asset usdc, --asset tao or --asset gamma.'
-    )
     const { topup } = await import('../src/gamma/wallet/cli.js')
     await expect(topup(false)).rejects.toThrow('interactive terminal')
   } finally {
     if (descriptor) Object.defineProperty(process.stdin, 'isTTY', descriptor)
     else Reflect.deleteProperty(process.stdin, 'isTTY')
-    output.mockRestore()
   }
 })
 
