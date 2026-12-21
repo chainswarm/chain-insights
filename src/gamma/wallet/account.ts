@@ -35,7 +35,7 @@ async function current(endpoint: string, wallet: WalletAddresses) {
     access.session.publisher !== CURRENT_PUBLISHER ||
     access.session.method !== 'wallet-v1'
   ) {
-    throw new GammaError('A different payment account is selected. Check cia gamma balance.')
+    throw new GammaError('A different payment account is selected. Check cia wallet balance.')
   }
   return access
 }

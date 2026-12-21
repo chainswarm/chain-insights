@@ -41,7 +41,7 @@ export function decideReceipt(
     return { kind: 'none' }
 
   const invalid = new GammaError(
-    'Cannot verify the Gamma receipt. Check cia gamma balance. Do not repeat this query.'
+    'Cannot verify the Gamma receipt. Check cia wallet balance. Do not repeat this query.'
   )
   const read = receiptFields.safeParse(fields)
   if (

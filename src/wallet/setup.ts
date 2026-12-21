@@ -88,7 +88,7 @@ export async function setupWallet(intent: Intent) {
   })
   console.log(restoring ? 'Spending wallet restored.' : 'Spending wallet created.')
   if (replaced) console.log('Previous wallet saved next to ~/.chain-insights/wallet.json.')
-  console.log('Keep only what you are willing to spend. Local keys are unencrypted.')
+  console.log('Keep only what you are willing to spend. Your local wallet is unencrypted.')
   await linkAfterWalletSaved()
-  console.log('Next: cia wallet topup --help')
+  console.log('Next: cia wallet balance')
 }

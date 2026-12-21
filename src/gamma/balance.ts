@@ -115,6 +115,7 @@ export function balanceReport(
   return {
     service: session.origin,
     ...b,
+    ...(session.method === 'wallet-v1' ? { local: true as const } : {}),
     payment: eligible
       ? {
           warning: FINAL_SPEND_WARNING,
@@ -127,13 +128,22 @@ export function balanceReport(
   }
 }
 
+/** The service checks the local signer. Customers only fund their wallet. */
+export function publicBalance(report: ReturnType<typeof balanceReport>) {
+  if (!report.local) return report
+  const { local: _local, hotkey: _hotkey, ...summary } = report
+  return summary
+}
+
 export function formatBalance(b: ReturnType<typeof balanceReport>) {
   const gamma = (value: string | null) => (value === null ? 'Unavailable' : value + ' Gamma')
   const previous = b.publisher !== b.current_publisher
   const lines = [
     `Chain Insights · ${b.service} · Finney subnet ${b.netuid}`,
-    'Paying hotkey       ' + b.hotkey,
-    (previous ? 'Previous publisher  ' : 'Publisher           ') + b.publisher,
+    ...(b.local ? [] : ['Paying hotkey       ' + b.hotkey]),
+    ...(previous || !b.local
+      ? [(previous ? 'Previous publisher  ' : 'Publisher           ') + b.publisher]
+      : []),
     `Finalized block     ${b.finalized_height} (${b.finalized_hash})`,
     '',
     'Unspent deposit     ' + gamma(b.deposit_gamma),

@@ -342,13 +342,14 @@ unavailable, keep your TAO in your current wallet.
    together and type `BACKED UP`. One command prepares your spending wallet.
    **Local keys are unencrypted. Only hold what you are willing to spend.**
 2. Run `cia wallet topup --asset tao`. When funding opens for your wallet,
-   check the address and fee limit.
+   check the receiving address and fee limit. CIA handles signing.
+   There is only one TAO address to fund.
    Scan the QR code in your phone wallet. It contains only the address.
    Enter the exact TAO amount shown by CIA and send once on Finney.
 3. Run `cia credits buy --usd 1 --pay-with tao`. Review the conversion,
    fee, minimum Gamma and $1.00 credit. Type `yes` to approve. CIA uses
    deposited Gamma first and converts TAO only if needed.
-4. Run `cia credits status`. Check **Available** before running queries.
+4. Run `cia wallet balance`. Check **Available** before running queries.
    CIA and Investigator use the same prepaid credit.
 
 Spending Gamma is final. You can use this credit for Chain Insights queries
@@ -366,14 +367,14 @@ finalized and the service payment as **Not requested**, you can review
 | Command                                      | What it does                                                                                                |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `cia wallet address --asset tao`             | Prints your Bittensor receiving address.                                                                    |
-| `cia wallet balance --asset tao`             | Shows TAO and Gamma at a finalized block.                                                                   |
+| `cia wallet balance`                        | Shows wallet funds, unspent Gamma and available, held and used prepaid query credit.                         |
+| `cia wallet balance --asset tao`            | Shows TAO, Gamma and prepaid credit. Use `--asset usdc` for Base. Add `--json` for machine-readable output. |
 | `cia wallet backup --asset tao --out FILE`   | Saves a verified encrypted copy in a new file.                                                              |
 | `cia wallet restore --asset tao --from FILE` | Restores a backup on a device with no Bittensor wallet in CIA.                                              |
 | `cia login --gamma`                          | Signs in on this device. The local wallet needs no email. A browser-based service keeps its existing login. |
 | `cia gamma buy --tao AMOUNT`                 | Converts the specified TAO to Gamma. This step alone buys no query credit.                                  |
 | `cia credits buy --gamma 1`                  | Spends 1 deposited Gamma for $1.00 of query credit.                                                         |
 | `cia credits status --json`                  | Shows the payment steps and available credit in JSON.                                                       |
-| `cia gamma balance`                          | Shows your unspent deposit separately from available, held and used query credit.                           |
 | `cia logout`                                 | Ends the Gamma session on this device.                                                                      |
 
 Replace `FILE` with the encrypted backup path and `AMOUNT` with the

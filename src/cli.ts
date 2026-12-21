@@ -830,7 +830,7 @@ program
           try {
             const { setWalletPrivateKey } = await import('./wallet/index.js')
             const address = await setWalletPrivateKey(value)
-            console.log('Private key stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.')
+            console.log('Wallet stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.')
             console.log(`Wallet address: ${address}`)
           } catch (err) {
             console.error((err as Error).message)
@@ -1099,14 +1099,13 @@ program
   )
   .addCommand(
     createCliCommand('balance')
-      .description('Show the local payment wallet balance')
-      .addOption(walletAsset())
-      .action(async (options: { asset?: string }) => {
+      .description('Show USDC, gas, TAO, Gamma and prepaid query credit')
+      .addOption(new Option('--asset <asset>', 'Limit balances to Base or Bittensor').choices(['usdc', 'tao']))
+      .option('--json', 'Print verified balances and credit as JSON')
+      .action(async (options: { asset?: 'usdc' | 'tao'; json?: boolean }) => {
         try {
-          if (options.asset === 'tao')
-            return (await import('./gamma/wallet/cli.js')).nativeBalance()
-          const { getWalletBalanceText } = await import('./wallet/tools.js')
-          console.log(await getWalletBalanceText())
+          const { showWalletBalance } = await import('./wallet/show-balance.js')
+          await showWalletBalance(options)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -1248,7 +1247,7 @@ program
         await loginGamma(config.graphMcpEndpoint, options.publisher, line => {
           process.stderr.write(line + '\n')
         })
-        console.log('Signed in. Run cia gamma balance to check your account or cia logout to sign out.')
+        console.log('Signed in. Run cia wallet balance to check your credit or cia logout to sign out.')
       })
   )
   .addCommand(
@@ -1263,18 +1262,19 @@ program
 
 program.addCommand(
   createCliCommand('gamma')
-    .description('Manage your Gamma deposit and check query credit')
+    .description('Convert TAO into Gamma')
     .addCommand(
       createCliCommand('balance')
         .description('Show your unspent Gamma deposit and Chain Insights query credit')
         .option('--json', 'Print verified amounts and account details as JSON')
         .action(async (options: { json?: boolean }) => {
           const { loadConfig } = await import('./config/index.js')
-          const { gammaBalance, formatBalance } = await import('./gamma/balance.js')
+          const { gammaBalance, formatBalance, publicBalance } = await import('./gamma/balance.js')
           const config = await loadConfig()
           const report = await gammaBalance(config.graphMcpEndpoint)
-          console.log(options.json ? JSON.stringify(report, null, 2) : formatBalance(report))
-        })
+          console.log(options.json ? JSON.stringify(publicBalance(report), null, 2) : formatBalance(report))
+        }),
+      { hidden: true }
     )
     .addCommand(
       createCliCommand('buy')

@@ -1,4 +1,5 @@
 import { loadConfig } from '../../config/index.js'
+import { topupInfo } from '../../wallet/balance.js'
 import { qrTerminalText } from '../../wallet/mcp-proxy/qr.js'
 import { GammaError } from '../identity.js'
 import { addresses, checkEndpoint, closed, readAccount } from './account.js'
@@ -20,21 +21,6 @@ import { observe } from './events.js'
 export async function nativeAddress() {
   console.log((await requireWallet()).owner.address)
 }
-export async function nativeBalance() {
-  const wallet = addresses(await requireWallet())
-  const { snapshot, withFinney } = await import('./finney.js')
-  const s = await withFinney(async (api) => (await snapshot(api, wallet)).state)
-  console.log(
-    [
-      'Wallet:      ' + wallet.owner,
-      'Network:     Bittensor (Finney)',
-      'Balance:     ' + decimal(s.free) + ' TAO',
-      'Deposit:     ' + decimal(s.deposit) + ' Gamma on subnet 134',
-      'Finalized:   Block ' + s.height,
-    ].join('\n')
-  )
-}
-
 function identity(wallet: WalletAddresses) {
   return ['Network:     Bittensor (Finney)', 'Wallet:      ' + wallet.owner].join('\n')
 }
@@ -89,26 +75,13 @@ export async function restore(from: string) {
 export async function topup(json = false) {
   if (json) {
     // Metadata only. A machine never requests the customer's only funding allocation.
-    const wallet = addresses(await requireWallet())
-    console.log(
-      JSON.stringify(
-        {
-          network: 'finney',
-          asset: 'tao',
-          wallet_address: wallet.owner,
-          spending_address: wallet.payer,
-        },
-        null,
-        2
-      )
-    )
+    console.log(JSON.stringify(topupInfo((await requireWallet()).owner.address), null, 2))
     return
   }
   requireTerminal()
   const { graphMcpEndpoint: endpoint } = await loadConfig()
   const data = await requireWallet()
   const wallet = addresses(data)
-  console.log(identity(wallet))
   try {
     checkEndpoint(endpoint)
     const { snapshot, withFinney } = await import('./finney.js')
@@ -116,7 +89,7 @@ export async function topup(json = false) {
       throw new GammaError(closed)
   } catch (error) {
     if (!(error instanceof GammaError)) throw error
-    console.log('\n' + closed)
+    console.log(identity(wallet) + '\n\n' + closed)
     return
   }
   const { prepareFunding } = await import('./checkout.js')
@@ -129,8 +102,9 @@ export async function topup(json = false) {
     [
       '',
       'One transfer for $1.00 of prepaid query credit',
-      'From:             ' + policy.source,
-      'To:               ' + wallet.owner,
+      'Network:          Bittensor (Finney)',
+      'From your phone:  ' + policy.source,
+      'To your wallet:   ' + wallet.owner,
       'Send exactly:     ' + decimal(amount) + ' TAO',
       'Conversion:       ' +
         decimal(quote.input) +
@@ -184,7 +158,7 @@ export async function purchase(options: Parameters<typeof parseOrder>[0]) {
     [
       request.kind === 'mint'
         ? 'Gamma deposited. No credit purchased.'
-        : 'Service payment finalized. Check cia credits status for your credit.',
+        : 'Service payment finalized. Check cia wallet balance for available credit.',
       'Finalized:   Block ' + state.height,
       'Deposit:     ' + decimal(state.deposit) + ' Gamma',
     ].join('\n')

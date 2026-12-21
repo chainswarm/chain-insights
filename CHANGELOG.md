@@ -4,10 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.117.1] - 2026-12-21
+## [0.117.2] - 2026-12-21
 
 ### Added
 
+- Use `cia wallet balance` to see funds, your Gamma deposit and prepaid
+  query credit together. Top-ups show one receiving address for TAO.
 - Create one spending wallet with `cia wallet create`. Copy both private keys
   in one step. Use `cia wallet restore` to recover the wallet.
 - CIA asks before replacing an existing wallet. Press Enter to keep it.

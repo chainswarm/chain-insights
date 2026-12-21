@@ -415,7 +415,7 @@ export const PICTURE_RULES = [
 
 // The same rule in one sentence, for meta_help.
 const PREPAID_HELP_LINE =
-  '- Gamma pilot: only the user can run `cia wallet create`, `cia wallet restore`, fund a Bittensor account or buy prepaid queries. Only the user may run `cia wallet backup` or confirm replacement. Never ask for private keys, recovery words or backups. The local spending wallet is unencrypted. No MCP tool can buy credit. Check `cia credits status` before any further action. Never retry a payment or switch to USDC.'
+  '- Gamma pilot: only the user can run `cia wallet create`, `cia wallet restore`, fund a Bittensor account or buy prepaid queries. Only the user may run `cia wallet backup` or confirm replacement. Never ask for private keys, recovery words or backups. The local spending wallet is unencrypted. No MCP tool can buy credit. Use `cia wallet balance` for available credit. For interrupted purchases check `cia credits status` before any further action. Never retry a payment or switch to USDC.'
 
 const PICTURE_HELP_LINE =
   'In hosts that draw views, a graph_query answer with from_address and to_address columns draws a graph, a day or time column with numbers draws a time series (across days: a graph_query_batch of one-day totals, each query id the day; the balance of one address over time: a graph_query_batch of USE chain Address reads at_block the end of each day, each query id the day), and any other rows draw a table.'

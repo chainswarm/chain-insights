@@ -235,7 +235,7 @@ async function runConfigSetAction(key: string, value: string): Promise<void> {
     try {
       const { setWalletPrivateKey } = await import('../src/wallet/index.js')
       const address = await setWalletPrivateKey(value)
-      const stored = 'Private key stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.'
+      const stored = 'Wallet stored unencrypted in ~/.chain-insights/wallet.json. Keep only what you are willing to spend.'
       console.log(stored)
       console.log(`Wallet address: ${address}`)
     } catch (err) {

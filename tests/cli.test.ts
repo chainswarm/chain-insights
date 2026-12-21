@@ -360,6 +360,11 @@ describe('CLI scaffold (FOUND-02)', () => {
       expect(result.status).toBe(0)
       expect(result.stderr).toBe('')
       expect(result.stdout).toMatch(/^Usage: cia /)
+      if (_label === 'gamma') expect(result.stdout).not.toMatch(/^ +balance\b/mu)
+      if (_label === 'wallet balance') {
+        expect(result.stdout).toMatch(/TAO.*Gamma.*credit/u)
+        expect(result.stdout).toContain('--json')
+      }
       expect(result.stdout).not.toContain('error:')
     }
   )

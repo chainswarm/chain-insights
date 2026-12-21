@@ -18,8 +18,8 @@ type Operation = {
 }
 
 const changed =
-  'The Gamma selection changed. Check cia gamma balance before starting another request.'
-const signIn = 'Sign in with the paying hotkey. Run cia login --gamma.'
+  'The Gamma selection changed. Check cia wallet balance before starting another request.'
+const signIn = 'Run cia login --gamma to use prepaid query credit.'
 const operation = new AsyncLocalStorage<Operation>()
 
 /** Pin the first choice for a workflow. Each new proxy tool call starts fresh. */
@@ -107,7 +107,7 @@ export function decideGammaWallet(
     return {
       kind: 'blocked',
       message:
-        'Gamma is selected. Run cia gamma balance to check your credit. Run cia logout before using another wallet.',
+        'Gamma is selected. Run cia wallet balance to check your credit. Run cia logout before using another wallet.',
     }
   if (use.wallet === 'unavailable')
     return {
@@ -221,14 +221,14 @@ export function decideGammaReply(
       message:
         'No matching terminal Gamma receipt was confirmed.' +
         reference +
-        ' Check the original account with cia gamma balance. Do not start a new query to check a charge.',
+        ' Check the original account with cia wallet balance. Do not start a new query to check a charge.',
     }
   if (status === 402)
     return {
       kind: 'stop',
       message:
         FINAL_SPEND_WARNING +
-        ' Run cia gamma balance. Verify the network, current publisher and paying hotkey. Follow the service instructions there to top up. Wait for the credit to appear before trying again.' +
+        ' Run cia wallet balance before you top up. Wait for the credit to appear before trying again.' +
         (attempt === 2 ? reference : ''),
     }
   const reason =
@@ -238,8 +238,8 @@ export function decideGammaReply(
         ? 'Gamma is paused or unavailable.'
         : 'The Gamma result could not be confirmed.'
   if (!request.tool)
-    return { kind: 'stop', message: reason + ' Run cia gamma balance to check the service.' }
-  const check = ' Run cia gamma balance. Verify the original payer and publisher.' + reference
+    return { kind: 'stop', message: reason + ' Run cia wallet balance to check the service.' }
+  const check = ' Run cia wallet balance. Check the wallet and service you used.' + reference
   const guidance =
     status === 409 || status === 503
       ? ' Wait for confirmation of this request.'
@@ -258,8 +258,8 @@ export function decideGammaReply(
 export function bindGammaQuery(id: string) {
   const scope = operation.getStore()
   if (!scope || scope.route || scope.retry || scope.query) throw new GammaError(changed)
-  validateRetry({tool: 'graph_query', id})
-  scope.query = {id: id.toLowerCase(), state: 'fresh'}
+  validateRetry({ tool: 'graph_query', id })
+  scope.query = { id: id.toLowerCase(), state: 'fresh' }
 }
 
 export function planNextRequest(body: string | null, headers: Headers): Planned {
@@ -267,8 +267,13 @@ export function planNextRequest(body: string | null, headers: Headers): Planned 
   const plan = planGammaRequest(body, headers, randomUUID(), scope?.retry)
   const query = scope?.query
   if (!query || plan.kind === 'control') return plan
-  if (scope.route?.kind !== 'gamma' || plan.kind !== 'call' ||
-      plan.tool !== 'graph_query' || query.state !== 'fresh') throw new GammaError(changed)
+  if (
+    scope.route?.kind !== 'gamma' ||
+    plan.kind !== 'call' ||
+    plan.tool !== 'graph_query' ||
+    query.state !== 'fresh'
+  )
+    throw new GammaError(changed)
   query.state = 'sent'
   plan.headers.set('Idempotency-Key', query.id)
   return { ...plan, id: query.id }

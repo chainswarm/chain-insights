@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { balanceReport, formatBalance } from '../src/gamma/balance.js'
+import { balanceReport, formatBalance, publicBalance } from '../src/gamma/balance.js'
 import { FINNEY, gammaOrigin, type GammaSession } from '../src/gamma/identity.js'
 import { FINAL_SPEND_WARNING } from '../src/gamma/warning.js'
+import { formatWallet, walletSummary } from '../src/wallet/balance.js'
 import { responseError } from '../src/gamma/http.js'
 
 const origin = gammaOrigin('https://mcp.chain-insights.ai/')
@@ -59,6 +60,53 @@ const prices = {
 }
 
 describe('Gamma balance', () => {
+  it('keeps the automatic signer inside CIA while retaining account checks', () => {
+    const local = { ...session, method: 'wallet-v1' as const }
+    for (const accepting_payments of [true, false]) {
+      const report = balanceReport(local, { ...account, accepting_payments }, directory, prices)
+      expect(report.hotkey).toBe(payer)
+      expect(publicBalance(report)).not.toHaveProperty('hotkey')
+      expect(JSON.stringify(publicBalance(report))).not.toContain(payer)
+      expect(formatBalance(report)).not.toContain(payer)
+      expect(formatBalance(report)).not.toMatch(/paying hotkey|spending address/i)
+      expect(formatBalance(report)).toContain('$0.99')
+    }
+    expect(() => balanceReport(local, { ...account, hotkey: earlier }, directory, prices)).toThrow()
+    const external = balanceReport(session, account, directory, prices)
+    expect(publicBalance(external)).toEqual(external)
+    expect(formatBalance(external)).toContain(payer)
+  })
+
+  it('separates on-chain funds from query credit and refuses to mix two wallets', () => {
+    const report = balanceReport({ ...session, method: 'wallet-v1' }, account, directory, prices)
+    const native = {
+      wallet_address: earlier,
+      tao: '0.006',
+      deposit_gamma: '4',
+      finalized_height: 901,
+    }
+    const base = { address: '0xabc', usdc: '2.30', gas_eth: '0.01' }
+    const view = walletSummary(base, native, report, payer)
+    const text = formatWallet(view)
+    expect(text).toContain('2.30 USDC')
+    expect(text).toContain('0.006 TAO')
+    expect(text).toContain('4 Gamma')
+    expect(text).toContain('$0.99')
+    expect(text).toContain('$0.01')
+    expect(text.match(/5[1-9A-HJ-NP-Za-km-z]{47}/gu)).toEqual([earlier])
+    expect(JSON.stringify(view)).not.toContain(payer)
+    expect(() => walletSummary(base, native, report, publisher)).toThrow(/wallet/i)
+    const offline = formatWallet(walletSummary(base, null, null, payer))
+    expect(offline).toContain('2.30 USDC')
+    expect(offline).toContain('Unavailable')
+    expect(offline).not.toMatch(/0 TAO|0 Gamma|\$0.00/u)
+    const signedOut = formatWallet(walletSummary(undefined, native, undefined, payer))
+    expect(signedOut).toContain('0.006 TAO')
+    expect(signedOut).toContain('Signed out')
+    expect(signedOut).not.toContain('USDC')
+    expect(signedOut).not.toContain('send')
+  })
+
   it('distinguishes an unspent deposit, reservations, final debits and unavailable observations', () => {
     const text = formatBalance(balanceReport(session, account, directory, prices))
     expect(text).toMatch(/Unspent deposit\s+4\.00 Gamma/)
@@ -110,7 +158,10 @@ describe('Gamma balance', () => {
       { payments: [gamma, { ...x402, balance: origin + '/other' }] },
     ]) {
       const invalid = balanceReport(session, account, { ...directory, ...change }, prices)
-      expect(invalid, JSON.stringify(change)).toMatchObject({ remaining_usd: '0.99', payment: null })
+      expect(invalid, JSON.stringify(change)).toMatchObject({
+        remaining_usd: '0.99',
+        payment: null,
+      })
     }
   })
   it('keeps earlier credit readable and withholds spend instructions unless identity and terms agree', () => {

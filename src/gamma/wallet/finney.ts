@@ -184,6 +184,8 @@ export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promis
     throw new GammaError('Could not confirm a recent Subnet 134 block.')
   }
   const deposit = deposited.parse(slot.toJSON())
+  if (deposit && deposit.coldkey !== wallet.owner)
+    throw new GammaError('Cannot verify that the deposit belongs to this wallet.')
   const catalog = service.parse(listing.toJSON())
   const funds = account.parse(ownerAccount.toJSON())
   const signer = account.parse(payerAccount.toJSON())

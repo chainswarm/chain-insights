@@ -181,10 +181,11 @@ describe('shipped Chain Insights skills contract', () => {
       'Enter keeps the current wallet',
       'cia wallet topup --asset tao',
       'cia credits status',
-      'cia gamma balance',
+      'cia wallet balance',
     ]) {
       expect(cypher).toContain(command)
     }
+    expect(cypher).not.toContain('cia gamma balance')
     expect(cypher).toContain('Only the user can approve a purchase')
     expect(cypher).toContain('Never retry a payment')
     expect(read('plugin/skills/chain-insights-cypher/SKILL.md')).toEqual(cypher)

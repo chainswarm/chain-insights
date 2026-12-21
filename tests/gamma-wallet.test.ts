@@ -94,6 +94,10 @@ it('recovers the whole spending wallet from two raw keys without a password or k
   expect(JSON.stringify(w).includes(a.gamma.key)).toBe(false)
   const payer = await withSigner(w, null, 'payer', async (key) => key.address)
   expect(payer).toBe(a.gamma.payer)
+  const { topupInfo } = await import('../src/wallet/balance.js')
+  const info = topupInfo(w.owner.address)
+  expect(info).toEqual({ network: 'finney', asset: 'tao', wallet_address: a.gamma.owner })
+  expect(JSON.stringify(info)).not.toContain(payer)
   for (const bad of [a.paymentKey, 'bad', '0x' + '00'.repeat(32)]) {
     await expect(spendingWallet(a.paymentKey, bad)).rejects.toThrow(/key/)
   }
