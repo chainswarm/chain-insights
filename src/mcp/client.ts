@@ -9,8 +9,6 @@ import { readGammaAccess } from '../gamma/session.js'
 import {
   assertGraphOpen,
   claimGraphRoute,
-  decideGammaWallet,
-  allowanceSource,
   gammaSelected,
   requireOrdinaryWallet,
   sendGammaRequest,
@@ -440,7 +438,10 @@ export async function createConfiguredGraphMcpFetch(
   session?: ProxySession
 ): Promise<FetchLike> {
   const endpoint = config.graphMcpEndpoint?.trim() ?? DEFAULT_GRAPH_MCP_ENDPOINT
-  // A proxy can outlive a login or logout. Never cache the browser session.
+  // An explicit test key wins over prepaid credit: its calls are free and never charge credit.
+  if (config.graphMcpMode === 'debug' && config.graphMcpAuthToken?.trim())
+    return ordinaryGraphFetch(config, session, false)
+  // A proxy can outlive a sign-in or a logout. Read the payment method on every call.
   let ordinary = (await gammaSelected()) ? undefined : await ordinaryGraphFetch(config, session)
   const configured: FetchLike = async (input, init) => {
     try {
@@ -459,7 +460,7 @@ export async function createConfiguredGraphMcpFetch(
         }
       }
       const request = new Request(input, init)
-      // Context sharing is a separate opt-in POST. It never gets a login or wallet proof.
+      // Context sharing is a separate opt-in POST. It never gets a sign-in or wallet proof.
       if (request.method === 'POST' && request.url === new URL('/session/context', endpoint).href) {
         return await sessionFetch(fetch, session)(request.url, {
           method: 'POST',
@@ -471,9 +472,8 @@ export async function createConfiguredGraphMcpFetch(
         })
       }
       if (request.url !== new URL(endpoint).href)
-        throw new GammaError('This destination does not accept a Gamma session.')
-      const allowance = allowanceSource(access.session.method) === 'device' ? null : gammaAllowanceProof
-      return await sendGammaRequest(request, sessionFetch(access.fetch, session), allowance)
+        throw new GammaError('This destination does not accept a prepaid sign-in.')
+      return await sendGammaRequest(request, sessionFetch(access.fetch, session))
     } catch (error) {
       if (error instanceof GammaError) stopGraphOperation(error)
       throw error
@@ -482,34 +482,18 @@ export async function createConfiguredGraphMcpFetch(
   return Object.assign(configured, ordinary)
 }
 
-/** Reuse the subscription identity for the same host-bound proof. No payment scheme gets this signer. */
-async function gammaAllowanceProof(baseFetch: FetchLike): Promise<FetchLike> {
-  const account = await usableWalletPrivateKey('allowance')
-    .then((key) => key ? privateKeyToAccount(key) : null)
-    .catch(() => undefined)
-  const choice = decideGammaWallet({
-    kind: 'allowance',
-    wallet: account === undefined ? 'unavailable' : account === null ? 'absent' : 'available',
-  })
-  if (choice.kind === 'blocked') throw new GammaError(choice.message)
-  if (choice.kind === 'installation-proof') return freeTierProofFetch(baseFetch)
-  if (!account) throw new GammaError('Cannot prove your subscription allowance.')
-  return createWalletProofFetch(
-    { address: account.address, signMessage: account.signMessage },
-    baseFetch
-  )
-}
-
 async function ordinaryGraphFetch(
   config: Pick<InvestigatorConfig, 'graphMcpAuthToken' | 'graphMcpMode'>,
-  session?: ProxySession
+  session?: ProxySession,
+  guard = true
 ): Promise<FetchLike> {
-  await requireOrdinaryWallet()
+  const check = guard ? requireOrdinaryWallet : async () => undefined
+  await check()
   // Check again inside x402, including its signed resends and the first challenge.
   const baseFetch = sessionFetch(async (input, init) => {
-    await requireOrdinaryWallet()
+    await check()
     const response = await fetch(input, init)
-    if (response.status === 402) await requireOrdinaryWallet()
+    if (response.status === 402) await check()
     return response
   }, session)
   const authToken = config.graphMcpMode === 'debug' ? config.graphMcpAuthToken?.trim() : undefined
@@ -529,7 +513,7 @@ async function ordinaryGraphFetch(
   }
 
   return privateKey
-    ? walletPaymentFetch(privateKey, undefined, baseFetch, requireOrdinaryWallet)
+    ? walletPaymentFetch(privateKey, undefined, baseFetch, check)
     : createPaymentFailureReportingFetch(await freeTierProofFetch(baseFetch))
 }
 

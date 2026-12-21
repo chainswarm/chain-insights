@@ -100,7 +100,7 @@ function fail(err: unknown): never {
 export function registerSubscriptionCommands(program: Command, command: CommandFactory): void {
   program
     .command('subscription')
-    .description('Buy subscription days with $CIA or native TAO and check the shared allowance')
+    .description('Buy subscription days with $CIA and check your allowance')
     .addCommand(
       command('topup')
         .description(
@@ -217,7 +217,9 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
           } catch (err) {
             fail(err)
           }
-        })
+        }),
+      // TAO payment is not offered yet. A saved quote still works by name.
+      { hidden: true }
     )
     .addCommand(
       command('status')

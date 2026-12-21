@@ -2,8 +2,6 @@ import { expect, it } from 'vitest'
 import {
   claimGraphRoute,
   decideGammaReply,
-  decideGammaWallet,
-  allowanceSource,
   decideRoute,
   mayResubmitGraphCall,
   planGammaRequest,
@@ -15,7 +13,7 @@ import {
 } from '../src/gamma/transport.js'
 import { GammaError } from '../src/gamma/identity.js'
 import { decideReceipt, formatReceipt, GammaReceiptOnly } from '../src/gamma/receipt.js'
-import { FINAL_SPEND_WARNING } from '../src/gamma/warning.js'
+import { chargeLine } from '../src/gamma/receipt.js'
 import { decideGammaToolReply } from '../src/mcp/proxy.js'
 
 const id = '00000000-0000-4000-8000-000000000001'
@@ -30,9 +28,10 @@ const body = JSON.stringify({
 
 it('allows ordinary access only before Gamma is selected and pins the route across workflow calls', () => {
   const ordinary = { kind: 'unselected' } as const
-  const active = { kind: 'active', session: { attempt: id } } as const
-  const blocked = { kind: 'blocked', message: 'Run cia login --gamma.' } as const
-  const paid = { kind: 'gamma', attempt: id } as const
+  const hotkey = '5GzwfES3peBuoZ9tdSj21vaemYBgCFwzVdKhKpih7itZGhB6'
+  const active = { kind: 'active', session: { hotkey } } as const
+  const blocked = { kind: 'blocked', message: 'Run `cia credits status` to sign in again.' } as const
+  const paid = { kind: 'gamma', hotkey } as const
   expect(decideRoute(undefined, ordinary)).toEqual({ kind: 'ordinary' })
   expect(decideRoute(undefined, active)).toEqual(paid)
   expect(decideRoute(paid, active)).toEqual(paid)
@@ -40,12 +39,12 @@ it('allows ordinary access only before Gamma is selected and pins the route acro
   expect(decideRoute(undefined, ordinary, { tool, id }).kind).toBe('blocked')
   expect(decideRoute({ kind: 'ordinary' }, active).kind).toBe('blocked')
   expect(decideRoute(paid, ordinary).kind).toBe('blocked')
-  expect(decideRoute(paid, { ...active, session: { attempt: next } }).kind).toBe('blocked')
+  // A renewed sign-in of the same wallet keeps the route; another wallet stops it.
+  expect(decideRoute(paid, { ...active, session: { hotkey } })).toEqual(paid)
+  expect(decideRoute(paid, { ...active, session: { hotkey: hotkey.replace('5G', '5F') } }).kind).toBe('blocked')
 })
 
 it('retries one lost tool response with the same body and UUID and accepts only a matching direct retry', () => {
-  expect(allowanceSource('wallet-v1')).toBe('device')
-  expect(allowanceSource(undefined)).toBe('browser')
   const source = new Headers({ 'Content-Type': 'application/json' })
   source.set('X-CIA-Gamma-Receipt-Only', 'true')
   const excluded = [
@@ -96,30 +95,34 @@ it('retries one lost tool response with the same body and UUID and accepts only 
   expect(() => planGammaRequest('[' + body + ']', source, next)).toThrow()
 })
 
-it('stops Gamma refusals and puts the final-spend warning before every top-up step', () => {
+it('chooses the refusal text by code, never pays with USDC and keeps the request ID when unsure', () => {
   const call = planGammaRequest(body, new Headers(), id)
-  for (const status of [401, 402, 409, 429, 503, 504]) {
-    const reply = decideGammaReply(call, status, 1)
+  const text = (status: number, code: Parameters<typeof decideGammaReply>[3] = null) => {
+    const reply = decideGammaReply(call, status, 1, code)
     if (reply.kind !== 'stop') throw new Error('Expected refusal')
-    expect(reply.message).not.toMatch(/x402|USDC|cia wallet (?:topup|create|ready)/i)
-    expect(reply.message).not.toMatch(/paying hotkey|original payer|spending address/i)
-    if (status === 401) expect(reply.message).toContain('cia credits status')
-    expect(reply.message).not.toContain('cia login')
-    if (status === 402) {
-      expect(reply.message).toMatch(
-        /^Spending Gamma is final\. You can use this credit for Chain Insights queries only\. You can’t withdraw it\./
-      )
-      expect(reply.message.startsWith(FINAL_SPEND_WARNING)).toBe(true)
-      expect(reply.message.indexOf('cia wallet balance')).toBeGreaterThan(
-        FINAL_SPEND_WARNING.length
-      )
-      expect(reply.message.indexOf('top up')).toBeGreaterThan(FINAL_SPEND_WARNING.length)
-      const proxy = decideGammaToolReply(tool, {}, new GammaError(reply.message))
-      expect(proxy.isError).toBe(true)
-      expect(proxy.content[0]?.text).toContain(reply.message)
-    }
-    if (status === 409 || status === 503) expect(reply.message).toContain(id)
+    expect(reply.message).not.toMatch(/cia login|cia gamma|pilot|trial/i)
+    return reply.message
   }
+  expect(text(402, 'credit_used_up')).toBe(
+    'Your prepaid credit is used up. Buy more with `cia credits buy`. To pay per query with USDC, run `cia logout`.'
+  )
+  expect(text(402)).toContain('used up')
+  expect(text(409, 'credit_held')).toBe(
+    'Other queries are using your credit now. Nothing was charged. Try again in a minute.'
+  )
+  expect(text(503, 'closed')).toBe(
+    'Prepaid credit is closed now. Your credit is kept. To pay per query with USDC, run `cia logout`.'
+  )
+  expect(text(404)).toContain('closed now')
+  expect(text(401, 'sign_in_required')).toBe('Run `cia credits status` to sign in again.')
+  for (const [status, code] of [[409, 'request_conflict'], [503, 'unavailable'], [504, null]] as const)
+    expect(text(status, code)).toContain(id)
+  const proxy = decideGammaToolReply(tool, {}, new GammaError(text(402, 'credit_used_up')))
+  expect(proxy.isError).toBe(true)
+  expect(chargeLine({ request_id: id, status: 'charged', route: 'gamma-prepaid', units: 61, charged_usd: '0.01' })).toBe(
+    'Prepaid credit used: $0.01'
+  )
+  expect(chargeLine({ request_id: id, status: 'charged', route: 'free', units: 61, charged_usd: '0.00' })).toBeNull()
 })
 
 const receiptHeaders = {
@@ -150,7 +153,7 @@ it('distinguishes a terminal receipt from a query and exposes only its validated
     expect(outcome).toEqual({ kind: 'replay', receipt })
     if (outcome.kind !== 'replay') throw new Error('Expected receipt only')
     const terminal = new GammaReceiptOnly(outcome.receipt)
-    for (const field of Object.values(receipt)) expect(terminal.message).toContain(String(field))
+    for (const field of [receipt.request_id, receipt.charged_usd]) expect(terminal.message).toContain(field)
     expect(terminal.message).not.toContain('ignore this prose')
     expect(JSON.parse(formatReceipt(outcome.receipt, 'json'))).toEqual({ gamma_receipt: receipt })
     for (const name of ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk']) {
@@ -211,11 +214,11 @@ it('rejects conflicting, nonterminal, oversized or missing receipt headers witho
     { 'X-CIA-Gamma-Replay': 'false' },
   ]) {
     expect(() => decideReceipt(manual, new Headers({ ...replay, ...change }))).toThrow(
-      /verify.*receipt/i
+      /charge of this query/i
     )
   }
   for (const headers of [new Headers(), new Headers(receiptHeaders)]) {
-    expect(() => decideReceipt(manual, headers)).toThrow(/verify.*receipt/i)
+    expect(() => decideReceipt(manual, headers)).toThrow(/charge of this query/i)
   }
 })
 
@@ -224,10 +227,10 @@ it('retains the original stop across swallowed or wrapped errors without affecti
   if (result.kind !== 'replay') throw new Error('Expected receipt only')
   for (const stop of [
     new GammaReceiptOnly(result.receipt),
-    new GammaError('Run cia login --gamma.'),
+    new GammaError('Run `cia credits status` to sign in again.'),
   ]) {
     const interrupted = withGraphOperation(async () => {
-      claimGraphRoute({ kind: 'active', session: { attempt: id } })
+      claimGraphRoute({ kind: 'active', session: { hotkey: id } })
       expect(mayResubmitGraphCall()).toBe(false)
       try {
         stopGraphOperation(stop)
@@ -248,24 +251,11 @@ it('retains the original stop across swallowed or wrapped errors without affecti
   ).rejects.toThrow()
   await expect(
     withGraphOperation(() => {
-      throw new Error('SDK wrapper', { cause: new GammaError('Run cia login --gamma.') })
+      throw new Error('SDK wrapper', { cause: new GammaError('Run `cia credits status` to sign in again.') })
     })
-  ).rejects.toThrow('cia login --gamma')
+  ).rejects.toThrow('sign in again')
 })
 
-it('retains allowance eligibility without permitting a purchase or charging through a locked wallet', () => {
-  expect(decideGammaWallet({ kind: 'allowance', wallet: 'available' })).toEqual({
-    kind: 'wallet-proof',
-  })
-  expect(decideGammaWallet({ kind: 'allowance', wallet: 'absent' })).toEqual({
-    kind: 'installation-proof',
-  })
-  expect(decideGammaWallet({ kind: 'allowance', wallet: 'unavailable' }).kind).toBe('blocked')
-  expect(decideGammaWallet({ kind: 'purchase' })).toMatchObject({
-    kind: 'blocked',
-    message: expect.stringContaining('cia logout'),
-  })
-})
 it('binds one prepaid SDK query before sending without changing the receipt-only CLI option', async () => {
   await expect(
     withGraphOperation(() => {
@@ -277,7 +267,7 @@ it('binds one prepaid SDK query before sending without changing the receipt-only
   ).rejects.toBeInstanceOf(GammaError)
   await withGraphOperation(() => {
     bindGammaQuery(id)
-    claimGraphRoute({ kind: 'active', session: { attempt: 'session' } })
+    claimGraphRoute({ kind: 'active', session: { hotkey: 'session' } })
     expect(planNextRequest(null, new Headers()).kind).toBe('control')
     const body = JSON.stringify({ method: 'tools/call', params: { name: tool } })
     const planned = planNextRequest(body, new Headers())

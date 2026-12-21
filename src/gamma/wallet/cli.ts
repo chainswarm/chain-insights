@@ -1,30 +1,18 @@
 import { loadConfig } from '../../config/index.js'
-import type { CheckReadiness } from './checkout.js'
+import { screen } from '../../lib/screen.js'
 import { gammaTopupInfo, topupInfo } from '../../wallet/balance.js'
 import { showReceive } from '../../wallet/receive.js'
-import { GammaError } from '../identity.js'
-import { addresses, checkEndpoint, connect, readAccount } from './account.js'
-import {
-  activate,
-  finishOrder,
-  openBackup,
-  withWalletChange,
-  requireWallet,
-  saveBackup,
-  withOrderLock,
-} from './files.js'
-import { askRecovery, confirmBackup, isTerminal, requireTerminal } from './prompt.js'
+import { GammaError, isWalletEndpoint } from '../identity.js'
+import { dollars, type Credit } from '../service.js'
+import { readCredit, TEXT, type CreditRead } from '../session.js'
+import { activate, openBackup, readRecord, requireWallet, saveBackup, withWalletChange, withWalletLock } from './files.js'
+import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
-import { decimal, parseOrder, TRIAL_PAYMENT, type Evidence } from './purchase.js'
-import type { WalletAddresses, WalletEnvelope } from './vault.js'
-
-import { observe } from './events.js'
+import { gamma, parseUsd, tao, type OrderRecord } from './plan.js'
+import type { WalletEnvelope } from './vault.js'
 
 export async function nativeAddress() {
   console.log((await requireWallet()).owner.address)
-}
-function identity(wallet: WalletAddresses) {
-  return ['Network:     Bittensor (Finney)', 'Wallet:      ' + wallet.owner].join('\n')
 }
 
 function recoveryInstructions(wallet: WalletEnvelope, file: string) {
@@ -33,8 +21,8 @@ function recoveryInstructions(wallet: WalletEnvelope, file: string) {
       '',
       'Back up your Bittensor wallet',
       '',
-      'Encrypted file      ' + file,
-      'Password manager    ' + recoveryLabel(wallet),
+      screen.row('File', file),
+      screen.row('Code', recoveryLabel(wallet) + ' in your system password manager'),
       '',
       'Copy the file somewhere safe. Save the recovery code from your',
       'system password manager separately. You need both on a new device.',
@@ -54,7 +42,7 @@ export async function backup(out: string) {
 
 export async function restore(from: string) {
   requireTerminal()
-  return withWalletChange(async () => {
+  return withWalletChange('changed', async () => {
     const original = await openBackup(from)
     const known = await savedCode(original)
     let local
@@ -68,193 +56,158 @@ export async function restore(from: string) {
     }
     await activate(local.wallet, local.code)
     console.log(
-      'Wallet restored. Check your public address.\n\n' + identity(addresses(local.wallet))
+      ['Wallet restored', screen.row('Bittensor', local.wallet.owner.address), 'Keep the original backup.', 'Next: cia credits status'].join('\n')
     )
-    console.log('\nKeep the original backup. Run cia credits status to check existing credit.')
   })
 }
 
+// The top-up rails are rebuilt separately. These keep the address display working meanwhile.
 export async function topup(json = false, openBrowser = true) {
   const address = (await requireWallet()).owner.address
   if (json) {
     console.log(JSON.stringify(topupInfo(address), null, 2))
     return
   }
-  // The receiving address and QR work even when Finney is unreachable.
   const balance = openBrowser
-    ? await import('./finney.js')
-        .then(({ readTaoBalance }) => readTaoBalance(address))
-        .then(decimal)
+    ? await import('./chain.js')
+        .then(({ readTao }) => readTao(address))
+        .then((rao) => tao(rao).replace(/ TAO$/, ''))
         .catch(() => null)
     : null
   await showReceive({ asset: 'TAO', address, balance }, openBrowser)
 }
 
-export async function purchase(
-  options: Parameters<typeof parseOrder>[0],
-  checkReadiness?: CheckReadiness
-) {
-  const request = parseOrder(options)
-  if (request.kind !== 'mint' && request.amount !== TRIAL_PAYMENT)
-    throw new GammaError('This trial allows one $1.00 credit purchase.')
-  requireTerminal()
+export async function gammaTopup(json = false, openBrowser = true) {
   const data = await requireWallet()
-  const { graphMcpEndpoint: endpoint } = await loadConfig()
-  checkEndpoint(endpoint)
-  const { buyCredit } = await import('./checkout.js')
-  const result = await buyCredit(
-    { data, endpoint, passphrase: await unlockLocal(data), checkReadiness },
-    request
-  )
-  if ('funding' in result) {
-    const { amount, policy, quote, block, phoneFee, digest, wallet } = result.funding
-    console.log(
-      [
-        'Chain Insights  ·  Buy $1.00 of query credit',
-        '',
-        'From:       ' + policy.source,
-        'To:         ' + wallet.owner,
-        'Send:       ' + decimal(amount) + ' TAO',
-        'Max fee:    ' + decimal(policy.transferFee) + ' TAO',
-        '',
-        'Open the QR with cia wallet topup --asset tao. Send the exact amount once.',
-        'After deposit, run cia credits buy --usd 1 --pay-with tao to review the purchase.',
-      ].join('\n')
-    )
-    observe({
-      kind: 'funding',
-      digest,
-      input: quote.input,
-      estimated: quote.output,
-      fee: quote.fee,
-      phone: phoneFee,
-      allocation: amount,
-      block,
-    })
+  if (json) {
+    console.log(JSON.stringify(gammaTopupInfo({ owner: data.owner.address, payer: data.payer.address }), null, 2))
     return
   }
-  const { state } = result
+  // TAO and Gamma live on the same Bittensor address: the owner key.
+  await topup(false, openBrowser)
+}
+
+export async function purchase(options: { usd: string }) {
+  const cents = parseUsd(options.usd)
+  const wallet = await requireWallet()
+  const { graphMcpEndpoint: endpoint } = await loadConfig()
+  const { buyCredit } = await import('./buy.js')
+  const credit = await buyCredit({ endpoint, wallet, passphrase: await unlockLocal(wallet) }, cents)
+  if (!credit) {
+    console.log('Payment finalized. The credit appears within a few minutes. Check it with `cia credits status`.')
+    return
+  }
   console.log(
     [
-      request.kind === 'mint'
-        ? 'Gamma deposited. No credit purchased.'
-        : 'Service payment finalized. Check cia wallet balance for available credit.',
-      'Finalized:   Block ' + state.height,
-      'Deposit:     ' + decimal(state.deposit) + ' Gamma',
+      'Payment finalized. Prepaid credit is now used for graph queries on this device.',
+      screen.row('Available', dollars(credit.remaining_usd)),
+      'Next: cia workflows',
     ].join('\n')
   )
 }
 
-const names = {
-  none: 'Not requested',
-  unknown: 'Unconfirmed',
-  failed: 'Needs review',
-  final: 'Finalized',
-}
-export function statusText(evidence: Evidence) {
-  if (Object.values(evidence).some((e) => e === 'unknown' || e === 'failed'))
-    return 'Do not pay again. Check the pending transaction.'
-  if (evidence.spend === 'final')
-    return 'Payment finalized. Only available credit can be used for queries.'
-  if (evidence.mint === 'final')
-    return 'Gamma is in your deposit. A conversion alone adds no credit.'
-  if (evidence.fund === 'final') return 'TAO received. No conversion yet.'
-  return 'No purchase has been requested.'
-}
+type Funds = { tao: bigint; loose: bigint; deposit: bigint; height: number; hash: string }
 
-export async function creditStatus(json = false) {
-  const endpoint = (await loadConfig()).graphMcpEndpoint
-  const { history, MAX_HISTORY } = await import('./finality.js')
-  const { snapshot, withFinney } = await import('./finney.js')
-  const { report, evidence, state, old } = await withOrderLock(async (saved) => {
-    const data = await requireWallet()
-    const w = addresses(data)
-    if (!json && isTerminal()) await connect(endpoint, data, await unlockLocal(data))
-    const { policy, report } = await readAccount(endpoint, w, saved)
-    return withFinney(async (api) => {
-      const { state } = await snapshot(api, w)
-      const { evidence, start } = await history(api, w)(policy, state, 'status')
-      const old =
-        start !== undefined &&
-        state.height - start > MAX_HISTORY &&
-        Object.values(evidence).some((phase) => phase === 'unknown')
-      if (saved) await finishOrder(saved, policy, evidence)
-      observe({
-        kind: 'status',
-        mint: policy.mint?.call_hash || null,
-        spend: policy.spend?.call_hash || null,
-        terms: policy.spend?.terms_digest ?? policy.mint?.terms_digest ?? null,
-        fundState: evidence.fund,
-        mintState: evidence.mint,
-        spendState: evidence.spend,
-        block: state.height,
-      })
-      return { report, evidence, state, old }
-    })
-  })
-  const info = {
-    block: state.height,
-    hash: state.hash,
-    tao: decimal(state.free),
-    unallocated_gamma: decimal(state.unallocated),
-    deposited_gamma: decimal(state.deposit),
-    phases: evidence,
-    credited_usd: report.credited_usd,
-    remaining_usd: report.remaining_usd,
-    credit_block: report.finalized_height,
-    withdrawable: false,
-    message: old
-      ? 'This order is older than the local history window. Only the available credit is confirmed. Do not send funds again.'
-      : statusText(evidence),
+function creditText(read: CreditRead): string[] {
+  if (read.kind === 'credit') {
+    const c: Credit = read.credit
+    return [
+      screen.row('Available', dollars(c.remaining_usd)),
+      screen.row('Used', dollars(c.used_usd)),
+      screen.row('Held', dollars(c.held_usd)),
+      screen.row('Credited', dollars(c.credited_usd)),
+      ...(c.pending_gamma === null
+        ? [screen.row('Pending', 'Unavailable')]
+        : c.pending_gamma !== '0.00'
+          ? [screen.row('Pending', c.pending_gamma + ' Gamma')]
+          : []),
+      screen.row('Payments', read.prepaid ? 'prepaid credit on this device' : 'other methods on this device'),
+    ]
   }
-  if (json) console.log(JSON.stringify(info, null, 2))
-  else
-    console.log(
-      [
-        'Chain Insights · Prepaid query credit',
-        '',
-        'Phone transfer       ' + names[evidence.fund],
-        'Gamma conversion     ' + names[evidence.mint],
-        'Service payment      ' + names[evidence.spend],
-        '',
-        'Wallet               ' + info.tao + ' TAO',
-        'Unallocated          ' + info.unallocated_gamma + ' Gamma',
-        'Unspent deposit      ' + info.deposited_gamma + ' Gamma',
-        'Credited             $' + info.credited_usd,
-        'Available            $' + info.remaining_usd,
-        'Finalized block      ' + state.height,
-        'Credit checked at    ' + info.credit_block,
-        '',
-        info.message,
-      ].join('\n')
-    )
+  if (read.code === 'no_payment_yet') return [screen.row('Available', '$0.00, no payment yet')]
+  if (read.code === 'closed' || read.status === 404 || read.status === 503)
+    return ['Prepaid credit is closed now. Your credit is kept.']
+  return [screen.row('Available', 'Unavailable: Chain Insights did not accept the sign-in of this wallet.')]
 }
 
-export async function gammaTopup(json = false, openBrowser = true) {
-  const endpoint = (await loadConfig()).graphMcpEndpoint
-  checkEndpoint(endpoint)
-  const data = await requireWallet()
+function paymentText(record: OrderRecord | null) {
+  if (!record) return screen.row('Payment', 'nothing pending')
+  return screen.row('Payment', 'sent at block ' + record.height + ', not final yet. Do not pay again.')
+}
+
+function nextLine(record: OrderRecord | null) {
+  return record ? 'Next: cia credits status' : 'Next: cia credits buy --usd <amount>'
+}
+
+/** Never changes the payment method. Resolves a finished or cleared payment record. */
+export async function creditStatus(json = false) {
+  const wallet = await requireWallet()
+  const { graphMcpEndpoint: endpoint } = await loadConfig()
+  if (!isWalletEndpoint(endpoint)) throw new GammaError(TEXT.endpoint)
+  const passphrase = await unlockLocal(wallet)
+  const addresses = { owner: wallet.owner.address, payer: wallet.payer.address }
+  const { resolveRecord } = await import('./buy.js')
+  const { snapshot, withFinney } = await import('./chain.js')
+  const [funds, read] = await Promise.all([
+    withWalletLock(() =>
+      withFinney(async (api): Promise<Funds & { record: OrderRecord | null }> => {
+        const earlier = await resolveRecord(api, addresses)
+        const { view } = await snapshot(api, addresses)
+        return {
+          tao: view.tao,
+          loose: view.loose,
+          deposit: view.slot?.owner === addresses.owner ? view.slot.balance : 0n,
+          height: view.height,
+          hash: view.hash,
+          record: earlier.outcome === 'unknown' ? earlier.record : await readRecord(addresses.owner),
+        }
+      })
+    ),
+    readCredit(endpoint, wallet, passphrase),
+  ])
   if (json) {
-    console.log(JSON.stringify(gammaTopupInfo(addresses(data)), null, 2))
+    console.log(
+      JSON.stringify(
+        {
+          wallet_address: addresses.owner,
+          tao: tao(funds.tao).replace(/ TAO$/, ''),
+          gamma: gamma(funds.loose + funds.deposit).replace(/ Gamma$/, ''),
+          gamma_deposit: gamma(funds.deposit).replace(/ Gamma$/, ''),
+          finalized_height: funds.height,
+          finalized_hash: funds.hash,
+          payment_pending: funds.record !== null,
+          credit:
+            read.kind === 'credit'
+              ? {
+                  remaining_usd: read.credit.remaining_usd,
+                  used_usd: read.credit.used_usd,
+                  held_usd: read.credit.held_usd,
+                  credited_usd: read.credit.credited_usd,
+                  pending_gamma: read.credit.pending_gamma,
+                  withdrawable: false,
+                }
+              : null,
+          credit_status: read.kind === 'credit' ? 'active' : (read.code ?? 'refused_' + read.status),
+          prepaid_selected: read.kind === 'credit' && read.prepaid,
+        },
+        null,
+        2
+      )
+    )
     return
   }
-  requireTerminal()
-  const { prepareGammaFunding } = await import('./checkout.js')
-  const { command, call, deposit } = await prepareGammaFunding({
-    endpoint,
-    data,
-    passphrase: await unlockLocal(data),
-  })
-  const { owner, payer } = addresses(data)
-  await showReceive(
-    {
-      asset: 'Gamma',
-      address: owner,
-      hotkey: payer,
-      command,
-      call,
-      balance: decimal(deposit),
-    },
-    openBrowser
+  console.log(
+    [
+      screen.title('Prepaid query credit'),
+      '',
+      ...creditText(read),
+      '',
+      screen.row('Wallet', addresses.owner),
+      screen.row('TAO', tao(funds.tao)),
+      screen.row('Gamma', gamma(funds.loose + funds.deposit)),
+      paymentText(funds.record),
+      '',
+      nextLine(funds.record),
+    ].join('\n')
   )
 }

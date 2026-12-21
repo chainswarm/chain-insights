@@ -1,7 +1,7 @@
 import { program, runInstaller } from './cli.js'
 import { needsHelp } from './cli-discovery.js'
 import { withGraphOperation } from './gamma/transport.js'
-import { formatReceipt, GammaReceiptOnly } from './gamma/receipt.js'
+import { chargeLine, formatReceipt, GammaReceiptOnly } from './gamma/receipt.js'
 
 // Handle installer flags when invoked with no subcommand (bare `chain-insights --claude`)
 const rawArgs = process.argv.slice(2)
@@ -36,7 +36,10 @@ const command = installOnly
   ? runInstaller(...installerFlags)
   : withGraphOperation(
       () => program.parseAsync(args, { from: 'user' }),
-      (receipt) => process.stderr.write(formatReceipt(receipt) + '\n')
+      (receipt) => {
+        const line = chargeLine(receipt)
+        if (line) process.stderr.write(line + '\n')
+      }
     )
 command.catch((err) => {
   if (err instanceof GammaReceiptOnly) {

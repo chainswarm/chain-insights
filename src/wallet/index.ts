@@ -78,9 +78,8 @@ export async function encryptKey(
 }
 
 export interface SetWalletPrivateKeyOptions {
-  /** A caller offering replacement must confirm with the current wallet under lock. */
+  /** Replace an existing wallet. The old file is backed up next to wallet.json first. */
   force?: boolean
-  confirm?: () => Promise<void>
 }
 
 /**
@@ -107,19 +106,17 @@ export async function setWalletPrivateKey(
   const { paymentWallet, walletFromKeys } = await import('./recovery.js')
   const { GammaError } = await import('../gamma/identity.js')
   const next = paymentWallet(normalized)
-  return withWalletChange(async (state) => {
+  // Only the Base key changes. A Bittensor key in the file stays.
+  return withWalletChange('kept', async (state) => {
     const current = await paymentFile()
-    if (current) {
-      if (!options.force) {
-        const address = await existingWalletAddress()
-        const which = address ? ' (' + address + ')' : ''
-        throw new GammaError(
-          'A payment wallet already exists' +
-            which +
-            '. Back up your private keys before replacing it. Run cia wallet restore.'
-        )
-      }
-      await options.confirm?.()
+    if (current && !options.force) {
+      const address = await existingWalletAddress()
+      const which = address ? ' (' + address + ')' : ''
+      throw new GammaError(
+        'A payment wallet already exists' +
+          which +
+          '. Back it up with `cia wallet backup`, then run `cia wallet import <private-key> --force`.'
+      )
     }
     const value = current?.kind === 'local'
       ? await walletFromKeys(normalized, '', current.data)
@@ -154,15 +151,6 @@ export async function assertStoredWalletReplaceable(): Promise<void> {
       ? '`--replace` replaces a wallet whose key is public, and no readable wallet exists. Run `cia wallet create`.'
       : "`--replace` works only for a wallet whose key is public. This wallet's key is private. To replace it, run `cia wallet restore`."
   )
-}
-
-/**
- * Replaces a wallet whose key is public with `privateKey`. The old file is
- * backed up next to wallet.json first.
- */
-export async function replacePublicWallet(privateKey: string): Promise<Address> {
-  await assertStoredWalletReplaceable()
-  return setWalletPrivateKey(privateKey, { force: true })
 }
 
 /** Reads a local key, including older password-manager and machine-bound formats. */

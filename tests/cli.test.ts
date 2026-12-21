@@ -49,11 +49,7 @@ const commandHelpPaths: string[][] = [
   ['wallet', 'topup'],
   ['wallet', 'backup'],
   ['wallet', 'restore'],
-  ['login'],
   ['logout'],
-  ['gamma'],
-  ['gamma', 'balance'],
-  ['gamma', 'buy'],
   ['credits'],
   ['credits', 'buy'],
   ['credits', 'status'],
@@ -318,12 +314,16 @@ describe('CLI scaffold (FOUND-02)', () => {
     for (const [args, expected] of [
       [['wallet', 'topup', '--asset', 'toa'], /allowed choices|allowed values/i],
       [['wallet', 'backup', '--out', 'elsewhere'], /--asset/],
-      [['gamma', 'buy', '--tao', '0.004', '--yes'], /unknown option/],
-      [['credits', 'buy', '--gamma', '1', '--usd', '1', '--pay-with', 'tao'], /Use --gamma/],
-      [['credits', 'buy', '--gamma', '1'], /interactive terminal/],
+      [['credits', 'buy', '--usd', '1', '--yes'], /unknown option/],
+      [['credits', 'buy', '--usd', '1', '--pay-with', 'tao'], /unknown option/],
+      [['credits', 'buy', '--usd', '0.5'], /from \$1\.00 to \$100\.00/],
+      [['credits', 'buy', '--usd', '1'], /Wallet not configured\. Run `cia wallet create`/],
+      [['wallet', 'balance', '--asset', 'gamma'], /--asset tao/],
     ] as const) {
+      // An empty home: no wallet, so nothing reaches a network.
       const result = spawnSync(process.execPath, ['--import', tsxLoader, srcCli, ...args], {
         encoding: 'utf8',
+        env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'cia-empty-')) },
       })
       expect(result.status).toBe(1)
       expect(result.stdout).toBe('')
@@ -345,8 +345,7 @@ describe('CLI scaffold (FOUND-02)', () => {
       expect(result.status).toBe(0)
       expect(result.stderr).toBe('')
       expect(result.stdout).toMatch(/^Usage: cia /)
-      if (_label === 'gamma') expect(result.stdout).not.toMatch(/^ +balance\b/mu)
-      if (_label === '<root>') expect(result.stdout).not.toMatch(/^ +(login|logout)\b/mu)
+      if (_label === '<root>') expect(result.stdout).not.toMatch(/^ +(login|gamma)\b/mu)
       if (_label === 'wallet balance') {
         expect(result.stdout).toContain('balances and prepaid credit')
         expect(result.stdout).toContain('--json')
@@ -401,10 +400,10 @@ describe('CLI scaffold (FOUND-02)', () => {
     expect(out).toContain('--hermes')
   })
 
-  it('wallet --help lists only the six everyday wallet commands', () => {
+  it('wallet --help lists the everyday wallet commands and the ones an error names', () => {
     const out = execSync('node bin/cli.js wallet --help', { encoding: 'utf8' })
     const commands = Array.from(out.matchAll(/^  ([a-z-]+)\s+/gm), match => match[1])
-    expect(commands).toEqual(['create', 'address', 'balance', 'topup', 'backup', 'restore', 'help'])
+    expect(commands).toEqual(['create', 'import', 'address', 'balance', 'approval', 'topup', 'backup', 'restore', 'link', 'help'])
   })
 
   it('refuses piped backup confirmations before showing private keys or activating an account', () => {
@@ -419,7 +418,7 @@ describe('CLI scaffold (FOUND-02)', () => {
         expect(result.status).toBe(1)
         expect(result.stderr).toContain('interactive terminal')
         expect(result.stdout).toBe('')
-        expect(result.stderr).not.toMatch(/0x[0-9a-f]{64}|Payment key|Gamma key/i)
+        expect(result.stderr).not.toMatch(/0x[0-9a-f]{64}|private key/i)
         expect(result.stderr).not.toContain('Type BACKED UP')
         expect(existsSync(join(home, '.chain-insights', 'wallet.json'))).toBe(false)
         expect(existsSync(join(home, '.chain-insights', 'bittensor', 'wallet.json'))).toBe(false)
@@ -429,15 +428,15 @@ describe('CLI scaffold (FOUND-02)', () => {
     }
   })
 
-  it('requires explicit backup and replacement consent whenever a wallet exists', async () => {
+  it('adds a missing Bittensor key and asks REPLACE only when a key would be overwritten', async () => {
     const { decideSetup } = await import('../src/wallet/setup.js')
-    expect(decideSetup(false, false)).toBe('create')
-    for (const [payment, native] of [[true, false], [false, true], [true, true]] as const) {
-      expect(decideSetup(payment, native)).toBe('ask')
-      for (const input of ['', 'yes', 'BACKED UP', 'replace', ' REPLACE '])
-        expect(decideSetup(payment, native, input)).toBe('keep')
-      expect(decideSetup(payment, native, 'REPLACE')).toBe('replace')
-    }
+    expect(decideSetup(false, false, 'create')).toBe('new')
+    expect(decideSetup(true, false, 'create')).toBe('add')
+    expect(decideSetup(false, true, 'create')).toBe('replace')
+    expect(decideSetup(true, true, 'create')).toBe('replace')
+    expect(decideSetup(true, false, 'replace')).toBe('replace')
+    expect(decideSetup(false, false, 'restore')).toBe('new')
+    expect(decideSetup(true, false, 'restore')).toBe('replace')
   })
 
   it.each(['import', 'ready', 'link', 'unlink'])('keeps wallet %s available by name', action => {

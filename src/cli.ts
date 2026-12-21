@@ -1,7 +1,7 @@
 import { riskViewClient } from './mcp/risk-view-call.js'
 import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
-import { Command, Option } from 'commander'
+import { Command, InvalidArgumentError, Option } from 'commander'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -576,6 +576,16 @@ for (const command of workflowCommand.commands) {
   if (workflow) command.helpGroup(workflowGroup(workflow)).summary(workflowSummary(workflow))
 }
 
+/** The method new graph queries use. A test key wins over prepaid credit. */
+async function paymentMethod(config: { graphMcpMode: string; graphMcpAuthToken?: string }) {
+  if (config.graphMcpMode === 'debug' && config.graphMcpAuthToken?.trim()) return 'test key'
+  const { readSelection } = await import('./gamma/storage.js')
+  const selection = await readSelection().catch(() => null)
+  if (selection?.kind === 'prepaid') return 'prepaid credit'
+  const { isWalletConfigured } = await import('./wallet/index.js')
+  return (await isWalletConfigured()) ? 'USDC on Base' : 'free queries only'
+}
+
 program
   .command('status')
   .description('Show toolkit status and configuration')
@@ -588,6 +598,7 @@ program
         : `${config.graphMcpMode} mode`
     console.log('Config: ', config.dataDir)
     console.log('Chain Insights Graph:', graphMcpStatus)
+    console.log('Payments:', await paymentMethod(config))
     await printGraphEndpoint()
     console.log('Share context:', await readShareContext())
     console.log('Mining: ', await readMining())
@@ -1054,11 +1065,18 @@ program
       .action(sessionAction(deleteEverySession))
   )
 
+// TAO and Gamma live on the same Bittensor address, so `tao` names both.
 function walletAsset() {
-  return new Option(
-    '--asset <asset>',
-    'Use Base USDC by default or native TAO on Bittensor'
-  ).choices(['usdc', 'tao'])
+  return new Option('--asset <asset>', 'Asset: usdc on Base (default), or tao on Bittensor').argParser(
+    (value: string) => {
+      if (value === 'usdc' || value === 'tao') return value
+      throw new InvalidArgumentError(
+        value === 'gamma'
+          ? 'use --asset tao. TAO and Gamma live on the same Bittensor address.'
+          : 'choose usdc or tao.'
+      )
+    }
+  )
 }
 program
   .command('wallet')
@@ -1073,7 +1091,7 @@ program
   )
   .addCommand(
     createCliCommand('import')
-      .description('Import a Base payment wallet')
+      .description('Import a Base private key; --force replaces the current one')
       .argument('<private-key>', '0x-prefixed EVM private key')
       .option(
         '--force',
@@ -1083,8 +1101,7 @@ program
         try {
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
-          const { confirmImportReplacement } = await import('./gamma/wallet/prompt.js')
-          const address = await setWalletPrivateKey(privateKey, { force: opts.force, confirm: confirmImportReplacement })
+          const address = await setWalletPrivateKey(privateKey, { force: opts.force })
           if (replacing) {
             console.log('Previous wallet key backed up next to ~/.chain-insights/wallet.json')
           }
@@ -1099,8 +1116,7 @@ program
           console.error((err as Error).message)
           process.exit(1)
         }
-      }),
-    { hidden: true }
+      })
   )
   .addCommand(
     createCliCommand('address')
@@ -1122,8 +1138,8 @@ program
   .addCommand(
     createCliCommand('balance')
       .description('Show your balances and prepaid credit')
-      .addOption(new Option('--asset <asset>', 'Limit balances to Base or Bittensor').choices(['usdc', 'tao']))
-      .option('--json', 'Print verified balances and credit as JSON')
+      .addOption(walletAsset())
+      .option('--json', 'Print the balances and credit as JSON')
       .action(async (options: { asset?: 'usdc' | 'tao'; json?: boolean }) => {
         try {
           const { showWalletBalance } = await import('./wallet/show-balance.js')
@@ -1134,7 +1150,7 @@ program
         }
       })
   )
-  .addCommand(walletApproval('approval'), { hidden: true })
+  .addCommand(walletApproval('approval'))
   .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
@@ -1219,58 +1235,15 @@ program
 registerSubscriptionCommands(program, createCliCommand)
 registerFreeKeyCommands(program, createCliCommand)
 
-program
-  .addCommand(
-    createCliCommand('login')
-      .description('Sign in to prepaid queries on this device')
-      .requiredOption('--gamma', 'Select prepaid Gamma credit for graph queries')
-      .option('--publisher <address>', 'Use credit at a specific current or previous publisher')
-      .action(async (options: { publisher?: string }) => {
-        const { loadConfig } = await import('./config/index.js')
-        const { loginGamma } = await import('./gamma/session.js')
-        const config = await loadConfig()
-        await loginGamma(config.graphMcpEndpoint, options.publisher, line => {
-          process.stderr.write(line + '\n')
-        })
-        console.log('Prepaid credit is available on this device. Check cia wallet balance.')
-      }),
-    { hidden: true }
-  )
-  .addCommand(
-    createCliCommand('logout')
-      .description('Revoke the Gamma session on this device and return to your configured payments')
-      .action(async () => {
-        const { logoutGamma } = await import('./gamma/session.js')
-        await logoutGamma()
-        console.log('Prepaid access ended on this device. Your configured payment method applies to new queries.')
-      }),
-    { hidden: true }
-  )
-
 program.addCommand(
-  createCliCommand('gamma')
-    .description('Convert TAO into Gamma')
-    .addCommand(
-      createCliCommand('balance')
-        .description('Show your unspent Gamma deposit and Chain Insights query credit')
-        .option('--json', 'Print verified amounts and account details as JSON')
-        .action(async (options: { json?: boolean }) => {
-          const { loadConfig } = await import('./config/index.js')
-          const { gammaBalance, formatBalance, publicBalance } = await import('./gamma/balance.js')
-          const config = await loadConfig()
-          const report = await gammaBalance(config.graphMcpEndpoint)
-          console.log(options.json ? JSON.stringify(publicBalance(report), null, 2) : formatBalance(report))
-        }),
-      { hidden: true }
-    )
-    .addCommand(
-      createCliCommand('buy')
-        .description('Convert TAO into a Gamma deposit on Bittensor subnet 134')
-        .requiredOption('--tao <amount>', 'Amount of TAO to convert before fees')
-        .action(async (options: { tao: string }) =>
-          (await import('./gamma/wallet/cli.js')).purchase(options)
-        )
-    )
+  createCliCommand('logout')
+    .description('Stop using prepaid credit on this device. Your credit is kept.')
+    .action(async () => {
+      const { logoutGamma } = await import('./gamma/session.js')
+      await logoutGamma()
+      console.log('Prepaid credit is no longer used on this device. Your credit is kept.')
+      console.log('Next: cia status')
+    })
 )
 
 program.addCommand(
@@ -1278,18 +1251,16 @@ program.addCommand(
     .description('Buy or check prepaid query credit')
     .addCommand(
       createCliCommand('buy')
-        .description('Review a one-time purchase of prepaid query credit')
-        .option('--gamma <amount>', 'Spend deposited Gamma')
-        .option('--usd <amount>', 'Buy this much credit with --pay-with tao')
-        .option('--pay-with <asset>', 'Use tao to buy Gamma with an empty deposit')
-        .action(async (options: { gamma?: string; usd?: string; payWith?: string }) =>
+        .description('Buy prepaid query credit with TAO or Gamma on Bittensor, after one review')
+        .requiredOption('--usd <amount>', 'Credit to buy, from 1 to 100 US dollars')
+        .action(async (options: { usd: string }) =>
           (await import('./gamma/wallet/cli.js')).purchase(options)
         )
     )
     .addCommand(
       createCliCommand('status')
-        .description('Check the transfer, conversion, payment and available credit')
-        .option('--json', 'Print verified amounts and payment status as JSON')
+        .description('Show your credit, Bittensor funds and any payment not final yet')
+        .option('--json', 'Print the credit and funds as JSON')
         .action(async (options: { json?: boolean }) =>
           (await import('./gamma/wallet/cli.js')).creditStatus(options.json)
         )

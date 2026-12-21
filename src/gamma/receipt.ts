@@ -41,7 +41,7 @@ export function decideReceipt(
     return { kind: 'none' }
 
   const invalid = new GammaError(
-    'Cannot verify the Gamma receipt. Check cia wallet balance. Do not repeat this query.'
+    'Cannot read the charge of this query. Check your credit with `cia credits status`. Do not run the query again.'
   )
   const read = receiptFields.safeParse(fields)
   if (
@@ -68,12 +68,20 @@ export function decideReceipt(
 
 export function formatReceipt(receipt: GammaReceipt, format: 'text' | 'json' = 'text'): string {
   if (format === 'json') return JSON.stringify({ gamma_receipt: receipt })
-  return `Gamma receipt ${receipt.request_id} · ${receipt.status} · ${receipt.route} · ${receipt.units} units · $${receipt.charged_usd} USD`
+  const word = { charged: 'charged', released: 'not charged', declined: 'refused' }[receipt.status]
+  return `Request ${receipt.request_id}: ${word}, $${receipt.charged_usd} of prepaid credit`
+}
+
+/** After a charged prepaid query, one line on stderr. Free and subscription queries print nothing. */
+export function chargeLine(receipt: GammaReceipt): string | null {
+  return receipt.route === 'gamma-prepaid' && receipt.status === 'charged' && receipt.charged_usd !== '0.00'
+    ? 'Prepaid credit used: $' + receipt.charged_usd
+    : null
 }
 
 /** A terminal replay stops the whole investigation, even when the SDK wraps an exception. */
 export class GammaReceiptOnly extends GammaError {
   constructor(readonly receipt: GammaReceipt) {
-    super(formatReceipt(receipt) + '. Only the receipt is available. Do not repeat the query.')
+    super(formatReceipt(receipt) + '. Only the charge is known. Do not run the query again.')
   }
 }

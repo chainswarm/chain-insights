@@ -3,20 +3,28 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { GammaCredential, GammaError, sessionSchema, WALLET_ORIGIN, type GammaSession } from './identity.js'
+import { GammaCredential, GammaError, sessionSchema, type GammaSession } from './identity.js'
 
+// The payment method of this device. `prepaid`: graph queries use prepaid credit with this
+// sign-in. `awaiting`: a finished purchase whose credit had not appeared yet; the next sign-in that
+// shows credit selects it. Every other state, and no file, means the other payment methods.
 const selection = z.union([
-  z.object({ kind: z.literal('selected') }),
-  z.object({ kind: z.enum(['active', 'rejected', 'revoking', 'revoked']), session: sessionSchema }),
+  z.object({ kind: z.literal('prepaid'), session: sessionSchema }),
+  z.object({ kind: z.literal('awaiting'), hotkey: z.string().length(48) }),
+])
+// Files of earlier releases. An active sign-in stays selected; a pending one never locks the CLI.
+const earlier = z.union([
+  z.object({ kind: z.literal('active'), session: sessionSchema }),
+  z.object({ kind: z.enum(['selected', 'rejected', 'revoking', 'revoked']) }).loose(),
 ])
 
 export type GammaSelection = z.infer<typeof selection> | null
 
-// Payment choice survives a locked or missing credential and a change of endpoint.
 function marker() {
   return join(homedir(), '.chain-insights', 'gamma-session.json')
 }
 
+/** A file that cannot be read is an error, never "not selected". */
 export async function readSelection(): Promise<GammaSelection> {
   const file = marker()
   const stat = await lstat(file).catch((error) => {
@@ -24,8 +32,15 @@ export async function readSelection(): Promise<GammaSelection> {
     throw error
   })
   if (!stat) return null
-  if (!stat.isFile() || stat.size > 4096) throw new GammaError('Cannot read the Gamma selection.')
-  return selection.parse(JSON.parse(await readFile(file, 'utf8')))
+  if (!stat.isFile() || stat.size > 4096)
+    throw new GammaError('Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia logout`.')
+  const raw: unknown = JSON.parse(await readFile(file, 'utf8'))
+  const current = selection.safeParse(raw)
+  if (current.success) return current.data
+  const old = earlier.safeParse(raw)
+  if (!old.success)
+    throw new GammaError('Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia logout`.')
+  return old.data.kind === 'active' ? { kind: 'prepaid', session: old.data.session } : null
 }
 
 export async function saveSelection(value: GammaSelection): Promise<void> {
@@ -33,83 +48,57 @@ export async function saveSelection(value: GammaSelection): Promise<void> {
   if (!value) return rm(file, { force: true })
   const temp = file + '.' + randomUUID()
   try {
-    await writeFile(temp, JSON.stringify(selection.parse(value)), {
-      flag: 'wx',
-      mode: 0o600,
-      flush: true,
-    })
+    await writeFile(temp, JSON.stringify(selection.parse(value)), { flag: 'wx', mode: 0o600, flush: true })
     await rename(temp, file)
   } finally {
     await rm(temp, { force: true })
   }
 }
 
-// Serialize browser logins, sign-outs and late rejections across the CLI and proxy.
-export async function changeSelection<T>(
-  change: (state: GammaSelection) => Promise<T>
-): Promise<T> {
+/** Serialize sign-ins, renewals and sign-outs across the CLI and the MCP proxy. */
+export async function changeSelection<T>(change: (state: GammaSelection) => Promise<T>): Promise<T> {
+  let release: (() => Promise<void>) | undefined
   try {
     const { lock } = await import('proper-lockfile')
     const file = marker()
     await mkdir(dirname(file), { recursive: true, mode: 0o700 })
-    const release = await lock(file, { realpath: false, stale: 30_000 })
-    try {
-      return await change(await readSelection())
-    } finally {
-      await release()
-    }
-  } catch (error) {
-    if (error instanceof GammaError) throw error
-    throw new GammaError(
-      'Cannot update prepaid access. Check whether another wallet command is running.'
-    )
+    release = await lock(file, { realpath: false, stale: 30_000 })
+  } catch {
+    throw new GammaError('Another cia command is changing prepaid credit. Try again in a minute.')
+  }
+  try {
+    return await change(await readSelection())
+  } finally {
+    await release()
   }
 }
 
-type Handle = Pick<GammaSession, 'origin' | 'attempt' | 'method'>
-
-// A local wallet authorizes short-lived device access. Keep it independent of
-// the desktop login. Existing browser and historical logins retain their store.
-export function linuxSessionStore(handle: Handle) {
-  return handle.method === 'wallet-v1' && handle.origin === WALLET_ORIGIN
-    ? 'keyutils'
-    : 'secret-service'
-}
-
-export interface Credentials {
-  check(handle: Handle): Promise<void>
-  read(session: GammaSession): Promise<GammaCredential | null>
-  save(grant: GammaCredential): Promise<void>
-  forget(session: GammaSession): Promise<void>
-}
+type Handle = Pick<GammaSession, 'origin' | 'attempt'>
 
 async function entry(handle: Handle) {
   const { AsyncEntry } = await import('@napi-rs/keyring')
+  // A short-lived device sign-in. On Linux it stays in the session keyring, not the desktop store.
   return new AsyncEntry('Chain Insights Gamma ' + handle.origin, handle.attempt, {
-    linux: { store: linuxSessionStore(handle) },
+    linux: { store: 'keyutils' },
   })
 }
 
-export const osCredentials: Credentials = {
-  async check(handle) {
-    if ((await (await entry(handle)).getPassword()) !== null)
-      throw new GammaError('Login attempt already used.')
-  },
-  async read(session) {
+export const osCredentials = {
+  async read(session: GammaSession): Promise<GammaCredential | null> {
     const value = await (await entry(session)).getPassword()
     return value === null ? null : new GammaCredential(session, value)
   },
-  async save(grant) {
+  async save(grant: GammaCredential): Promise<void> {
     const item = await entry(grant)
     await grant.save({
       async setPassword(value) {
         await item.setPassword(value)
         if ((await item.getPassword()) !== value)
-          throw new GammaError('Could not confirm the stored login.')
+          throw new GammaError('Could not keep the prepaid sign-in on this device. Try again.')
       },
     })
   },
-  async forget(session) {
+  async forget(session: Handle): Promise<void> {
     await (await entry(session)).deleteCredential()
   },
 }

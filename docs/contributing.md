@@ -25,6 +25,15 @@ lists the commands. Use `cia workflow <name> --help` for per-screen flags.
   even though `cia privacy forget` is a separate action.
 - A typo or a partial invocation such as `cia network --schema` fails with
   a diagnostic on stderr. Keep successful `--json` output free of prose.
+- Build every screen with `src/lib/screen.ts`: the title
+  `Chain Insights  ·  <what>` and `Label:  value` rows. Put a command inside a
+  sentence in backticks, and none after `Next:`.
+- A command that a hint or an error names is visible in help.
+  `tests/cli-conventions.test.ts` collects every `cia ...` hint in `src` and
+  checks it against the visible command tree.
+- Confirm money with one typed `yes` (any case), new keys with `BACKED UP`,
+  an overwritten wallet with `REPLACE` beside the new addresses, and
+  everything else with `[y/N]`. No prompt has a time limit.
 - Register required arguments and flags in Commander. Classify new commands
   and aliases in `tests/cli-conventions.test.ts`. Preserve payment confirmations.
 - Reuse `topupText` and `walletCard` for every top-up. Show the QR and

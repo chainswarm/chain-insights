@@ -55,7 +55,7 @@ function nativePair(seed: string, role: Role) {
 
 export async function nativeWallet(seed: string): Promise<LocalWallet> {
   if (!/^0x[0-9a-f]{64}$/i.test(seed) || isPrivateKeyPublic(seed))
-    throw new GammaError('Check the Gamma private key.')
+    throw new GammaError('Check the Bittensor private key.')
   await cryptoWaitReady()
   const address = (role: Role) => {
     const pair = nativePair(seed, role)
@@ -77,7 +77,7 @@ export async function nativeWallet(seed: string): Promise<LocalWallet> {
     localKeys.set(wallet, seed)
     return wallet
   } catch {
-    throw new GammaError('Check the Gamma private key.')
+    throw new GammaError('Check the Bittensor private key.')
   }
 }
 
@@ -212,7 +212,7 @@ export async function inspectWallet(data: unknown): Promise<WalletEnvelope> {
   } catch {
     // Never echo a parser message with data from the wallet.
   }
-  throw new GammaError('Invalid native wallet backup. Check the original file.')
+  throw new GammaError('This is not a valid Bittensor wallet backup. Check the original file.')
 }
 
 export async function withSigner<T>(

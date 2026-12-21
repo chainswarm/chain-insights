@@ -13,7 +13,7 @@ import {
   sessionSchema,
   type GammaSession,
 } from '../identity.js'
-import { readJson } from '../http.js'
+import { request as serviceRequest, type ServiceCode } from '../service.js'
 import type { Signer } from './vault.js'
 
 const address = z
@@ -31,20 +31,11 @@ const terms = z.strictObject({
   publisher: z.literal(CURRENT_PUBLISHER),
   previous_publishers: z.array(address).max(32),
 })
-export const hex32 = z.string().regex(/^[a-f0-9]{64}$/)
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 
 function publicBinding(hotkey: string, publisher: string) {
   return { audience: origin, ...FINNEY, publisher, hotkey }
 }
-export type Reservation = Readonly<{
-  phase: 'fund' | 'mint' | 'spend'
-  terms_digest: string
-  amount: string
-  fee_rao: string
-  height: number
-  call_hash: string
-}>
 type Binding = ReturnType<typeof publicBinding>
 type Challenge = {
   path: '/gamma/device'
@@ -53,11 +44,6 @@ type Challenge = {
 type DeviceProof = Challenge & {
   body: { allowance_wallet: string; allowance_signature: string }
 }
-type PurchaseProof = {
-  path: '/gamma/purchase'
-  body: Binding & Reservation
-}
-
 export function checkDeviceService(
   endpoint: string,
   raw: unknown,
@@ -77,7 +63,7 @@ export function checkDeviceService(
     payer === CURRENT_PUBLISHER ||
     (publisher !== CURRENT_PUBLISHER && !config.data.previous_publishers.includes(publisher))
   )
-    throw new GammaError('This service cannot authorize your local Gamma wallet.')
+    throw new GammaError('This Chain Insights service does not offer prepaid credit to this version. Run `cia update`.')
   return { target, publisher }
 }
 
@@ -107,7 +93,7 @@ export async function authorizeAllowance(
   const b = request.body
   const wallet = account.address.toLowerCase()
   if (!account.signMessage || !/^0x[0-9a-f]{40}$/u.test(wallet) || b.audience !== origin)
-    throw new GammaError('Cannot authorize the allowance for this device.')
+    throw new GammaError('Cannot sign in: the Base key of this wallet cannot sign. Check it with `cia wallet balance`.')
   const message = [
     'cia-gamma-allowance-v1',
     origin,
@@ -136,10 +122,10 @@ function nextNonce() {
 }
 
 /** Bittensor signed requests. The receiver and scheme come from the verified account. */
-export function signedRequest(signer: Signer, request: DeviceProof | PurchaseProof) {
+export function signedRequest(signer: Signer, request: DeviceProof) {
   const { path, body } = request
   if (signer.type !== 'sr25519' || signer.address !== body.hotkey || body.audience !== origin) {
-    throw new GammaError('This request belongs to a different wallet or service.')
+    throw new GammaError('This sign-in belongs to another wallet. Nothing was sent.')
   }
   const bytes = JSON.stringify(body)
   const nonce = nextNonce()
@@ -183,31 +169,28 @@ export function confirmDevice(login: Device, raw: unknown, now: number) {
     result.data.expires_at <= now ||
     result.data.expires_at > now + 900
   ) {
-    throw new GammaError('The service did not confirm the requested wallet and device.')
+    throw new GammaError('Chain Insights did not confirm the sign-in of this wallet. Nothing was charged. Try again.')
   }
   const session: GammaSession = Object.freeze({ ...result.data, origin: login.origin, method })
   return { session, credential: login.bind(session) }
 }
 
-export async function connectDevice(login: Device, signer: Signer, request: DeviceProof) {
+export type SignInResult =
+  | { kind: 'signed-in'; session: GammaSession; credential: GammaCredential }
+  | { kind: 'refused'; code: ServiceCode | null; status: number }
+
+/** A refusal is a typed answer. A network fault throws. */
+export async function connectDevice(
+  login: Device,
+  signer: Signer,
+  request: DeviceProof
+): Promise<SignInResult> {
   if (
     request.body.attempt !== login.attempt ||
     request.body.token_digest !== login.request.body.token_digest
   )
-    throw new GammaError('This allowance belongs to another device.')
-  const response = await readJson(signedRequest(signer, request))
-  return confirmDevice(login, response, Math.floor(Date.now() / 1000))
-}
-
-export async function reserve(signer: Signer, value: Reservation) {
-  const request = signedRequest(signer, {
-    path: '/gamma/purchase',
-    body: { ...publicBinding(signer.address, CURRENT_PUBLISHER), ...value },
-  })
-  const response = await fetch(request, { signal: AbortSignal.timeout(10_000) }).catch(() => null)
-  await response?.body?.cancel().catch(() => undefined)
-  if (response?.status !== 204)
-    throw new GammaError(
-      'Cannot confirm the purchase reservation. Check cia credits status before continuing.'
-    )
+    throw new GammaError('This sign-in belongs to another device. Nothing was sent.')
+  const reply = await serviceRequest(signedRequest(signer, request))
+  if (!reply.ok) return { kind: 'refused', code: reply.code, status: reply.status }
+  return { kind: 'signed-in', ...confirmDevice(login, reply.body, Math.floor(Date.now() / 1000)) }
 }

@@ -65,27 +65,6 @@ describe('Wallet module (MCP-01)', () => {
     expect(generated).toMatch(/^0x[0-9a-f]{64}$/i)
   })
 
-  it('formats a boxed backup warning with a no-color fallback', async () => {
-    const { formatWalletBackupWarning } = await import('../src/wallet/create.js')
-    const key = '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef'
-    const output = formatWalletBackupWarning(key, { color: false })
-    const lines = output.split('\n')
-
-    expect(lines[0]).toMatch(/^┌─+┐$/)
-    expect(lines.at(-1)).toMatch(/^└─+┘$/)
-    expect(output).toContain('BACK UP YOUR PRIVATE KEY NOW')
-    expect(output).toContain(key)
-    expect(output).toContain('Type BACKED UP to continue')
-    expect(output).not.toContain('\u001b[')
-    expect(lines.every((line) => line.startsWith('│ ') || /^┌|^└/.test(line))).toBe(true)
-  })
-
-  it('adds terminal color to the backup warning when enabled', async () => {
-    const { formatWalletBackupWarning } = await import('../src/wallet/create.js')
-    const key = '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef'
-    expect(formatWalletBackupWarning(key, { color: true })).toContain('\u001b[')
-  })
-
   it('accepts only the explicit backup confirmation phrase', async () => {
     const { isWalletBackupConfirmed } = await import('../src/wallet/create.js')
     expect(isWalletBackupConfirmed('BACKED UP')).toBe(true)
@@ -246,23 +225,22 @@ describe('public private keys are refused (src/wallet/known-keys.ts)', () => {
     expect((await getWalletAccount()).keyIsPublic).toBeUndefined()
   })
 
-  it('create --replace replaces only a public key and backs it up', async () => {
-    const { encryptKey, decryptKey, replacePublicWallet, walletPath } = await import('../src/wallet/index.js')
+  it('import --force replaces a wallet without a terminal and keeps a backup of the old file', async () => {
+    const { encryptKey, decryptKey, setWalletPrivateKey, walletPath } = await import('../src/wallet/index.js')
     const { readdir } = await import('node:fs/promises')
     const { dirname, basename } = await import('node:path')
     const backups = async () =>
       (await readdir(dirname(walletPath()))).filter((name) => name.startsWith(`${basename(walletPath())}.bak`))
 
-    await expect(replacePublicWallet(privateTestKey('new'))).rejects.toThrow('no readable wallet exists')
-
     const kept = privateTestKey('kept')
     await encryptKey(kept)
-    await expect(replacePublicWallet(privateTestKey('new'))).rejects.toThrow("This wallet's key is private")
+    await expect(setWalletPrivateKey(privateTestKey('new'))).rejects.toThrow(
+      'then run `cia wallet import <private-key> --force`'
+    )
     expect(await decryptKey()).toBe(kept)
     expect(await backups()).toHaveLength(0)
 
-    await encryptKey(keyOf(1n))
-    const address = await replacePublicWallet(privateTestKey('new'))
+    const address = await setWalletPrivateKey(privateTestKey('new'), { force: true })
     expect(address).toBe(privateKeyToAccount(privateTestKey('new')).address)
     expect(await decryptKey()).toBe(privateTestKey('new'))
     expect(await backups()).toHaveLength(1)

@@ -205,15 +205,17 @@ async function clearMarker(d: Device) {
 /** Explicit retries still work for older scripts. */
 export async function linkStoredWallet(): Promise<LinkResult> {
   const d = await device()
-  const result = await linkFreeKey(d)
+  const result = await shareAllowance(d, true)
   if (result.status === 'linked') await clearMarker(d)
   return result
 }
 
-async function shareAllowance(d: Device): Promise<LinkResult> {
+/** `ask`: only `cia wallet link` may offer to replace another device. */
+async function shareAllowance(d: Device, ask: boolean): Promise<LinkResult> {
   const result = await linkFreeKey(d)
   const oldest = oldestDevice(result)
   if (
+    !ask ||
     result.status !== 'limit' ||
     !oldest ||
     !isTerminal() ||
@@ -232,9 +234,8 @@ async function shareAllowance(d: Device): Promise<LinkResult> {
 }
 
 async function finishSetup(retry: boolean, print: (line: string) => void) {
-  const { withOrderLock } = await import('../gamma/wallet/files.js')
-  await withOrderLock(async (pending) => {
-    if (pending) return
+  const { withWalletLock } = await import('../gamma/wallet/files.js')
+  await withWalletLock(async () => {
     const d = await device()
     const path = marker(d)
     if (retry && !(await lstat(path).catch(() => null))?.isFile()) return
@@ -243,13 +244,13 @@ async function finishSetup(retry: boolean, print: (line: string) => void) {
         if (error.code !== 'EEXIST') throw error
       })
     }
-    const result = await shareAllowance(d)
+    const result = await shareAllowance(d, false)
     if (result.status === 'unavailable') {
       if (!retry) print('Free queries will sync the next time you check your wallet balance.')
       return
     }
     await clearMarker(d)
-    if (result.status === 'limit') print(linkResultText(result))
+    if (result.status === 'limit') print('Free queries are not shared on this device. Run `cia wallet link`.')
   })
 }
 
@@ -258,8 +259,8 @@ export async function linkAfterWalletSaved() {
   await finishSetup(false, console.log).catch(() => console.log(LINK_UNAVAILABLE_TEXT))
 }
 
+/** Quiet: a balance read retries the link and never asks a question. */
 export async function retryAllowanceSetup() {
-  if (!isTerminal()) return
   try {
     const files = await readdir(dirname(freeKeyPath()))
     if (files.some((file) => /^free-link-[a-f0-9]{64}\.pending$/.test(file)))
@@ -291,8 +292,7 @@ export function registerFreeKeyCommands(
         } catch (err) {
           fail(err)
         }
-      }),
-    { hidden: true }
+      })
   )
   wallet.addCommand(
     command('unlink')
@@ -300,8 +300,8 @@ export function registerFreeKeyCommands(
       .option('--key <address>', 'The free-tier key address of the installation to unlink')
       .action(async (opts: { key?: string }) => {
         try {
-          const { withOrderLock } = await import('../gamma/wallet/files.js')
-          const result = await withOrderLock(async () => {
+          const { withWalletLock } = await import('../gamma/wallet/files.js')
+          const result = await withWalletLock(async () => {
             const d = await device()
             const removed = await unlinkFreeKey({
               paymentAccount: d.paymentAccount,
