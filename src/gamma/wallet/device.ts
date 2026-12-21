@@ -177,7 +177,7 @@ export function confirmDevice(login: Device, raw: unknown, now: number) {
 
 export type SignInResult =
   | { kind: 'signed-in'; session: GammaSession; credential: GammaCredential }
-  | { kind: 'refused'; code: ServiceCode | null; status: number }
+  | { kind: 'refused'; code: ServiceCode | null; status: number; retryAfter: number | null }
 
 /** A refusal is a typed answer. A network fault throws. */
 export async function connectDevice(
@@ -191,6 +191,6 @@ export async function connectDevice(
   )
     throw new GammaError('This sign-in belongs to another device. Nothing was sent.')
   const reply = await serviceRequest(signedRequest(signer, request))
-  if (!reply.ok) return { kind: 'refused', code: reply.code, status: reply.status }
+  if (!reply.ok) return { kind: 'refused', code: reply.code, status: reply.status, retryAfter: reply.retryAfter }
   return { kind: 'signed-in', ...confirmDevice(login, reply.body, Math.floor(Date.now() / 1000)) }
 }

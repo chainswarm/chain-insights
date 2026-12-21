@@ -1,5 +1,5 @@
 import { gammaOrigin, GammaError, isWalletEndpoint, type GammaCredential, type GammaSession } from './identity.js'
-import { request, parseCredit, hasCredit, type Credit, type ServiceCode } from './service.js'
+import { request, parseCredit, hasCredit, isRateLimited, rateLimitedText, type Credit, type ServiceCode } from './service.js'
 import { changeSelection, osCredentials, readSelection, saveSelection, type GammaSelection } from './storage.js'
 import type { SignInResult } from './wallet/device.js'
 import type { NativeWallet } from './wallet/vault.js'
@@ -32,7 +32,8 @@ const fresh = (session: GammaSession) => session.expires_at - 30 > now()
 export async function signIn(endpoint: string, wallet: NativeWallet, passphrase: string | null): Promise<SignInResult> {
   const origin = gammaOrigin(endpoint)
   const config = await request(origin + '/gamma/config')
-  if (!config.ok) return { kind: 'refused', code: config.code ?? 'closed', status: config.status }
+  if (!config.ok)
+    return { kind: 'refused', code: config.code ?? 'closed', status: config.status, retryAfter: config.retryAfter }
   const { authorizeAllowance, beginDevice, connectDevice } = await import('./wallet/device.js')
   const { withSigner } = await import('./wallet/vault.js')
   const login = beginDevice(endpoint, config.body, wallet.payer.address)
@@ -57,7 +58,7 @@ async function keep(state: GammaSelection, session: GammaSession, credential: Ga
 
 export type CreditRead =
   | { kind: 'credit'; credit: Credit; session: GammaSession; prepaid: boolean }
-  | { kind: 'refused'; code: ServiceCode | null; status: number }
+  | { kind: 'refused'; code: ServiceCode | null; status: number; retryAfter: number | null }
 
 /**
  * Sign in and read the credit, for `cia credits status`, `cia wallet balance` and a purchase.
@@ -76,7 +77,7 @@ export async function readCredit(
   const reply = await request(session.origin + '/gamma/balance', {}, (input, init) =>
     fetch(credential.request(input as string, init))
   )
-  if (!reply.ok) return { kind: 'refused', code: reply.code, status: reply.status }
+  if (!reply.ok) return { kind: 'refused', code: reply.code, status: reply.status, retryAfter: reply.retryAfter }
   const credit = parseCredit(session, reply.body)
   const prepaid = await changeSelection(async (state) => {
     const mine =
@@ -116,7 +117,11 @@ async function renew(endpoint: string, expired: GammaSession): Promise<GammaSess
     if (result.kind === 'refused')
       return {
         kind: 'blocked',
-        message: result.code === 'closed' || result.status === 404 ? TEXT.closed : TEXT.signInAgain,
+        message: isRateLimited(result)
+          ? rateLimitedText(result.retryAfter)
+          : result.code === 'closed' || result.status === 404
+            ? TEXT.closed
+            : TEXT.signInAgain,
       }
     await keep(state, result.session, result.credential)
     return result.session

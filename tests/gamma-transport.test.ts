@@ -14,6 +14,7 @@ import {
 import { GammaError } from '../src/gamma/identity.js'
 import { decideReceipt, formatReceipt, GammaReceiptOnly } from '../src/gamma/receipt.js'
 import { chargeLine } from '../src/gamma/receipt.js'
+import { retryAfter } from '../src/gamma/service.js'
 import { decideGammaToolReply } from '../src/mcp/proxy.js'
 
 const id = '00000000-0000-4000-8000-000000000001'
@@ -115,6 +116,13 @@ it('chooses the refusal text by code, never pays with USDC and keeps the request
   )
   expect(text(404)).toContain('closed now')
   expect(text(401, 'sign_in_required')).toBe('Run `cia credits status` to sign in again.')
+  const limited = decideGammaReply(call, 429, 1, 'rate_limited', 30)
+  expect(limited).toEqual({
+    kind: 'stop',
+    message: 'Chain Insights is limiting requests from this wallet now. Nothing was charged. Try again in 30 seconds.',
+  })
+  expect(text(429)).toContain('Try again in a minute')
+  expect(retryAfter(new Headers({ 'Retry-After': 'Thu, 01 Jan 1970 00:02:00 GMT' }), 0)).toBe(120)
   for (const [status, code] of [[409, 'request_conflict'], [503, 'unavailable'], [504, null]] as const)
     expect(text(status, code)).toContain(id)
   const proxy = decideGammaToolReply(tool, {}, new GammaError(text(402, 'credit_used_up')))

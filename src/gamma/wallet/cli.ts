@@ -1,7 +1,7 @@
 import { loadConfig } from '../../config/index.js'
 import { screen } from '../../lib/screen.js'
 import { GammaError, isWalletEndpoint } from '../identity.js'
-import { dollars, type Credit } from '../service.js'
+import { dollars, isRateLimited, rateLimitedText, type Credit } from '../service.js'
 import { readCredit, TEXT, type CreditRead } from '../session.js'
 import { activate, openBackup, readRecord, requireWallet, saveBackup, withWalletChange, withWalletLock } from './files.js'
 import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
@@ -97,6 +97,7 @@ function creditText(read: CreditRead): string[] {
     ]
   }
   if (read.code === 'no_payment_yet') return [screen.row('Available', '$0.00, no payment yet')]
+  if (isRateLimited(read)) return [rateLimitedText(read.retryAfter)]
   if (read.code === 'closed' || read.status === 404 || read.status === 503)
     return ['Prepaid credit is closed now. Your credit is kept.']
   return [screen.row('Available', 'Unavailable: Chain Insights did not accept the sign-in of this wallet.')]
@@ -200,6 +201,7 @@ export async function useCredit() {
     return
   }
   if (read.kind === 'credit') throw new GammaError('This wallet has no prepaid credit left. Buy it with `cia credits buy --usd <amount>`.')
+  if (isRateLimited(read)) throw new GammaError(rateLimitedText(read.retryAfter))
   if (read.code === 'no_payment_yet')
     throw new GammaError('This wallet has no prepaid credit yet. Buy it with `cia credits buy --usd <amount>`.')
   if (read.code === 'closed' || read.status === 404 || read.status === 503) throw new GammaError(TEXT.closed)

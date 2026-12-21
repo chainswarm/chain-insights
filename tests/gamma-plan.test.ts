@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   BLOCKED_TEXT,
+  blockedText,
   ERA,
   fitApproval,
   NANO,
@@ -63,7 +64,14 @@ it('uses the deposit, then the loose Gamma, then mints the rest, and refuses eac
     plan({ view: { ...view, ...partial }, ctx: { ...ctx, ...context }, cents: five, quote: q(31_200_000n, 5n * NANO), fees: { ...fees, ...extra } })
   expect(refused({}, { defaultEndpoint: false })).toEqual({ kind: 'blocked', reason: 'endpoint_custom' })
   expect(refused({ runtime: false })).toEqual({ kind: 'blocked', reason: 'network_changed' })
-  expect(refused({ time: 0 })).toEqual({ kind: 'blocked', reason: 'stale_block' })
+  // The clock is compared first: 10 minutes off either way is the clock, never old data.
+  expect(refused({ time: ctx.now - 600_000 })).toEqual({ kind: 'blocked', reason: 'clock_wrong', minutes: 10 })
+  expect(refused({ time: ctx.now + 600_000 })).toEqual({ kind: 'blocked', reason: 'clock_wrong', minutes: 10 })
+  expect(blockedText({ reason: 'clock_wrong', minutes: 10 })).toBe(
+    'The clock of this computer is wrong by about 10 minutes. Nothing was sent. Set the clock, then run `cia credits buy` again.'
+  )
+  expect(refused({ time: ctx.now - 200_000 })).toEqual({ kind: 'blocked', reason: 'stale_block' })
+  expect(refused({ time: ctx.now + 200_000 }).kind).toBe('ready')
   expect(refused({}, { accepting: false })).toEqual({ kind: 'blocked', reason: 'service_closed' })
   expect(refused({ unfinalized: true })).toEqual({ kind: 'blocked', reason: 'payment_pending' })
   expect(refused({}, { recordUnknown: true })).toEqual({ kind: 'blocked', reason: 'payment_pending' })

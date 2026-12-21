@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { GammaError } from './identity.js'
 import { decideReceipt, GammaReceiptOnly, type GammaReceipt } from './receipt.js'
 import { readSelection } from './storage.js'
-import { replyCode, type ServiceCode } from './service.js'
+import { rateLimitedText, replyCode, retryAfter, type ServiceCode } from './service.js'
 import { TEXT } from './session.js'
 
 type Route = { kind: 'ordinary' } | { kind: 'gamma'; hotkey: string }
@@ -187,7 +187,8 @@ export function decideGammaReply(
   request: Planned,
   status: number | 'lost' | 'cancelled',
   attempt: 1 | 2,
-  code: ServiceCode | null = null
+  code: ServiceCode | null = null,
+  wait: number | null = null
 ): Reply {
   if (
     status === 200 ||
@@ -201,11 +202,12 @@ export function decideGammaReply(
   if (request.kind === 'receipt-only')
     return stop('No charge was found for this request ID.' + keep + ' Do not run the query again to check a charge.')
   if (code === 'closed' || status === 404) return stop(TEXT.closed)
+  // Before any sign-in text: a 429 is never "sign in again".
+  if (code === 'rate_limited' || status === 429) return stop(rateLimitedText(wait))
   if (code === 'credit_used_up' || (status === 402 && code === null)) return stop(TEXT.usedUp)
   if (code === 'credit_held') return stop(TEXT.held)
   if (code === 'sign_in_required' || status === 401) return stop(TEXT.signInAgain)
   if (code === 'wrong_account' || status === 403) return stop(TEXT.otherWallet)
-  if (code === 'rate_limited' || status === 429) return stop('Too many queries. Nothing was charged. Try again in a minute.')
   if (code === 'bad_request' || status === 400) return stop('Chain Insights refused this request. Nothing was charged.')
   const lookup =
     request.tool && ['graph_query', 'graph_query_batch'].includes(request.tool)
@@ -289,7 +291,8 @@ export async function sendGammaRequest(request: Request, send: typeof fetch): Pr
       call,
       response?.status ?? (request.signal.aborted ? 'cancelled' : 'lost'),
       number,
-      code
+      code,
+      response && response.status === 429 ? retryAfter(response.headers) : null
     )
     if (decision.kind === 'retry') return attempt(decision.request, 2)
     if (decision.kind === 'accept' && response) {

@@ -32,7 +32,33 @@ export async function replyCode(response: Response): Promise<ServiceCode | null>
   }
 }
 
-export type Reply = { ok: true; body: unknown } | { ok: false; status: number; code: ServiceCode | null }
+export type Reply =
+  | { ok: true; body: unknown }
+  | { ok: false; status: number; code: ServiceCode | null; retryAfter: number | null }
+
+/** Seconds from a Retry-After header: a number or an HTTP date. Null when absent or unreadable. */
+export function retryAfter(headers: Headers, now = Date.now()): number | null {
+  const value = headers.get('Retry-After')?.trim()
+  if (!value) return null
+  if (/^\d{1,6}$/.test(value)) return Number(value)
+  const at = Date.parse(value)
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000))
+}
+
+/** A 429, code `rate_limited`: its own text with the wait, never "sign in again". */
+export function rateLimitedText(seconds: number | null) {
+  const wait =
+    seconds === null || seconds <= 0
+      ? 'in a minute'
+      : seconds < 120
+        ? 'in ' + seconds + (seconds === 1 ? ' second' : ' seconds')
+        : 'in about ' + Math.ceil(seconds / 60) + ' minutes'
+  return 'Chain Insights is limiting requests from this wallet now. Nothing was charged. Try again ' + wait + '.'
+}
+
+export function isRateLimited(reply: { status: number; code: ServiceCode | null }) {
+  return reply.code === 'rate_limited' || reply.status === 429
+}
 
 /** One bounded JSON request with a deadline, no redirect and no cookies. Network faults throw. */
 export async function request(
@@ -48,7 +74,8 @@ export async function request(
   }).catch(() => {
     throw new GammaError('Could not reach Chain Insights. Nothing was changed. Try again.')
   })
-  if (!response.ok) return { ok: false, status: response.status, code: await replyCode(response) }
+  if (!response.ok)
+    return { ok: false, status: response.status, code: await replyCode(response), retryAfter: retryAfter(response.headers) }
   const text = await response.text()
   if (text.length > 65_536) throw new GammaError('Chain Insights sent an answer cia cannot read. Try again.')
   try {

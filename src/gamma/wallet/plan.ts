@@ -15,6 +15,11 @@ export const PRICE_LIMIT_PERCENT = 110n
 export const ERA = 32
 /** A finalized block older than this is too old to plan a payment on. */
 export const STALE_MS = 180_000
+/**
+ * The service takes sign-ins 5 minutes either side of its clock. A computer clock further off than
+ * this from the finalized block could pay and then not sign in, so a purchase stops first.
+ */
+export const CLOCK_MS = 240_000
 const MIN_CENTS = 100n
 const MAX_CENTS = 10_000n
 
@@ -90,6 +95,7 @@ export type Blocked =
   | 'deposit_capped'
   | 'network_changed'
   | 'stale_block'
+  | 'clock_wrong'
   | 'endpoint_custom'
 
 export type Plan =
@@ -105,7 +111,7 @@ export type Plan =
       cents: Cents
     }>
   | Readonly<{ kind: 'short'; have: bigint; need: bigint }>
-  | Readonly<{ kind: 'blocked'; reason: Blocked }>
+  | Readonly<{ kind: 'blocked'; reason: Blocked; minutes?: number }>
 
 export type Context = Readonly<{
   owner: string
@@ -136,7 +142,10 @@ export function shortfall(view: ChainView, cents: Cents) {
 function blocked(view: ChainView, ctx: Context): Blocked | null {
   if (!ctx.defaultEndpoint) return 'endpoint_custom'
   if (!view.runtime) return 'network_changed'
-  if (ctx.now - view.time > STALE_MS || view.time - ctx.now > 30_000) return 'stale_block'
+  // The clock comes first: a wrong clock must not read as old Bittensor data.
+  if (Math.abs(ctx.now - view.time) > CLOCK_MS) return 'clock_wrong'
+  // A block up to 4 minutes "ahead" is a clock a little slow, which the service accepts.
+  if (ctx.now - view.time > STALE_MS) return 'stale_block'
   if (!ctx.accepting || !view.open) return 'service_closed'
   if (view.unfinalized || ctx.recordUnknown) return 'payment_pending'
   if (view.slot && view.slot.owner !== ctx.owner) return 'slot_taken'
@@ -158,6 +167,8 @@ export function plan(input: {
   const { view, ctx, cents, quote } = input
   const fees = { assign: feeLimit(input.fees.assign), mint: feeLimit(input.fees.mint), spend: input.fees.spend }
   const reason = blocked(view, ctx)
+  if (reason === 'clock_wrong')
+    return { kind: 'blocked', reason, minutes: Math.max(1, Math.round(Math.abs(ctx.now - view.time) / 60_000)) }
   if (reason) return { kind: 'blocked', reason }
   const need = gammaFor(cents)
   const { assign, mint } = shortfall(view, cents)
@@ -306,8 +317,14 @@ export const BLOCKED_TEXT: Readonly<Record<Blocked, string>> = {
   network_changed:
     'This version cannot pay on the current Bittensor network. Nothing was sent. Run `cia update`.',
   stale_block: 'Bittensor data is out of date. Nothing was sent. Try again in a minute.',
+  clock_wrong:
+    'The clock of this computer is wrong by about <n> minutes. Nothing was sent. Set the clock, then run `cia credits buy` again.',
   endpoint_custom:
     'Prepaid credit works only with the default Chain Insights endpoint. Run `cia config reset`.',
+}
+
+export function blockedText(plan: Readonly<{ reason: Blocked; minutes?: number }>) {
+  return BLOCKED_TEXT[plan.reason].replace('<n>', String(plan.minutes ?? ''))
 }
 
 export function shortText(have: bigint, need: bigint) {

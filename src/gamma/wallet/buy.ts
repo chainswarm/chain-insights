@@ -7,6 +7,7 @@ import { fee, quoteMint, seen, sign, snapshot, withFinney, type Snapshot } from 
 import { clearRecord, readRecord, withWalletLock, writeRecord } from './files.js'
 import {
   BLOCKED_TEXT,
+  blockedText,
   EARLIER_TEXT,
   ERA,
   fitApproval,
@@ -56,7 +57,7 @@ async function draft(api: ApiPromise, snap: Snapshot, wallet: WalletAddresses, c
 }
 
 function refuse(result: Plan): never {
-  if (result.kind === 'blocked') throw new GammaError(BLOCKED_TEXT[result.reason])
+  if (result.kind === 'blocked') throw new GammaError(blockedText(result))
   if (result.kind === 'short') throw new GammaError(shortText(result.have, result.need))
   throw new GammaError('Cannot plan this purchase. Nothing was sent.')
 }
