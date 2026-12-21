@@ -1,8 +1,11 @@
 import { readJson } from './http.js'
 import {
   beginLogin,
+  CURRENT_PUBLISHER,
   gammaOrigin,
   GammaError,
+  isWalletEndpoint,
+  WALLET_ORIGIN,
   type GammaCredential,
   type GammaSession,
 } from './identity.js'
@@ -44,13 +47,35 @@ type Decision =
   | { kind: 'lookup'; session: GammaSession }
   | { kind: 'revoke'; pending: Pending }
 
-const signIn = 'Sign in to use your prepaid credit. Run cia login --gamma.'
+const signIn = 'Run cia credits status in your terminal to check prepaid access.'
+const browserAccess = 'For this earlier browser account, run cia login --gamma.'
+function recovery(session: GammaSession) {
+  return session.method === 'wallet-v1' ? signIn : browserAccess
+}
 const pending = 'Gamma logout is pending. Reconnect and run cia logout again.'
-const unlock = 'Unlock the operating system credential store and retry Gamma sign-in.'
+const unlock = 'Unlock the system password manager and run cia credits status.'
 const changedEndpoint =
   'Gamma is selected for another endpoint. Run cia logout before changing services.'
 const blocked = (message: string): Blocked => ({ kind: 'blocked', message })
 const now = () => Math.floor(Date.now() / 1000)
+
+/** Recheck under the same lock as disconnect. A late balance read cannot select a wallet. */
+export function renewsWallet(
+  state: GammaSelection,
+  request: { endpoint: string; payer: string; attempt: string; now: number }
+) {
+  if (state?.kind !== 'active') return false
+  const { session } = state
+  return (
+    session.method === 'wallet-v1' &&
+    session.expires_at <= request.now &&
+    session.attempt === request.attempt &&
+    session.publisher === CURRENT_PUBLISHER &&
+    session.hotkey === request.payer &&
+    session.origin === WALLET_ORIGIN &&
+    isWalletEndpoint(request.endpoint)
+  )
+}
 
 /** Only the absence of a selection allows the ordinary payment client. */
 export function decide(state: GammaSelection, command: Command): Decision {
@@ -71,21 +96,23 @@ export function decide(state: GammaSelection, command: Command): Decision {
   if (live && state.kind === 'revoking') return blocked(pending)
   if (command.kind === 'login') {
     return live && state.kind === 'active'
-      ? blocked('Already signed in to Gamma. Run cia logout before changing accounts.')
+      ? blocked('This device already has prepaid access. Run cia logout before changing accounts.')
       : { kind: 'begin' }
   }
   if (!state) return { kind: 'unselected' }
-  if (!live || state.kind !== 'active') return blocked(signIn)
+  if (state.kind === 'selected') return blocked(signIn)
+  if (!live || state.kind !== 'active') return blocked(recovery(state.session))
   try {
     if (gammaOrigin(command.endpoint) !== state.session.origin) return blocked(changedEndpoint)
   } catch {
     return blocked(changedEndpoint)
   }
   if (command.credential === 'unchecked') return { kind: 'lookup', session: state.session }
-  if (command.credential === 'unavailable') return blocked(unlock)
+  if (command.credential === 'unavailable')
+    return blocked('Unlock the system password manager. ' + recovery(state.session))
   if (command.credential === 'missing') {
     return blocked(
-      'The Gamma credential is missing. Restore your credential store or sign in after this session expires.'
+      'Prepaid access is unavailable. Wait for this session to expire. ' + recovery(state.session)
     )
   }
   return { kind: 'active', session: state.session }
@@ -146,7 +173,7 @@ export async function readGammaAccess(endpoint: string): Promise<GammaAccess> {
       const current = await currentAccess(endpoint)
       if (current.kind === 'blocked') throw new GammaError(current.message)
       if (current.kind !== 'active' || current.session.attempt !== session.attempt) {
-        throw new GammaError(signIn)
+        throw new GammaError(recovery(session))
       }
       const request = current.credential.request(input, init)
       const target = new URL(request.url)
@@ -163,7 +190,10 @@ export async function readGammaAccess(endpoint: string): Promise<GammaAccess> {
         throw new GammaError('This destination does not accept a Gamma session.')
       }
       const response = await fetch(request)
-      if (response.status === 401) await rejectSession(session)
+      if (response.status === 401) {
+        await rejectSession(session)
+        if (session.method !== 'wallet-v1') throw new GammaError(browserAccess)
+      }
       return response
     },
   }
@@ -220,11 +250,32 @@ export async function loginGamma(
   endpoint: string,
   publisher: string | undefined,
   show: (line: string) => void,
-  wallet?: { data: import('./wallet/vault.js').NativeWallet; passphrase: string | null }
+  wallet?: {
+    data: import('./wallet/vault.js').NativeWallet
+    passphrase: string | null
+    renew?: string
+  }
 ): Promise<GammaSession> {
   return changeSelection(async (state) => {
+    if (
+      wallet?.renew !== undefined &&
+      !renewsWallet(state, {
+        endpoint,
+        payer: wallet.data.payer.address,
+        attempt: wallet.renew,
+        now: now(),
+      })
+    )
+      throw new GammaError('The selected wallet changed. Check cia wallet balance.')
     const action = decide(state, { kind: 'login', now: now() })
     if (action.kind === 'blocked') throw new GammaError(action.message)
+    // An unsupported or unavailable service must not change the selected payment method.
+    const origin = gammaOrigin(endpoint)
+    const data = await readJson(origin + '/gamma/config')
+    if (wallet) {
+      const { checkDeviceService } = await import('./wallet/device.js')
+      checkDeviceService(endpoint, data, wallet.data.payer.address, publisher)
+    }
     if (action.kind === 'revoke') await revokeSelected(action.pending)
     if (state && state.kind !== 'selected') {
       await osCredentials.forget(state.session).catch(() => {
@@ -232,8 +283,6 @@ export async function loginGamma(
       })
     }
     await saveSelection({ kind: 'selected' })
-    const origin = gammaOrigin(endpoint)
-    const data = await readJson(origin + '/gamma/config')
     const check = async (handle: Pick<GammaSession, 'origin' | 'attempt'>) => {
       await osCredentials.check(handle).catch(() => {
         throw new GammaError(unlock)

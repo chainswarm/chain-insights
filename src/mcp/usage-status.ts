@@ -144,7 +144,7 @@ export function freeTierStatusLine(usage: unknown): string | undefined {
       limit,
       limit === 'units' ? (usage as Record<string, unknown>)['reset_at'] : undefined
     ),
-    'Check payment setup with \`cia wallet ready\`.',
+    'Check your USDC allowance on Base with \`cia wallet approval\`.',
   ]
     .filter(Boolean)
     .join(' ')

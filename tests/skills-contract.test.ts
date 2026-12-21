@@ -182,10 +182,14 @@ describe('shipped Chain Insights skills contract', () => {
       'cia wallet topup --asset tao',
       'cia credits status',
       'cia wallet balance',
+      'cia wallet approval',
     ]) {
       expect(cypher).toContain(command)
     }
     expect(cypher).not.toContain('cia gamma balance')
+    expect(cypher).not.toContain('cia wallet ready')
+    expect(cypher).not.toContain('cia login')
+    expect(cypher).toContain('verifies access automatically')
     expect(cypher).toContain('Only the user can approve a purchase')
     expect(cypher).toContain('Never retry a payment')
     expect(read('plugin/skills/chain-insights-cypher/SKILL.md')).toEqual(cypher)

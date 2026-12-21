@@ -13,6 +13,18 @@ const HOST = 'mcp.example.org'
 const NOW = new Date('2026-12-12T12:00:00.000Z')
 const UNIX = Math.floor(NOW.getTime() / 1000)
 
+it('offers the oldest device only at a full limit and only with a valid list', async () => {
+  const { oldestDevice, linkResultText } = await import('../src/wallet/free-key-link.js')
+  const devices = Array.from({ length: 3 }, () => privateKeyToAccount(generatePrivateKey()).address)
+  const limit = { status: 'limit' as const, limit: 3, linked: devices }
+  expect(oldestDevice(limit)).toBe(devices[0]?.toLowerCase())
+  for (const linked of [[], devices.slice(1), [devices[1]!, ...devices.slice(1)], ['bad', ...devices.slice(1)]])
+    expect(oldestDevice({ ...limit, linked })).toBeUndefined()
+  expect(oldestDevice({ status: 'unavailable', reason: 'offline' })).toBeUndefined()
+  expect(oldestDevice({ status: 'linked' })).toBeUndefined()
+  expect(linkResultText(limit)).not.toContain('wallet unlink')
+})
+
 describe('the free-tier key', () => {
   let fakeHome: string
   let prevHome: string | undefined
@@ -193,6 +205,15 @@ describe('the link of the free-tier key to the payment wallet', () => {
         )
       )
     ).toEqual({ status: 'limit', limit: 3, linked: others })
+    for (const body of [
+      { error: 'link_limit', linked: others },
+      { error: 'link_limit', limit: '3', linked: others },
+      { error: 'other', limit: 3, linked: others },
+      { error: 'link_limit', limit: 3, linked: others.slice(1) },
+      { error: 'link_limit', limit: 3, linked: [others[1], ...others.slice(1)] },
+    ]) {
+      expect((await link(answering(() => Response.json(body, { status: 409 })))).status).toBe('unavailable')
+    }
     expect(await link(answering(() => new Response('down', { status: 503 })))).toEqual({
       status: 'unavailable',
       reason: 'HTTP 503',

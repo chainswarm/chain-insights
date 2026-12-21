@@ -1,10 +1,8 @@
 import type { ApiPromise } from '@polkadot/api'
-import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
 import { billionths, gammaBalance } from '../balance.js'
 import { readJson } from '../http.js'
-import { CURRENT_PUBLISHER, GammaError } from '../identity.js'
+import { CURRENT_PUBLISHER, GammaError, isWalletEndpoint, WALLET_ORIGIN } from '../identity.js'
 import { loginGamma, readGammaAccess } from '../session.js'
-import { checkDeviceService } from './device.js'
 import type { OrderRecord } from './files.js'
 import type { State } from './finney.js'
 import { parsePolicy, type Policy } from './purchase.js'
@@ -19,17 +17,15 @@ export function addresses(data: NativeWallet): WalletAddresses {
 }
 
 export function checkEndpoint(endpoint: string) {
-  const origin = new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
-  if (![origin, origin + '/', origin + '/mcp', origin + '/mcp/'].includes(endpoint))
-    throw new GammaError(closed)
-  return origin
+  if (!isWalletEndpoint(endpoint)) throw new GammaError(closed)
+  return WALLET_ORIGIN
 }
 
 async function current(endpoint: string, wallet: WalletAddresses) {
   checkEndpoint(endpoint)
   const access = await readGammaAccess(endpoint)
   if (access.kind === 'blocked') throw new GammaError(access.message)
-  if (access.kind !== 'active') throw new GammaError('Run cia login --gamma to check your credit.')
+  if (access.kind !== 'active') throw new GammaError('Run cia credits status in your terminal.')
   if (
     access.session.hotkey !== wallet.payer ||
     access.session.publisher !== CURRENT_PUBLISHER ||
@@ -42,12 +38,10 @@ async function current(endpoint: string, wallet: WalletAddresses) {
 
 /** Device access alone can read order history. It cannot reserve an order. */
 export async function connect(endpoint: string, data: NativeWallet, passphrase: string | null) {
-  const origin = checkEndpoint(endpoint)
+  checkEndpoint(endpoint)
   const wallet = addresses(data)
   const access = await readGammaAccess(endpoint)
   if (access.kind !== 'active') {
-    // Fail before changing the payment selection on an unsupported service.
-    checkDeviceService(endpoint, await readJson(origin + '/gamma/config'), wallet.payer)
     await loginGamma(endpoint, undefined, () => undefined, { data, passphrase })
   }
   await current(endpoint, wallet)

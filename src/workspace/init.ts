@@ -69,7 +69,7 @@ metadata.
 \`\`\`bash
 cia workflows
 cia mcp tools --refresh
-cia wallet ready --check-only
+cia wallet approval
 \`\`\`
 
 ## Layout

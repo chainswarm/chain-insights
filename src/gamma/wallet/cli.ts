@@ -3,7 +3,7 @@ import type { CheckReadiness } from './checkout.js'
 import { topupInfo } from '../../wallet/balance.js'
 import { qrTerminalText } from '../../wallet/mcp-proxy/qr.js'
 import { GammaError } from '../identity.js'
-import { addresses, checkEndpoint, closed, readAccount } from './account.js'
+import { addresses, checkEndpoint, closed, connect, readAccount } from './account.js'
 import {
   activate,
   finishOrder,
@@ -13,7 +13,7 @@ import {
   saveBackup,
   withOrderLock,
 } from './files.js'
-import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
+import { askRecovery, confirmBackup, isTerminal, requireTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
 import { decimal, parseOrder, PILOT_CAP, TRIAL_PAYMENT, type Evidence } from './purchase.js'
 import type { WalletAddresses, WalletEnvelope } from './vault.js'
@@ -70,7 +70,7 @@ export async function restore(from: string) {
     console.log(
       'Wallet restored. Check your public address.\n\n' + identity(addresses(local.wallet))
     )
-    console.log('\nKeep the original backup. Run cia login --gamma to sign in on this device.')
+    console.log('\nKeep the original backup. Run cia credits status to check existing credit.')
   })
 }
 
@@ -190,10 +190,12 @@ export function statusText(evidence: Evidence) {
 
 export async function creditStatus(json = false) {
   const endpoint = (await loadConfig()).graphMcpEndpoint
-  const w = addresses(await requireWallet())
   const { history, MAX_HISTORY } = await import('./finality.js')
   const { snapshot, withFinney } = await import('./finney.js')
   const { report, evidence, state, old } = await withOrderLock(async (saved) => {
+    const data = await requireWallet()
+    const w = addresses(data)
+    if (!json && isTerminal()) await connect(endpoint, data, await unlockLocal(data))
     const { policy, report } = await readAccount(endpoint, w, saved)
     return withFinney(async (api) => {
       const { state } = await snapshot(api, w)

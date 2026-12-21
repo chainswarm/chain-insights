@@ -67,8 +67,7 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
       'Bittensor',
       '  Wallet      ' + bittensor.wallet_address,
       '  Balance     ' + bittensor.tao + ' TAO',
-      '  Deposit     ' + bittensor.deposit_gamma + ' Gamma',
-      '  Finalized   Block ' + bittensor.finalized_height
+      '  Deposit     ' + bittensor.deposit_gamma + ' Gamma'
     )
   } else if (bittensor === null) lines.push('', 'Bittensor   Unavailable')
   if (credit?.remaining_usd !== undefined) {
@@ -80,13 +79,10 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
       '  Used        $' + credit.used_usd,
       '  Credited    $' + credit.credited_usd,
       '  Pending     ' +
-        (credit.pending_gamma === null ? 'Unavailable' : credit.pending_gamma + ' Gamma'),
-      '  Checked     Block ' + credit.finalized_height
+        (credit.pending_gamma === null ? 'Unavailable' : credit.pending_gamma + ' Gamma')
     )
     if (credit.status === 'paused') lines.push('  Queries are paused.')
-  } else if (credit?.status === 'signed-out') {
-    lines.push('', 'Prepaid query credit  ·  Signed out')
-  } else if (credit) {
+  } else if (credit?.status === 'unavailable') {
     lines.push('', 'Prepaid query credit  ·  Unavailable')
   }
   return lines.join('\n')

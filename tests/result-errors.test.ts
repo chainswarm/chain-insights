@@ -81,7 +81,7 @@ describe('readToolText: each text to its code, whatever wraps it', () => {
     [`${NO_REQUIREMENT} ${FREE_TIER_SHARING_NOTICE}`, 'payment_required'],
     [`x402 payment failed: payment_required (scheme=exact network=eip155:8453 amount=1000). ${PAYMENT_NEXT_STEPS}`, 'payment_failed'],
     [
-      'x402 payment failed: allowance_required (scheme=upto network=eip155:8453). The payment wallet needs one-time setup before paid MCP calls can settle. Run `cia wallet ready`; Base ETH is used for the setup gas.',
+      'x402 payment failed: allowance_required (scheme=upto network=eip155:8453). Run `cia wallet approval` to check your USDC allowance on Base. Changing the allowance costs ETH.',
       'payment_failed',
     ],
     [

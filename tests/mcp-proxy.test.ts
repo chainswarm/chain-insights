@@ -486,7 +486,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
     const mcpClient = await import('../src/mcp/client.js')
     vi.mocked(mcpClient.createConfiguredGraphMcpFetch).mockRejectedValueOnce(
-      new Error('Wallet not configured. Run `cia wallet ready`.')
+      new Error('Wallet not configured. Run `cia wallet approval`.')
     )
 
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
@@ -1244,7 +1244,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.isError).toBe(true)
     expect(result.content[0].type).toBe('text')
     expect(result.content[0].text).toContain('Payment required for trace_address')
-    expect(result.content[0].text).toContain('cia wallet ready')
+    expect(result.content[0].text).toContain('cia wallet approval')
   })
 
   it('names the spent free tier before the wallet steps when the remote serves usage_status', async () => {

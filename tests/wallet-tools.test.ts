@@ -220,6 +220,46 @@ describe('wallet tools', () => {
     )
   })
 
+  it('stops on an unknown allowance and never resubmits after an uncertain receipt', async () => {
+    const { runApproval } = await import('../src/wallet/allowance.js')
+    const receipts: string[] = []
+    let submissions = 0
+    const service = {
+      submit: async () => { submissions++; return '0x1234' as const },
+      confirm: async (hash: string) => { receipts.push(hash); throw new Error('timeout') },
+      read: async () => 1n,
+    }
+    await expect(runApproval(null, 5n, service)).rejects.toThrow(/allowance/)
+    expect(await runApproval(20n, 5n, service)).toMatchObject({
+      status: 'already_ready', paymentApprovalUnits: 20n,
+    })
+    expect(submissions).toBe(0)
+    await expect(runApproval(1n, 5n, service)).rejects.toThrow(/unconfirmed/)
+    expect(submissions).toBe(1)
+    expect(receipts).toEqual(['0x1234'])
+    await expect(runApproval(1n, 5n, { ...service, confirm: async () => 'reverted' as const }))
+      .rejects.toThrow(/reverted/)
+    expect(submissions).toBe(2)
+    await expect(runApproval(1n, 5n, {
+      ...service,
+      submit: async () => { submissions++; throw new Error('lost response') },
+    })).rejects.toThrow(/unconfirmed/)
+    expect(submissions).toBe(3)
+    expect(receipts).toHaveLength(1)
+    await expect(runApproval(1n, 5n, {
+      ...service,
+      confirm: async () => 'success' as const,
+      read: async () => null,
+    })).rejects.toThrow(/confirmed.*cia wallet approval/)
+    expect(submissions).toBe(4)
+    await expect(runApproval(1n, 5n, {
+      ...service,
+      confirm: async () => 'success' as const,
+      read: async () => 5n,
+    })).resolves.toMatchObject({ status: 'approved', paymentApprovalUnits: 5n })
+    expect(submissions).toBe(5)
+  })
+
   it('renders wallet readiness without exposing payment approval mechanics', async () => {
     const { formatWalletReadiness } = await import('../src/wallet/tools.js')
 
@@ -269,13 +309,13 @@ describe('wallet tools', () => {
       hasPaymentApproval: false,
       needsPaymentApproval: true,
       ready: false,
-      nextSteps: ['Run `cia wallet ready` to finish the one-time payment setup.'],
+      nextSteps: ['Check your USDC allowance with `cia wallet approval`.'],
     })
 
     expect(text).toContain('Action needed before paid Chain Insights Graph calls')
     expect(text).toContain('Payment setup: needs one-time setup')
     expect(text).not.toContain('Permit2')
-    expect(text).not.toContain('approval')
+    expect(text).toContain('cia wallet approval')
     expect(text).not.toContain('0.99 / 1')
   })
 

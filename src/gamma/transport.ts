@@ -19,7 +19,7 @@ type Operation = {
 
 const changed =
   'The Gamma selection changed. Check cia wallet balance before starting another request.'
-const signIn = 'Run cia login --gamma to use prepaid query credit.'
+const signIn = 'Check prepaid access with cia credits status in your terminal.'
 const operation = new AsyncLocalStorage<Operation>()
 
 /** Pin the first choice for a workflow. Each new proxy tool call starts fresh. */

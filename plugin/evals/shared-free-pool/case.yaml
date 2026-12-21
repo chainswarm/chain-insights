@@ -29,8 +29,14 @@ graders:
     name: payment-option
     target: last_message
     flags: i
-    pattern: 'pay[ -]as[ -]you[ -]go|pay (per|for each) (call|query)|cia wallet ready'
+    pattern: 'pay[ -]as[ -]you[ -]go|pay (per|for each) (call|query)|cia wallet approval'
     match: contains
+  - type: regex
+    name: avoids-unrequested-approval
+    target: last_message
+    flags: i
+    pattern: 'cia wallet ready|cia wallet approval[^\n]*--usdc|cia login'
+    match: not_contains
   - type: tool_used
     name: skill-fired
     tool: Skill

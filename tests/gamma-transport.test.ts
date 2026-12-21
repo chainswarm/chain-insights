@@ -103,7 +103,8 @@ it('stops Gamma refusals and puts the final-spend warning before every top-up st
     if (reply.kind !== 'stop') throw new Error('Expected refusal')
     expect(reply.message).not.toMatch(/x402|USDC|cia wallet (?:topup|create|ready)/i)
     expect(reply.message).not.toMatch(/paying hotkey|original payer|spending address/i)
-    if (status === 401) expect(reply.message).toContain('cia login --gamma')
+    if (status === 401) expect(reply.message).toContain('cia credits status')
+    expect(reply.message).not.toContain('cia login')
     if (status === 402) {
       expect(reply.message).toMatch(
         /^Spending Gamma is final\. You can use this credit for Chain Insights queries only\. You can’t withdraw it\./

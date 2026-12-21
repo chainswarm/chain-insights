@@ -10,7 +10,7 @@ import {
   gammaOrigin,
   verifyTokens,
 } from '../src/gamma/identity.js'
-import { decide, type GammaSelection } from '../src/gamma/session.js'
+import { decide, renewsWallet, type GammaSelection } from '../src/gamma/session.js'
 
 // Public development payer and the approved Finney service publisher.
 const payer = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
@@ -189,6 +189,38 @@ it('requires signed, fresh tokens for the same subject, trusted client and nonce
   }
 })
 
+it('only renews the expired wallet selected when the customer checked the balance', () => {
+  const endpoint = 'https://mcp-staging.chain-insights.ai/'
+  const session = {
+    ...FINNEY,
+    method: 'wallet-v1' as const,
+    origin: gammaOrigin(endpoint),
+    attempt: 'a'.repeat(64),
+    hotkey: payer,
+    publisher,
+    expires_at: now,
+  }
+  const request = { endpoint, payer, attempt: session.attempt, now }
+  expect(renewsWallet({ kind: 'active', session }, request)).toBe(true)
+  expect(renewsWallet(null, request)).toBe(false)
+  expect(renewsWallet({ kind: 'selected' }, request)).toBe(false)
+  for (const kind of ['rejected', 'revoking', 'revoked'] as const)
+    expect(renewsWallet({ kind, session }, request)).toBe(false)
+  for (const change of [
+    { expires_at: now + 60 },
+    { publisher: payer },
+    { hotkey: publisher },
+    { origin: gammaOrigin(origin) },
+    { method: undefined },
+    { attempt: 'b'.repeat(64) },
+  ])
+    expect(renewsWallet({ kind: 'active', session: { ...session, ...change } }, request)).toBe(
+      false
+    )
+  for (const other of [origin, endpoint + '?target=other', 'https://other.example.org'])
+    expect(renewsWallet({ kind: 'active', session }, { ...request, endpoint: other })).toBe(false)
+})
+
 it('keeps Gamma selected on credential failures and allows only the matching active session', () => {
   const session = {
     ...FINNEY,
@@ -202,6 +234,12 @@ it('keeps Gamma selected on credential failures and allows only the matching act
   const read = { kind: 'access', now, endpoint: origin, credential: 'available' } as const
   expect(decide(null, read).kind).toBe('unselected')
   expect(decide(selected, read).kind).toBe('active')
+  expect(decide(selected, { ...read, now: now + 60 })).toMatchObject({
+    kind: 'blocked', message: expect.stringContaining('cia login --gamma'),
+  })
+  expect(decide({ kind: 'active', session: { ...session, method: 'wallet-v1' } }, {
+    ...read, now: now + 60,
+  })).toMatchObject({ kind: 'blocked', message: expect.stringContaining('cia credits status') })
   expect(decide(selected, { kind: 'login', now }).kind).toBe('blocked')
   expect(decide(selected, { kind: 'login', now: now + 60 }).kind).toBe('begin')
   for (const change of [

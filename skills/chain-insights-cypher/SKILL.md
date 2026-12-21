@@ -142,6 +142,11 @@ The one case without the tool is at the end, Shell without the tool.
    user's wallet, payments not credited yet included. Never tell the user
    to send $CIA by hand to any other address: it is not credited.
 
+   For a failed USDC payment on Base, the user can check the allowance with
+   `cia wallet approval`. Without an amount it only reads. Never approve
+   spending on the user's behalf. An older Base key can be restored in
+   `cia wallet restore` by leaving the Gamma key blank.
+
    The restricted Gamma pilot uses the Bittensor account of the CIA wallet.
    Only the user can approve a purchase or run `cia wallet create`
    or `cia wallet restore` in a private terminal.
@@ -152,7 +157,8 @@ The one case without the tool is at the end, Shell without the tool.
    Never open the wallet file or ask for terminal output containing keys.
    The user runs `cia wallet topup --asset tao` in a private terminal.
    There is one receiving address for TAO. Never ask for a separate
-   address to authorize payments. CIA handles signing.
+   address to authorize payments. CIA handles signing. The local wallet
+   verifies access automatically. Never ask the user to pair or sign in.
    If funding is closed, stop. Never run setup or payment commands.
    Buying Gamma leaves it in the wallet. Spending it on Chain Insights
    buys prepaid queries. The credit cannot be withdrawn. CIA and

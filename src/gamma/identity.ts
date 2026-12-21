@@ -27,6 +27,13 @@ type GammaOrigin = z.infer<typeof originSchema>
 
 export class GammaError extends Error {}
 
+export const WALLET_ORIGIN = new URL(STAGING_GRAPH_MCP_ENDPOINT).origin
+
+/** Match the whole configured endpoint before asking a local wallet to sign. */
+export function isWalletEndpoint(endpoint: string) {
+  return ['', '/', '/mcp', '/mcp/'].some(path => endpoint === WALLET_ORIGIN + path)
+}
+
 /** A custom Graph endpoint must never receive browser credentials. */
 export function gammaOrigin(endpoint: string): GammaOrigin {
   const url = URL.parse(endpoint)
@@ -198,10 +205,10 @@ export class GammaCredential {
   ) {
     const valid =
       session.method === 'wallet-v1'
-        ? session.origin === new URL(STAGING_GRAPH_MCP_ENDPOINT).origin &&
+        ? session.origin === WALLET_ORIGIN &&
           /^gw1\.[a-f0-9]{64}$/.test(token)
         : compactToken.safeParse(token).success
-    if (!valid) throw new GammaError('Run cia login --gamma again.')
+    if (!valid) throw new GammaError('Prepaid access is unavailable. Check cia credits status.')
     this.origin = session.origin
     this.attempt = session.attempt
     this.expiresAt = session.expires_at
