@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.118.2] - 2026-12-21
+
+### Fixed
+
+- `cia wallet topup` prints the standard command help and exits. Use `--asset` to open a top-up.
+
 ## [0.118.1] - 2026-12-21
 
 ### Changed

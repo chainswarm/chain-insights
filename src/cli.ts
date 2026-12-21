@@ -1143,12 +1143,13 @@ program
       )
       .option('--no-open', 'Print the top-up URL without opening a browser')
       .option('--json', 'Print machine-readable top-up metadata')
-      .action(async (opts: { open?: boolean; json?: boolean; asset?: string }) => {
+      .action(async (opts: { open?: boolean; json?: boolean; asset?: string }, command: Command) => {
+        if (!opts.asset && !opts.json) {
+          command.outputHelp()
+          return
+        }
         try {
-          const asset =
-            opts.asset ??
-            (opts.json ? 'usdc' : await (await import('./gamma/wallet/prompt.js')).chooseTopup())
-          if (asset === 'cancel') return
+          const asset = opts.asset
           if (asset === 'gamma')
             return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json, opts.open)
           if (asset === 'tao')
