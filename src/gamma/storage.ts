@@ -3,7 +3,7 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { GammaCredential, GammaError, sessionSchema, type GammaSession } from './identity.js'
+import { GammaCredential, GammaError, sessionSchema, WALLET_ORIGIN, type GammaSession } from './identity.js'
 
 const selection = z.union([
   z.object({ kind: z.literal('selected') }),
@@ -66,7 +66,15 @@ export async function changeSelection<T>(
   }
 }
 
-type Handle = Pick<GammaSession, 'origin' | 'attempt'>
+type Handle = Pick<GammaSession, 'origin' | 'attempt' | 'method'>
+
+// A local wallet authorizes short-lived device access. Keep it independent of
+// the desktop login. Existing browser and historical logins retain their store.
+export function linuxSessionStore(handle: Handle) {
+  return handle.method === 'wallet-v1' && handle.origin === WALLET_ORIGIN
+    ? 'keyutils'
+    : 'secret-service'
+}
 
 export interface Credentials {
   check(handle: Handle): Promise<void>
@@ -78,7 +86,7 @@ export interface Credentials {
 async function entry(handle: Handle) {
   const { AsyncEntry } = await import('@napi-rs/keyring')
   return new AsyncEntry('Chain Insights Gamma ' + handle.origin, handle.attempt, {
-    linux: { store: 'secret-service' },
+    linux: { store: linuxSessionStore(handle) },
   })
 }
 

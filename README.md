@@ -434,7 +434,9 @@ Keep larger balances elsewhere.
 Keep the original backup for older wallets. For an older word backup use
 `cia wallet restore --legacy-phrase`. For an earlier Bittensor file use
 `cia wallet restore --asset tao --from FILE`. Never reuse exposed keys.
-Signed-in Gamma sessions still use the system password manager.
+On Linux, CIA keeps the local wallet’s temporary Gamma session in the kernel
+keyring. Top-ups do not require a desktop password manager. Older encrypted
+wallets and browser accounts still use their original storage.
 
 `cia wallet topup` prints the command help. Specify `--asset usdc` for Base,
 `--asset tao` for Bittensor or `--asset gamma` for subnet 134.

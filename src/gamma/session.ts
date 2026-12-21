@@ -53,7 +53,11 @@ function recovery(session: GammaSession) {
   return session.method === 'wallet-v1' ? signIn : browserAccess
 }
 const pending = 'Gamma logout is pending. Reconnect and run cia logout again.'
-const unlock = 'Unlock the system password manager and run cia credits status.'
+function storageError(handle: Pick<GammaSession, 'method'>) {
+  return handle.method === 'wallet-v1'
+    ? 'CIA could not access its temporary wallet session. Check cia credits status before retrying.'
+    : 'Unlock the system password manager and run cia credits status.'
+}
 const changedEndpoint =
   'Gamma is selected for another endpoint. Run cia logout before changing services.'
 const blocked = (message: string): Blocked => ({ kind: 'blocked', message })
@@ -111,7 +115,7 @@ export function decide(state: GammaSelection, command: Command): Decision {
     return blocked(changedEndpoint)
   if (command.credential === 'unchecked') return { kind: 'lookup', session: state.session }
   if (command.credential === 'unavailable')
-    return blocked('Unlock the system password manager. ' + recovery(state.session))
+    return blocked(storageError(state.session))
   if (command.credential === 'missing') {
     return blocked(
       'Prepaid access is unavailable. Wait for this session to expire. ' + recovery(state.session)
@@ -151,7 +155,7 @@ async function currentAccess(endpoint: string) {
       return blocked(signIn)
     return { ...result, credential }
   } catch {
-    return blocked(unlock)
+    return blocked(storageError(lookup.session))
   }
 }
 
@@ -219,7 +223,7 @@ async function revoke(credential: GammaCredential) {
 async function clear(state: GammaSelection) {
   if (state && state.kind !== 'selected') {
     await osCredentials.forget(state.session).catch(() => {
-      throw new GammaError(unlock)
+      throw new GammaError(storageError(state.session))
     })
   }
   await saveSelection(null)
@@ -281,13 +285,13 @@ export async function loginGamma(
     if (action.kind === 'revoke') await revokeSelected(action.pending)
     if (state && state.kind !== 'selected') {
       await osCredentials.forget(state.session).catch(() => {
-        throw new GammaError(unlock)
+        throw new GammaError(storageError(state.session))
       })
     }
     await saveSelection({ kind: 'selected' })
-    const check = async (handle: Pick<GammaSession, 'origin' | 'attempt'>) => {
+    const check = async (handle: Pick<GammaSession, 'origin' | 'attempt' | 'method'>) => {
       await osCredentials.check(handle).catch(() => {
-        throw new GammaError(unlock)
+        throw new GammaError(storageError(handle))
       })
     }
     const signInDevice = async () => {
@@ -295,7 +299,7 @@ export async function loginGamma(
       const { withSigner } = await import('./wallet/vault.js')
       const local = wallet?.data ?? (await (await import('./wallet/files.js')).requireWallet())
       const login = beginDevice(endpoint, data, local.payer.address, publisher)
-      await check(login)
+      await check({ ...login, method: 'wallet-v1' })
       if (!wallet) (await import('./wallet/prompt.js')).requireTerminal()
       const password =
         wallet?.passphrase ?? (await (await import('./wallet/keychain.js')).unlockLocal(local))
@@ -341,7 +345,7 @@ export async function loginGamma(
       if (!expired && (await revoke(credential)) !== 'confirmed') throw new GammaError(pending)
       await osCredentials.forget(session).catch(() => undefined)
       await saveSelection({ kind: 'selected' })
-      throw new GammaError(expired ? signIn : unlock)
+      throw new GammaError(expired ? signIn : storageError(session))
     }
     return session
   })

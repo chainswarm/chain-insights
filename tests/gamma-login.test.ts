@@ -1,3 +1,4 @@
+import { linuxSessionStore } from '../src/gamma/storage.js'
 import { createHash } from 'node:crypto'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { expect, it } from 'vitest'
@@ -283,4 +284,30 @@ it('keeps Gamma selected on credential failures and allows only the matching act
   expect(decide(logout.pending, { kind: 'revocation', result: 'offline' }).kind).toBe('blocked')
   expect(decide(logout.pending, { kind: 'logout', now }).kind).toBe('revoke')
   expect(decide(logout.pending, { kind: 'revocation', result: 'confirmed' }).kind).toBe('clear')
+})
+
+it('keeps Linux wallet sessions off the desktop password manager throughout the grant', () => {
+  const session = {
+    ...FINNEY,
+    origin: gammaOrigin(origin),
+    attempt: 'a'.repeat(64),
+    hotkey: payer,
+    publisher,
+    expires_at: now + 60,
+    method: 'wallet-v1' as const,
+  }
+  const grant = new GammaCredential(session, 'gw1.' + 'a'.repeat(64))
+  expect(linuxSessionStore(session)).toBe('keyutils')
+  expect(linuxSessionStore(grant)).toBe('keyutils')
+  expect(linuxSessionStore({ origin: session.origin, attempt: session.attempt })).toBe('secret-service')
+  expect(linuxSessionStore({ ...session, origin: gammaOrigin('https://mcp-staging.chain-insights.ai/') })).toBe('secret-service')
+  const result = decide(
+    { kind: 'active', session },
+    { kind: 'access', now, endpoint: origin, credential: 'unavailable' }
+  )
+  expect(result.kind).toBe('blocked')
+  if (result.kind === 'blocked') {
+    expect(result.message).not.toContain('password manager')
+    expect(result.message).toContain('cia credits status')
+  }
 })
