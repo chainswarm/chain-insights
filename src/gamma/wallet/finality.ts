@@ -216,19 +216,28 @@ export function canExtend(previous: Policy, height: number, next: Policy): boole
   return true
 }
 
+/** Status may revisit a completed window. A purchase must see every finalized block to the head. */
+export function historyEnd(start: number, finalized: number, purpose: 'status' | 'purchase') {
+  if (start > finalized || (purpose !== 'status' && finalized - start > MAX_HISTORY))
+    throw new GammaError('This order needs a longer history check. Do not send another payment.')
+  return Math.min(finalized, start + MAX_HISTORY)
+}
+
 /** Scan only the approved half-hour. Retain the verified prefix during one command. */
 export function history(api: ApiPromise, wallet: WalletAddresses) {
   let previous: { height: number; hash: string; policy: Policy } | undefined
   let calls: ObservedCall[] = []
-  return async (p: Policy, state: State): Promise<Evidence> => {
+  return async (
+    p: Policy,
+    state: State,
+    purpose: 'status' | 'purchase' = 'purchase'
+  ): Promise<Evidence> => {
     if (!p.fund) return reconcile(p, wallet, state, [])
     const start = p.fund.height
-    if (start > state.height || state.height - start > MAX_HISTORY)
-      throw new GammaError('This order needs a longer history check. Do not send another payment.')
-    if (
-      previous &&
-      (previous.height > state.height || !canExtend(previous.policy, previous.height, p))
-    ) {
+    const end = historyEnd(start, state.height, purpose)
+    const endHash =
+      end === state.height ? state.hash : (await api.rpc.chain.getBlockHash(end)).toHex()
+    if (previous && (previous.height > end || !canExtend(previous.policy, previous.height, p))) {
       previous = undefined
       calls = []
     }
@@ -238,10 +247,10 @@ export function history(api: ApiPromise, wallet: WalletAddresses) {
         hash: (await api.rpc.chain.getBlockHash(start)).toHex(),
         policy: p,
       }
-    while (previous.height < state.height) {
+    while (previous.height < end) {
       const first: number = previous.height + 1
       const blocks: Awaited<ReturnType<typeof observations>>[] = await Promise.all(
-        Array.from({ length: Math.min(4, state.height - previous.height) }, (_, n) =>
+        Array.from({ length: Math.min(4, end - previous.height) }, (_, n) =>
           observations(api, p, wallet, first + n)
         )
       )
@@ -251,7 +260,7 @@ export function history(api: ApiPromise, wallet: WalletAddresses) {
         previous = { height: block.height, hash: block.hash, policy: p }
       }
     }
-    if (previous.hash !== state.hash) throw conflicting()
+    if (previous.hash !== endHash) throw conflicting()
     return reconcile(p, wallet, state, calls)
   }
 }

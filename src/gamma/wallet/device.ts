@@ -182,7 +182,7 @@ export function confirmDevice(login: Device, raw: unknown, now: number) {
     result.data.hotkey !== expected.hotkey ||
     result.data.publisher !== expected.publisher ||
     result.data.expires_at <= now ||
-    result.data.expires_at > now + 3600
+    result.data.expires_at > now + 900
   ) {
     throw new GammaError('The service did not confirm the requested wallet and device.')
   }

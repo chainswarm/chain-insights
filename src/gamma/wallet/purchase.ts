@@ -227,6 +227,8 @@ export function decide(input: PurchaseInput): Decision {
       return refused('Cannot start another conversion. Check cia credits status.')
     }
     const { input: cost, output, minimum, fee } = conversion
+    if (request.kind === 'mint' && minimum < TRIAL_PAYMENT)
+      return refused('This trial allows one conversion. It must cover at least 1 Gamma.')
     if (
       cost <= 0n ||
       fee <= 0n ||

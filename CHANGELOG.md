@@ -4,7 +4,7 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.117.3] - 2026-12-21
+## [0.117.4] - 2026-12-21
 
 ### Added
 

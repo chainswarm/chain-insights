@@ -22,8 +22,11 @@ you are willing to spend. Anyone who can read the file can use the keys.
 
 - CIA writes the unencrypted spending wallet with owner-only permissions
   (`0600`). A confirmed replacement saves the previous file alongside it.
-- CIA records pending orders separately from wallet data. Payment records
-  and query receipts never contain private keys.
+- CIA keeps an unresolved order in `bittensor/order.json` and blocks wallet
+  changes while it is pending. A verified transfer, conversion and any matching
+  service spend move that record to private history. `cia credits status` can
+  check the original 150 blocks after an interruption. Neither the order nor
+  the query receipt contains private keys.
 
 ## Flow
 

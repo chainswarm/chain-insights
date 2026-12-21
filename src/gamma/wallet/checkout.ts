@@ -13,7 +13,7 @@ import {
 import { approve, termsDigest, validateApproval, type Approval } from './approval.js'
 import { reserve, type Reservation } from './device.js'
 import { observe } from './events.js'
-import { recordOrder, withOrderLock, type OrderRecord } from './files.js'
+import { finishOrder, recordOrder, withOrderLock, type OrderRecord } from './files.js'
 import { history } from './finality.js'
 import {
   conversionQuote,
@@ -38,16 +38,43 @@ import {
   type RequestAmount,
   type Review,
 } from './purchase.js'
-import { verifyRecovery, withSigner, type NativeWallet } from './vault.js'
+import { verifyRecovery, withSigner, type NativeWallet, type WalletAddresses } from './vault.js'
 
-type Customer = { endpoint: string; data: NativeWallet; passphrase: string | null }
+// A trial observer can stop an operation if its environment changed. It cannot
+// supply a quote or approve a purchase. All user confirmations remain mandatory.
+export type CheckReadiness = (
+  phase: 'fund' | Call['phase'],
+  step: 'reserve' | 'display' | 'sign' | 'attach' | 'submit',
+  digest: string
+) => Promise<void>
+type Customer = {
+  endpoint: string
+  data: NativeWallet
+  passphrase: string | null
+  checkReadiness?: CheckReadiness
+}
 type View = { policy: Policy; snap: Snapshot }
 const changed = () =>
   new GammaError('The quote or payment state changed. Check cia credits status before continuing.')
 const serviceCall: Call = { phase: 'spend', amount: TRIAL_PAYMENT }
 
+/** Every conversion or standalone spend must pass this checkout gate before reservation. */
+export function verifyCheckout(
+  approval: Approval,
+  current: Review,
+  wallet: WalletAddresses,
+  now: number,
+  anchor: string
+): Approval {
+  if (anchor !== approval.position.hash || !validateApproval(approval, current, wallet, now)) {
+    observe({ kind: 'rejected', digest: approval.digest })
+    throw changed()
+  }
+  return approval
+}
+
 function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null) {
-  const { data, endpoint, passphrase } = customer
+  const { data, endpoint, passphrase, checkReadiness } = customer
   const wallet = addresses(data)
   const trace = history(api, wallet)
   async function view(expected?: Policy): Promise<View> {
@@ -91,6 +118,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       fee_rao: policy.transferFee.toString(),
     }
     const digest = termsDigest(wallet, policy, { ...terms, hash, quote, phoneFee: source.estimate })
+    await checkReadiness?.('fund', 'reserve', digest)
     const verified = await claim(policy, { ...terms, terms_digest: digest, call_hash: '' })
     const latest = verified.snap.state
     if (
@@ -118,6 +146,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     )
     if (!permitsTransfer(policy, plan.amount, repeated) || repeated.estimate !== source.estimate)
       throw changed()
+    await checkReadiness?.('fund', 'display', digest)
     return {
       wallet,
       policy,
@@ -136,6 +165,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     if (evidence.fund !== 'final' || evidence.mint === 'unknown' || evidence.spend === 'unknown') {
       throw new GammaError(uncertain)
     }
+    if (saved && (await finishOrder(saved, policy, evidence))) saved = null
     const position = { height: s.height, hash: s.hash }
     const maximum = s.free - policy.mintFee
     const conversion =
@@ -172,7 +202,12 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       await wait(delay)
       const snap = await snapshot(api, wallet)
       const result = await trace(policy, snap.state)
-      if (result[phase] === 'final') return snap.state
+      if (result[phase] === 'final') {
+        if (!saved || saved.phase !== phase || !(await finishOrder(saved, policy, result)))
+          throw new GammaError(uncertain)
+        saved = null
+        return snap.state
+      }
       if (result[phase] !== 'unknown') break
     }
     throw new GammaError(uncertain)
@@ -199,15 +234,10 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     )
   }
 
-  async function execute(
-    p: Policy,
-    call: Call,
-    approval: Approval,
-    validate: (v: View) => Promise<void>
-  ) {
+  async function execute(p: Policy, call: Call, validate: (v: View) => Promise<Approval>) {
     const { phase } = call
     const fresh = await view(p)
-    await validate(fresh)
+    const approval = await validate(fresh)
     const reserveCall: Reservation = {
       phase,
       amount: (call.phase === 'mint' ? call.input : call.amount).toString(),
@@ -216,6 +246,11 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
       terms_digest: approval.digest,
       call_hash: '',
     }
+    const ready = async (step: 'reserve' | 'sign' | 'attach' | 'submit') => {
+      await checkReadiness?.(phase, step, approval.digest)
+      if (Date.now() >= approval.until) throw changed()
+    }
+    await ready('reserve')
     const held = await claim(p, reserveCall)
     observe({
       kind: 'reserved',
@@ -229,6 +264,7 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     // The new reservation is ours. Revalidate its exact pre-reservation state before signing.
     await validate({ policy: p, snap: held.snap })
     const role = phase === 'mint' ? 'owner' : 'payer'
+    await ready('sign')
     const signed = await withSigner(data, passphrase, role, (signer) => {
       if (Date.now() >= approval.until) throw changed()
       return Promise.resolve(signCall(api, held.snap, wallet, call, signer))
@@ -242,11 +278,12 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     }
     await recordOrder(savedOrder)
     observe({ kind: 'saved', phase, hash: signed.hash })
+    await ready('attach')
     const linked = await claim(held.policy, record)
     saved = savedOrder
     observe({ kind: 'attached', phase, hash: signed.hash })
     await validate({ policy: p, snap: linked.snap })
-    if (Date.now() >= approval.until) throw changed()
+    await ready('submit')
     await signed.send()
     return { policy: linked.policy, state: await settled(linked.policy, phase) }
   }
@@ -275,20 +312,16 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
     }
     observe({ kind: 'approved', digest: approval.digest })
     const recheck = async (v: View) => {
-      if (
-        !validateApproval(approval, await review(v, request), wallet, Date.now()) ||
-        (await api.rpc.chain.getBlockHash(approval.position.height)).toHex() !==
-          approval.position.hash
-      )
-        throw changed()
+      const current = await review(v, request)
+      const anchor = (await api.rpc.chain.getBlockHash(approval.position.height)).toHex()
+      return verifyCheckout(approval, current, wallet, Date.now(), anchor)
     }
     const { policy, conversion, spend } = initial
-    if (!conversion) return execute(policy, serviceCall, approval, recheck)
+    if (!conversion) return execute(policy, serviceCall, recheck)
     process.stderr.write('Checking the Gamma conversion on Finney…\n')
     const minted = await execute(
       policy,
       { phase: 'mint', input: conversion.input, minimum: conversion.minimum },
-      approval,
       recheck
     )
     if (!spend) return minted
@@ -306,8 +339,9 @@ function checkout(api: ApiPromise, customer: Customer, saved: OrderRecord | null
         Date.now() >= approval.until
       )
         throw changed()
+      return approval
     }
-    return execute(minted.policy, serviceCall, approval, verifySpend)
+    return execute(minted.policy, serviceCall, verifySpend)
   }
   return { funding, buy }
 }

@@ -2,7 +2,14 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { expect, it } from 'vitest'
 import { CURRENT_PUBLISHER } from '../src/gamma/identity.js'
-import { canExtend, reconcile, type ObservedCall } from '../src/gamma/wallet/finality.js'
+import {
+  canExtend,
+  historyEnd,
+  reconcile,
+  type ObservedCall,
+} from '../src/gamma/wallet/finality.js'
+import { completedOrder } from '../src/gamma/wallet/files.js'
+import { verifyCheckout } from '../src/gamma/wallet/checkout.js'
 import { approve, validateApproval } from '../src/gamma/wallet/approval.js'
 import {
   parseOrder,
@@ -74,6 +81,14 @@ it('keeps the existing deposit, standalone purchase and combined review distinct
     kind: 'review',
     spend: 0n,
   })
+  for (const minimum of [100_000_000n, 999_999_999n]) {
+    const tooSmall = decide({
+      ...facts,
+      request: parseOrder({ tao: '0.00612' }),
+      conversion: { ...facts.conversion!, minimum },
+    })
+    expect(tooSmall).toMatchObject({ kind: 'refused', reason: expect.stringMatching(/1 Gamma/) })
+  }
   expect(decide({ ...facts, request: parseOrder({ gamma: '1' }) }).kind).toBe('refused')
   const resumed = {
     ...facts,
@@ -155,6 +170,7 @@ it('rejects ambiguous prices, unknown methods and amounts outside the protected 
     { gamma: '0' },
     { usd: '1.001', payWith: 'tao' },
     { tao: '01' },
+    { tao: '0,4' },
     { usd: '0', payWith: 'tao' },
   ])
     expect(() => parseOrder(request)).toThrow()
@@ -202,6 +218,29 @@ it('counts one finalized phone transfer and only the exact successful calls, fee
   const complete = [incoming, buy, { ...spend, recipient: CURRENT_PUBLISHER }]
   const evidence = reconcile(full, wallet, final, complete)
   expect(evidence).toEqual({ fund: 'final', mint: 'final', spend: 'final' })
+  expect(historyEnd(fund.height, final.height, 'purchase')).toBe(final.height)
+  expect(historyEnd(fund.height, 5_000, 'status')).toBe(fund.height + 150)
+  expect(() => historyEnd(fund.height, 5_000, 'purchase')).toThrow(/history/)
+  expect(() => historyEnd(fund.height, fund.height - 1, 'status')).toThrow()
+  const record = {
+    phase: paid.phase,
+    terms_digest: paid.terms_digest,
+    call_hash: paid.call_hash,
+    height: paid.height,
+  }
+  expect(completedOrder(record, full, evidence)).toBe(true)
+  expect(completedOrder({ ...record, call_hash: mint.call_hash }, full, evidence)).toBe(false)
+  expect(completedOrder({ ...record, terms_digest: '1'.repeat(64) }, full, evidence)).toBe(false)
+  expect(completedOrder({ ...record, height: mint.height }, full, evidence)).toBe(false)
+  expect(completedOrder(record, full, { ...evidence, spend: 'unknown' })).toBe(false)
+  expect(completedOrder(record, full, { ...evidence, mint: 'failed' })).toBe(false)
+  expect(
+    completedOrder(
+      { ...record, phase: 'mint', call_hash: mint.call_hash, height: mint.height },
+      full,
+      { ...evidence, spend: 'unknown' }
+    )
+  ).toBe(false)
   expect(reconcile(full, wallet, { ...final, free: 516_953n }, complete).mint).toBe('failed')
   expect(reconcile(full, wallet, { ...final, spent: 0n }, complete).spend).toBe('failed')
   expect(reconcile(full, wallet, { ...final, deposit: 1n }, complete).spend).toBe('failed')
@@ -239,6 +278,10 @@ it('binds confirmation to the account, order, fees, deadline and quote across fi
       501
     )
   ).toBe(true)
+  expect(verifyCheckout(approval, review, wallet, 501, review.position.hash)).toBe(approval)
+  expect(() => verifyCheckout(approval, review, wallet, 501, '0x' + '1'.repeat(64))).toThrow(
+    /changed/
+  )
   expect(validateApproval(approval, review, { ...wallet, payer: address() }, 501)).toBe(false)
   expect(validateApproval(approval, review, wallet, approval.until)).toBe(false)
   for (const changed of [
@@ -251,5 +294,8 @@ it('binds confirmation to the account, order, fees, deadline and quote across fi
     { conversion: { ...facts.conversion!, fee: 2n } },
   ]) {
     expect(validateApproval(approval, { ...review, ...changed }, wallet, 501)).toBe(false)
+    expect(() =>
+      verifyCheckout(approval, { ...review, ...changed }, wallet, 501, review.position.hash)
+    ).toThrow(/changed/)
   }
 })

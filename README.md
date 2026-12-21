@@ -383,7 +383,13 @@ finalized and the service payment as **Not requested**, you can review
 
 Replace `FILE` with the encrypted backup path and `AMOUNT` with the
 TAO amount to convert before fees. Only you can approve a purchase.
-An agent can use existing credit. Never give an agent your private keys.
+An agent can use existing credit. Keep its process separate from the wallet
+files. Never give an agent your private keys.
+
+The pilot allows one conversion. Its minimum output must cover 1 Gamma.
+If a connection drops, run `cia credits status`. CIA checks the original
+transaction and keeps wallet replacement blocked until it can confirm the
+outcome. Do not repeat a payment or switch to USDC.
 
 ### Back up or replace a wallet
 

@@ -1,10 +1,12 @@
 import { loadConfig } from '../../config/index.js'
+import type { CheckReadiness } from './checkout.js'
 import { topupInfo } from '../../wallet/balance.js'
 import { qrTerminalText } from '../../wallet/mcp-proxy/qr.js'
 import { GammaError } from '../identity.js'
 import { addresses, checkEndpoint, closed, readAccount } from './account.js'
 import {
   activate,
+  finishOrder,
   openBackup,
   withWalletChange,
   requireWallet,
@@ -72,7 +74,7 @@ export async function restore(from: string) {
   })
 }
 
-export async function topup(json = false) {
+export async function topup(json = false, checkReadiness?: CheckReadiness) {
   if (json) {
     // Metadata only. A machine never requests the customer's only funding allocation.
     console.log(JSON.stringify(topupInfo((await requireWallet()).owner.address), null, 2))
@@ -97,6 +99,7 @@ export async function topup(json = false) {
     data,
     endpoint,
     passphrase: await unlockLocal(data),
+    checkReadiness,
   })
   console.log(
     [
@@ -141,7 +144,10 @@ export async function topup(json = false) {
   })
 }
 
-export async function purchase(options: Parameters<typeof parseOrder>[0]) {
+export async function purchase(
+  options: Parameters<typeof parseOrder>[0],
+  checkReadiness?: CheckReadiness
+) {
   const request = parseOrder(options)
   if (request.kind !== 'mint' && request.amount !== TRIAL_PAYMENT)
     throw new GammaError('This trial allows one $1.00 credit purchase.')
@@ -151,7 +157,7 @@ export async function purchase(options: Parameters<typeof parseOrder>[0]) {
   checkEndpoint(endpoint)
   const { buyCredit } = await import('./checkout.js')
   const { state } = await buyCredit(
-    { data, endpoint, passphrase: await unlockLocal(data) },
+    { data, endpoint, passphrase: await unlockLocal(data), checkReadiness },
     request
   )
   console.log(
@@ -185,14 +191,28 @@ export function statusText(evidence: Evidence) {
 export async function creditStatus(json = false) {
   const endpoint = (await loadConfig()).graphMcpEndpoint
   const w = addresses(await requireWallet())
-  const { history, MAX_HISTORY, reconcile } = await import('./finality.js')
+  const { history, MAX_HISTORY } = await import('./finality.js')
   const { snapshot, withFinney } = await import('./finney.js')
   const { report, evidence, state, old } = await withOrderLock(async (saved) => {
     const { policy, report } = await readAccount(endpoint, w, saved)
     return withFinney(async (api) => {
       const { state } = await snapshot(api, w)
-      const old = policy.fund && state.height - policy.fund.height > MAX_HISTORY
-      const evidence = old ? reconcile(policy, w, state, []) : await history(api, w)(policy, state)
+      const evidence = await history(api, w)(policy, state, 'status')
+      const old =
+        policy.fund &&
+        state.height - policy.fund.height > MAX_HISTORY &&
+        Object.values(evidence).some((phase) => phase === 'unknown')
+      if (saved) await finishOrder(saved, policy, evidence)
+      observe({
+        kind: 'status',
+        mint: policy.mint?.call_hash || null,
+        spend: policy.spend?.call_hash || null,
+        terms: policy.spend?.terms_digest ?? policy.mint?.terms_digest ?? null,
+        fundState: evidence.fund,
+        mintState: evidence.mint,
+        spendState: evidence.spend,
+        block: state.height,
+      })
       return { report, evidence, state, old }
     })
   })

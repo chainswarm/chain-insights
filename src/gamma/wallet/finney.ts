@@ -2,7 +2,7 @@ import { ApiPromise, WsProvider } from '@polkadot/api'
 import type { ApiDecoration } from '@polkadot/api/types'
 import { z } from 'zod'
 import { STAGING_GRAPH_MCP_ENDPOINT } from '../../config/mcp-endpoint.js'
-import { observe } from './events.js'
+import { observe, walletActivity } from './events.js'
 import { CURRENT_PUBLISHER, FINNEY, GammaError } from '../identity.js'
 import {
   KEEP_ALIVE,
@@ -108,6 +108,7 @@ function validateRuntime(api: ApiPromise, at: ApiDecoration<'promise'>) {
 }
 
 export async function withFinney<T>(run: (api: ApiPromise) => Promise<T>) {
+  walletActivity('chain')
   const ws = new WsProvider(WS, false, {}, 12_000)
   let timer: NodeJS.Timeout | undefined
   try {
@@ -399,7 +400,12 @@ export async function conversionQuote(
       output = await simulate(at, input)
     }
   }
-  const minimum = fixed ? (output * 995n) / 1000n : order.shortfall
+  // A standalone conversion is the only one available in this trial.
+  // Never authorize a lower bound that strands the customer below the price of one credit.
+  if (fixed && output < TRIAL_PAYMENT)
+    throw new GammaError('This trial allows one conversion. It must cover at least 1 Gamma.')
+  const floor = (output * 995n) / 1000n
+  const minimum = fixed ? (floor < TRIAL_PAYMENT ? TRIAL_PAYMENT : floor) : order.shortfall
   if (minimum < MINIMUM_MINT || output < minimum)
     throw new GammaError('The quote no longer covers the minimum Gamma.')
   const charge = await fee(api, snap, wallet, { phase: 'mint', input, minimum })

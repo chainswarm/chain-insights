@@ -8,13 +8,14 @@ and leave both accounts unfunded. Keep private keys out of logs and chat.
 1. Run `cia wallet create`. Verify the warning about unencrypted storage and
    the spending limit. Save both private keys together. Type `BACKED UP`.
 2. Run `cia wallet address` and `cia wallet topup --asset tao --json`.
-   Keep the three public addresses for comparison. No private keys or
-   funding amounts should appear in that JSON.
+   Keep the Base and TAO addresses for comparison. The JSON shows one
+   TAO receiving address. No private keys or funding amounts should appear.
 3. Check permissions with `ls -l ~/.chain-insights/wallet.json`. Expect
    `-rw-------`. Never print the file.
 4. In the second home, run `cia wallet restore`. Enter the keys at the hidden
    prompts. Check the addresses and type `RESTORE`. Repeat step 2.
-   All three public addresses must match.
+   Both receiving addresses must match. Run `cia wallet balance` to check
+   the two networks together. An unavailable balance must never appear as zero.
 
 ## Protect an existing wallet
 

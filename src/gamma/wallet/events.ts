@@ -26,7 +26,7 @@ type Entry =
       change: bigint
       spend: bigint
     }
-  | { kind: 'cancelled' | 'approved'; digest: string }
+  | { kind: 'cancelled' | 'approved' | 'rejected'; digest: string }
   | {
       kind: 'reserved'
       phase: Phase
@@ -36,6 +36,16 @@ type Entry =
       height: number
       anchor: string
     }
+  | {
+      kind: 'status'
+      mint: string | null
+      spend: string | null
+      terms: string | null
+      fundState: string
+      mintState: string
+      spendState: string
+      block: number
+    }
   | { kind: 'signing'; phase: Phase }
   | { kind: 'saved' | 'attached' | 'submitting'; phase: Phase; hash: string }
 
@@ -44,4 +54,10 @@ type Entry =
 const events = channel('chain-insights.gamma.purchase')
 export function observe(entry: Entry) {
   if (events.hasSubscribers) events.publish(Object.freeze({ ...entry, at: Date.now() }))
+}
+
+// Describe the operation only. No path, endpoint, address or credential crosses this boundary.
+const activity = channel('chain-insights.wallet.activity')
+export function walletActivity(action: 'prompt' | 'read' | 'chain') {
+  if (activity.hasSubscribers) activity.publish(action)
 }

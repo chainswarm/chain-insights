@@ -1,3 +1,4 @@
+import { walletActivity } from './events.js'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { GammaError } from '../identity.js'
@@ -9,6 +10,7 @@ export function requireTerminal() {
 }
 
 async function ask(question: string, visibility: 'private' | 'visible') {
+  walletActivity('prompt')
   requireTerminal()
   const output =
     visibility === 'private'

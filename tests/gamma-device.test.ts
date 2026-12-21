@@ -98,6 +98,9 @@ it('binds an opaque query grant to the exact device, body and receiver without s
     expect(content.token_digest).toBe(createHash('sha256').update(value).digest('hex'))
     expect(() => confirmDevice(login, reply, reply.expires_at)).toThrow()
     expect(() =>
+      confirmDevice(login, { ...reply, expires_at: reply.expires_at + 1 }, 1700000000)
+    ).toThrow()
+    expect(() =>
       confirmDevice(login, { ...reply, hotkey: wallet.owner.address }, 1700000000)
     ).toThrow()
     expect(() => credential.request('https://example.net/mcp')).toThrow()

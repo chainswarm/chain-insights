@@ -16,7 +16,9 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { lock } from 'proper-lockfile'
 import { z } from 'zod'
 import { GammaError } from '../identity.js'
+import { walletActivity } from './events.js'
 import { changeSelection } from '../storage.js'
+import type { Policy, Evidence } from './purchase.js'
 import { parseJson } from '../http.js'
 import { readLocalWallet, type WalletFile } from '../../wallet/recovery.js'
 import { inspectWallet, nativeWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
@@ -100,6 +102,7 @@ async function backupPath(path: string) {
 }
 
 async function readText(path: string): Promise<string | null> {
+  walletActivity('read')
   const file = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -333,13 +336,50 @@ const orderRecord = z.strictObject({
 })
 export type OrderRecord = z.infer<typeof orderRecord>
 
+/** Only a confirmed call with the original terms can release a wallet for replacement. */
+export function completedOrder(saved: OrderRecord, policy: Policy, evidence: Evidence) {
+  const match = policy[saved.phase]
+  return (
+    !!match &&
+    saved.call_hash !== '' &&
+    saved.call_hash === match.call_hash &&
+    saved.terms_digest === match.terms_digest &&
+    saved.height === match.height &&
+    evidence.fund === 'final' &&
+    evidence.mint === 'final' &&
+    (policy.spend
+      ? evidence.spend === 'final'
+      : saved.phase === 'mint' && evidence.spend === 'none')
+  )
+}
+
+/** Under the order lock, move the exact confirmed record to private history in one rename. */
+export async function finishOrder(saved: OrderRecord, policy: Policy, evidence: Evidence) {
+  if (!completedOrder(saved, policy, evidence)) return false
+  const path = pending()
+  const current = orderRecord.safeParse(await read(path))
+  if (
+    !current.success ||
+    current.data.phase !== saved.phase ||
+    !completedOrder(current.data, policy, evidence)
+  ) {
+    throw new GammaError('The purchase record changed. Check cia credits status before continuing.')
+  }
+  const history = join(directory(), 'confirmed-' + policy.owner + '-' + randomUUID() + '.json')
+  await rename(path, history)
+  await syncDirectory(history)
+  return true
+}
+
 /** A second device recovers the same hash from the service before it may do anything. */
 export async function recordOrder(order: OrderRecord) {
   const path = pending()
   const temp = join(directory(), basename(path) + '.' + randomUUID())
   try {
     await exclusiveWrite(temp, orderRecord.parse(order))
-    await rename(temp, path)
+    // Never let a new phase overwrite an unresolved call.
+    await link(temp, path)
+    await rm(temp)
     await syncDirectory(path)
   } catch (error) {
     fileError(error)
