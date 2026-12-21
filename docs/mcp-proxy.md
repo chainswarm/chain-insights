@@ -124,7 +124,10 @@ as the subject of an address or token check.
 1. **Personal risk** comes from `risk.word` and `risk.reasons`. Give the
    peak before the current score. Each has its own day and model. A label
    can set the word even when both scores are null. Explain a raise from
-   a linked address using `risk.body.reason`.
+   a linked address using `risk.body.reason`. A linked Bittensor assessment
+   carries two supporting records in `risk.body.receipts`, native first,
+   then EVM. A confirmed act on either side can raise the word even
+   when neither side has a score.
 2. **Exposure** shows traced connections. When `exposure.state` is
    `updating`, wait for a new answer before describing any path. When it
    is `ready`, an empty `paths` array means no qualifying path. A path

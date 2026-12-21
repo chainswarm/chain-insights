@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import * as z from 'zod'
 import { describe, expect, it } from 'vitest'
 import { INVESTIGATION_TOOLS, NOT_OFFERED_TOOLS, TOOL_FAMILY } from '../src/mcp/result/core.js'
-import { RULE_KINDS, schemaRules, tolerantOf, type Rule } from './helpers/schema-bounds.js'
-import { TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
+import { createHash } from 'node:crypto'
+import { riskSchema, riskSchemaText } from '../src/mcp/result/risk-v3.js'
+import { namedSchemas, RULE_KINDS, schemaRules, tolerantOf, type Rule } from './helpers/schema-bounds.js'
+import { V2_RESULT_SCHEMAS, TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
 import { NO_PAGE, sampleBody, sampleReply } from './helpers/result-samples.js'
 
 const root = join(import.meta.dirname, '..')
@@ -461,4 +463,111 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
     for (const [name, word] of Object.entries(WORDS)) expect(own(subjects[0]!, word), `${tool} scale ${name}`).toBe(name === scale)
     expect(own(subjects[0]!, null)).toBe(true)
   })
+})
+
+// Zod shares the assessment nodes across parties, pools and roles. Walk every
+// path, then check each distinct rule once. The JSON contract independently
+// pins the paths, field names, patterns, required keys, limits and closed lists.
+const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
+const riskContract = '98f27af03439ea8117e4e246cb0a7775038429aaf4e580d1e643d953a826f78e'
+
+function minimal(node: z.ZodType): unknown {
+  if (node instanceof z.ZodNullable) return null
+  if (node instanceof z.ZodOptional) return undefined
+  if (node instanceof z.ZodObject)
+    return Object.fromEntries(Object.entries(node.shape).map(([k, v]) => [k, minimal(v as z.ZodType)]))
+  if (node instanceof z.ZodUnion) return minimal(node.options[0] as z.ZodType)
+  if (node instanceof z.ZodLiteral) return node.value
+  if (node instanceof z.ZodEnum) return node.options[0]
+  if (node instanceof z.ZodArray) return node.safeParse([]).success ? [] : [minimal(node.element as z.ZodType)]
+  if (node instanceof z.ZodBoolean) return false
+  if (node instanceof z.iso.ZodISODate) return '2026-02-28'
+  if (node instanceof z.ZodString || node instanceof z.ZodNumber) {
+    for (const x of ['x', SHA, '2026-02-28', 0, 1]) if (node.safeParse(x).success) return x
+  }
+  throw new Error('No passing example for ' + node.type)
+}
+
+function riskBounds(rule: Rule): Row {
+  const { node, id, kind } = rule
+  switch (kind) {
+    case 'string':
+      if (node instanceof z.iso.ZodISODate) return value('2024-02-29', '2026-02-29')
+      return value(minimal(node), 1)
+    case 'number':
+      if (node instanceof z.ZodNumber && node.isInt) return value(1, 0.5)
+      return value(minimal(node), '1')
+    case 'boolean': return TYPE
+    case 'strict': return STRICT
+    case 'optional':
+    case 'nullable':
+    case 'array': return COMPOSITE
+    case 'null': return value(null, false)
+    case 'pattern': return value(SHA, 'g'.repeat(64))
+    case 'literal':
+    case 'enum': return value(minimal(node), 'unrecognized')
+    case 'union': return { kind: 'branches', samples: rule.options!.map(minimal) }
+    case 'min': {
+      const bound = id.endsWith('.partners[].tokens_worth_usd#min') || id.endsWith('.risky_senders[].tokens_worth_usd#min') ? 1 : 0
+      return value(bound, bound - 1)
+    }
+    case 'max': return value(1, 1.01)
+    case 'length': return value([SHA, 'b'.repeat(64)], [SHA])
+    case 'min_length': return node instanceof z.ZodArray ? value([SHA], []) : value('x', '')
+    case 'max_length': {
+      const size = id.includes('.gas_wallets#') ? 3 : id.includes('.nodes#') ? 60 : 0
+      const member = size ? minimal((node as z.ZodArray).element as z.ZodType) : {}
+      const allowed = Array(size).fill(member)
+      return value(allowed, [...allowed, member])
+    }
+    default: throw new Error('Unproven risk rule ' + id)
+  }
+}
+
+it('checks every version 3 and dual-version risk boundary, including branches and envelope agreement', async () => {
+  expect(createHash('sha256').update(riskSchemaText()).digest('hex')).toBe(riskContract)
+  const { riskSample: { key, network, address, source } } = await import('./helpers/risk-view.js')
+  const { handleAmlAddressRisk } = await import('../src/mcp/address-risk.js')
+  const { handleAmlTransactionRisk } = await import('../src/mcp/transaction-risk.js')
+  const { handleAmlTokenRisk } = await import('../src/mcp/token-risk.js')
+  const common = namedSchemas()
+  const roots = new Map<z.ZodType, string>()
+  const envelopes = new Map<z.ZodType, Row>()
+  for (const tool of riskTools) {
+    const prior = V2_RESULT_SCHEMAS[tool]
+    const current = riskSchema(tool)
+    const both = TOOL_RESULT_SCHEMAS[tool]
+    const handle = { aml_address_risk: handleAmlAddressRisk, aml_transaction_risk: handleAmlTransactionRisk,
+      aml_evm_token_risk: handleAmlTokenRisk }[tool]
+    const args = { network, result_version: 3, ...(tool === 'aml_transaction_risk' ? { tx_hash: '0x' + key } : { address }) }
+    const { structuredContent } = await handle(args, source() as Parameters<typeof handleAmlAddressRisk>[1] &
+      Parameters<typeof handleAmlTransactionRisk>[1] & Parameters<typeof handleAmlTokenRisk>[1])
+    const reply = current.parse(structuredContent)
+    expect(both.safeParse(sampleReply(tool)).success).toBe(true)
+    expect(both.safeParse({ ...reply, schema: 'chain-insights.result.v2' }).success).toBe(false)
+    common.set(prior.shape.body, 'prior.' + tool)
+    for (const [prefix, schema] of [['current', current], ['both', both]] as const) {
+      roots.set(schema, prefix + '.' + tool)
+      envelopes.set(schema, refine(reply, { ...reply, found: false }))
+    }
+  }
+  const receiptRows = schemaRules(new Map([...common, ...roots]), roots)
+  expect(receiptRows.some(r => r.kind === 'length' && r.id.endsWith('.receipts#length'))).toBe(true)
+  const seen = new Map<z.ZodType, Set<string>>()
+  const failures: string[] = []
+  for (const rule of receiptRows) {
+    const { node, kind, id } = rule
+    const checked = seen.get(node) ?? new Set<string>()
+    if (checked.has(kind)) continue
+    checked.add(kind)
+    seen.set(node, checked)
+    if (kind === 'never') {
+      if ([null, undefined, {}, 0, ''].some(x => node.safeParse(x).success)) failures.push(id)
+      continue
+    }
+    const row = kind === 'refine' ? envelopes.get(node) : riskBounds(rule)
+    const why = row ? prove(rule, row) : 'no refinement case'
+    if (why) failures.push(id + ' ' + why)
+  }
+  expect(failures).toEqual([])
 })

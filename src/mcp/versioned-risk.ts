@@ -161,7 +161,9 @@ function judge(
     evidence_revision: view.evidence_revision,
     risk: {
       word: result.word,
-      set_by: result.set_by,
+      set_by: body && result.raised_by
+        ? pairSource(reader, network, data)
+        : result.set_by,
       rules_word: result.rules_word === 'none' ? null : result.rules_word,
       model_word: peak?.level ?? null,
       peak,
@@ -181,21 +183,64 @@ function judge(
   }
 }
 
+type Wallet = z.infer<typeof wallet>
+
+function pairSource(reader: Pick<Reader, 'get'>, network: string, side: Wallet): SetBy {
+  const { body } = side
+  requireView(body)
+  const other = network === 'bittensor' ? 'bittensor_evm' : 'bittensor'
+  const twin = reader.get(other, 'address', body.twin_address, wallet)
+  const sides = [side, twin]
+  const rule = sides.some(s => s.confirmation?.floor === body.level)
+  const model = sides.some(s => s.peak?.level === body.level)
+  return rule ? model ? 'both' : 'rules' : 'model'
+}
+
+// Both wallets must carry the same pair decision. Verify every visible
+// interval against its own receipt. A different interval on the losing side
+// is verified by the graph when it seals the view.
+function verifySupport(native: Wallet, evm: Wallet) {
+  const body = native.body
+  requireView(body && body.receipts.length === 2)
+  const sides = [native, evm]
+  const ranks = sides.map(s => levelRank(s.confirmation?.floor ?? 'none'))
+  const rank = Math.max(...ranks, ...sides.map(s => levelRank(s.peak?.level ?? 'none')))
+  requireView(levelRank(body.level) === rank && body.confirmed === sides.some(s => !!s.confirmation))
+  const a = native.peak
+  const b = evm.peak
+  const right = !!b && (!a || b.score > a.score || (b.score === a.score && b.day < a.day))
+  const winner = right ? b : a
+  const fromEvm = winner ? right : ranks[1] > ranks[0]
+  requireView(body.set_by_side === (fromEvm ? 'bittensor_evm' : 'bittensor'))
+  requireView(body.score === (winner?.score ?? null))
+  for (const [i, side] of sides.entries()) {
+    if (!winner) {
+      requireView(body.receipts[i] === (side.confirmation?.receipt ?? side.fold_id))
+      continue
+    }
+    const observation = [side.peak, side.current].find(s => s?.day === winner.day)
+    if (observation) requireView(observation.receipt === body.receipts[i])
+  }
+}
+
 async function verifyPairs(reader: Reader, ids: Identity[]) {
   const pairs = ids.flatMap(({ network, address }) => {
-    const { body } = reader.get(network, 'address', address, wallet)
+    const side = reader.get(network, 'address', address, wallet)
+    const { body } = side
     if (!body) return []
     requireView(network === 'bittensor' || network === 'bittensor_evm')
     const other = network === 'bittensor' ? 'bittensor_evm' : 'bittensor'
     requireView(canonical(other, body.twin_address) === body.twin_address)
-    return [{ address, body, other }]
+    return [{ address, body, other, side }]
   })
   await reader.load(
     pairs.map(({ body, other }) => ({ network: other, kind: 'address', key: body.twin_address }))
   )
-  for (const { address, body, other } of pairs) {
+  for (const { address, body, other, side } of pairs) {
     const twin = reader.get(other, 'address', body.twin_address, wallet)
     requireView(isDeepStrictEqual(twin.body, { ...body, twin_address: address }))
+    if (other === 'bittensor') verifySupport(twin, side)
+    else verifySupport(side, twin)
   }
 }
 

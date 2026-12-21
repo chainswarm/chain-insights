@@ -1097,10 +1097,15 @@
                   "type": "boolean"
                 },
                 "set_by_side": {
-                  "$ref": "#/$defs/__schema29"
+                  "type": "string",
+                  "enum": [
+                    "bittensor",
+                    "bittensor_evm"
+                  ]
                 },
                 "receipts": {
-                  "minItems": 1,
+                  "minItems": 2,
+                  "maxItems": 2,
                   "type": "array",
                   "items": {
                     "$ref": "#/$defs/__schema51"

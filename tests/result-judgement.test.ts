@@ -333,13 +333,15 @@ describe('versioned risk', () => {
     const data = { marks: [], peak: score, current: score, exposure: ready }
     const route = { ...view, exposure_id: key }
     const native = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+    const twinReceipt = 'f'.repeat(64)
+    const higher = { ...score, level: 'high', score: 0.9, receipt: twinReceipt }
     const body = {
       twin_address: other,
       level: 'high',
-      score: null,
-      confirmed: true,
-      set_by_side: 'evm',
-      receipts: [key],
+      score: 0.9,
+      confirmed: false,
+      set_by_side: 'bittensor_evm',
+      receipts: [key, twinReceipt],
     }
     const networks = ['bittensor', 'bittensor_evm']
     const paired = {
@@ -347,16 +349,19 @@ describe('versioned risk', () => {
       cuts: networks.map((network) => ({ ...view.cuts[0], network })),
       covered: networks.map((network) => ({ network, through: 20 })),
     }
-    const pair = async (level: string) =>
+    const pair = async (level: string, change = {}, left = {}, right = {}) =>
       handleAmlAddressRisk(
         { ...input, network: 'bittensor', address: native },
         source(
           {
-            address: { ...wallet, ...data, body },
+            address: { ...wallet, ...data, ...left, body: { ...body, ...change } },
             ['address:' + other]: {
               ...wallet,
               ...data,
-              body: { ...body, twin_address: native, level },
+              peak: higher,
+              current: higher,
+              ...right,
+              body: { ...body, ...change, twin_address: native, level },
             },
           },
           false,
@@ -370,6 +375,16 @@ describe('versioned risk', () => {
       },
     })
     expect((await pair('low')).isError).toBe(true)
+    for (const mismatch of [
+      { receipts: [key] }, { receipts: [key, key] }, { receipts: [twinReceipt, twinReceipt] },
+      { set_by_side: 'bittensor' }, { score: 0.8 }, { confirmed: true },
+    ]) expect((await pair('high', mismatch)).isError).toBe(true)
+    const empty = { peak: null, current: null }
+    const act = { act_day: score.day, policy_id: key, receipt: twinReceipt, floor: 'high' }
+    const actOnly = await pair('high', { score: null, confirmed: true }, empty, { ...empty, confirmation: act })
+    expect(actOnly.structuredContent).toMatchObject({
+      body: { risk: { peak: null, current: null, word: 'high', set_by: 'rules', body: { raised_by: 'twin' } } },
+    })
     expect(await read(data, route)).toMatchObject({
       body: { risk: { word: 'low', body: null }, exposure: ready },
     })

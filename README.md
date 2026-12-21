@@ -110,7 +110,7 @@ nothing found, one or two plain sentences are right. The settings
 schema files `schemas/result.v2.json` and `schemas/answer.v1.json` in the
 package, are in [docs/mcp-proxy.md](docs/mcp-proxy.md#the-reply-of-every-investigation-tool).
 
-### Separate personal risk from traced connections
+## Separate personal risk from traced connections
 
 For an address, transaction or token check, request `result_version: 3` in
 the tool call or pass `--result-version 3` to the workflow.

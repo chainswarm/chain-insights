@@ -44,8 +44,10 @@ const dictionaries: CardDictionaries = {
   nextVersion: NEXT_CARD_VERSION,
 }
 
-/** The sha256 of registry/address-card-next.json as running installs read it. */
-const NEXT_FILE_SHA256 = '8932abf43b24f1b799e0da781ce2c12422bc0b0267d869d1c7cf676e7f670ef0'
+// The packaged guide adds reading instructions. The dictionary from "version"
+// onward must still match the exact bytes shipped in 0.119.0.
+const NEXT_FILE_SHA256 = '8e73ce69f01c9ee522e75b029f3b2b71007f5207a9f513784308a96365c0fa5e'
+const NEXT_DICTIONARY_SHA256 = '4f2f9064459b2b2cb41464076a972689e30088f29d16812b4cb1307628888643'
 
 const DUST_SENDER = {
   card_version: '5',
@@ -103,13 +105,16 @@ describe('which dictionary reads a card, by card_version', () => {
     expect(readingEditionOf({ card_version: '5' }, { ...dictionaries, severity: null, next: null })).toBe('frozen')
   })
 
-  it('the packaged severity words are valid, and the version 4 file stays byte for byte', () => {
+  it('the packaged severity words are valid, and the version 4 dictionary stays byte for byte', () => {
     expect(addressCardFault(v5.document)).toBeNull()
     expect(v5.document.version).toBe('5')
     expect(packagedAddressCardPath('severity')).toMatch(/registry[\\/]address-card-v5\.json$/)
     expect(readPackagedAddressCard(packagedAddressCardPath('severity'))?.version).toBe('5')
     const bytes = readFileSync(join(repoRoot, 'registry', 'address-card-next.json'))
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(NEXT_FILE_SHA256)
+    const start = bytes.indexOf('  "version": "4",')
+    expect(start).toBeGreaterThan(0)
+    expect(createHash('sha256').update(bytes.subarray(start)).digest('hex')).toBe(NEXT_DICTIONARY_SHA256)
   })
 })
 

@@ -41,8 +41,8 @@ const twin = z.strictObject({
   level,
   score: number.nullable(),
   confirmed: z.boolean(),
-  set_by_side: text,
-  receipts: z.array(digest).nonempty(),
+  set_by_side: z.enum(['bittensor', 'bittensor_evm']),
+  receipts: z.array(digest).length(2),
 })
 const connection = z.strictObject({
   scam_kind: text,
