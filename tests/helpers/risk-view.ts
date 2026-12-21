@@ -81,13 +81,21 @@ function source(changes: Json = {}, changedPin = false, route = view) {
   const rows: Json = { ...values, ...changes }
   return {
     riskView: async (name: string, args: Json) => {
-      if (name === 'risk_view_pin') return { structuredContent: pin }
+      if (name === 'risk_view_pin')
+        return {
+          structuredContent: {
+            ...pin,
+            ...(args.result_version === 2 ? { result_version: 2 } : {}),
+          },
+        }
       const queries = args.queries as Json[]
       return {
         structuredContent: {
           pin: changedPin
             ? { ...pin, view: { ...route, cuts: [{ ...cut, block_hash: '0x' + 'b'.repeat(64) }] } }
-            : pin,
+            : (args.pin as Json)?.result_version === 2
+              ? { ...pin, result_version: 2 }
+              : pin,
           results: queries.map((q) => ({
             ...q,
             value:

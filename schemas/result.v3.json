@@ -2494,6 +2494,78 @@
     },
     {
       "properties": {
+        "tool": {
+          "const": "aml_address_risk"
+        },
+        "found": {
+          "const": false
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            },
+            "word": {
+              "properties": {
+                "value": {
+                  "const": "unscored"
+                },
+                "set_by": {
+                  "const": "none"
+                }
+              }
+            },
+            "risk": {
+              "properties": {
+                "word": {
+                  "const": "unscored"
+                },
+                "set_by": {
+                  "const": "none"
+                },
+                "peak": {
+                  "type": "null"
+                },
+                "current": {
+                  "type": "null"
+                },
+                "confirmation": {
+                  "type": "null"
+                },
+                "body": {
+                  "type": "null"
+                },
+                "reasons": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "counterparties": {
+              "properties": {
+                "checked": {
+                  "const": 0
+                },
+                "partners": {
+                  "maxItems": 0
+                }
+              }
+            },
+            "parties": {
+              "maxItems": 0
+            }
+          }
+        },
+        "error_detail": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "aml_transaction_risk"
+        },
         "found": {
           "const": false
         },

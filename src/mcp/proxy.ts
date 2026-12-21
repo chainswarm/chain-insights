@@ -1,3 +1,4 @@
+import { riskViewClient } from './risk-view-call.js'
 import { RISK_V3_READING, versionOption, isVersionedRisk } from './result/risk-v3.js'
 import { versionedJudgement } from './result/judgement.js'
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
@@ -1828,11 +1829,11 @@ export async function createProxy(): Promise<void> {
   // partners and its exchange ends. One topology batch of three reads anchored
   // on the address, billed as any read. Facts and measures, no verdict.
   const addressRiskDependencies: AddressRiskDependencies = {
-    riskView: async (name, args) => {
+    riskView: riskViewClient(async () => {
       await ensureRemote()
-      if (!remoteConnected || !remoteToolNames.has(name)) throw new Error('Risk view unavailable.')
-      return remoteClient.callTool({ name, arguments: args })
-    },
+      if (!remoteConnected) throw new Error('Risk view unavailable.')
+      return remoteClient
+    }),
     loadAddressCard: loadCard,
     loadAddressCardNext: loadCardNext,
     loadAddressCardV5: loadCardV5,

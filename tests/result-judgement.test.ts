@@ -322,6 +322,78 @@ describe('versioned risk', () => {
     expect(JSON.stringify(stop)).not.toMatch(/retry the whole|internal diagnostic/i)
   })
 
+  it('pins default and explicit version 2 for every party on a versioned server', async () => {
+    const { riskViewClient } = await import('../src/mcp/risk-view-call.js')
+    const discover = (pages: string[][]) => {
+      const probe = riskViewClient(async () => ({
+        listTools: async ({cursor}: {cursor?: string} = {}) => {
+          const index = Number(cursor ?? 0)
+          return {
+            tools: pages[index].map(name => ({ name, inputSchema: { type: 'object' as const } })),
+            ...(index+1 < pages.length ? { nextCursor: String(index+1) } : {}),
+          }
+        },
+        callTool: async () => { throw Error('Tool discovery must finish before any read.') }
+      }) as Awaited<ReturnType<Parameters<typeof riskViewClient>[0]>>)
+      return probe.available!()
+    }
+    await expect(discover([['graph_query_batch']])).resolves.toBe(false)
+    await expect(discover([['graph_query_batch', 'risk_view_pin'], ['risk_view_read']])).resolves.toBe(true)
+    for (const names of [[], ['graph_query_batch', 'risk_view_pin'], ['risk_view_read']])
+      await expect(discover([names])).rejects.toThrow('Incomplete risk view.')
+    const base = { network, address: input.address }
+    for (const result_version of [undefined, 2]) {
+      const requests: Json[] = []
+      const upstream = source()
+      const deps = { riskView: async (name: string, args: Json) => {
+        requests.push({ name, ...args })
+        return upstream.riskView(name, args)
+      } }
+      const args = { ...base, result_version }
+      const address = await handleAmlAddressRisk(args, deps as AddressRiskDependencies)
+      expect(address.structuredContent).toMatchObject({
+        schema: 'chain-insights.result.v2', found: true, through_block: 20, error_detail: null,
+        body: { word: { value: 'critical' }, exposure: { counterparties_read: 0, with_risk: [] } },
+      })
+      expect(requests[0]).toEqual({ name: 'risk_view_pin', result_version: 2 })
+      const tx = await handleAmlTransactionRisk({ network, result_version, tx_hash: '0x' + key }, deps as TransactionRiskDependencies)
+      const token = await handleAmlTokenRisk(args, deps as TokenRiskDependencies)
+      for (const reply of [tx, token]) expect(reply.structuredContent).toMatchObject({
+        schema: 'chain-insights.result.v2', found: true, through_block: 20, error_detail: null, body: { word: { value: 'critical' } },
+      })
+      expect(requests.filter(r => r.name === 'risk_view_pin')).toHaveLength(3)
+      for (const r of requests.filter(r => r.name === 'risk_view_read'))
+        expect(r.pin).toMatchObject({ result_version: 2, view })
+      const changed = await handleAmlAddressRisk(args, source({},true) as AddressRiskDependencies)
+      expect(changed.isError).toBe(true)
+      expect(changed.structuredContent).toMatchObject({schema:'chain-insights.result.v2', body:null})
+    }
+    const wrong = await handleAmlAddressRisk(base, {
+      riskView: (name: string, args: Json) => source().riskView(name, name === 'risk_view_pin' ? {} : args)
+    } as AddressRiskDependencies)
+    expect(wrong.isError).toBe(true)
+  })
+
+  it('stops at a sealed missing address and refuses an unlisted wallet', async () => {
+    for (const result_version of [2,3]) {
+      const queries: Json[] = []
+      const upstream = source({ address: { found: false } })
+      const deps = { riskView: async (name: string, args: Json) => {
+        if (name === 'risk_view_read') queries.push(...(args.queries as Json[]))
+        return upstream.riskView(name, args)
+      } }
+      const args = { ...input, result_version }
+      const reply = await handleAmlAddressRisk(args, deps as AddressRiskDependencies)
+      expect(reply.structuredContent).toMatchObject({
+        schema: 'chain-insights.result.v'+result_version, found: false, error_detail: null,
+        body: { word: { value: 'unscored', set_by: 'none' } },
+      })
+      expect(queries).toEqual([{ network, kind: 'address', key: input.address }])
+      for (const invalid of [{ found: true },{ found: false, marks: [] }, null])
+        expect((await handleAmlAddressRisk(args, source({ address: invalid }) as AddressRiskDependencies)).isError).toBe(true)
+    }
+  })
+
   it('keeps marks, peaks, twins and paths distinct across answers', async () => {
     const read = async (data: Json, route = view) =>
       (
@@ -627,6 +699,32 @@ it('assesses pool providers under the token pin and keeps their words out of the
     ['address:' + address]: wallet,
     ['facts:' + pool]: { ...values.facts, kind: 'pool' },
   })
+  const tokens = [input.address, other].map(t => ({
+    ...values.holder.parties[0], address: t, role: 'pool_token',
+  }))
+  const asked = async (rows: Json, kind = 'token') => handleAmlTokenRisk(
+    { ...input, address: pool },
+    source({
+      holder: { ...values.holder, ...rows },
+      ['facts:' + pool]: { ...values.facts, kind: 'pool' },
+      ['facts:' + other]: { ...values.facts, kind },
+    }) as TokenRiskDependencies
+  )
+  const fullPool = { pools: [listing], pools_found: 1, parties: tokens }
+  for (const bad of [
+    {}, { ...fullPool, parties: tokens.slice(1) }, { ...fullPool, parties: [tokens[0], tokens[0]] },
+    { ...fullPool, pools: [{ ...listing, detail: false }] },
+    { ...fullPool, pools: [{ ...listing, pool: address }] },
+  ]) expect((await asked(bad)).isError).toBe(true)
+  expect((await asked(fullPool, 'account')).isError).toBe(true)
+  expect((await asked(fullPool)).structuredContent).toMatchObject({
+    body: { asked_as: 'pool', pool_tokens: tokens, pools: [{ pool, risk: { word: 'critical' } }] },
+  })
+  const summary = await handleAmlTokenRisk(input, source({
+    holder: { ...holder, pools: [{ ...listing, detail: false }] },
+    ['facts:' + pool]: { ...values.facts, kind: 'pool' },
+  }) as TokenRiskDependencies)
+  expect(summary.structuredContent).toMatchObject({body: {pools: [{pool, answer: {risk: {word: 'critical'}}}]}})
   for (const winner of [other, pool]) {
     const elevated = await handleAmlTokenRisk(input, source({
       holder,

@@ -328,7 +328,24 @@ export function riskSchema<T extends RiskTool>(tool: T) {
     .refine(
       (v) =>
         (v.error_detail === null) === (v.body !== null) &&
-        v.found === (v.body === null ? null : 'word' in v.body)
+        (v.found === (v.body === null ? null : 'word' in v.body) ||
+          (v.found === false &&
+            tool === 'aml_address_risk' &&
+            v.body !== null &&
+            'risk' in v.body &&
+            v.body.kind === 'unknown' &&
+            v.body.risk.word === 'unscored' &&
+            v.body.risk.set_by === 'none' &&
+            v.body.risk.peak === null &&
+            v.body.risk.current === null &&
+            v.body.risk.confirmation === null &&
+            v.body.risk.body === null &&
+            v.body.risk.reasons.length === 0 &&
+            v.body.word.value === 'unscored' &&
+            v.body.word.set_by === 'none' &&
+            v.body.counterparties.checked === 0 &&
+            v.body.counterparties.partners.length === 0 &&
+            v.body.parties.length === 0))
     )
 }
 export function riskSchemaText() {
@@ -355,6 +372,36 @@ export function riskSchemaText() {
           },
           {
             properties: {
+              tool: { const: 'aml_address_risk' },
+              found: { const: false },
+              body: {
+                type: 'object',
+                properties: {
+                  kind: { const: 'unknown' },
+                  word: { properties: { value: { const: 'unscored' }, set_by: { const: 'none' } } },
+                  risk: {
+                    properties: {
+                      word: { const: 'unscored' },
+                      set_by: { const: 'none' },
+                      peak: { type: 'null' },
+                      current: { type: 'null' },
+                      confirmation: { type: 'null' },
+                      body: { type: 'null' },
+                      reasons: { maxItems: 0 },
+                    },
+                  },
+                  counterparties: {
+                    properties: { checked: { const: 0 }, partners: { maxItems: 0 } },
+                  },
+                  parties: { maxItems: 0 },
+                },
+              },
+              error_detail: { type: 'null' },
+            },
+          },
+          {
+            properties: {
+              tool: { const: 'aml_transaction_risk' },
               found: { const: false },
               body: { type: 'object', not: { required: ['word'] } },
               error_detail: { type: 'null' },

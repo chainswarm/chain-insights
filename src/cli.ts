@@ -1,3 +1,4 @@
+import { riskViewClient } from './mcp/risk-view-call.js'
 import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
 import { Command, Option } from 'commander'
@@ -214,7 +215,7 @@ function lazyGraphSession(name: string) {
 }
 
 function riskViewFor(session: ReturnType<typeof lazyGraphSession>): import('./mcp/risk-view.js').RiskViewCall {
-  return async (name, args) => (await session.client()).callTool({ name, arguments: args })
+  return riskViewClient(() => session.client())
 }
 
 /**

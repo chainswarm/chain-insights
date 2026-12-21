@@ -39,7 +39,8 @@ import {
   wallet,
   type RiskTool,
 } from './result/risk-v3.js'
-import { failedWith, respond, type ToolReply } from './result/decide.js'
+import { pinnedVersionTwo } from './pinned-v2.js'
+import { failedWith, refusedWith, respond, type ToolReply } from './result/decide.js'
 
 const words = z
   .array(
@@ -112,6 +113,26 @@ function queries({ network, address }: Identity, scope: 'full' | 'partner') {
   ]
 }
 
+function personalRisk(
+  data: Wallet,
+  { card, claims }: z.infer<typeof facts>,
+  dict: z.infer<typeof dictionary>
+) {
+  const { peak } = data
+  return rowRisk(
+    {
+      ...card,
+      node_labels: data.marks,
+      evidence: [...(card.evidence ?? []), ...data.labels],
+      judgements: [...(card.judgements ?? []), ...data.steps],
+      risk_level: peak?.level,
+      risk_score: peak?.score,
+    },
+    { ...dict, nextVersion: NEXT_CARD_VERSION },
+    claims
+  )
+}
+
 function judge(
   reader: Pick<Reader, 'get' | 'view'>,
   { network, address }: Identity,
@@ -129,18 +150,7 @@ function judge(
       : view.exposure_id === ''
   )
   requireView(!current || (peak && peak.score >= current.score && peak.day <= current.day))
-  const local = rowRisk(
-    {
-      ...card,
-      node_labels: data.marks,
-      evidence: [...(card.evidence ?? []), ...data.labels],
-      judgements: [...(card.judgements ?? []), ...data.steps],
-      risk_level: peak?.level,
-      risk_score: peak?.score,
-    },
-    { ...dict, nextVersion: NEXT_CARD_VERSION },
-    claims
-  )
+  const local = personalRisk(data, { claims, card, kind }, dict)
   requireView(local.unknown_words.length === 0)
   if (peak) {
     for (const reason of local.reasons) {
@@ -189,6 +199,21 @@ function judge(
   }
 }
 
+function legacyDetails(reader: Reader, { network, address }: Identity, full: boolean) {
+  const detail = reader.get(network, 'facts', address, facts)
+  const dict = reader.get(network, 'dictionary', 'address-card', dictionary)
+  const raw = personalRisk(reader.get(network, 'address', address, wallet), detail, dict)
+  const partners = full ? reader.get(network, 'payment', address, payments).partners : []
+  const patterns = partners.filter((partner) => {
+    const { risk } = judge(reader, { network, address: partner.address }, dict)
+    return (
+      riskWordRank(risk.word) < riskWordRank('medium') &&
+      risk.reasons.some((r) => r.question === 'judgement')
+    )
+  }).length
+  return { card: detail.card, patterns, mark: raw.mark_fallback }
+}
+
 type Wallet = z.infer<typeof wallet>
 
 // Both wallets must carry the same pair decision. Verify every visible
@@ -198,9 +223,11 @@ function verifySupport(native: Wallet, evm: Wallet) {
   const body = native.body
   requireView(body && body.receipts.length === 2)
   const sides = [native, evm]
-  const ranks = sides.map(s => levelRank(s.confirmation?.floor ?? 'none'))
-  const rank = Math.max(...ranks, ...sides.map(s => levelRank(s.peak?.level ?? 'none')))
-  requireView(levelRank(body.level) === rank && body.confirmed === sides.some(s => !!s.confirmation))
+  const ranks = sides.map((s) => levelRank(s.confirmation?.floor ?? 'none'))
+  const rank = Math.max(...ranks, ...sides.map((s) => levelRank(s.peak?.level ?? 'none')))
+  requireView(
+    levelRank(body.level) === rank && body.confirmed === sides.some((s) => !!s.confirmation)
+  )
   const a = native.peak
   const b = evm.peak
   const right = !!b && (!a || b.score > a.score || (b.score === a.score && b.day < a.day))
@@ -213,7 +240,7 @@ function verifySupport(native: Wallet, evm: Wallet) {
       requireView(body.receipts[i] === (side.confirmation?.receipt ?? side.fold_id))
       continue
     }
-    const observation = [side.peak, side.current].find(s => s?.day === winner.day)
+    const observation = [side.peak, side.current].find((s) => s?.day === winner.day)
     if (observation) requireView(observation.receipt === body.receipts[i])
   }
 }
@@ -336,6 +363,45 @@ function highest(votes: Vote[]) {
   return {
     word: { scale: 'risk', value: best?.word ?? 'unscored', set_by: best?.set_by ?? 'none' },
     raised_by: best?.address ?? null,
+  }
+}
+
+function absentAddress(reader: Reader, id: string) {
+  const { snapshot_id, evidence_revision, profile, exposure_id } = reader.view
+  const risk = {
+    word: 'unscored' as const,
+    set_by: 'none' as const,
+    rules_word: null,
+    model_word: null,
+    peak: null,
+    current: null,
+    reasons: [],
+    confirmation: null,
+    body: null,
+  }
+  return {
+    subject: { kind: 'address', id },
+    risk,
+    ...highest([{ ...risk, address: id, usd: null }]),
+    parties: [],
+    kind: 'unknown' as const,
+    snapshot_id,
+    evidence_revision,
+    registry_name: null,
+    delegate: null,
+    authorizations: [],
+    exchange_ends: [],
+    senders_read: false,
+    exposure: exposure_id
+      ? { state: 'ready' as const, evidence_revision, profile, paths: [] }
+      : { state: 'updating' as const },
+    counterparties: {
+      checked: 0,
+      flagged: 0,
+      left_out: 0,
+      partners: [],
+      limits: ['Address absent. No payments read.'],
+    },
   }
 }
 
@@ -520,7 +586,7 @@ async function read(
   }
   requireView(
     data.pools_found >= data.pools.length &&
-      (data.pools_truncated || data.pools_found === data.pools.length)
+      data.pools_truncated === data.pools_found > data.pools.length
   )
   const listings = new Map(data.pools.map((p) => [p.pool, p]))
   requireView(listings.size === data.pools.length)
@@ -540,7 +606,7 @@ async function read(
   }
   for (const p of data.pools) {
     requireView(canonical(net, p.pool) === p.pool)
-    if (p.detail && !p.is_manager) include(p.pool, 'pool', null)
+    if (!p.is_manager) include(p.pool, 'pool', null)
     for (const a of p.adders) include(a.address, 'adder', a.tokens_worth_usd)
     for (const r of p.removers) include(r.address, 'remover', r.tokens_worth_usd)
   }
@@ -549,8 +615,21 @@ async function read(
   requireView(own.kind === 'token' || own.kind === 'pool')
   const parties = ids.map((p, i) => ({ ...p, ...answers[i] }))
   const byRole = new Map(parties.map((p) => [key(p.network, p.address, p.role), p]))
+  const pool_tokens = parties.filter((p) => p.role === 'pool_token' || p.role === 'token')
+  if (own.kind === 'pool') {
+    const subject = listings.get(id)
+    requireView(subject)
+    if (!subject.is_manager) {
+      requireView(subject.detail && pool_tokens.length === 2)
+      requireView(new Set(pool_tokens.map((p) => p.address)).size === 2)
+      requireView(
+        pool_tokens.every((p) => p.kind === 'token' && p.network === net && p.address !== id)
+      )
+    }
+  }
   const pools = data.pools.map((p) => {
-    const answer = p.detail && !p.is_manager ? (byRole.get(key(net, p.pool, 'pool')) ?? null) : null
+    const answer = p.is_manager ? null : (byRole.get(key(net, p.pool, 'pool')) ?? null)
+    requireView(p.is_manager || answer?.kind === 'pool')
     const providers = (role: string, list: typeof p.adders) =>
       list.map((provider) => {
         const assessed = byRole.get(key(net, provider.address, role))
@@ -584,7 +663,7 @@ async function read(
     factory: single('factory'),
     deployer: single('deployer'),
     gas_wallets: parties.filter((p) => p.role === 'gas_wallet'),
-    pool_tokens: parties.filter((p) => p.role === 'pool_token' || p.role === 'token'),
+    pool_tokens,
     pools,
     pools_found: data.pools_found,
     pools_truncated: data.pools_truncated,
@@ -604,13 +683,17 @@ export async function handleRiskVersion(
   legacy: () => Promise<ToolReply>
 ): Promise<ToolReply> {
   const request = z.record(z.string(), z.unknown()).safeParse(args).data ?? {}
-  if (request.result_version === undefined || request.result_version === 2) return legacy()
-  if (request.result_version !== 3)
+  const version = request.result_version === undefined ? 2 : request.result_version
+  if (version === 2 && !call) return legacy()
+  if (version !== 2 && version !== 3)
     return respond(tool, args, failedWith('invalid_result_version: choose 2 or 3.'))
   let net: z.infer<typeof network> | null = null
   let reading = false
   try {
-    net = network.parse(request.network)
+    const raw =
+      typeof request.network === 'string' ? request.network.trim().toLowerCase() : request.network
+    if (version === 2 && !network.safeParse(raw).success) return legacy()
+    net = network.parse(version === 2 ? raw : request.network)
     requireView(tool !== 'aml_evm_token_risk' || net !== 'bittensor')
     requireView(
       request.cursor === undefined &&
@@ -623,13 +706,58 @@ export async function handleRiskVersion(
     const me = request.me === undefined ? null : canonical(net, request.me)
     reading = true
     requireView(call)
-    const reader = await openRiskView(call)
-    const body = await read(reader, tool, net, id, me)
-    const answer = request.surroundings ? { ...body, surroundings: draw(reader, net, body) } : body
+    if (version === 2 && call.available && !(await call.available())) return legacy()
+    const reader = await openRiskView(call, version)
+    let absent = false
+    if (tool === 'aml_address_risk') {
+      await reader.load([{ network: net, kind: 'address', key: id }])
+      const row = reader.get(
+        net,
+        'address',
+        id,
+        z.union([wallet, z.strictObject({ found: z.literal(false) })])
+      )
+      absent = 'found' in row
+    }
+    const body = absent ? absentAddress(reader, id) : await read(reader, tool, net, id, me)
+    const drawing = request.surroundings ? draw(reader, net, body, absent) : undefined
+    const answer = drawing ? { ...body, surroundings: drawing } : body
     reader.check()
-    return versionedJudgement(tool, net, reader.cut(net).height, answer)
+    if (version === 2)
+      return pinnedVersionTwo(
+        tool,
+        args,
+        net,
+        reader.cut(net).height,
+        body,
+        drawing,
+        absent,
+        (network, address, full) => legacyDetails(reader, { network, address }, full)
+      )
+    return versionedJudgement(tool, net, reader.cut(net).height, answer, undefined, absent)
   } catch (error) {
     assertGraphOpen(error)
+    // Let the original validators describe malformed version 2 arguments before any read.
+    if (version === 2 && !reading && request.cursor === undefined) return legacy()
+    if (version === 2)
+      return respond(
+        tool,
+        args,
+        refusedWith({
+          class: 'refused',
+          code:
+            error instanceof PaymentRequiredError ? 'payment_required' : 'risk_view_unavailable',
+          rule:
+            error instanceof PaymentRequiredError
+              ? 'A paid read could not continue.'
+              : 'The requested view could not be verified.',
+          fix:
+            error instanceof PaymentRequiredError
+              ? 'Check the account allowance.'
+              : 'Check the request and retry the whole read.',
+          example: '',
+        })
+      )
     if (error instanceof PaymentRequiredError)
       return versionedJudgement(tool, net, null, null, {
         code: 'payment_required',
@@ -651,10 +779,16 @@ export async function handleRiskVersion(
 type Drawing = z.infer<typeof surroundings>
 type Node = Drawing['nodes'][number]
 type Network = Node['network']
-type Answer = Awaited<ReturnType<typeof read>>
+export type Detail = ReturnType<typeof legacyDetails>
+export type Answer = Awaited<ReturnType<typeof read>> | ReturnType<typeof absentAddress>
 
 /** Only the materialized members are available here. Drawing cannot issue queries. */
-function draw(reader: Pick<Reader, 'get' | 'view'>, net: Network, body: Answer): Drawing {
+function draw(
+  reader: Pick<Reader, 'get' | 'view'>,
+  net: Network,
+  body: Answer,
+  absent: boolean
+): Drawing {
   const nodes = new Map<string, Node>()
   const links = new Map<string, Drawing['links'][number]>()
   const key = (network: Network, address: string) => network + ':' + address
@@ -768,7 +902,7 @@ function draw(reader: Pick<Reader, 'get' | 'view'>, net: Network, body: Answer):
       )
     }
   }
-  if ('risk' in body) paymentsOf(net, id)
+  if ('risk' in body && !absent) paymentsOf(net, id)
   for (const p of parties)
     if (!('check' in p) || p.check === 'full') paymentsOf(p.network, p.address)
   const kept = [...nodes.values()].slice(0, SURROUNDINGS_NODE_LIMIT)

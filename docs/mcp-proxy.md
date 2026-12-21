@@ -145,7 +145,14 @@ Omit the flag to leave the drawing out.
 Pass `--me "$ADDRESS"` to check the other side of a transaction. If the
 hash was absent at the pinned block, `found` is false and `body.parties`
 is empty. There is no risk word. A failed read has a null body instead.
-Version 3 issues no cursor. Retry the whole call if the view is unavailable.
+A wallet with verified absence returns `found: false` and `unscored`.
+The reader stops after the wallet lookup. A missing record without proof of
+absence fails the call. For a pool, check the pool itself and both tokens.
+
+On a server with versioned reads, both result formats keep the same block,
+reader version and holder data throughout the answer. A server with the
+original graph tools can still answer version 2. A failed view read ends
+the request. Version 3 issues no cursor. Retry the whole call if needed.
 The action log records timing and outcome for internal view calls. Session
 files omit these calls and their receipts to keep the view token private.
 

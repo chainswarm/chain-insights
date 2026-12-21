@@ -2,10 +2,10 @@ import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { count, digest, hash, network, text } from './result/risk-v3.js'
 
-export type RiskViewCall = (
+export type RiskViewCall = ((
   name: 'risk_view_pin' | 'risk_view_read',
   args: Record<string, unknown>
-) => Promise<unknown>
+) => Promise<unknown>) & { available?: () => Promise<boolean> }
 
 const position = z.strictObject({
   network,
@@ -37,8 +37,10 @@ export function requireView(condition: unknown): asserts condition {
 }
 
 /** No shared cache. Every member is read under the full, unmodified lease. */
-export async function openRiskView(call: RiskViewCall) {
-  const pin = pinSchema.parse(response.parse(await call('risk_view_pin', {})).structuredContent)
+export async function openRiskView(call: RiskViewCall, version: 2 | 3 = 3) {
+  const args = version === 2 ? { result_version: 2 } : {}
+  const schema = version === 2 ? pinSchema.extend({ result_version: z.literal(2) }) : pinSchema
+  const pin = schema.parse(response.parse(await call('risk_view_pin', args)).structuredContent)
   const { view } = pin
   const cuts = new Map(view.cuts.map((c) => [c.network, c]))
   requireView(

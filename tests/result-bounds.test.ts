@@ -469,7 +469,7 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
 // path, then check each distinct rule once. The JSON contract independently
 // pins the paths, field names, patterns, required keys, limits and closed lists.
 const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
-const riskContract = '98f27af03439ea8117e4e246cb0a7775038429aaf4e580d1e643d953a826f78e'
+const riskContract = '3afaf3888cd7c3e4c8ee9eee4e0ec7b05b5faecd9b084273ce208154ac965e81'
 
 function minimal(node: z.ZodType): unknown {
   if (node instanceof z.ZodNullable) return null
