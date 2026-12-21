@@ -470,8 +470,10 @@ wallets and browser accounts still use their original storage.
 
 `cia wallet topup` prints the command help. Specify `--asset usdc` for Base,
 `--asset tao` for Bittensor or `--asset gamma` for subnet 134.
-You can receive funds without logging out. Use `--no-open` for the terminal QR. `cia subscription topup`
-still shows your Robinhood Chain wallet for $CIA.
+You can receive funds without logging out. The browser opens on localhost.
+For TAO and Gamma, CIA closes the port after serving the page. Rerun the
+command to reopen it. Use `--no-open` for the terminal QR.
+`cia subscription topup` still shows your Robinhood Chain wallet for $CIA.
 
 <a id="subscription-in-cia"></a>
 

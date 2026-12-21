@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.120.3] - 2026-12-21
+
+### Fixed
+
+- TAO and Gamma top-ups open on localhost like Base. CIA serves the QR page once, closes the port and leaves no HTML file in the wallet folder.
+
 ## [0.120.2] - 2026-12-21
 
 ### Fixed

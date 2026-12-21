@@ -119,18 +119,32 @@ it('prints the QR and instructions without opening a page with --no-open', async
   }
 })
 
-it('reopens a self-contained TAO page without a server or a second transfer request', async () => {
-  const { readFile, stat } = await import('node:fs/promises')
+it('serves each Bittensor QR once on a Base-style localhost URL, then releases the port', async () => {
   const { receivePage } = await import('../src/wallet/receive.js')
-  const url = await receivePage(tao)
-  expect(url.protocol).toBe('file:')
-  const page = await readFile(url, 'utf8')
-  expect(page).toContain('Content-Security-Policy')
-  expect(page).toContain(address)
-  expect(page).not.toMatch(/localhost|127\.0\.0\.1|fetch\(|WebSocket|setInterval/)
-  expect((await stat(url)).mode & 0o077).toBe(0)
-  expect((await receivePage(tao)).href).toBe(url.href)
-  expect(await readFile(url, 'utf8')).toBe(page)
+  const gamma = {
+    asset: 'Gamma',
+    address,
+    hotkey: '5' + 'z'.repeat(47),
+    call: '0x1234',
+    command: 'example',
+    balance: '0',
+  } as const
+  for (const request of [tao, tao, gamma]) {
+    const url = await receivePage(request)
+    expect(url).toMatch(/^http:\/\/localhost:\d+$/)
+    expect(receiveView(request, url).text).toContain('Top-up URL: ' + url + '\n')
+    expect((await fetch(url + '/favicon.ico')).status).toBe(404)
+    expect((await fetch(url, { method: 'POST' })).status).toBe(404)
+    const response = await fetch(url)
+    expect(response.ok).toBe(true)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('content-security-policy')).toContain("default-src 'none'")
+    const page = await response.text()
+    expect(page).toContain(address)
+    expect(page).toContain('Current balance:')
+    expect(page).not.toMatch(/file:\/\/|fetch\(|WebSocket|setInterval/)
+    await expect(fetch(url)).rejects.toThrow()
+  }
 })
 
 it('can reopen TAO twice without a session, quote or purchase record', async () => {

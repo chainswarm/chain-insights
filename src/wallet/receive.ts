@@ -1,6 +1,4 @@
 import { createHash } from 'node:crypto'
-import { pathToFileURL } from 'node:url'
-import { writeReceivePage } from '../gamma/wallet/files.js'
 import qrcode from 'qrcode-generator'
 import { bgPatternPng, logoPng } from './mcp-proxy/topup-assets.js'
 import { generateQrSvg, qrTerminalText, terminalMatrix } from './mcp-proxy/qr.js'
@@ -94,23 +92,19 @@ export async function receivePage(request: Receive) {
     "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-" +
     scriptHash +
     "'; base-uri 'none'; form-action 'none'"
+  const { serveTopupOnce } = await import('./topup-server.js')
   const html = receiveView(request).html.replace(
     '<head>',
-    '<head><meta http-equiv="Content-Security-Policy" content="' +
-      policy +
-      '">' +
-      '<meta name="referrer" content="no-referrer"><title>Chain Insights · ' +
-      request.asset +
-      '</title>'
+    '<head><title>Chain Insights · ' + request.asset + '</title>'
   )
-  return pathToFileURL(await writeReceivePage(request.asset, html))
+  return serveTopupOnce(html, policy + "; frame-ancestors 'none'")
 }
 
 export async function showReceive(request: Receive, openBrowser: boolean) {
   const url = openBrowser ? await receivePage(request) : undefined
-  console.log(receiveView(request, url?.href).text)
+  console.log(receiveView(request, url).text)
   if (url) {
     const open = (await import('open')).default
-    await open(url.href).catch(() => console.error('Open the top-up URL above.'))
+    await open(url).catch(() => console.error('Open the top-up URL above.'))
   }
 }

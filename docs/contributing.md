@@ -30,8 +30,9 @@ lists the commands. Use `cia workflow <name> --help` for per-screen flags.
 - Reuse `topupText` and `walletCard` for every top-up. Show the QR and
   destination first. A TAO top-up reads only the public account balance.
   Keep all quotes, fees and reservations in `cia credits buy`. Test the QR
-  payload, Base theme, repeated opening and `--no-open` output. Static
-  receive pages need no listener.
+  payload, Base theme, repeated opening and `--no-open` output. Use the same
+  localhost URL format for every browser top-up. Serve Bittensor cards
+  once, close the port and never save the page in the wallet folder.
 - Add a workflow to `src/investigation/workflows.ts` only with a working
   command and a tested mapping to its tool. The canonical tool name determines
   whether it is generic, EVM or Bittensor. Keep existing CLI names stable.

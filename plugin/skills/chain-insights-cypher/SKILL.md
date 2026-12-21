@@ -181,7 +181,8 @@ payments separately from traced connections.
    hotkey. Unallocated Gamma cannot pay for queries. A transfer buys no credit.
    With 1 deposited Gamma, only the user runs `cia credits buy --gamma 1`.
    If uncertain, check `cia credits status`. Never repeat a payment.
-   `cia wallet topup --asset tao` is read-only. Reopen it for the QR and current balance.
+   `cia wallet topup --asset tao` is read-only. The localhost page loads once.
+   Rerun the command to reopen the QR and refresh the balance.
    For a TAO purchase with an empty wallet, only the user runs
    `cia credits buy --usd 1 --pay-with tao` to check the sending wallet, amount
    and fee limit. After funding once, the same purchase command shows the final review.
