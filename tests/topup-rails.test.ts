@@ -52,10 +52,10 @@ describe('one top-up page for USDC, $CIA, TAO and Gamma', () => {
         gas('Robinhood Chain ETH is used for the buy transaction gas.')],
       'bittensor-tao': [OWNER, 'class="address narrow"', 'Fund your wallet with TAO on Bittensor', 'Bittensor Network &middot; TAO',
         '<span> TAO</span>', 'balance_tao', 'DECIMALS = null', '12000',
-        '<br>Then buy query credit: cia credits buy --usd 5'],
+        '<br>This is your coldkey. Then buy query credit: cia credits buy --usd 5'],
       'bittensor-gamma': [OWNER, 'class="address narrow"', 'Fund your wallet with Gamma on Bittensor', 'Bittensor Network &middot; Gamma',
         '<span> Gamma</span>', 'balance_gamma', 'DECIMALS = null', '12000',
-        '<br>Subnet 134 only. Send without a hotkey.'],
+        '<br>This is your coldkey. Subnet 134 only. Send without a hotkey.'],
     } as const
     const skeleton = (rail: keyof typeof text) => {
       let page = generateArtifactHtml(text[rail][0], url, rail).replace(/<svg[\s\S]*?<\/svg>/, '<qr>')

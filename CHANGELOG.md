@@ -47,7 +47,7 @@ What you see differently, in one place:
 - The subscription help no longer offers TAO; `cia subscription resume` works by name only.
 
 - One top-up for USDC, $CIA, TAO and Gamma. `cia wallet topup --asset usdc|tao|gamma` and `cia subscription topup` print the same terminal text and open the same page on one localhost port. The page shows the address with a copy button and a live balance, and stays open until Ctrl+C.
-- TAO and Gamma share the Bittensor address. Every rail prints the same lines in the same order; the Gamma Token row reads `Gamma, subnet 134 (no hotkey)`. On the page the small note under the balance is the gas line for USDC and $CIA, `Then buy query credit: cia credits buy --usd 5` for TAO and `Subnet 134 only. Send without a hotkey.` for Gamma. Ctrl+C prints the next step of each rail. The Gamma page shows loose Gamma plus your deposit. The TAO and Gamma balances refresh every 12 seconds over one Bittensor connection.
+- TAO and Gamma share the Bittensor address. Every rail prints the same lines in the same order; the Gamma Token row reads `Gamma, subnet 134 (no hotkey)`. On the page the small note under the balance is the gas line for USDC and $CIA, `This is your coldkey. Then buy query credit: cia credits buy --usd 5` for TAO and `This is your coldkey. Subnet 134 only. Send without a hotkey.` for Gamma. Ctrl+C prints the next step of each rail. The Gamma page shows loose Gamma plus your deposit. The TAO and Gamma balances refresh every 12 seconds over one Bittensor connection.
 - `--json` on every top-up prints `wallet_address`, `network`, `token`, `asset` and, where they exist, `chain_id`, `token_contract` and `gas_token`, then exits. It starts no server and opens no browser. `topup_url` is no longer printed. TAO now reports `network` as `Bittensor`.
 - `--no-open` starts the page without opening a browser. `--no-open` without `--asset` is an error; `--json` alone still means USDC.
 - A top-up needs no login and checks no purchase, payment history or selected payment method, also in the chat top-up tools. `cia subscription topup` works while prepaid credit is selected.
@@ -62,7 +62,7 @@ What you see differently, in one place:
 ### Fixed
 
 - A browser that fails to open no longer stops the top-up. CIA prints `Open the top-up URL above.` and keeps the page running.
-- A failed balance read shows `Unavailable`, never a zero.
+- A failed balance read shows `Unavailable`, never a zero. The TAO and Gamma pages ask a second Bittensor node when the first does not answer, and every page says so when its top-up command has stopped.
 - Hints that pointed to bare `cia wallet topup` now name `cia wallet topup --asset usdc`.
 
 ## [0.120.2] - 2026-12-21

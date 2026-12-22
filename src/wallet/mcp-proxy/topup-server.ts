@@ -76,7 +76,7 @@ const RAILS: Record<
     subtitle: 'Fund your wallet with TAO on Bittensor',
     badge: 'Bittensor Network &middot; TAO',
     currency: 'TAO',
-    note: 'Then buy query credit: cia credits buy --usd 5',
+    note: 'This is your coldkey. Then buy query credit: cia credits buy --usd 5',
     balanceField: 'balance_tao',
     decimals: null,
     refreshMs: 12_000,
@@ -85,7 +85,7 @@ const RAILS: Record<
     subtitle: 'Fund your wallet with Gamma on Bittensor',
     badge: 'Bittensor Network &middot; Gamma',
     currency: 'Gamma',
-    note: 'Subnet 134 only. Send without a hotkey.',
+    note: 'This is your coldkey. Subnet 134 only. Send without a hotkey.',
     balanceField: 'balance_gamma',
     decimals: null,
     refreshMs: 12_000,
@@ -293,7 +293,7 @@ export function generateArtifactHtml(
     ? `<br>Gas balance: <span class="gas" id="gas">--</span><span> ETH</span><br>${text.gasNote}`
     : ''
   const note = text.note ? `<br>${text.note}` : ''
-  return `${card}  <p class="balance-line" id="balLine">Current balance: <span class="amount" id="bal">--</span><span> ${text.currency}</span>${gas}${note}</p>
+  return `${card}  <p class="balance-line" id="balLine">Current balance: <span class="amount" id="bal">--</span><span> ${text.currency}</span>${gas}${note}<span id="stopped" hidden><br>The top-up command has stopped. Run it again to see your balance.</span></p>
 </div>
 <script>
 // MCP Apps protocol handshake for the wallet top-up page.
@@ -362,6 +362,7 @@ function fetchBal() {
     .then(function(d) {
       var line = document.getElementById('balLine');
       var gas = document.getElementById('gas');
+      document.getElementById('stopped').hidden = true;
       if (gas) show(gas, d.balance_eth, 6);
       var val = show(document.getElementById('bal'), d.${text.balanceField}, DECIMALS);
       if (val !== null && lastBal !== null && val !== lastBal) {
@@ -372,7 +373,10 @@ function fetchBal() {
       if (val !== null) lastBal = val;
     })
     .catch(function() {
+      var gas = document.getElementById('gas');
+      if (gas) show(gas, null, 6);
       show(document.getElementById('bal'), null, DECIMALS);
+      document.getElementById('stopped').hidden = false;
     });
 }
 fetchBal();
