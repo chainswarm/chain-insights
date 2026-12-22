@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { keccak256, toHex } from 'viem'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { CURRENT_PUBLISHER, FINNEY } from '../src/gamma/identity.js'
 import type { Block, ChainPort, Deps, Signed } from '../src/gamma/wallet/buy.js'
 import { NANO, parseUsd, type ChainView, type OrderRecord, type Seen, type Step } from '../src/gamma/wallet/plan.js'
@@ -116,6 +116,12 @@ async function scene(s: Scene) {
   const buy = (usd = '5') => buyCredit({ endpoint, wallet, passphrase: null }, parseUsd(usd), deps)
   return { wallet, log, said, buy, port, deps, setView: (next: Partial<ChainView>) => void (view = { ...view, ...next }) }
 }
+
+// The Bittensor library loads once, for seconds on a busy machine. No test's time limit pays for it.
+beforeAll(async () => {
+  await import('../src/gamma/wallet/buy.js')
+  await (await import('../src/wallet/recovery.js')).newSpendingWallet()
+}, 60_000)
 
 it('writes the record before it sends, and sends only after one yes', async () => {
   const ok = await scene({})

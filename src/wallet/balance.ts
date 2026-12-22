@@ -81,7 +81,7 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
     lines.push(
       '',
       'Bittensor',
-      screen.row('Wallet', screen.coldkey(bittensor.wallet_address)),
+      screen.row('Wallet', bittensor.wallet_address),
       screen.row('TAO', amount(parseExact(bittensor.tao)) + ' TAO'),
       screen.row('Gamma', amount(parseExact(bittensor.gamma)) + ' Gamma')
     )

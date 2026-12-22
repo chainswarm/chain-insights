@@ -54,7 +54,7 @@ export async function showBackup() {
 function addresses(wallet: WalletFile) {
   return [
     screen.row('Base', wallet.address),
-    ...('gamma' in wallet ? [screen.row('Bittensor', screen.coldkey(wallet.gamma.owner))] : []),
+    ...('gamma' in wallet ? [screen.row('Bittensor', wallet.gamma.owner)] : []),
   ]
 }
 

@@ -85,7 +85,7 @@ it('sends no link to a custom endpoint', async () => {
 it('shows both addresses, and one bare address with --asset', async () => {
   await showWalletAddress()
   expect(out.join('\n')).toBe(
-    `Chain Insights  ·  Wallet addresses\n\nBase:        ${BASE}\nBittensor:   ${state.bittensor} (coldkey)`
+    `Chain Insights  ·  Wallet addresses\n\nBase:        ${BASE}\nBittensor:   ${state.bittensor}`
   )
   out.length = 0
   await showWalletAddress('usdc')

@@ -8,6 +8,4 @@ export const screen = {
     const head = label ? label + ':' : ''
     return head.padEnd(Math.max(WIDTH, head.length + 1)) + value
   },
-  /** Coldkeys and hotkeys have the same format, so a screen names which one it shows. */
-  coldkey: (address: string) => address + ' (coldkey)',
 }

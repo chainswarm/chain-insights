@@ -45,7 +45,6 @@ What you see differently, in one place:
 - The prepaid sign-in is kept in a private file beside `wallet.json`, on every system and in containers, instead of the kernel keyring. A purchase checks that it can keep it before it asks for the yes.
 - One balance layout for every wallet, one confirmation style (yes for money, BACKED UP for new keys, REPLACE beside the new addresses, [y/N] for the rest), no prompt time limit. Keys are named Base private key and Bittensor private key.
 - Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia credits off`.
-- `cia wallet create`, `cia wallet address`, `cia wallet balance`, `cia credits status` and the purchase review name your Bittensor address as the coldkey. Send TAO and Gamma there, never to a hotkey. `--json` keeps the bare address.
 - `cia wallet balance` links this installation's free allowance to a wallet that was never linked, such as one made by an earlier release. New and restored wallets are linked when they are saved.
 - `cia wallet balance` names the next step, `cia credits buy --usd 1`, when the wallet holds TAO or Gamma and no credit. The help of `cia subscription` says which payment it takes and points to `cia credits buy`.
 - `cia wallet balance` never asks a question; only `cia wallet link` offers to replace another device.
@@ -67,6 +66,7 @@ What you see differently, in one place:
 
 ### Fixed
 
+- Every question stays on the screen while CIA waits for the answer, such as `Type yes to continue:` in a purchase.
 - A browser that fails to open no longer stops the top-up. CIA prints `Open the top-up URL above.` and keeps the page running.
 - A failed balance read shows `Unavailable`, never a zero. The TAO and Gamma pages ask a second Bittensor node when the first does not answer, and every page says so when its top-up command has stopped.
 - Hints that pointed to bare `cia wallet topup` now name `cia wallet topup --asset usdc`.

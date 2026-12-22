@@ -365,7 +365,7 @@ flowchart LR
 
 1. Run `cia wallet topup --asset tao` (or `--asset gamma`). Send TAO, or
    Gamma of subnet 134 without a hotkey, to the address shown. TAO and Gamma
-   use the same address, your coldkey. The page shows the balance and stays open until you
+   use the same address. The page shows the balance and stays open until you
    press Ctrl+C.
 2. Run `cia credits buy --usd 5`. Any amount from $1.00 to $100.00 works.
    CIA uses Gamma you already hold first and buys the rest with TAO.

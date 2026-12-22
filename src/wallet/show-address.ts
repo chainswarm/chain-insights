@@ -21,7 +21,7 @@ export async function showWalletAddress(asset?: 'usdc' | 'tao') {
       screen.title('Wallet addresses'),
       '',
       screen.row('Base', base ?? 'none'),
-      screen.row('Bittensor', bittensor ? screen.coldkey(bittensor) : 'none. Add it with `cia wallet create`.'),
+      screen.row('Bittensor', bittensor ? bittensor : 'none. Add it with `cia wallet create`.'),
     ].join('\n')
   )
 }

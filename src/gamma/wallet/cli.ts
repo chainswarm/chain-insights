@@ -54,7 +54,7 @@ export async function restore(from: string) {
     }
     await activate(local.wallet, local.code)
     console.log(
-      ['Wallet restored', screen.row('Bittensor', screen.coldkey(local.wallet.owner.address)), 'Keep the original backup.', 'Next: cia credits status'].join('\n')
+      ['Wallet restored', screen.row('Bittensor', local.wallet.owner.address), 'Keep the original backup.', 'Next: cia credits status'].join('\n')
     )
   })
 }
@@ -216,7 +216,7 @@ export async function creditStatus(json = false) {
       '',
       ...creditText(read, waiting),
       '',
-      screen.row('Wallet', screen.coldkey(addresses.owner)),
+      screen.row('Wallet', addresses.owner),
       screen.row('TAO', tao(funds.tao)),
       screen.row('Gamma', gamma(funds.loose + funds.deposit)),
       paymentText(funds.record),

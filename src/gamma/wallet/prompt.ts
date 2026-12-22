@@ -15,30 +15,40 @@ export function requireTerminal() {
   if (!isTerminal()) throw new GammaError('Run this command in an interactive terminal. Only you can confirm it.')
 }
 
-async function ask(question: string, visibility: 'private' | 'visible') {
-  requireTerminal()
-  const output =
-    visibility === 'private'
-      ? new Writable({
-          write(_chunk, _encoding, done) {
-            done()
-          },
-        })
-      : process.stderr
-  const prompt = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 })
+/** Read one line. `private` echoes nothing that is typed. */
+export async function askLine(
+  question: string,
+  visibility: 'private' | 'visible',
+  input: NodeJS.ReadableStream = process.stdin,
+  terminal: NodeJS.WritableStream = process.stderr
+) {
+  const silent = new Writable({
+    write(_chunk, _encoding, done) {
+      done()
+    },
+  })
+  const hidden = visibility === 'private'
+  const prompt = createInterface({ input, output: hidden ? silent : terminal, terminal: true, historySize: 0 })
   const controller = new AbortController()
   const stop = () => controller.abort()
   prompt.once('SIGINT', stop)
   prompt.once('close', stop)
-  process.stderr.write(question)
+  // readline clears its line before it reads, so it must draw a visible question itself: a question
+  // written beside it is wiped from the terminal.
+  if (hidden) terminal.write(question)
   try {
-    return await prompt.question('', { signal: controller.signal })
+    return await prompt.question(hidden ? '' : question, { signal: controller.signal })
   } catch {
     throw new GammaError('Cancelled. Nothing was changed.')
   } finally {
     prompt.close()
-    if (visibility === 'private') process.stderr.write('\n')
+    if (hidden) terminal.write('\n')
   }
+}
+
+async function ask(question: string, visibility: 'private' | 'visible') {
+  requireTerminal()
+  return askLine(question, visibility)
 }
 
 const yesNo = async (question: string) =>
@@ -58,7 +68,7 @@ export async function confirmReplacement(next?: { base: string; bittensor?: stri
       'Replacing it overwrites the file. Funds stay at the old addresses.',
       'You need the old private keys to use them again. See them with `cia wallet backup`.',
       ...(next
-        ? ['', 'New addresses', screen.row('Base', next.base), ...(next.bittensor ? [screen.row('Bittensor', screen.coldkey(next.bittensor))] : [])]
+        ? ['', 'New addresses', screen.row('Base', next.base), ...(next.bittensor ? [screen.row('Bittensor', next.bittensor)] : [])]
         : []),
       '',
     ].join('\n')
@@ -77,7 +87,7 @@ export async function askKeys() {
 
 export async function confirmAddresses(base: string, bittensor?: string) {
   process.stderr.write(
-    ['Check these addresses against your backup.', screen.row('Base', base), ...(bittensor ? [screen.row('Bittensor', screen.coldkey(bittensor))] : []), ''].join('\n')
+    ['Check these addresses against your backup.', screen.row('Base', base), ...(bittensor ? [screen.row('Bittensor', bittensor)] : []), ''].join('\n')
   )
   if (!(await yesNo('Use these addresses?'))) throw new GammaError('Cancelled. No wallet was restored.')
 }
