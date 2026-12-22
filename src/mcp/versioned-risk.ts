@@ -8,6 +8,7 @@ import { withBody, twinReasonPlain } from './body-risk.js'
 import {
   DUST_FLOOR_USD,
   groupedTouches,
+  parseTransactionId,
   raisingWordOf,
   selectFullChecks,
 } from './transaction-risk.js'
@@ -687,6 +688,13 @@ export async function handleRiskVersion(
   if (version === 2 && !call) return legacy()
   if (version !== 2 && version !== 3)
     return respond(tool, args, failedWith('invalid_result_version: choose 2 or 3.'))
+  // The version 3 view keys a transaction by its hash. An extrinsic has none there.
+  if (version === 3 && tool === 'aml_transaction_risk' && parseTransactionId(String(request.network), request.tx_hash)?.kind === 'extrinsic')
+    return versionedJudgement(tool, String(request.network), null, null, {
+      code: 'invalid_argument',
+      rule: 'result_version',
+      fix: 'Read a Bittensor extrinsic with result_version 2.',
+    })
   let net: z.infer<typeof network> | null = null
   let reading = false
   try {

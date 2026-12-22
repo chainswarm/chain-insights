@@ -32,6 +32,7 @@ What you see differently, in one place:
 
 ### Added
 
+- `aml_transaction_risk` and `cia workflow aml-transaction-risk` check a TAO payment by its Bittensor extrinsic, such as `5913583-11`. The answer names who paid and who was paid, with the risk of each.
 - Buy $1 to $100 of prepaid query credit with `cia credits buy --usd N`: Gamma you already hold first, then TAO, one review and one typed yes. The review shows what you get, the most TAO you pay, the fees and the sending address.
 - `cia credits on` uses the wallet's prepaid credit on this device again, after `cia credits off` or on a second device after a restore.
 - `cia status` shows the payment method new queries use: test key, prepaid credit, USDC on Base or free queries only.
