@@ -160,6 +160,6 @@ it('shows one review: what you get, the most TAO, the fees and the sender', () =
   const margin = plan({ view: { ...view, loose: 2n * NANO }, ctx, cents: five, quote: { priced: 18_750_000n, input: 18_937_500n, output: 3n * NANO, minimum: 3n * NANO }, fees })
   if (margin.kind !== 'ready') throw new Error('expected ready')
   expect(reviewText(margin, owner, view.price)).toContain(
-    'From:        ' + owner + '\n\nAbout $0.03 stays as Gamma in your deposit for your next purchase.\n\nThis payment is final.'
+    'From:        ' + owner + '\n\nAbout $0.03 stays as Gamma in your wallet for your next purchase.\n\nThis payment is final.'
   )
 })

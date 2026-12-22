@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { screen } from '../../lib/screen.js'
 import { GammaError } from '../identity.js'
+import type { Cents } from './plan.js'
 
 // Confirmations: `yes` (any case) for money, BACKED UP when keys are first made, REPLACE when a
 // wallet is overwritten, [y/N] for the rest. No prompt has a time limit.
@@ -57,7 +58,7 @@ export async function confirmReplacement(next?: { base: string; bittensor?: stri
       'Replacing it overwrites the file. Funds stay at the old addresses.',
       'You need the old private keys to use them again. See them with `cia wallet backup`.',
       ...(next
-        ? ['', screen.row('New Base', next.base), ...(next.bittensor ? [screen.row('New Bittensor', next.bittensor)] : [])]
+        ? ['', 'New addresses', screen.row('Base', next.base), ...(next.bittensor ? [screen.row('Bittensor', next.bittensor)] : [])]
         : []),
       '',
     ].join('\n')
@@ -138,20 +139,59 @@ export async function askRecovery() {
   return ask('Backup recovery code (hidden): ', 'private')
 }
 
-/** One typed yes, any case, covers the most shown. */
-export async function confirmPayment() {
-  return (await ask('Type yes to continue: ', 'visible')).trim().toLowerCase() === 'yes'
+/** The terminal of one command: is there a person, ask one line, print one line. */
+export type Io = Readonly<{
+  terminal(): boolean
+  ask(question: string): Promise<string>
+  say(text: string): void
+}>
+
+export const terminalIo: Io = {
+  terminal: isTerminal,
+  ask: (question) => ask(question, 'visible'),
+  say: (text) => void process.stderr.write(text + '\n'),
 }
+
+/**
+ * The customer's one typed yes to one review. Only `Approved.confirm` makes one, and the purchase
+ * signs nothing without it: no yes, no payment. It holds the most TAO and fees shown.
+ */
+export class Approved {
+  readonly #yes = true
+  private constructor(
+    readonly tao: bigint,
+    readonly fee: bigint,
+    readonly cents: Cents
+  ) {}
+
+  /** Shows the review and asks once. Any case of yes approves; anything else is no. */
+  static async confirm(review: string, limits: Readonly<{ tao: bigint; fee: bigint; cents: Cents }>, io: Io) {
+    if (!io.terminal()) throw new GammaError('Run this command in an interactive terminal. Only you can confirm it.')
+    io.say(review)
+    const answer = (await io.ask('Type yes to continue: ')).trim().toLowerCase()
+    return answer === 'yes' ? new Approved(limits.tao, limits.fee, limits.cents) : null
+  }
+
+  get given() {
+    return this.#yes
+  }
+}
+
+export const confirmPayment = Approved.confirm
 
 /** A Base private key from a hidden prompt in a terminal, else the first line of stdin. */
 export async function readPrivateKey() {
-  if (process.stdin.isTTY) return (await ask('Base private key (hidden): ', 'private')).trim()
+  if (process.stdin.isTTY) {
+    const typed = (await ask('Base private key (hidden): ', 'private')).trim()
+    if (!typed) throw new GammaError('Check the Base private key.')
+    return typed
+  }
   const chunks: Buffer[] = []
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.from(chunk))
     if (Buffer.concat(chunks).length > 4096) break
   }
   const key = Buffer.concat(chunks).toString('utf8').split('\n')[0]?.trim() ?? ''
-  if (!key) throw new GammaError('Give the Base private key at the hidden prompt or on stdin.')
+  if (!key) throw new GammaError('Check the Base private key.')
   return key
 }

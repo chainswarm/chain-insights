@@ -65,12 +65,6 @@ describe('Wallet module (MCP-01)', () => {
     expect(generated).toMatch(/^0x[0-9a-f]{64}$/i)
   })
 
-  it('accepts only the explicit backup confirmation phrase', async () => {
-    const { isWalletBackupConfirmed } = await import('../src/wallet/create.js')
-    expect(isWalletBackupConfirmed('BACKED UP')).toBe(true)
-    expect(isWalletBackupConfirmed(' backed up ')).toBe(false)
-    expect(isWalletBackupConfirmed('')).toBe(false)
-  })
 
   it('setWalletPrivateKey refuses to overwrite an existing wallet without force', async () => {
     const { setWalletPrivateKey, decryptKey } = await import('../src/wallet/index.js')
@@ -235,7 +229,7 @@ describe('public private keys are refused (src/wallet/known-keys.ts)', () => {
     const kept = privateTestKey('kept')
     await encryptKey(kept)
     await expect(setWalletPrivateKey(privateTestKey('new'))).rejects.toThrow(
-      'then run `cia wallet import --force`'
+      'then run `cia wallet import - --force`'
     )
     expect(await decryptKey()).toBe(kept)
     expect(await backups()).toHaveLength(0)

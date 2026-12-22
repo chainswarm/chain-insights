@@ -319,20 +319,6 @@ describe('wallet tools', () => {
     expect(text).not.toContain('0.99 / 1')
   })
 
-  it('builds top-up metadata for MCP and CLI output', async () => {
-    const { buildTopupInfo } = await import('../src/wallet/tools.js')
-
-    const info = buildTopupInfo('0xabc', 'http://127.0.0.1:4500')
-
-    expect(info).toEqual(
-      expect.objectContaining({
-        wallet_address: '0xabc',
-        network: 'Base',
-        token: 'USDC',
-        topup_url: 'http://127.0.0.1:4500',
-      })
-    )
-  })
 
   it('refuses an auto-approval above the ceiling without touching the chain', async () => {
     const { prepareWalletForPaidCalls, DEFAULT_MAX_AUTO_APPROVAL_UNITS } =

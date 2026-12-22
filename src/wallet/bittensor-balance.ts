@@ -2,17 +2,7 @@ import type { ApiPromise } from '@polkadot/api'
 import { FINNEY } from '../gamma/identity.js'
 import { quietLibraryLogs, RECONNECTING } from '../gamma/quiet.js'
 
-const FINNEY_WS = 'wss://entrypoint-finney.opentensor.ai:443'
-const ONE = 1_000_000_000n
 const READ_TIMEOUT_MS = 15_000
-
-/** An amount in the 9 decimals of TAO and Gamma, trailing zeros cut. */
-export function formatNine(value: bigint): string {
-  const fraction = (value % ONE).toString().padStart(9, '0').replace(/0+$/, '')
-  return (value / ONE).toString() + (fraction ? '.' + fraction : '')
-}
-
-const big = (value: unknown) => BigInt(typeof value === 'number' ? value : String(value))
 
 /**
  * The TAO and Gamma of one Bittensor wallet at the finalized block, over one
@@ -35,7 +25,9 @@ export function bittensorBalances(owner: string, payer?: string) {
 
   async function connect() {
     const { ApiPromise, WsProvider } = await import('@polkadot/api')
-    const provider = new WsProvider(FINNEY_WS, false, {}, READ_TIMEOUT_MS)
+    // The same node list as every other Bittensor read, the test seam included.
+    const { nodes } = await import('../gamma/wallet/chain.js')
+    const provider = new WsProvider(nodes()[0], false, {}, READ_TIMEOUT_MS)
     await provider.connect()
     const api = await ApiPromise.create({ provider, noInitWarn: true, throwOnConnect: true })
     if (api.genesisHash.toHex() !== FINNEY.network_genesis) {
@@ -49,20 +41,11 @@ export function bittensorBalances(owner: string, payer?: string) {
     if (closed) throw new Error('Closed')
     connection ??= connect()
     const api = await connection
-    const at = await api.at(await api.rpc.chain.getFinalizedHead())
-    const q = at.query.subtensorModule
-    const [account, loose, deposit] = await Promise.all([
-      at.query.system.account(owner),
-      q.gammaBalances(FINNEY.netuid, owner),
-      payer ? q.gammaDeposits(FINNEY.netuid, payer) : null,
-    ])
-    const free = (account.toJSON() as { data: { free: unknown } }).data.free
-    const slot = deposit?.toJSON() as { coldkey?: string; balance?: unknown } | null | undefined
-    const deposited = slot?.coldkey === owner ? big(slot.balance) : 0n
-    return {
-      tao: formatNine(big(free)),
-      gamma: formatNine(big(loose.toString()) + deposited),
-    }
+    // The one reader and the one formatter of every balance screen.
+    const { readFunds } = await import('../gamma/wallet/chain.js')
+    const { amount } = await import('../gamma/wallet/plan.js')
+    const funds = await readFunds(api, { owner, payer: payer ?? owner })
+    return { tao: amount(funds.tao), gamma: amount(funds.loose + (payer ? funds.deposit : 0n)) }
   }
 
   return {

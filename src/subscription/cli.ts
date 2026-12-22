@@ -45,7 +45,6 @@ async function withStatusReader<T>(fn: (reader: StatusReader) => Promise<T>): Pr
     )
     let wallet: string | null = null
     if (remote && subscriptionStatusNeedsWallet(remote)) {
-      await requireOrdinaryWallet()
       const { getWalletAccount } = await import('../wallet/tools.js')
       wallet = (await getWalletAccount()).address
     }
@@ -142,7 +141,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
             json?: boolean
           }) => {
             try {
-              await requireOrdinaryWallet()
+              // The customer names this payment; only an automatic USDC payment is refused while prepaid is on.
               const { assertDays, fetchCiaUsdPrice } = await import('./quote.js')
               const { assertConfirmable, executeBuy, formatBuyResult } = await import('./buy.js')
               const days = Number(opts.days)
@@ -180,7 +179,6 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
                 executeBuy({
                   account,
                   days,
-                  beforePurchase: requireOrdinaryWallet,
                   readStatus: () => reader.read(),
                   fetchPrice: () => fetchCiaUsdPrice(),
                   confirm: async (text) => {

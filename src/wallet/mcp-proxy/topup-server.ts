@@ -49,7 +49,7 @@ const RAILS: Record<
     decimals: number | null
     /** Base and Robinhood Chain pay gas in ETH. */
     gasNote?: string
-    /** One line under the balance. */
+    /** The small note under the balance where the EVM rails put their gas line. */
     note?: string
     refreshMs: number
   }
@@ -76,15 +76,16 @@ const RAILS: Record<
     subtitle: 'Fund your wallet with TAO on Bittensor',
     badge: 'Bittensor Network &middot; TAO',
     currency: 'TAO',
+    note: 'Then buy query credit: cia credits buy --usd 5',
     balanceField: 'balance_tao',
     decimals: null,
     refreshMs: 12_000,
   },
   'bittensor-gamma': {
-    subtitle: 'Fund your wallet with Subnet 134 Gamma on Bittensor',
-    badge: 'Bittensor Network &middot; Subnet 134 Gamma',
+    subtitle: 'Fund your wallet with Gamma on Bittensor',
+    badge: 'Bittensor Network &middot; Gamma',
     currency: 'Gamma',
-    note: 'Send to this address only, without a hotkey.',
+    note: 'Subnet 134 only. Send without a hotkey.',
     balanceField: 'balance_gamma',
     decimals: null,
     refreshMs: 12_000,

@@ -117,7 +117,7 @@ export function formatCiaWorkflows(workflows: readonly CiaWorkflow[]): string {
     }
     rows.push('')
   }
-  rows.push('cia workflow <name> --help')
+  rows.push('Details: cia workflow <name> --help')
   return rows.join('\n')
 }
 

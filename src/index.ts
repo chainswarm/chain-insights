@@ -10,9 +10,8 @@ export {
   setWalletPrivateKey,
   walletAddressFromPrivateKey,
 } from './wallet/index.js'
-export { generateWalletPrivateKey, isWalletBackupConfirmed } from './wallet/create.js'
+export { generateWalletPrivateKey } from './wallet/create.js'
 export {
-  buildTopupInfo,
   formatWalletBalance,
   formatWalletBalanceResult,
   getBalanceEth,

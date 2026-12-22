@@ -17,8 +17,10 @@ export const TEXT = {
     'Your prepaid credit is used up. Buy more with `cia credits buy`. To pay per query with USDC, run `cia logout`.',
   held: 'Other queries are using your credit now. Nothing was charged. Try again in a minute.',
   signInAgain: 'Run `cia credits status` to sign in again.',
+  refused:
+    'Chain Insights did not accept the sign-in of this wallet. Nothing was charged. Check the clock of this computer and try again. To pay per query with USDC, run `cia logout`.',
   otherWallet:
-    'This device uses prepaid credit of another wallet. Run `cia logout`, then `cia credits status`.',
+    'This device uses prepaid credit of another wallet. Run `cia logout`, then `cia credits use`.',
   endpoint:
     'Prepaid credit works only with the default Chain Insights endpoint. Run `cia config reset`, or run `cia logout` to pay per query with USDC.',
   setting: 'Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia logout`.',
@@ -121,7 +123,7 @@ async function renew(endpoint: string, expired: GammaSession): Promise<GammaSess
           ? rateLimitedText(result.retryAfter)
           : result.code === 'closed' || result.status === 404
             ? TEXT.closed
-            : TEXT.signInAgain,
+            : TEXT.refused,
       }
     await keep(state, result.session, result.credential)
     return result.session

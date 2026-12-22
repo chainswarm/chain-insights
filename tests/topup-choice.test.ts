@@ -56,8 +56,9 @@ it('prints the same terminal text on every rail: title, inverted QR, URL, wallet
     'Press Ctrl+C to stop the top-up server.',
   ])
   const gammaText = topupText(topupFacts('gamma', owner), url, '')
-  expect(gammaText.split('\n')[0]).toBe('Chain Insights  ·  Subnet 134 Gamma on Bittensor')
-  expect(gammaText).toContain('Token:      Subnet 134 Gamma\nSend to this address only, without a hotkey.')
+  expect(gammaText.split('\n')[0]).toBe('Chain Insights  ·  Gamma on Bittensor')
+  expect(gammaText).toContain('Token:      Gamma, subnet 134 (no hotkey)\nPress Ctrl+C to stop the top-up server.')
+  expect(gammaText.split('\n')).toHaveLength(topupText(topupFacts('usdc', '0x' + '1'.repeat(40)), url, '').split('\n').length)
   expect(topupText(topupFacts('cia', '0x' + '1'.repeat(40)), url, '').split('\n')[0]).toBe(
     'Chain Insights  ·  $CIA on Robinhood Chain'
   )
@@ -80,6 +81,7 @@ it('--json prints the facts and exits for TAO and Gamma, and names the missing B
         network: 'Bittensor',
         token: asset === 'tao' ? 'TAO' : 'Gamma',
         asset,
+        ...(asset === 'gamma' ? { netuid: 134 } : {}),
       })
     }
     const base = paymentWallet(generateWalletPrivateKey())

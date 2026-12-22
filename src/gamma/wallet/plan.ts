@@ -342,7 +342,7 @@ export function earlierText(record: OrderRecord, outcome: Outcome): string {
       ? 'payment of ' + usd(amount / (NANO / 100n))
       : record.phase === 'mint'
         ? 'purchase of Gamma for ' + tao(amount, 'up')
-        : 'move of ' + gamma(amount) + ' into your deposit'
+        : 'step to get ' + gamma(amount) + ' ready to pay'
   switch (outcome) {
     case 'final':
     case 'paid':
@@ -352,7 +352,7 @@ export function earlierText(record: OrderRecord, outcome: Outcome): string {
     case 'failed':
       return 'Your earlier ' + step + ' was refused by Bittensor. Only its network fee was used.'
     case 'cleared':
-      return 'Your earlier ' + step + ' has ended. Any Gamma it bought or moved stays in your deposit.'
+      return 'Your earlier ' + step + ' has ended. Any Gamma it bought or moved stays in your wallet.'
     case 'unknown':
       return 'Your earlier ' + step + ' is not final yet. Do not pay again. Check it with `cia credits status` in a few minutes.'
   }
@@ -366,16 +366,37 @@ export function earlierPaymentWent(record: OrderRecord, outcome: Outcome) {
 // ---- Text ----
 
 /** Up to 4 decimals. `up` rounds a maximum the customer approves, `down` a balance. */
-export function tao(rao: bigint, round: 'up' | 'down' = 'down') {
+/**
+ * The one formatter of TAO and Gamma amounts (9 decimals on chain): up to 4 decimals, trailing
+ * zeros cut. `up` rounds a maximum the customer approves, `down` a balance. A small balance is
+ * never shown as 0: it reads `less than 0.0001`.
+ */
+export function amount(value: bigint, round: 'up' | 'down' = 'down') {
   const step = 100_000n
-  const units = round === 'up' ? (rao + step - 1n) / step : rao / step
+  const units = round === 'up' ? (value + step - 1n) / step : value / step
+  if (round === 'down' && value > 0n && units === 0n) return 'less than 0.0001'
   const text = (units / 10_000n).toString() + '.' + (units % 10_000n).toString().padStart(4, '0')
-  return text.replace(/0+$/, '').replace(/\.$/, '') + ' TAO'
+  return text.replace(/0+$/, '').replace(/\.$/, '')
+}
+
+/** The amount of an exact decimal string back in 9-decimal units. */
+export function parseExact(text: string) {
+  const [whole, fraction = ''] = text.split('.')
+  return BigInt(whole + fraction.padEnd(9, '0').slice(0, 9))
+}
+
+/** The exact amount for JSON: all 9 decimals, trailing zeros cut, never rounded. */
+export function exactAmount(value: bigint) {
+  const fraction = (value % NANO).toString().padStart(9, '0').replace(/0+$/, '')
+  return (value / NANO).toString() + (fraction ? '.' + fraction : '')
+}
+
+export function tao(rao: bigint, round: 'up' | 'down' = 'down') {
+  return amount(rao, round) + ' TAO'
 }
 
 export function gamma(nano: bigint) {
-  const text = (nano / NANO).toString() + '.' + (nano % NANO).toString().padStart(9, '0')
-  return text.replace(/0+$/, '').replace(/\.$/, '') + ' Gamma'
+  return amount(nano) + ' Gamma'
 }
 
 /** Dollars of Gamma nano, rounded down to the cent. */
@@ -398,7 +419,7 @@ export const BLOCKED_TEXT: Readonly<Record<Blocked, string>> = {
   credit_waiting:
     '<amount> is paid and waits for its credit. Nothing was sent now. Check it with `cia credits status`, then buy more.',
   credit_unknown:
-    'cia cannot read your credit now, so it cannot tell whether an earlier payment still waits for it. Nothing was sent. Try again in a minute with `cia credits buy`.',
+    'Your credit cannot be read now, so an earlier payment may still wait for it. Nothing was sent. Try again in a minute with `cia credits buy`.',
   payment_pending:
     'An earlier payment from this wallet is not final yet. Nothing new was sent. Do not pay again. Check it with `cia credits status`.',
   price_too_high:
@@ -406,9 +427,9 @@ export const BLOCKED_TEXT: Readonly<Record<Blocked, string>> = {
   fee_too_high:
     'The network fee is above the limit now. Nothing was sent. Try again later with `cia credits buy`.',
   slot_taken:
-    'Another account opened a Gamma deposit on this wallet’s payment key, so this wallet cannot buy credit. Nothing was sent. To pay per query with USDC, run `cia wallet topup --asset usdc`.',
+    'Another account has claimed this wallet’s Gamma payment slot, so this wallet cannot buy credit. Nothing was sent. To pay per query with USDC, run `cia wallet topup --asset usdc`.',
   deposit_capped:
-    'The Gamma deposit of this wallet has a daily spend limit, so cia cannot pay with it. Nothing was sent. Remove the limit with another Bittensor wallet tool, then run `cia credits buy` again.',
+    'The Gamma of this wallet has a daily spend limit, so it cannot pay for credit. Nothing was sent. Remove the limit with another Bittensor wallet tool, then run `cia credits buy` again.',
   network_changed:
     'This version cannot pay on the current Bittensor network. Nothing was sent. Run `cia update`.',
   stale_block: 'Bittensor data is out of date. Nothing was sent. Try again in a minute.',
@@ -446,7 +467,7 @@ export function reviewText(ready: Extract<Plan, { kind: 'ready' }>, from: string
     screen.row('Fees', ready.fee > 0n ? tao(ready.fee, 'up') + ' at most' : 'none'),
     screen.row('From', from),
     ...(ready.leftover >= NANO / 100n
-      ? ['', 'About ' + usd(ready.leftover / (NANO / 100n)) + ' stays as Gamma in your deposit for your next purchase.']
+      ? ['', 'About ' + usd(ready.leftover / (NANO / 100n)) + ' stays as Gamma in your wallet for your next purchase.']
       : []),
     '',
     'This payment is final. The credit is for Chain Insights queries and cannot be withdrawn.',

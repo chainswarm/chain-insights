@@ -373,9 +373,10 @@ flowchart LR
     B --> D["Gamma in your deposit"] --> P["Pay Chain Insights"] --> C["$5.00 of query credit"]
 ```
 
-1. Run `cia wallet topup --asset tao` (or `--asset gamma` for Subnet 134
-   Gamma). Send TAO or Gamma to the address shown, without a hotkey. TAO and Gamma use the same address. The page shows
-   the balance and stays open until you press Ctrl+C.
+1. Run `cia wallet topup --asset tao` (or `--asset gamma`). Send TAO, or
+   Gamma of subnet 134 without a hotkey, to the address shown. TAO and Gamma
+   use the same address. The page shows the balance and stays open until you
+   press Ctrl+C.
 2. Run `cia credits buy --usd 5`. Any amount from $1.00 to $100.00 works.
    CIA uses Gamma you already hold first and buys the rest with TAO.
 3. Check the review: what you get, the most TAO you pay, the fees and the
@@ -452,9 +453,9 @@ Keep larger balances elsewhere.
   same screen. Over an existing wallet, type `REPLACE`; otherwise answer `y`.
   For an older Base-only backup, leave the Bittensor key blank. CIA keeps any
   existing Bittensor key and replaces only the Base key.
-- `cia wallet import --force` replaces the Base key without asking, also in
-  a script. It reads the key from a hidden prompt, or from stdin in a script,
-  so the key never lands in the shell history. The previous file is saved
+- `cia wallet import - --force` replaces the Base key without asking, also in
+  a script. The `-` reads the key from a hidden prompt, or from stdin in a
+  script, so the key never lands in the shell history. The previous file is saved
   beside the new one.
 
 Keep the original backup for older wallets. For an older word backup use
@@ -465,9 +466,9 @@ CIA keeps the 15-minute prepaid sign-in in a private file beside
 password manager. Older encrypted wallets still use their original storage.
 
 `cia wallet topup` prints the command help. Specify `--asset usdc` for Base,
-`--asset tao` for Bittensor or `--asset gamma` for Subnet 134 Gamma.
-TAO and Gamma use the same Bittensor address. Send Gamma to this address
-only, without a hotkey. `cia subscription topup`
+`--asset tao` for Bittensor or `--asset gamma` for Gamma of subnet 134.
+TAO and Gamma use the same Bittensor address; send Gamma without a hotkey.
+Ctrl+C ends the page and prints the next step. `cia subscription topup`
 shows your Robinhood Chain wallet for $CIA. Every top-up looks the same:
 
 - The terminal prints the QR code, the top-up URL, the wallet, the network
@@ -478,8 +479,8 @@ shows your Robinhood Chain wallet for $CIA. Every top-up looks the same:
 - `--json` prints the address facts and exits. No page starts.
 
 A top-up never needs a login and never changes how you pay. A wallet
-without a Bittensor key gets: "This wallet has no Bittensor address.
-Run `cia wallet create` to add one."
+without a Bittensor key gets: "This wallet has no Bittensor address. Add
+one with `cia wallet create`. Your Base key stays."
 
 <a id="subscription-in-cia"></a>
 

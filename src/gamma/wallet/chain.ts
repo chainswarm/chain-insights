@@ -13,6 +13,7 @@ import {
   type Step,
 } from './plan.js'
 import type { Signer, WalletAddresses } from './vault.js'
+import type { Recorded } from './files.js'
 import { testBittensorNode } from '../seams.js'
 import { quietLibraryLogs } from '../quiet.js'
 
@@ -20,7 +21,7 @@ import { quietLibraryLogs } from '../quiet.js'
 // The second node is used only when the first cannot connect, never in the middle of a purchase.
 const FINNEY_NODES = ['wss://entrypoint-finney.opentensor.ai:443', 'wss://bittensor-finney.api.onfinality.io/public-ws']
 /** The nodes cia reads. A test may replace them with one loopback node (CIA_TEST_BITTENSOR_NODE). */
-function nodes() {
+export function nodes() {
   const local = testBittensorNode()
   return local ? [local] : FINNEY_NODES
 }
@@ -103,7 +104,7 @@ export async function withFinney<T>(run: (api: ApiPromise, link: Link) => Promis
   const opened = [open]
   const check = (api: ApiPromise) => {
     if (api.genesisHash.toHex() !== FINNEY.network_genesis)
-      throw new GammaError('This node is not the Bittensor main network. Nothing was sent.')
+      throw new GammaError('This Bittensor connection is not the main network. Nothing was sent.')
     return api
   }
   const link: Link = {
@@ -171,6 +172,36 @@ function runtimeMatches(api: ApiPromise, wallet: WalletAddresses) {
     call(api, wallet, { kind: 'mint', input: probe, minimum: probe }) !== null &&
     call(api, wallet, { kind: 'spend', amount: probe }) !== null
   )
+}
+
+/** The funds of a wallet, nano and rao, at one finalized block. */
+export type Funds = Readonly<{ height: number; hash: string; tao: bigint; loose: bigint; deposit: bigint; total: bigint }>
+
+/**
+ * The one reader of a wallet's Bittensor funds for every balance screen: `cia wallet balance`,
+ * `cia credits status` and the top-up page. TAO is what the owner key can spend; the deposit
+ * counts only when this wallet's owner key funded it; `total` is GammaSpent at our service.
+ */
+export async function readFunds(api: ApiPromise, wallet: WalletAddresses): Promise<Funds> {
+  const hash = await api.rpc.chain.getFinalizedHead()
+  const [at, header] = await Promise.all([api.at(hash), api.rpc.chain.getHeader(hash)])
+  const q = at.query.subtensorModule
+  const [owner, loose, slot, total] = await Promise.all([
+    at.query.system.account(wallet.owner),
+    q.gammaBalances(SUBNET, wallet.owner),
+    q.gammaDeposits(SUBNET, wallet.payer),
+    q.gammaSpent(SUBNET, CURRENT_PUBLISHER, wallet.payer),
+  ])
+  const funds = account.parse(owner.toJSON())
+  const held = deposit.parse(slot.toJSON())
+  return {
+    height: header.number.toNumber(),
+    hash: hash.toHex(),
+    tao: funds.data.free > funds.data.frozen ? funds.data.free - funds.data.frozen : 0n,
+    loose: unsigned.parse(loose.toString()),
+    deposit: held?.coldkey === wallet.owner ? held.balance : 0n,
+    total: unsigned.parse(total.toString()),
+  }
 }
 
 export async function snapshot(api: ApiPromise, wallet: WalletAddresses): Promise<Snapshot> {
@@ -304,7 +335,9 @@ export async function sign(api: ApiPromise, snap: Snapshot, wallet: WalletAddres
   return {
     hash,
     nonce: options.nonce,
-    async send() {
+    /** Only with the proof that this call's record is on disk. */
+    async send(recorded: Recorded) {
+      if (!recorded.proves(hash)) throw new GammaError('Cannot verify this payment. Nothing was sent.')
       if (sent) throw new GammaError('This payment was already sent.')
       sent = true
       const accepted = await api.rpc.author.submitExtrinsic(tx).catch(() => null)

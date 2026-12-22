@@ -6,7 +6,6 @@ import type { TopupRail } from './mcp-proxy/topup-server.js'
 export type TopupAsset = 'usdc' | 'cia' | 'tao' | 'gamma'
 
 export { NO_BITTENSOR_ADDRESS } from '../gamma/wallet/files.js'
-import { NO_BITTENSOR_ADDRESS } from '../gamma/wallet/files.js'
 
 const RAIL: Record<TopupAsset, TopupRail> = {
   usdc: 'base-usdc',
@@ -24,6 +23,16 @@ export interface TopupFacts {
   chain_id?: number
   token_contract?: string
   gas_token?: 'ETH'
+  /** Gamma lives on one subnet. */
+  netuid?: 134
+}
+
+/** After Ctrl+C every top-up prints the one next step of its rail. */
+export const TOPUP_NEXT: Readonly<Record<TopupAsset, string>> = {
+  usdc: 'Next: cia wallet balance',
+  cia: 'Next: cia subscription buy --days <n>',
+  tao: 'Next: cia credits buy --usd <amount>',
+  gamma: 'Next: cia credits buy --usd <amount>',
 }
 
 export function topupFacts(asset: TopupAsset, address: string): TopupFacts {
@@ -51,23 +60,22 @@ export function topupFacts(asset: TopupAsset, address: string): TopupFacts {
     case 'tao':
       return { wallet_address: address, network: 'Bittensor', token: 'TAO', asset }
     case 'gamma':
-      return { wallet_address: address, network: 'Bittensor', token: 'Gamma', asset }
+      return { wallet_address: address, network: 'Bittensor', token: 'Gamma', asset, netuid: 134 }
   }
 }
 
 /** The terminal text of every top-up: title, QR, URL, wallet, network, token. */
 export function topupText(facts: TopupFacts, url: string, qr: string): string {
-  // Gamma lives on one subnet. A transfer that names a hotkey lands outside this wallet's reach.
-  const token = facts.token === 'Gamma' ? 'Subnet 134 Gamma' : facts.token
+  // The same lines in the same order for every rail. Gamma lives on one subnet, and a transfer
+  // that names a hotkey lands outside this wallet's reach: its Token row says so.
   return [
-    'Chain Insights  ·  ' + token + ' on ' + facts.network,
+    'Chain Insights  ·  ' + facts.token + ' on ' + facts.network,
     '',
     qr,
     'Top-up URL: ' + url,
     'Wallet:     ' + facts.wallet_address,
     'Network:    ' + facts.network,
-    'Token:      ' + token,
-    ...(facts.token === 'Gamma' ? ['Send to this address only, without a hotkey.'] : []),
+    'Token:      ' + (facts.token === 'Gamma' ? 'Gamma, subnet 134 (no hotkey)' : facts.token),
     'Press Ctrl+C to stop the top-up server.',
   ].join('\n')
 }
@@ -76,9 +84,9 @@ export function topupText(facts: TopupFacts, url: string, qr: string): string {
 async function topupWallet(asset: TopupAsset): Promise<{ address: string; payer?: string }> {
   if (asset === 'tao' || asset === 'gamma') {
     // The current wallet file or an older Bittensor file: public addresses only, no passphrase.
-    const { readWallet } = await import('../gamma/wallet/files.js')
-    const wallet = await readWallet()
-    if (!wallet) throw new Error(NO_BITTENSOR_ADDRESS)
+    // One text for a missing wallet and one for a wallet without a Bittensor key, as everywhere.
+    const { requireWallet } = await import('../gamma/wallet/files.js')
+    const wallet = await requireWallet()
     return { address: wallet.owner.address, payer: wallet.payer.address }
   }
   const { assertWalletKeyNotPublic, getWalletAccount } = await import('./tools.js')
@@ -109,6 +117,11 @@ export async function runTopup(
   const { qrTerminalText } = await import('./mcp-proxy/qr.js')
   const url = await startTopupServer(address, RAIL[asset], { payer })
   console.log(topupText(facts, url, qrTerminalText(address, { invert: true })))
+  // Ctrl+C ends the page; the last line names the next step of this rail.
+  process.once('SIGINT', () => {
+    console.log('\n' + TOPUP_NEXT[asset])
+    process.exit(0)
+  })
   if (opts.open === false) return
   const open = (await import('open')).default
   await open(url).catch(() => console.error('Open the top-up URL above.'))

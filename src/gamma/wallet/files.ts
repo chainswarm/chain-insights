@@ -386,24 +386,41 @@ export async function readRecord(owner: string): Promise<OrderRecord | null> {
 }
 
 /**
- * Written and synced before the call is sent. Published by one rename under the held wallet lock,
- * so a kill leaves either no record or the whole record. Never overwrites an unresolved record.
+ * Proof that a signed call's record is on disk. Only `writeRecord` makes one, and a signed call
+ * can be sent only with the proof of its own record: no record, no send.
  */
-export async function writeRecord(owner: string, value: OrderRecord) {
-  const path = record(owner)
-  const temp = path + '.' + randomUUID() + '.new'
-  try {
-    if (await lstat(path).catch(() => null))
-      throw new GammaError('A payment of this wallet is not final yet. Do not pay again. Check `cia credits status`.')
-    await exclusiveWrite(temp, orderRecord.parse(value))
-    await rename(temp, path)
-    await syncDirectory(path)
-  } catch (error) {
-    fileError(error)
-  } finally {
-    await rm(temp, { force: true }).catch(() => undefined)
+export class Recorded {
+  readonly #proof = true
+  private constructor(readonly record: OrderRecord) {}
+
+  /**
+   * Written and synced before the call is sent. Published by one rename under the held wallet
+   * lock, so a kill leaves either no record or the whole record. Never overwrites a record.
+   */
+  static async write(owner: string, value: OrderRecord): Promise<Recorded> {
+    const path = record(owner)
+    const temp = path + '.' + randomUUID() + '.new'
+    try {
+      if (await lstat(path).catch(() => null))
+        throw new GammaError('A payment of this wallet is not final yet. Do not pay again. Check `cia credits status`.')
+      await exclusiveWrite(temp, orderRecord.parse(value))
+      await rename(temp, path)
+      await syncDirectory(path)
+    } catch (error) {
+      fileError(error)
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined)
+    }
+    return new Recorded(value)
+  }
+
+  /** For `send`: the proof belongs to this call. */
+  proves(hash: string) {
+    return this.#proof && this.record.hash === hash
   }
 }
+
+export const writeRecord = (owner: string, value: OrderRecord) => Recorded.write(owner, value)
 
 /** Only after the chain gave the call a final answer, or its era ended with the nonce unused. */
 export async function clearRecord(owner: string, value: OrderRecord) {

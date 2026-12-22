@@ -316,7 +316,7 @@ describe('CLI scaffold (FOUND-02)', () => {
 
   it('keeps TAO explicit and refuses background payment confirmation', () => {
     for (const [args, expected] of [
-      [['wallet', 'topup', '--asset', 'toa'], /allowed choices|allowed values/i],
+      [['wallet', 'topup', '--asset', 'toa'], /choose usdc, tao or gamma/],
       [['wallet', 'backup', '--out', 'elsewhere'], /--asset/],
       [['credits', 'buy', '--usd', '1', '--yes'], /unknown option/],
       [['credits', 'buy', '--usd', '1', '--pay-with', 'tao'], /unknown option/],

@@ -25,7 +25,8 @@ import { newSpendingWallet, recoverFromPhrase, spendingWallet, walletFromKeys, t
 type Intent = 'create' | 'replace' | 'restore' | 'legacy'
 
 /** `add`: a Base-only wallet gets a Bittensor key; its Base key and address stay. */
-export function decideSetup(payment: boolean, native: boolean, intent: Intent) {
+export function decideSetup(payment: boolean, bittensor: boolean, intent: Intent) {
+  const native = bittensor
   if (intent === 'restore' || intent === 'legacy') return payment || native ? 'replace' : 'new'
   if (!payment && !native) return 'new'
   if (intent === 'create' && payment && !native) return 'add'
@@ -80,7 +81,9 @@ export async function setupWallet(intent: Intent) {
         throw new GammaError('Use `cia wallet create`. The --replace option only replaces a publicly known key.')
       }
     }
-    const action = decideSetup(state.payment, state.native, intent)
+    // The wallet has a Bittensor key when it can be read: in wallet.json or in an earlier file.
+    const bittensor = (await readWallet().catch(() => null)) !== null
+    const action = decideSetup(state.payment, bittensor, intent)
     if (restoring) {
       const wallet = await restored(intent)
       const next = { base: wallet.address, bittensor: 'gamma' in wallet ? wallet.gamma.owner : undefined }

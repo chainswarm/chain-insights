@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
-import { assertGraphOpen, requireOrdinaryWallet, selectGammaRetry } from './gamma/transport.js'
+import { assertGraphOpen, selectGammaRetry } from './gamma/transport.js'
 import { CIA_WORKFLOWS, formatCiaWorkflows, registerRiskWorkflows, riskVersion, workflowGroup, workflowSummary } from './investigation/workflows.js'
 import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
 
@@ -931,7 +931,7 @@ program
           console.log(`Where: ${miningDir()}, one file per session, readable by you only.`)
           console.log('Receipts: each call asks the hosted server for a signed note that it was')
           console.log('served, kept in the file, so a recorded session can be proven later.')
-          console.log('Sent: nothing. cia never sends a session file.')
+          console.log('Sent: nothing. A session file is never sent.')
           console.log('Stop with cia mining off. Delete with cia mining delete <session> or --all.')
           await saveConfig({ mining: 'on' })
           console.log('Mining: on')
@@ -1065,18 +1065,26 @@ program
       .action(sessionAction(deleteEverySession))
   )
 
-// TAO and Gamma live on the same Bittensor address, so `tao` names both.
-function walletAsset() {
-  return new Option('--asset <asset>', 'Asset: usdc on Base (default), or tao on Bittensor').argParser(
-    (value: string) => {
-      if (value === 'usdc' || value === 'tao') return value
-      throw new InvalidArgumentError(
-        value === 'gamma'
-          ? 'use --asset tao. TAO and Gamma live on the same Bittensor address.'
-          : 'choose usdc or tao.'
-      )
-    }
-  )
+/**
+ * One --asset for every wallet command, with one text for a wrong value. TAO and Gamma live on the
+ * same Bittensor address, so where only `tao` is offered, `gamma` is told to use it.
+ */
+function walletAsset(
+  choices: readonly string[] = ['usdc', 'tao'],
+  description = 'Asset: usdc on Base (default), or tao on Bittensor'
+) {
+  const list = choices.length > 1 ? choices.slice(0, -1).join(', ') + ' or ' + choices.at(-1) : choices[0]
+  const option = new Option('--asset <asset>', description).argParser((value: string) => {
+    if (choices.includes(value)) return value
+    throw new InvalidArgumentError(
+      value === 'gamma' && choices.includes('tao')
+        ? 'use --asset tao. TAO and Gamma live on the same Bittensor address.'
+        : 'choose ' + list + '.'
+    )
+  })
+  // Help lists the choices as for any Commander option with choices.
+  option.argChoices = [...choices]
+  return option
 }
 program
   .command('wallet')
@@ -1091,7 +1099,7 @@ program
   )
   .addCommand(
     createCliCommand('import')
-      .description('Import a Base private key from a hidden prompt or stdin; --force replaces the current one')
+      .description('Import a Base private key: `cia wallet import -` reads it from a hidden prompt or stdin')
       // A key typed as an argument lands in the shell history. It still works, but no text shows it.
       .allowExcessArguments(true)
       .option(
@@ -1100,9 +1108,11 @@ program
       )
       .action(async (opts: { force?: boolean }, command: Command) => {
         try {
+          // Bare prints help. `-` reads the key from a hidden prompt or stdin.
+          if (command.args.length === 0) return command.outputHelp()
           const { readPrivateKey } = await import('./gamma/wallet/prompt.js')
-          if (command.args.length > 1) throw new Error('Give one private key.')
-          const privateKey = command.args[0] ?? (await readPrivateKey())
+          if (command.args.length > 1) throw new Error('Give one private key, or - to type it.')
+          const privateKey = command.args[0] === '-' ? await readPrivateKey() : command.args[0]
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
           const address = await setWalletPrivateKey(privateKey, { force: opts.force })
@@ -1159,9 +1169,7 @@ program
   .addCommand(
     createCliCommand('topup')
       .description('Show your wallet address to add USDC on Base, or TAO or Gamma on Bittensor')
-      .addOption(
-        new Option('--asset <asset>', 'Choose the asset to receive').choices(['usdc', 'tao', 'gamma'])
-      )
+      .addOption(walletAsset(['usdc', 'tao', 'gamma'], 'Asset: usdc on Base, or tao or gamma on Bittensor'))
       .option('--no-open', 'Start the top-up page without opening a browser')
       .option('--json', 'Print the wallet address as JSON and exit')
       .action(async (opts: { open?: boolean; json?: boolean; asset?: 'usdc' | 'tao' | 'gamma' }, command: Command) => {
@@ -1184,28 +1192,30 @@ program
   .addCommand(
     createCliCommand('backup')
       .description('Show your private keys for backup')
-      .addOption(new Option('--asset <asset>', 'Export a Bittensor backup').choices(['tao']))
-      .option('--out <file>', 'Write a new file outside CIA settings with --asset tao')
+      // For Bittensor files of earlier releases only: the flags stay out of the help.
+      .addOption(walletAsset(['tao'], 'Export an earlier Bittensor file').hideHelp())
+      .addOption(new Option('--out <file>', 'Write a new file outside CIA settings with --asset tao').hideHelp())
       .action(async (options: { asset?: string; out?: string }) => {
         if (options.asset === undefined && options.out === undefined)
           return (await import('./wallet/setup.js')).showBackup()
         if (options.asset !== 'tao' || !options.out)
-          throw new Error('To export a file, use cia wallet backup --asset tao --out <file>.')
+          throw new Error('To export an earlier Bittensor file, use `cia wallet backup --asset tao --out <file>`.')
         await (await import('./gamma/wallet/cli.js')).backup(options.out)
       })
   )
   .addCommand(
     createCliCommand('restore')
       .description('Restore your wallet from private keys')
-      .option('--legacy-phrase', 'Recover a wallet made by an earlier release')
-      .addOption(new Option('--asset <asset>', 'Restore an older Bittensor file').choices(['tao']))
-      .option('--from <file>', 'Use an older encrypted Bittensor backup with --asset tao')
+      // For backups of earlier releases only: the flags stay out of the help.
+      .addOption(new Option('--legacy-phrase', 'Recover a wallet made by an earlier release').hideHelp())
+      .addOption(walletAsset(['tao'], 'Restore an earlier Bittensor file').hideHelp())
+      .addOption(new Option('--from <file>', 'Use an earlier encrypted Bittensor backup with --asset tao').hideHelp())
       .action(async (options: { from?: string; asset?: string; legacyPhrase?: boolean }) => {
         if (options.asset === undefined && options.from === undefined)
           return (await import('./wallet/setup.js')).setupWallet(options.legacyPhrase ? 'legacy' : 'restore')
         if (options.legacyPhrase) throw new Error('Choose a single recovery method.')
         if (options.asset !== 'tao' || !options.from)
-          throw new Error('To restore a file, use cia wallet restore --asset tao --from <file>.')
+          throw new Error('To restore an earlier Bittensor file, use `cia wallet restore --asset tao --from <file>`.')
         await (await import('./gamma/wallet/cli.js')).restore(options.from)
       })
   )
@@ -1348,7 +1358,7 @@ mcpCommand.addCommand(
   createCliCommand('call')
     .description('Call a low-level MCP tool directly (advanced)')
     .option('--json', 'Print machine-readable JSON output')
-    .option('--gamma-request-id <uuid>', 'Read only the receipt for an identical graph_query or graph_query_batch using its Gamma UUID v4')
+    .option('--gamma-request-id <uuid>', 'Read only the charge of an identical graph_query or graph_query_batch, by the request ID shown')
     .argument('<tool>', 'Tool name to call')
     .argument('[args...]', 'Key=value arguments (e.g. address=0x1234... network=robinhood)')
     .action(async (tool: string, rawArgs: string[], opts: { json?: boolean; gammaRequestId?: string }) => {
@@ -1362,7 +1372,6 @@ mcpCommand.addCommand(
         validatePublicMcpToolArguments(tool, args)
 
         if (tool === 'account_wallet_balance') {
-          await requireOrdinaryWallet()
           const { getWalletBalanceText } = await import('./wallet/tools.js')
           console.log(await getWalletBalanceText())
           return
@@ -1558,7 +1567,6 @@ mcpCommand.addCommand(
               )
               let wallet: string | null = null
               if (subscriptionStatusNeedsWallet(remote)) {
-                await requireOrdinaryWallet()
                 const { getWalletAccount } = await import('./wallet/tools.js')
                 wallet = (await getWalletAccount()).address
               }

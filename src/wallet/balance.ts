@@ -1,8 +1,9 @@
 import { screen } from '../lib/screen.js'
 import { dollars, nano } from '../gamma/service.js'
+import { amount, creditWaiting, parseExact, usdOfNano, type CreditView } from '../gamma/wallet/plan.js'
 import type { CreditRead } from '../gamma/session.js'
 
-type Base = Readonly<{ address: string; usdc: string; gas_eth?: string }>
+type Base = Readonly<{ wallet_address: string; usdc: string; gas_eth?: string }>
 type Credit = Readonly<{
   status: 'active' | 'paused'
   remaining_usd: string
@@ -15,9 +16,12 @@ type Credit = Readonly<{
 }>
 type Native = Readonly<{
   wallet_address: string
+  /** Exact decimals, as read. */
   tao: string
   gamma: string
   finalized_height: number
+  /** GammaSpent of the payment key, nano: what the service must credit. Not printed in JSON. */
+  total?: bigint
 }>
 
 // Undefined means the customer has no such account. Null means the read failed. Neither ever
@@ -44,7 +48,20 @@ export function walletSummary(
               selected: service.prepaid,
             }
           : { status: service.code === 'no_payment_yet' ? ('none' as const) : ('unavailable' as const) }
-  return { base, bittensor: native, credit }
+  // A payment that waits for its credit is shown, as in `cia credits status`.
+  const view: CreditView =
+    service?.kind === 'credit'
+      ? { kind: 'credited', credited: nano(service.credit.credited_usd) }
+      : service?.kind === 'refused' && service.code === 'no_payment_yet'
+        ? { kind: 'none' }
+        : { kind: 'unknown' }
+  const waiting = native?.total !== undefined && service !== undefined ? creditWaiting(native.total, view) : 0n
+  const bittensor = native ? { wallet_address: native.wallet_address, tao: native.tao, gamma: native.gamma, finalized_height: native.finalized_height } : native
+  return {
+    base,
+    bittensor,
+    credit: credit && typeof waiting === 'bigint' && waiting > 0n ? { ...credit, waiting_usd: usdOfNano(waiting).slice(1) } : credit,
+  }
 }
 
 export function formatWallet(view: ReturnType<typeof walletSummary>) {
@@ -54,7 +71,7 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
     lines.push(
       '',
       'Base',
-      screen.row('Wallet', base.address),
+      screen.row('Wallet', base.wallet_address),
       screen.row('USDC', base.usdc === 'unknown' ? 'Unavailable' : base.usdc + ' USDC')
     )
     if (base.gas_eth !== undefined)
@@ -65,8 +82,8 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
       '',
       'Bittensor',
       screen.row('Wallet', bittensor.wallet_address),
-      screen.row('TAO', bittensor.tao + ' TAO'),
-      screen.row('Gamma', bittensor.gamma + ' Gamma')
+      screen.row('TAO', amount(parseExact(bittensor.tao)) + ' TAO'),
+      screen.row('Gamma', amount(parseExact(bittensor.gamma)) + ' Gamma')
     )
   } else if (bittensor === null) lines.push('', 'Bittensor', screen.row('TAO', 'Unavailable'))
   if (credit && 'remaining_usd' in credit) {
@@ -74,17 +91,21 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
       '',
       'Prepaid query credit',
       screen.row('Available', dollars(credit.remaining_usd)),
-      screen.row('Held', dollars(credit.held_usd)),
       screen.row('Used', dollars(credit.used_usd)),
+      screen.row('Held', dollars(credit.held_usd)),
       screen.row('Credited', dollars(credit.credited_usd))
     )
+    if ('waiting_usd' in credit && credit.waiting_usd)
+      lines.push(screen.row('Waiting', '$' + credit.waiting_usd + ' paid, not credited yet. This usually takes under a minute.'))
     if (credit.pending_gamma !== null && credit.pending_gamma !== '0.00')
       lines.push(screen.row('Pending', credit.pending_gamma + ' Gamma'))
     if (credit.status === 'paused') lines.push('Prepaid queries are paused for this wallet.')
     else if (!credit.selected && nano(credit.remaining_usd) > 0n)
       lines.push('This device does not use it now. Run `cia credits use`.')
   } else if (credit?.status === 'none') {
-    lines.push('', 'Prepaid query credit', screen.row('Available', '$0.00, no payment yet'))
+    lines.push('', 'Prepaid query credit', screen.row('Available', '$0.00' + ('waiting_usd' in credit && credit.waiting_usd ? '' : ', no payment yet')))
+    if ('waiting_usd' in credit && credit.waiting_usd)
+      lines.push(screen.row('Waiting', '$' + credit.waiting_usd + ' paid, not credited yet. This usually takes under a minute.'))
   } else if (credit?.status === 'unavailable') {
     lines.push('', 'Prepaid query credit', 'Unavailable now. Check it with `cia credits status`.')
   }

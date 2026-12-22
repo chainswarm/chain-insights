@@ -9,15 +9,15 @@ import { isWalletConfigured } from './index.js'
 import { getWalletBalanceResult } from './tools.js'
 
 async function readBittensor(wallet: WalletAddresses) {
-  const { snapshot, withFinney } = await import('../gamma/wallet/chain.js')
-  const { gamma, tao } = await import('../gamma/wallet/plan.js')
-  const { view } = await withFinney((api) => snapshot(api, wallet))
-  const deposit = view.slot?.owner === wallet.owner ? view.slot.balance : 0n
+  const { readFunds, withFinney } = await import('../gamma/wallet/chain.js')
+  const { exactAmount } = await import('../gamma/wallet/plan.js')
+  const funds = await withFinney((api) => readFunds(api, wallet))
   return {
     wallet_address: wallet.owner,
-    tao: tao(view.tao).replace(/ TAO$/, ''),
-    gamma: gamma(view.loose + deposit).replace(/ Gamma$/, ''),
-    finalized_height: view.height,
+    tao: exactAmount(funds.tao),
+    gamma: exactAmount(funds.loose + funds.deposit),
+    finalized_height: funds.height,
+    total: funds.total,
   }
 }
 
@@ -35,8 +35,11 @@ export async function showWalletBalance(options: { asset?: 'usdc' | 'tao'; json?
   if (includeBase) await retryAllowanceSetup()
   const native = asset === 'usdc' ? null : await readWallet().catch(() => null)
   const wallet = native ? { owner: native.owner.address, payer: native.payer.address } : undefined
-  if (!includeBase && !wallet)
-    throw new GammaError('Wallet not configured. Run `cia wallet create` or `cia wallet restore`.')
+  if (!includeBase && !wallet) {
+    // A wallet file without a Bittensor key gets the one text for that, as everywhere.
+    const { requireWallet } = await import('../gamma/wallet/files.js')
+    await requireWallet()
+  }
   const [base, funds, report] = await Promise.all([
     includeBase ? getWalletBalanceResult().catch(() => null) : undefined,
     wallet ? readBittensor(wallet).catch(() => null) : undefined,
@@ -45,7 +48,7 @@ export async function showWalletBalance(options: { asset?: 'usdc' | 'tao'; json?
   const b = base?.facts.wallet
   const view = walletSummary(
     b
-      ? { address: b.address, usdc: b.token_balance, gas_eth: b.gas_balance }
+      ? { wallet_address: b.address, usdc: b.token_balance, gas_eth: b.gas_balance }
       : base === null
         ? null
         : undefined,

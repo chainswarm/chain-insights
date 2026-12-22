@@ -25,7 +25,7 @@ import * as z from 'zod'
 import type { InvestigatorConfig } from '../config/schema.js'
 import { GammaError } from '../gamma/identity.js'
 import { GammaReceiptOnly } from '../gamma/receipt.js'
-import { requireOrdinaryWallet, withGraphOperation } from '../gamma/transport.js'
+import { withGraphOperation } from '../gamma/transport.js'
 import { PACKAGE_VERSION, RELEASE_CHANNEL } from '../version.js'
 import type { McpTool } from './schema-cache.js'
 import { rateLimitedResult, withRateLimitRetry } from './rate-limit.js'
@@ -577,7 +577,6 @@ async function localTopupWalletAddress(): Promise<string | null> {
 
 /** The local wallet address for an older server that still asks for it; null when none. */
 async function localSubscriptionWalletAddress(): Promise<string | null> {
-  await requireOrdinaryWallet()
   try {
     const { getWalletAccount } = await import('../wallet/tools.js')
     return (await getWalletAccount()).address
@@ -2309,7 +2308,6 @@ export async function createProxy(): Promise<void> {
     },
     async () => {
       try {
-        await requireOrdinaryWallet()
         const { formatWalletBalanceResult, getWalletAccount, getWalletBalanceResult } =
           await import('../wallet/tools.js')
         const account = await getWalletAccount()
