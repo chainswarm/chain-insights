@@ -78,7 +78,7 @@ export class GammaCredential {
 
   constructor(session: Pick<GammaSession, 'origin' | 'attempt' | 'expires_at'>, token: string) {
     if (session.origin !== WALLET_ORIGIN || !/^gw1\.[a-f0-9]{64}$/.test(token))
-      throw new GammaError('This prepaid sign-in belongs to another service. Run `cia logout`.')
+      throw new GammaError('This prepaid sign-in belongs to another service. Run `cia credits off`.')
     this.origin = session.origin
     this.attempt = session.attempt
     this.expiresAt = session.expires_at
@@ -93,7 +93,7 @@ export class GammaCredential {
     const request = new Request(input, { ...init, credentials: 'omit', redirect: 'error' })
     const target = new URL(request.url)
     if (!secure(target) || target.origin !== this.origin)
-      throw new GammaError('This prepaid sign-in belongs to another service. Run `cia logout`.')
+      throw new GammaError('This prepaid sign-in belongs to another service. Run `cia credits off`.')
     for (const header of [
       'X-MCP-Debug-Token',
       'X-MCP-Test-Key',

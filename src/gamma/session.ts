@@ -12,18 +12,18 @@ export type { GammaSelection } from './storage.js'
 
 export const TEXT = {
   closed:
-    'Prepaid credit is closed now. Your credit is kept. To pay per query with USDC, run `cia logout`.',
+    'Prepaid credit is closed now. Your credit is kept. To pay per query with USDC, run `cia credits off`.',
   usedUp:
-    'Your prepaid credit is used up. Buy more with `cia credits buy`. To pay per query with USDC, run `cia logout`.',
+    'Your prepaid credit is used up. Buy more with `cia credits buy`. To pay per query with USDC, run `cia credits off`.',
   held: 'Other queries are using your credit now. Nothing was charged. Try again in a minute.',
   signInAgain: 'Run `cia credits status` to sign in again.',
   refused:
-    'Chain Insights did not accept the sign-in of this wallet. Nothing was charged. Check the clock of this computer and try again. To pay per query with USDC, run `cia logout`.',
+    'Chain Insights did not accept the sign-in of this wallet. Nothing was charged. Check the clock of this computer and try again. To pay per query with USDC, run `cia credits off`.',
   otherWallet:
-    'This device uses prepaid credit of another wallet. Run `cia logout`, then `cia credits use`.',
+    'This device uses prepaid credit of another wallet. Run `cia credits off`, then `cia credits on`.',
   endpoint:
-    'Prepaid credit works only with the default Chain Insights endpoint. Run `cia config reset`, or run `cia logout` to pay per query with USDC.',
-  setting: 'Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia logout`.',
+    'Prepaid credit works only with the default Chain Insights endpoint. Run `cia config reset`, or run `cia credits off` to pay per query with USDC.',
+  setting: 'Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia credits off`.',
 } as const
 
 const now = () => Math.floor(Date.now() / 1000)

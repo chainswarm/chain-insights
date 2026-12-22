@@ -117,7 +117,7 @@ function creditText(read: CreditRead, waiting: bigint | 'unknown'): string[] {
           ? [screen.row('Pending', c.pending_gamma + ' Gamma')]
           : []),
       ...(typeof waiting === 'bigint' && waiting > 0n ? [waitingRow(waiting)] : []),
-      screen.row('Payments', read.prepaid ? 'prepaid credit on this device' : 'other methods on this device; use credit with `cia credits use`'),
+      screen.row('Payments', read.prepaid ? 'prepaid credit on this device' : 'other methods on this device; use credit with `cia credits on`'),
     ]
   }
   if (read.code === 'no_payment_yet') return [screen.row('Available', '$0.00, no payment yet')]
@@ -135,9 +135,9 @@ function paymentText(record: OrderRecord | null) {
 function nextLine(record: OrderRecord | null, waiting: bigint | 'unknown', stuck: boolean) {
   if (record) return 'Next: cia credits status'
   // Prepaid credit is selected but the sign-in is refused: queries cannot run until the customer leaves it.
-  if (stuck) return 'Next: cia logout'
+  if (stuck) return 'Next: cia credits off'
   // A payment waiting for its credit: use it, never buy again.
-  if (waiting !== 'unknown' && waiting > 0n) return 'Next: cia credits use'
+  if (waiting !== 'unknown' && waiting > 0n) return 'Next: cia credits on'
   return 'Next: cia credits buy --usd 1'
 }
 
@@ -227,7 +227,7 @@ export async function creditStatus(json = false) {
   )
 }
 
-/** `cia credits use`: sign in and select prepaid credit when the reply shows credit above 0. */
+/** `cia credits on`: sign in and select prepaid credit when the reply shows credit above 0. */
 export async function useCredit() {
   const wallet = await requireWallet()
   const { graphMcpEndpoint: endpoint } = await loadConfig()

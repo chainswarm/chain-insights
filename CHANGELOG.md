@@ -10,8 +10,8 @@ All notable changes to Chain Insights are recorded here.
 
 What you see differently, in one place:
 
-- `cia credits buy --usd N` buys $1 to $100 of prepaid query credit with TAO or Gamma, after one review and one typed `yes` (any case). `cia credits status` and `cia credits use` are new.
-- `cia status` prints a `Payments:` line. `cia logout` is in the help: it stops using prepaid credit on this device and keeps the credit.
+- `cia credits buy --usd N` buys $1 to $100 of prepaid query credit with TAO or Gamma, after one review and one typed `yes` (any case). New credit is used right away. `cia credits status`, `cia credits on` and `cia credits off` are new.
+- `cia status` prints a `Payments:` line. `cia credits off` stops using your credit on this device and keeps it; it replaces `cia logout`.
 - `cia wallet create` now makes two keys, Base and Bittensor. It needs a terminal and a typed `BACKED UP`, and stores both unencrypted in `~/.chain-insights/wallet.json`. Adding a Bittensor key to an encrypted 0.115.2 wallet rewrites it unencrypted; the old file is kept beside it.
 - `cia wallet create` on a Base-only wallet adds a Bittensor key and keeps the Base key; on a wallet with both keys it asks `REPLACE`. `cia wallet restore` shows the new addresses on the same screen; showing keys asks `[y/N]`. Prompts have no time limit. Keys are called Base private key and Bittensor private key.
 - `cia wallet import` alone prints help. `cia wallet import -` reads the key from a hidden prompt or stdin; `--force` replaces without asking and keeps the old file. A key as an argument still works.
@@ -32,7 +32,7 @@ What you see differently, in one place:
 ### Added
 
 - Buy $1 to $100 of prepaid query credit with `cia credits buy --usd N`: Gamma you already hold first, then TAO, one review and one typed yes. The review shows what you get, the most TAO you pay, the fees and the sending address.
-- `cia credits use` uses the wallet's prepaid credit on this device again, after `cia logout` or on a second device after a restore.
+- `cia credits on` uses the wallet's prepaid credit on this device again, after `cia credits off` or on a second device after a restore.
 - `cia status` shows the payment method new queries use: test key, prepaid credit, USDC on Base or free queries only.
 
 ### Changed
@@ -43,7 +43,7 @@ What you see differently, in one place:
 - `cia wallet create` adds a missing Bittensor key and keeps the Base key and address. `cia wallet import --force` works without a terminal again and keeps a backup of the old file. `cia wallet import -` reads the key from a hidden prompt or stdin; bare `cia wallet import` prints help; a key given as an argument still works.
 - The prepaid sign-in is kept in a private file beside `wallet.json`, on every system and in containers, instead of the kernel keyring. A purchase checks that it can keep it before it asks for the yes.
 - One balance layout for every wallet, one confirmation style (yes for money, BACKED UP for new keys, REPLACE beside the new addresses, [y/N] for the rest), no prompt time limit. Keys are named Base private key and Bittensor private key.
-- Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia logout`.
+- Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia credits off`.
 - `cia wallet create`, `cia wallet address`, `cia wallet balance`, `cia credits status` and the purchase review name your Bittensor address as the coldkey. Send TAO and Gamma there, never to a hotkey. `--json` keeps the bare address.
 - `cia wallet balance` links this installation's free allowance to a wallet that was never linked, such as one made by an earlier release. New and restored wallets are linked when they are saved.
 - `cia wallet balance` names the next step, `cia credits buy --usd 1`, when the wallet holds TAO or Gamma and no credit. The help of `cia subscription` says which payment it takes and points to `cia credits buy`.
@@ -59,7 +59,7 @@ What you see differently, in one place:
 
 ### Removed
 
-- `cia gamma`, `cia login`, `--pay-with`, `--publisher`, the browser sign-in and the `formatWalletBackupWarning`, `isWalletBackupConfirmed` and `buildTopupInfo` exports.
+- `cia gamma`, `cia login --gamma`, `cia logout`, `--pay-with`, `--publisher`, the browser sign-in and the `formatWalletBackupWarning`, `isWalletBackupConfirmed` and `buildTopupInfo` exports.
 - The Gamma top-up page with the Polkadot.js transfer QR, the hotkey and the btcli command. Send Gamma to the Bittensor address instead.
 - The second localhost port and its `Topup server running at` line on stderr.
 

@@ -26,7 +26,7 @@ const actions = [
   'config reset', 'mining on', 'mining off', 'mining list', 'privacy', 'privacy forget',
   'wallet create', 'wallet address', 'wallet balance', 'wallet approval', 'wallet ready',
   'wallet backup', 'wallet restore', 'wallet link', 'wallet unlink', 'subscription topup',
-  'subscription status', 'logout', 'credits use', 'credits status', 'mcp networks', 'mcp tools',
+  'subscription status', 'credits on', 'credits off', 'credits status', 'mcp networks', 'mcp tools',
 ]
 
 describe('CIA command conventions', () => {

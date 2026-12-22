@@ -183,8 +183,8 @@ payments separately from traced connections.
    credit. CIA verifies access automatically and renews the sign-in by
    itself; never ask the user to pair or sign in. When a query says the
    credit is used up or closed, tell the user the exact text: they may buy
-   more or run `cia logout` to pay with USDC. After a restore or a logout,
-   `cia credits use` uses the wallet's credit again.
+   more or run `cia credits off` to pay with USDC. After a restore or `off`,
+   `cia credits on` uses the wallet's credit again.
    Never retry a payment. Never switch a failed prepaid query to USDC.
    `cia credits status` shows the credit and any payment that is not final;
    `cia wallet balance` shows it beside the wallet funds. The credit cannot be

@@ -101,7 +101,7 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
       lines.push(screen.row('Pending', credit.pending_gamma + ' Gamma'))
     if (credit.status === 'paused') lines.push('Prepaid queries are paused for this wallet.')
     else if (!credit.selected && nano(credit.remaining_usd) > 0n)
-      lines.push('This device does not use it now. Run `cia credits use`.')
+      lines.push('This device does not use it now. Run `cia credits on`.')
   } else if (credit?.status === 'none') {
     lines.push('', 'Prepaid query credit', screen.row('Available', '$0.00' + ('waiting_usd' in credit && credit.waiting_usd ? '' : ', no payment yet')))
     if ('waiting_usd' in credit && credit.waiting_usd)

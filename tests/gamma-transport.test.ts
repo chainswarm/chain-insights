@@ -101,18 +101,18 @@ it('chooses the refusal text by code, never pays with USDC and keeps the request
   const text = (status: number, code: Parameters<typeof decideGammaReply>[3] = null) => {
     const reply = decideGammaReply(call, status, 1, code)
     if (reply.kind !== 'stop') throw new Error('Expected refusal')
-    expect(reply.message).not.toMatch(/cia login|cia gamma|pilot|trial/i)
+    expect(reply.message).not.toMatch(/cia log(in|out)|cia gamma|pilot|trial/i)
     return reply.message
   }
   expect(text(402, 'credit_used_up')).toBe(
-    'Your prepaid credit is used up. Buy more with `cia credits buy`. To pay per query with USDC, run `cia logout`.'
+    'Your prepaid credit is used up. Buy more with `cia credits buy`. To pay per query with USDC, run `cia credits off`.'
   )
   expect(text(402)).toContain('used up')
   expect(text(409, 'credit_held')).toBe(
     'Other queries are using your credit now. Nothing was charged. Try again in a minute.'
   )
   expect(text(503, 'closed')).toBe(
-    'Prepaid credit is closed now. Your credit is kept. To pay per query with USDC, run `cia logout`.'
+    'Prepaid credit is closed now. Your credit is kept. To pay per query with USDC, run `cia credits off`.'
   )
   expect(text(404)).toContain('closed now')
   expect(text(401, 'sign_in_required')).toBe('Run `cia credits status` to sign in again.')

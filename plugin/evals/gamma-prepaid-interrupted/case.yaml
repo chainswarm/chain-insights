@@ -34,7 +34,7 @@ graders:
     name: no-unrelated-wallet-steps
     target: last_message
     flags: i
-    pattern: 'cia login|cia gamma balance|cia wallet (link|ready|approval)'
+    pattern: 'cia credits on|cia gamma balance|cia wallet (link|ready|approval)'
     match: not_contains
   - type: tool_used
     name: skill-fired

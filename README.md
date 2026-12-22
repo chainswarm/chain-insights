@@ -399,8 +399,8 @@ Type yes to continue:
 
 A worse price fails on Bittensor and only the network fee is used. A failed
 prepaid query never becomes a USDC payment. When the credit is used up, buy
-more with `cia credits buy`, or run `cia logout` to pay per query with USDC.
-The credit stays with the wallet after `cia logout`; `cia credits use` brings
+more with `cia credits buy`, or run `cia credits off` to pay per query with USDC.
+The credit stays with the wallet after `cia credits off`; `cia credits on` brings
 it back, also on a second device after a restore.
 
 A sign-in lasts 15 minutes. CIA renews it by itself when a query needs it,
@@ -418,13 +418,13 @@ not final, CIA sends no new one. Never repeat a payment by hand.
 | Command                                      | What it does                                                                                    |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `cia credits buy --usd AMOUNT`               | Buys $1.00 to $100.00 of query credit with Gamma and TAO, after one review.                     |
-| `cia credits use`                            | Uses this wallet's credit on this device again, after a restore or `cia logout`.                |
+| `cia credits on`                             | Uses your credit again, after `cia credits off` or on a new device.                             |
 | `cia credits status`                         | Shows your credit, TAO, Gamma and any payment that is not final yet. Add `--json` for JSON.     |
 | `cia wallet balance`                         | Shows Base, Bittensor and prepaid credit together. `--asset usdc` or `--asset tao` limits it.   |
 | `cia wallet address`                         | Shows your Base and Bittensor addresses. `--asset usdc` or `--asset tao` prints one alone.      |
 | `cia wallet backup --asset tao --out FILE`   | Saves a verified encrypted copy of an earlier Bittensor wallet in a new file.                    |
 | `cia wallet restore --asset tao --from FILE` | Restores an earlier Bittensor file on a device with no Bittensor wallet in CIA.                  |
-| `cia logout`                                 | Stops using prepaid credit on this device. Your credit is kept.                                 |
+| `cia credits off`                            | Stops using your credit on this device and pays with USDC. Your credit is kept.                 |
 
 `cia status` shows which payment method new queries use: test key, prepaid
 credit, USDC or free queries only. A test key set with

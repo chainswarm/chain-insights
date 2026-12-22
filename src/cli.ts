@@ -1221,40 +1221,40 @@ registerSubscriptionCommands(program, createCliCommand)
 registerFreeKeyCommands(program, createCliCommand)
 
 program.addCommand(
-  createCliCommand('logout')
-    .description('Stop using prepaid credit on this device. Your credit is kept.')
-    .action(async () => {
-      const { logoutGamma } = await import('./gamma/session.js')
-      await logoutGamma()
-      console.log('Prepaid credit is no longer used on this device. Your credit is kept.')
-      console.log('To use it again, run `cia credits use`.')
-    })
-)
-
-program.addCommand(
   createCliCommand('credits')
     .description('Buy prepaid query credit with TAO or Gamma, and check it')
-    .addHelpText('after', '\nWith TAO or Gamma in your wallet: cia credits buy --usd 1')
+    .addHelpText('after', '\nExample: cia credits buy --usd 1\nNew credit is used for your queries right away.')
     .addCommand(
       createCliCommand('buy')
-        .description('Buy prepaid query credit with TAO or Gamma on Bittensor, after one review')
+        .description('Buy credit with TAO or Gamma. You see the price first and confirm with yes.')
         .requiredOption('--usd <amount>', 'Credit to buy, from 1 to 100 US dollars')
+        .addHelpText('after', '\nExample: cia credits buy --usd 1')
         .action(async (options: { usd: string }) =>
           (await import('./gamma/wallet/cli.js')).purchase(options)
         )
     )
     .addCommand(
-      createCliCommand('use')
-        .description('Use the prepaid credit of this wallet for graph queries on this device')
-        .action(async () => (await import('./gamma/wallet/cli.js')).useCredit())
-    )
-    .addCommand(
       createCliCommand('status')
-        .description('Show your credit, Bittensor funds and any payment not final yet')
+        .description('Show your credit, your TAO and Gamma, and any payment not final yet')
         .option('--json', 'Print the credit and funds as JSON')
         .action(async (options: { json?: boolean }) =>
           (await import('./gamma/wallet/cli.js')).creditStatus(options.json)
         )
+    )
+    .addCommand(
+      createCliCommand('off')
+        .description('Stop using your credit on this device and pay with USDC. Your credit is kept.')
+        .action(async () => {
+          const { logoutGamma } = await import('./gamma/session.js')
+          await logoutGamma()
+          console.log('Your credit is off on this device. It is kept.')
+          console.log('Next: cia credits on')
+        })
+    )
+    .addCommand(
+      createCliCommand('on')
+        .description('Use your credit again, after `cia credits off` or on a new device')
+        .action(async () => (await import('./gamma/wallet/cli.js')).useCredit())
     )
 )
 

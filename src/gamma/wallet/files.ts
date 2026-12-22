@@ -213,7 +213,7 @@ export async function withWalletChange<T>(
         )
       if ((await readSelection())?.kind === 'prepaid')
         throw new GammaError(
-          'This device uses prepaid credit of the current wallet. Run `cia logout` before you change the wallet.'
+          'This device uses prepaid credit of the current wallet. Run `cia credits off` before you change the wallet.'
         )
     }
     return run(await walletState())

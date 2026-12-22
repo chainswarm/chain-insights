@@ -441,7 +441,7 @@ export async function createConfiguredGraphMcpFetch(
   // An explicit test key wins over prepaid credit: its calls are free and never charge credit.
   if (config.graphMcpMode === 'debug' && config.graphMcpAuthToken?.trim())
     return ordinaryGraphFetch(config, session, false)
-  // A proxy can outlive a sign-in or a logout. Read the payment method on every call.
+  // A proxy can outlive a sign-in or `cia credits off`. Read the payment method on every call.
   let ordinary = (await gammaSelected()) ? undefined : await ordinaryGraphFetch(config, session)
   const configured: FetchLike = async (input, init) => {
     try {

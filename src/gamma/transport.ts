@@ -102,7 +102,7 @@ export async function requireOrdinaryWallet(): Promise<void> {
   assertGraphOpen()
   if (!(await gammaSelected())) return
   throw new GammaError(
-    'This device uses prepaid credit, so cia makes no USDC payment. To pay with USDC, run `cia logout`.'
+    'This device uses prepaid credit, so cia makes no USDC payment. To pay with USDC, run `cia credits off`.'
   )
 }
 

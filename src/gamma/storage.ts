@@ -33,13 +33,13 @@ export async function readSelection(): Promise<GammaSelection> {
   })
   if (!stat) return null
   if (!stat.isFile() || stat.size > 4096)
-    throw new GammaError('Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia logout`.')
+    throw new GammaError('Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia credits off`.')
   const raw: unknown = JSON.parse(await readFile(file, 'utf8'))
   const current = selection.safeParse(raw)
   if (current.success) return current.data
   const old = earlier.safeParse(raw)
   if (!old.success)
-    throw new GammaError('Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia logout`.')
+    throw new GammaError('Cannot read the prepaid credit setting in ~/.chain-insights. Run `cia credits off`.')
   return old.data.kind === 'active' ? { kind: 'prepaid', session: old.data.session } : null
 }
 
@@ -57,7 +57,7 @@ export async function saveSelection(value: GammaSelection): Promise<void> {
 
 /**
  * Serialize sign-ins, renewals and sign-outs across the CLI and the MCP proxy. Parallel tool calls
- * wait their turn. `tolerant`: an unreadable setting reads as none (only `cia logout` uses it).
+ * wait their turn. `tolerant`: an unreadable setting reads as none (only `cia credits off` uses it).
  */
 export async function changeSelection<T>(
   change: (state: GammaSelection) => Promise<T>,
@@ -117,7 +117,7 @@ async function readToken(attempt: string): Promise<string | null> {
   })
   if (!stat) return null
   if (!stat.isFile() || stat.mode & 0o077 || stat.size > 256)
-    throw new GammaError('The prepaid sign-in file in ~/.chain-insights is not private. Run `cia logout`.')
+    throw new GammaError('The prepaid sign-in file in ~/.chain-insights is not private. Run `cia credits off`.')
   return readFile(file, 'utf8')
 }
 

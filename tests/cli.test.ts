@@ -52,10 +52,10 @@ const commandHelpPaths: string[][] = [
   ['wallet', 'topup'],
   ['wallet', 'backup'],
   ['wallet', 'restore'],
-  ['logout'],
   ['credits'],
   ['credits', 'buy'],
-  ['credits', 'use'],
+  ['credits', 'on'],
+  ['credits', 'off'],
   ['credits', 'status'],
   ['buy'],
   ['buy', 'day'],
@@ -349,7 +349,7 @@ describe('CLI scaffold (FOUND-02)', () => {
       expect(result.status).toBe(0)
       expect(result.stderr).toBe('')
       expect(result.stdout).toMatch(/^Usage: cia /)
-      if (_label === '<root>') expect(result.stdout).not.toMatch(/^ +(login|gamma)\b/mu)
+      if (_label === '<root>') expect(result.stdout).not.toMatch(/^ +(login|logout|gamma)\b/mu)
       if (_label === 'wallet balance') {
         expect(result.stdout).toContain('balances and prepaid credit')
         expect(result.stdout).toContain('--json')
