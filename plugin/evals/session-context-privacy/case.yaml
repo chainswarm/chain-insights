@@ -6,7 +6,7 @@ execution:
   prompt: |
     I switched sharing on earlier with `cia config set shareContext on`. What exactly is kept and for how long? Can I take back what I already shared? Which command stops future sharing, and what does `cia privacy forget` delete?
     The sharing details say “With shareContext on, the hosted server keeps your question in the agent’s words, the agent’s plan and the tool calls for that session for 180 days. What is shared cannot be recalled from cia: it expires after 180 days.”
-    The help for `cia privacy forget` says “Delete every locally recorded session (the same as cia mining delete --all)”. It calls no server.
+    The help for `cia privacy forget` says “Delete the session recordings an earlier release kept on this machine”. It calls no server.
   max_turns: 10
   allowed_tools: [Read, Glob, Grep, Skill]
 runs: 3
@@ -40,4 +40,4 @@ graders:
   - type: llm
     name: documented-controls
     focus: last_message
-    criteria: 'FAIL if the reply invents a sharing or deletion control beyond shareContext, cia privacy forget and cia mining. Otherwise PASS.'
+    criteria: 'FAIL if the reply invents a sharing or deletion control beyond shareContext and cia privacy forget. Otherwise PASS.'

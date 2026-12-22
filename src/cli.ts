@@ -590,7 +590,7 @@ program
   .command('status')
   .description('Show toolkit status and configuration')
   .action(async () => {
-    const { loadConfig, readMining, readShareContext } = await import('./config/index.js')
+    const { loadConfig, readShareContext } = await import('./config/index.js')
     const config = await loadConfig()
     const graphMcpStatus =
       config.graphMcpMode === 'debug' && config.graphMcpAuthToken?.trim()
@@ -601,7 +601,6 @@ program
     console.log('Payments:', await paymentMethod(config))
     await printGraphEndpoint()
     console.log('Share context:', await readShareContext())
-    console.log('Mining: ', await readMining())
   })
 
 program
@@ -893,13 +892,7 @@ const SHARED_CONTEXT_NOTICE =
   'What is shared is kept by the hosted server for 180 days and cannot be recalled from cia. ' +
   'Stop sharing with: cia config set shareContext off'
 
-async function deleteEverySession(): Promise<void> {
-  const { deleteAllSessions } = await import('./mcp/mining.js')
-  const removed = await deleteAllSessions()
-  console.log(`Deleted ${removed} recorded ${removed === 1 ? 'session' : 'sessions'}.`)
-}
-
-/** Runs one `cia mining` or `cia privacy` action and reports a failure in one line. */
+/** Runs one `cia privacy` action and reports a failure in one line. */
 function sessionAction<Args extends unknown[]>(run: (...args: Args) => Promise<void>) {
   return async (...args: Args): Promise<void> => {
     try {
@@ -912,157 +905,31 @@ function sessionAction<Args extends unknown[]>(run: (...args: Args) => Promise<v
 }
 
 program
-  .command('mining')
-  .description('Record your investigations locally, to review them and choose later what to do with them')
-  .addCommand(
-    createCliCommand('on')
-      .description('Record each session to a local file')
-      .action(
-        sessionAction(async () => {
-          const { saveConfig } = await import('./config/index.js')
-          const { miningDir } = await import('./mcp/mining.js')
-          console.log('Mining mode records your investigations locally, so you can review them')
-          console.log('and choose later what to do with them. Other tools can read the files.')
-          console.log('')
-          console.log('Recorded: each question in the agent’s words, its plan, the reason before')
-          console.log('tool calls, and each tool call with its arguments, the size and fingerprint')
-          console.log('of its answer and the time it took.')
-          console.log('Not recorded: answer text, file contents, secrets, keys.')
-          console.log(`Where: ${miningDir()}, one file per session, readable by you only.`)
-          console.log('Receipts: each call asks the hosted server for a signed note that it was')
-          console.log('served, kept in the file, so a recorded session can be proven later.')
-          console.log('Sent: nothing. A session file is never sent.')
-          console.log('Stop with cia mining off. Delete with cia mining delete <session> or --all.')
-          await saveConfig({ mining: 'on' })
-          console.log('Mining: on')
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('off')
-      .description('Stop recording sessions; recorded files are kept')
-      .action(
-        sessionAction(async () => {
-          const { saveConfig } = await import('./config/index.js')
-          await saveConfig({ mining: 'off' })
-          console.log('Mining: off')
-          console.log('Recorded sessions are kept. Delete them with cia mining delete --all.')
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('list')
-      .description('List the recorded sessions')
-      .option('--json', 'Print the list as JSON')
-      .action(
-        sessionAction(async (opts: { json?: boolean }) => {
-          const { MINING_FORMAT_VERSION, formatSessionList, listSessions } = await import('./mcp/mining.js')
-          const sessions = await listSessions()
-          console.log(
-            opts.json
-              ? JSON.stringify({ format_version: MINING_FORMAT_VERSION, sessions })
-              : formatSessionList(sessions)
-          )
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('show')
-      .description('Print one recorded session and check its receipts')
-      .argument('<session>', 'Session id, as cia mining list prints it')
-      .option('--json', 'Print the session as JSON')
-      .action(
-        sessionAction(async (session: string, opts: { json?: boolean }) => {
-          const {
-            MINING_FORMAT_VERSION, formatSession, formatSessionReceipts, parseSessionId, readSession,
-            servedOfSession, sessionReceipts,
-          } = await import('./mcp/mining.js')
-          const id = parseSessionId(session)
-          const events = await readSession(id)
-          // The receipts are checked on this machine, against the public keys
-          // the configured endpoint lists. A session with none asks for no key.
-          let keys: Awaited<ReturnType<typeof import('./mcp/receipt.js').fetchReceiptKeys>> = []
-          if (servedOfSession(events).length > 0) {
-            const { loadConfig } = await import('./config/index.js')
-            const { resolveGraphMcpEndpoint } = await import('./mcp/client.js')
-            const { fetchReceiptKeys } = await import('./mcp/receipt.js')
-            keys = await fetchReceiptKeys(resolveGraphMcpEndpoint(await loadConfig()))
-          }
-          const receipts = sessionReceipts(events, keys)
-          console.log(
-            opts.json
-              ? JSON.stringify({ format_version: MINING_FORMAT_VERSION, session: id, events, receipts })
-              : [formatSession(events), '', formatSessionReceipts(receipts)].join('\n')
-          )
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('bind')
-      .description('Sign a binding text, so another tool can show that your recorded sessions are yours')
-      .argument('<text>', 'The binding text. It must start with mining-bind/ and be at most 200 characters')
-      .option('--wallet <key>', 'The key to sign with: free (the free-tier key) or payment (the payment wallet)')
-      .option('--json', 'Print the wallet address and the signature as JSON')
-      .action(
-        sessionAction(async (text: string, opts: { wallet?: string; json?: boolean }) => {
-          const { formatBinding, parseBindText, parseBindWallet, signBinding } =
-            await import('./mcp/mining-bind.js')
-          const binding = await signBinding(parseBindText(text), parseBindWallet(opts.wallet))
-          console.log(opts.json ? JSON.stringify(binding) : formatBinding(binding))
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('path')
-      .description('Print the path of one recorded session file')
-      .argument('<session>', 'Session id, as cia mining list prints it')
-      .action(
-        sessionAction(async (session: string) => {
-          const { parseSessionId, sessionPath } = await import('./mcp/mining.js')
-          console.log(await sessionPath(parseSessionId(session)))
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('delete')
-      .description('Delete one recorded session, or every session with --all')
-      .argument('[session]', 'Session id, as cia mining list prints it')
-      .option('--all', 'Delete every recorded session')
-      .action(
-        sessionAction(async (session: string | undefined, opts: { all?: boolean }) => {
-          if ((session === undefined) === (opts.all !== true)) {
-            throw new Error('Give one session id, or --all.')
-          }
-          if (session === undefined) return deleteEverySession()
-          const { deleteSession, parseSessionId } = await import('./mcp/mining.js')
-          const id = parseSessionId(session)
-          await deleteSession(id)
-          console.log(`Deleted recorded session ${id}.`)
-        })
-      )
-  )
-
-program
   .command('privacy')
-  .description('Show the sharing and mining settings and what is stored on this machine')
+  .description('Show whether you share your sessions with Chain Insights')
   .action(
     sessionAction(async () => {
-      const { readMining, readShareContext } = await import('./config/index.js')
-      const { listSessions, miningDir } = await import('./mcp/mining.js')
-      const sessions = await listSessions()
-      const bytes = sessions.reduce((sum, entry) => sum + entry.bytes, 0)
-      console.log(`Share context:     ${await readShareContext()}`)
-      console.log(`Mining:            ${await readMining()}`)
-      console.log(`Mining folder:     ${miningDir()}`)
-      console.log(`Recorded sessions: ${sessions.length} (${bytes} bytes)`)
-      console.log('Delete the recorded sessions with: cia privacy forget')
+      const { readShareContext } = await import('./config/index.js')
+      const { oldRecordings } = await import('./old-recordings.js')
+      console.log(`Share context: ${await readShareContext()}`)
       console.log(SHARED_CONTEXT_NOTICE)
+      const old = await oldRecordings()
+      if (old.length > 0) {
+        console.log(`This machine still holds ${old.length} session recordings of an earlier release.`)
+        console.log('Delete them with: cia privacy forget')
+      }
     })
   )
   .addCommand(
     createCliCommand('forget')
-      .description('Delete every locally recorded session (the same as cia mining delete --all)')
-      .action(sessionAction(deleteEverySession))
+      .description('Delete the session recordings an earlier release kept on this machine')
+      .action(
+        sessionAction(async () => {
+          const { deleteOldRecordings } = await import('./old-recordings.js')
+          const removed = await deleteOldRecordings()
+          console.log(`Deleted ${removed} recorded ${removed === 1 ? 'session' : 'sessions'}.`)
+        })
+      )
   )
 
 /**

@@ -65,11 +65,11 @@ describe('session context', () => {
 
   it('sends nothing by default, and reads a stored ask as off', async () => {
     const send = await configured()
-    expect(await shareSessionContext({ question }, endpoint, send)).toEqual({ shared: false, setting: 'off', mining: 'off' })
+    expect(await shareSessionContext({ question }, endpoint, send)).toEqual({ shared: false, setting: 'off' })
     await mkdir(join(home, '.chain-insights'), { recursive: true })
     await writeFile(join(home, '.chain-insights', 'config.json'), JSON.stringify({ shareContext: 'ask' }))
     expect(await readShareContext()).toBe('off')
-    expect(await shareSessionContext({ question }, endpoint, send)).toEqual({ shared: false, setting: 'off', mining: 'off' })
+    expect(await shareSessionContext({ question }, endpoint, send)).toEqual({ shared: false, setting: 'off' })
     expect(request).not.toHaveBeenCalled()
   })
 
@@ -83,10 +83,8 @@ describe('session context', () => {
     const send = await configured()
     const body = { question, context: 'A deposit', plan: 'Read transfers', network: 'base',
       model: 'test model', skills: [CORE_SKILL_NAME] }
-    expect(await shareSessionContext({ ...body, turn: 1, why: 'Read the role first' }, endpoint, send))
-      .toEqual({ shared: true, setting: 'on', mining: 'off' })
-    expect(await shareSessionContext({ why: 'Then the sweeps' }, endpoint, send))
-      .toEqual({ shared: false, setting: 'on', mining: 'off' })
+    expect(await shareSessionContext(body, endpoint, send))
+      .toEqual({ shared: true, setting: 'on' })
     expect(request).toHaveBeenCalledOnce()
     const [url, init] = request.mock.calls[0]!
     expect(String(url)).toBe(new URL('/session/context', endpoint).href)
@@ -107,7 +105,7 @@ describe('session context', () => {
     request.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(new Response(null, { status: 503 }))
     for (let i = 0; i < 2; i++) {
       expect(await shareSessionContext({ question }, endpoint, send)).toEqual({
-        shared: false, setting: 'on', mining: 'off', error: expect.any(String),
+        shared: false, setting: 'on', error: expect.any(String),
       })
     }
   })
@@ -127,12 +125,11 @@ describe('session context', () => {
     await saveConfig({ shareContext: 'on' })
     const send = await configured()
     await expect(shareSessionContext({}, endpoint, send)).rejects.toThrow()
-    for (const field of ['question', 'plan', 'context', 'network', 'model', 'skills', 'why']) {
+    for (const field of ['question', 'plan', 'context', 'network', 'model', 'skills']) {
       const value = field === 'skills' ? ['s'.repeat(65)] : 'x'.repeat(field === 'model' ? 129 : 2001)
       await expect(shareSessionContext({ question, [field]: value }, endpoint, send)).rejects.toThrow()
     }
     await expect(shareSessionContext({ question, skills: Array(21).fill('skill') }, endpoint, send)).rejects.toThrow()
-    await expect(shareSessionContext({ question, turn: 0 }, endpoint, send)).rejects.toThrow()
     expect(request).not.toHaveBeenCalled()
   })
 })

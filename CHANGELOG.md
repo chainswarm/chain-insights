@@ -11,6 +11,7 @@ All notable changes to Chain Insights are recorded here.
 What you see differently, in one place:
 
 - `cia credits buy --usd N` buys $1 to $100 of prepaid query credit with TAO or Gamma, after one review and one typed `yes` (any case). New credit is used right away. `cia credits status`, `cia credits on` and `cia credits off` are new.
+- `cia mining` is gone, and cia records no session. `cia privacy` shows the sharing setting and any recordings left by an earlier release.
 - `cia status` prints a `Payments:` line. `cia credits off` stops using your credit on this device and keeps it; it replaces `cia logout`.
 - `cia wallet create` now makes two keys, Base and Bittensor. It needs a terminal and a typed `BACKED UP`, and stores both unencrypted in `~/.chain-insights/wallet.json`. Adding a Bittensor key to an encrypted 0.115.2 wallet rewrites it unencrypted; the old file is kept beside it.
 - `cia wallet create` on a Base-only wallet adds a Bittensor key and keeps the Base key; on a wallet with both keys it asks `REPLACE`. `cia wallet restore` shows the new addresses on the same screen; showing keys asks `[y/N]`. Prompts have no time limit. Keys are called Base private key and Bittensor private key.
@@ -59,6 +60,7 @@ What you see differently, in one place:
 
 ### Removed
 
+- Mining mode: `cia mining` with all its commands, the `mining` setting, the local session files, their receipts and the `turn` and `why` fields of `meta_session_context`. A saved `mining` setting is ignored. `cia privacy forget` deletes the files an earlier release recorded.
 - `cia gamma`, `cia login --gamma`, `cia logout`, `--pay-with`, `--publisher`, the browser sign-in and the `formatWalletBackupWarning`, `isWalletBackupConfirmed` and `buildTopupInfo` exports.
 - The Gamma top-up page with the Polkadot.js transfer QR, the hotkey and the btcli command. Send Gamma to the Bittensor address instead.
 - The second localhost port and its `Topup server running at` line on stderr.

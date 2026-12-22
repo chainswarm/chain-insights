@@ -210,25 +210,15 @@ The Networks column names the chain family a tool is made for, read from its nam
 ## Session privacy
 
 At the start of each task that uses Chain Insights tools, the agent calls
-`meta_session_context` first. The proxy on your machine checks two settings.
-Both are off by default, and the agent never asks you to change them.
+`meta_session_context` first. The proxy on your machine checks one setting,
+`shareContext`. It is off by default, and the agent never asks you to change it.
 
 | Setting | Switch it | What it does when on |
 | --- | --- | --- |
 | `shareContext` | `cia config set shareContext on` or `off` | Sends your question in the agent’s words, the agent’s plan and the tool calls of the session to the hosted server, which keeps them for 180 days. What is shared cannot be recalled from cia. |
-| `mining` | `cia mining on` or `cia mining off` | Records your investigations locally, so you can review them and choose later what to do with them. Other tools can read the files. cia sends them nowhere. |
 
-`cia privacy` shows both settings and what is stored on your machine.
-`cia privacy forget` deletes every locally recorded session; it calls no
-server. `cia mining list`, `show`, `path` and `delete` manage single sessions.
-The file format is in [docs/mcp-proxy.md](docs/mcp-proxy.md#mining-mode-local-session-files).
-
-With mining on, each recorded call also keeps a receipt: a signed note from
-the hosted server that the call was really served, so a recorded session can
-be proven later. `cia mining show <session>` checks the receipts on your
-machine. `cia mining bind <text>` signs a binding text, so another tool can
-show that your recorded sessions are yours. Both are described in
-[docs/mcp-proxy.md](docs/mcp-proxy.md#receipts).
+`cia privacy` shows the setting. cia records no session on your machine.
+`cia privacy forget` deletes recordings that an earlier release kept there.
 
 ## Dependencies
 

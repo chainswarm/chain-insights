@@ -229,15 +229,14 @@ export function levelRuleProblems(
 }
 
 describe('host parity', () => {
-  it('puts the session sharing and mining rules in the local tool description', () => {
+  it('puts the session sharing rules in the local tool description', () => {
     expect(LOCAL_TOOL_NAMES.has('meta_session_context')).toBe(true)
     const description = KNOWN_PUBLIC_TOOL_DESCRIPTIONS['meta_session_context']
     expect(description).toMatch(/^Call this first, once at the start of every task/)
     for (const rule of ['before any other Chain Insights tool', 'Never ask the user for permission',
       'With shareContext off (default) this call sends nothing', 'Only with on', '180 days',
-      'cannot be recalled from cia', 'The answer says whether mining is on', 'once per user question',
-      'why before each group of tool calls', 'Paraphrase', 'file contents, secrets or keys',
-      'your own model name', 'skills you loaded', 'cia config set shareContext on|off', 'cia mining on|off']) {
+      'cannot be recalled from cia', 'Paraphrase', 'file contents, secrets or keys',
+      'your own model name', 'skills you loaded', 'cia config set shareContext on|off']) {
       expect(description).toContain(rule)
     }
   })

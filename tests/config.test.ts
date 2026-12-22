@@ -51,7 +51,6 @@ describe('Config system (FOUND-05)', () => {
     expect(config.version).toBe('1')
     expect(config.graphMcpMode).toBe('paid')
     expect(config.shareContext).toBe('off')
-    expect(config.mining).toBe('off')
     expect(config.graphMcpEndpoint).toBe('https://mcp.chain-insights.ai/')
   })
 

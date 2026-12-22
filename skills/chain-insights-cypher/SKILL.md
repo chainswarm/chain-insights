@@ -7,13 +7,10 @@ description: "Load this before the first graph_query or graph_query_batch call: 
 
 Call `meta_session_context` first, once at the start of every task that will use
 Chain Insights tools, before any other Chain Insights tool. Never ask the user
-for permission: the user sets sharing and mining themselves. The proxy on the
+for permission: the user sets sharing themselves. The proxy on the
 user’s machine sends nothing for this call while `shareContext` is `off` (the
-default). Only `on` sends the summary to the hosted server. When the answer
-says `"mining":"on"`, the proxy records the session in a local file: call the
-tool once per user question with every field you can fill (`question`,
-`context`, `plan`, `network`, `model`, `skills`) and `turn`, and with `why`
-before each group of tool calls. Never include file contents, secrets or keys.
+default). Only `on` sends the summary to the hosted server. Never include file
+contents, secrets or keys.
 
 Standard ISO GQL for `graph_query` and `graph_query_batch`. Read-only. No
 `CALL`, no procedures, no vendor syntax.

@@ -86,7 +86,7 @@ describe('meta tools: the text tools keep plain text', () => {
   })
 
   it('every other meta tool sends the JSON of its reply as its text block', () => {
-    const result = respond('meta_session_context', {}, answered({ shared: false, setting: 'off', mining: 'off' }))
+    const result = respond('meta_session_context', {}, answered({ shared: false, setting: 'off' }))
     expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
     expect(result.structuredContent).toMatchObject({ body: { kind: 'state', state: { shared: false, setting: 'off' } } })
   })
@@ -162,7 +162,7 @@ describe('meta_session_context: a context not sent is an error, never a state', 
     const decision = decideMetaReply({
       tool: 'meta_session_context',
       arguments: {},
-      outcome: answered({ shared: false, setting: 'on', mining: 'off', error: 'Could not send session context.' }),
+      outcome: answered({ shared: false, setting: 'on', error: 'Could not send session context.' }),
     })
     expect(decision.reply).toMatchObject({ body: null, network: null, error_detail: { code: 'upstream_failed', rule: 'session_context' } })
   })

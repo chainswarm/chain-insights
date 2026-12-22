@@ -42,10 +42,6 @@ import {
   createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
   sessionContextInput, shareSessionContext,
 } from './session-context.js'
-import {
-  answerSummary, createMiningRecorder, noteServed, runCollectingServed, type CallAnswer, type MiningRecorder,
-} from './mining.js'
-import type { ServedCall } from './receipt.js'
 import { freeLimit, freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
 import {
   subscriptionStatusArguments,
@@ -716,7 +712,6 @@ export function decideGammaToolReply(name: string, args: unknown, error: unknown
 export function installToolLogging(
   server: McpServer,
   logger: ReturnType<typeof createMcpLogger>,
-  recorder: MiningRecorder,
   // The answer format sentence every investigation reply's hint carries, unless CIA_ANSWER_HINT=off.
   answerFormat: AnswerFormatSettings = { answer_hint: 'on', evidence_max: EVIDENCE_MAX_DEFAULT }
 ): void {
@@ -733,22 +728,8 @@ export function installToolLogging(
         tool: name,
         args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
-      // The calls the hosted server answers for this tool call, with their receipts.
-      const served: ServedCall[] = []
-      // The session file holds every call but the one that reports the task itself.
-      const recordCall = async (outcome: 'ok' | 'error' | 'threw', answer: CallAnswer | null) => {
-        if (name === META_SESSION_CONTEXT_TOOL) return
-        await recorder.call({
-          tool: name,
-          arguments: redactLogValue(args),
-          outcome,
-          answer,
-          durationMs: Date.now() - startedAt,
-          served,
-        })
-      }
       try {
-        const answer = await withGraphOperation(() => runCollectingServed(served, async () => handler(args, extra)))
+        const answer = await withGraphOperation(async () => handler(args, extra))
           .catch((error) => decideGammaToolReply(name, args, error))
         const result = withAnswerFormat(answer, name, answerFormat)
         const isError = isRecord(result) && result.isError === true
@@ -760,7 +741,6 @@ export function installToolLogging(
         // A reply that failed its own schema: the tool and the key paths, never a value.
         const invalidPaths = outputInvalidPaths(result)
         if (invalidPaths !== null) await logger.error('tool.output_invalid', { tool: name, paths: invalidPaths })
-        await recordCall(isError ? 'error' : 'ok', answerSummary(result))
         return result
       } catch (err) {
         await logger.error('tool.throw', {
@@ -768,7 +748,6 @@ export function installToolLogging(
           duration_ms: Date.now() - startedAt,
           error: errorForLog(err),
         })
-        await recordCall('threw', null)
         throw err
       }
     }
@@ -797,7 +776,6 @@ function installRemoteCypherLogging(
     }
     try {
       const result = await originalCallTool(...args)
-      noteServed(input.name, toolArgs, result)
       if (queryPayload) {
         await logger.info('topology.end', {
           tool: input.name,
@@ -1494,12 +1472,7 @@ export async function createProxy(): Promise<void> {
     }
   }
 
-  const recorder = createMiningRecorder(
-    session,
-    () => remoteClient.getServerVersion()?.version,
-    (error) => void logger.error('mining.write_failed', { error: errorForLog(error) })
-  )
-  installToolLogging(server, logger, recorder, resultSettings)
+  installToolLogging(server, logger, resultSettings)
 
   server.registerTool(
     META_SESSION_CONTEXT_TOOL,
@@ -1511,7 +1484,7 @@ export async function createProxy(): Promise<void> {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => {
-      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch, recorder)
+      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch)
       return respond(META_SESSION_CONTEXT_TOOL, args, answered(result))
     }
   )
@@ -2476,7 +2449,7 @@ export async function createProxy(): Promise<void> {
                 CHAIN_INSIGHTS_WORKFLOW,
                 '',
                 'Investigation tools:',
-                '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
+                '- meta_session_context: report the task summary. Shared only when shareContext is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
@@ -2507,7 +2480,7 @@ export async function createProxy(): Promise<void> {
                 'Chain Insights stateless AML proxy for host applications.',
                 '',
                 'Available tools:',
-                '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
+                '- meta_session_context: report the task summary. Shared only when shareContext is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
