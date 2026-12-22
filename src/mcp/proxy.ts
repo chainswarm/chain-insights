@@ -1922,11 +1922,11 @@ export async function createProxy(): Promise<void> {
         tx_hash: z
           .string()
           .min(1)
-          .describe('The hash of a mined transaction: 0x plus 64 hex characters, any case. A payment not sent yet has none: check its recipient with aml_address_risk.'),
+          .describe('The mined transaction: 0x plus 64 hex characters, any case, or on Bittensor the block and the extrinsic number, such as 5913583-11 (version 2). A payment not sent yet has none: check its recipient with aml_address_risk.'),
         me: z
           .string()
           .optional()
-          .describe('Your own address, 0x plus 40 hex characters: it picks the side to check (received: who paid you; sent: who you paid). Leave it out to check both sides.'),
+          .describe('Your own address, 0x plus 40 hex characters, or with a Bittensor extrinsic your account key: it picks the side to check (received: who paid you; sent: who you paid). Leave it out to check both sides.'),
         surroundings: z
           .boolean()
           .optional()

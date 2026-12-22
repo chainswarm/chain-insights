@@ -42,6 +42,10 @@ transaction, and `me`, the user's own address, when the user gives one. Add
 - `me` picks the side to check. `me` received: who paid is checked
   (`side_checked: input`). `me` sent: who was paid (`output`). Without `me`,
   or when `me` did both, both sides are checked.
+- On `network: bittensor` a TAO payment has no `0x` hash. Pass its extrinsic as
+  `tx_hash`: the block, a dash and the extrinsic number, such as
+  `5913583-11`, and `me` as the full account key. The answer names the payer
+  and the payee, never who signed. Use `result_version: 2`, the default.
 - A payment not signed yet is no transaction. Before you send, use
   `aml_address_risk` on the recipient.
 

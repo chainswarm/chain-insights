@@ -1210,13 +1210,20 @@ flowchart LR
 - A facts read cut at 200 rows sets `movements_truncated` and is named in
   `not_read`; a transaction newer than the warehouse names `movements`. A hash
   with no chain row answers `found: false` after batch 1.
+- On `bittensor`, `tx_hash` also takes an extrinsic: the block, a dash and the
+  extrinsic number, such as `5913583-11`. Batch 1 is then two: the Block row,
+  which gives the day, then the facts rows by the id and that day. The payer
+  and the payee are the parties, and no signer is named. An id with no movement
+  answers `found: false` and says why in `not_read`. `me` is an account key.
+  Version 3 takes a hash only.
 - The answer holds facts and measures only: no summary, no advice, no
   verdict. A payment not signed yet has no hash: check its recipient with
   `aml_address_risk`.
 
 `cia mcp call aml_transaction_risk network=robinhood tx_hash=0x... me=0x...` and
 `cia workflow aml-transaction-risk --network robinhood --tx-hash 0x... --me 0x...`
-run the same check in a terminal.
+run the same check in a terminal. For a TAO payment, use
+`network=bittensor tx_hash=5913583-11`.
 
 `trade_evm_volume_origin` says who made one token's DEX volume over the last 30 UTC
 days and today, and who is net buying or selling it. It takes `network` and
