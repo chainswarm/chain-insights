@@ -151,7 +151,7 @@ it('shows one review: what you get, the most TAO, the fees and the sender', () =
       'You pay:     2 Gamma',
       '             0.0188 TAO at most, about $3.00',
       'Fees:        0.0004 TAO at most',
-      'From:        ' + owner,
+      'From:        ' + owner + ' (coldkey)',
       '',
       'This payment is final. The credit is for Chain Insights queries and cannot be withdrawn.',
     ].join('\n')
@@ -160,6 +160,6 @@ it('shows one review: what you get, the most TAO, the fees and the sender', () =
   const margin = plan({ view: { ...view, loose: 2n * NANO }, ctx, cents: five, quote: { priced: 18_750_000n, input: 18_937_500n, output: 3n * NANO, minimum: 3n * NANO }, fees })
   if (margin.kind !== 'ready') throw new Error('expected ready')
   expect(reviewText(margin, owner, view.price)).toContain(
-    'From:        ' + owner + '\n\nAbout $0.03 stays as Gamma in your wallet for your next purchase.\n\nThis payment is final.'
+    'From:        ' + owner + ' (coldkey)\n\nAbout $0.03 stays as Gamma in your wallet for your next purchase.\n\nThis payment is final.'
   )
 })

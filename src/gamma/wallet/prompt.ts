@@ -58,7 +58,7 @@ export async function confirmReplacement(next?: { base: string; bittensor?: stri
       'Replacing it overwrites the file. Funds stay at the old addresses.',
       'You need the old private keys to use them again. See them with `cia wallet backup`.',
       ...(next
-        ? ['', 'New addresses', screen.row('Base', next.base), ...(next.bittensor ? [screen.row('Bittensor', next.bittensor)] : [])]
+        ? ['', 'New addresses', screen.row('Base', next.base), ...(next.bittensor ? [screen.row('Bittensor', screen.coldkey(next.bittensor))] : [])]
         : []),
       '',
     ].join('\n')
@@ -77,7 +77,7 @@ export async function askKeys() {
 
 export async function confirmAddresses(base: string, bittensor?: string) {
   process.stderr.write(
-    ['Check these addresses against your backup.', screen.row('Base', base), ...(bittensor ? [screen.row('Bittensor', bittensor)] : []), ''].join('\n')
+    ['Check these addresses against your backup.', screen.row('Base', base), ...(bittensor ? [screen.row('Bittensor', screen.coldkey(bittensor))] : []), ''].join('\n')
   )
   if (!(await yesNo('Use these addresses?'))) throw new GammaError('Cancelled. No wallet was restored.')
 }

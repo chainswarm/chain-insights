@@ -465,7 +465,7 @@ export function reviewText(ready: Extract<Plan, { kind: 'ready' }>, from: string
     screen.row('You get', usd(ready.cents) + ' of query credit'),
     ...pays.map((line, index) => (index ? screen.row('', line) : screen.row('You pay', line))),
     screen.row('Fees', ready.fee > 0n ? tao(ready.fee, 'up') + ' at most' : 'none'),
-    screen.row('From', from),
+    screen.row('From', screen.coldkey(from)),
     ...(ready.leftover >= NANO / 100n
       ? ['', 'About ' + usd(ready.leftover / (NANO / 100n)) + ' stays as Gamma in your wallet for your next purchase.']
       : []),

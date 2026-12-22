@@ -43,6 +43,7 @@ What you see differently, in one place:
 - The prepaid sign-in is kept in a private file beside `wallet.json`, on every system and in containers, instead of the kernel keyring. A purchase checks that it can keep it before it asks for the yes.
 - One balance layout for every wallet, one confirmation style (yes for money, BACKED UP for new keys, REPLACE beside the new addresses, [y/N] for the rest), no prompt time limit. Keys are named Base private key and Bittensor private key.
 - Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia logout`.
+- Every terminal screen that shows your Bittensor address names it as the coldkey: `Wallet:     5… (coldkey)`. Send TAO and Gamma there, never to a hotkey. `--json` keeps the bare address.
 - `cia wallet balance` never asks a question; only `cia wallet link` offers to replace another device.
 - The subscription help no longer offers TAO; `cia subscription resume` works by name only.
 

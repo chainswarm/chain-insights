@@ -50,7 +50,7 @@ it('prints the same terminal text on every rail: title, inverted QR, URL, wallet
   expect(lines.slice(0, 2)).toEqual(['Chain Insights  ·  TAO on Bittensor', ''])
   expect(lines.slice(-5)).toEqual([
     'Top-up URL: ' + url,
-    'Wallet:     ' + owner,
+    'Wallet:     ' + owner + ' (coldkey)',
     'Network:    Bittensor',
     'Token:      TAO',
     'Press Ctrl+C to stop the top-up server.',
