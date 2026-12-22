@@ -646,6 +646,40 @@ describe('aml_address_risk', () => {
     expect(readV2(named).error).toMatchObject({ code: 'invalid_argument', rule: 'address' })
   })
 
+  it('answers version 3 with the whole version 2 reply, and says so, when the server does not offer the view', async () => {
+    const read: string[] = []
+    const riskView = Object.assign(
+      async (name: string) => {
+        read.push(name)
+        throw new Error('unknown tool')
+      },
+      { available: async () => false }
+    )
+    const ask = (result_version?: number) =>
+      handleAmlAddressRisk(
+        { network: 'robinhood', address: SUBJECT, ...(result_version ? { result_version } : {}) },
+        { ...deps(fullMembers()), riskView }
+      )
+    const two = await ask()
+    const three = await ask(3)
+    expect(three.isError).toBe(false)
+    expect(three.structuredContent).toEqual({
+      ...two.structuredContent,
+      not_read: [
+        ...(two.structuredContent.not_read as unknown[]),
+        expect.objectContaining({ part: 'result_version', code: 'not_served' }),
+      ],
+    })
+    expect(JSON.parse(three.content[0].text)).toEqual(three.structuredContent)
+    expect(readV2(three).error).toBeNull()
+    expect(read).toEqual([])
+    const failed = await handleAmlAddressRisk(
+      { network: 'robinhood', address: SUBJECT, result_version: 3 },
+      { ...deps(fullMembers()), riskView: Object.assign(riskView, { available: async () => { throw new Error('Incomplete risk view.') } }) }
+    )
+    expect(failed.structuredContent).toMatchObject({ error_detail: { code: 'risk_view_unavailable' }, body: null })
+  })
+
   it('sends no read when the graph is down or the dictionary is missing; names no exchange when the lookup fails', async () => {
     const sent: Batch[] = []
     const down = await handleAmlAddressRisk(
