@@ -783,6 +783,15 @@
       "question": "evidence",
       "level": "critical",
       "standing": "reported",
+      "plain": "Named as a malicious actor on an imported list.",
+      "category": "malicious",
+      "malicious_kind": "deception"
+    },
+    {
+      "word": "malicious",
+      "question": "evidence",
+      "level": "critical",
+      "standing": "reported",
       "plain": "On a legal sanctions list.",
       "category": "malicious",
       "type": "sanctioned",
