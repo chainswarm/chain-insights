@@ -149,7 +149,7 @@ export function registerRiskWorkflows(
       command
         .requiredOption(
           '--tx-hash <hash>',
-          'The hash of a mined transaction: 0x plus 64 hex characters'
+          'The mined transaction: 0x plus 64 hex characters, or on Bittensor its extrinsic, such as 5913583-11'
         )
         .option('--me <address>', 'Your own address. Check who paid you or whom you paid.')
     } else {

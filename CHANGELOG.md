@@ -4,6 +4,10 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- `aml_transaction_risk` and `cia workflow aml-transaction-risk` check a TAO payment by its Bittensor extrinsic, such as `5913583-11`. The answer names who paid and who was paid, with the risk of each.
+
 ## [0.120.2] - 2026-12-21
 
 ### Fixed

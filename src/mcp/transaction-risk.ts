@@ -7,7 +7,8 @@
  *
  *   1  the chain Transaction row and the facts rows of the hash (TRANSFER,
  *      SWAP, LIQUIDITY_ADD, LIQUIDITY_REMOVE, BRIDGE_CROSSING), at most 200
- *      each; with `me`, two TRANSFER reads anchored on the hash and on me, so
+ *      each. A Bittensor extrinsic has no Transaction row: its Block row gives
+ *      the day, and the facts are read by the id and that day; with `me`, two TRANSFER reads anchored on the hash and on me, so
  *      me's counterparty is a party whatever the 200-row cut leaves out. A hash
  *      with no chain row ends here.
  *   2  the screen: one list read per 25 parties, with the node columns of the
@@ -60,6 +61,7 @@ import { assertReadAddress } from './address-read.js'
 import { findNetworkCapability, mirrorGraphNetworkCapabilities } from './capabilities.js'
 import { cardMarksOf, hasMaliciousAct } from './card-marks.js'
 import { DexRegistryError, normalizeDexNetwork } from './dex-registry.js'
+import { parseNetworkAddress } from './network-address.js'
 import type { ExchangeEntry, LoadedExchangeRegistry } from './exchange-registry.js'
 import {
   levelRank,
@@ -104,6 +106,7 @@ export const TRANSACTION_RISK_PEAK_RULE =
 export const AML_TRANSACTION_RISK_DESCRIPTION =
   `${RISK_V3_READING} When found is false, report the missing transaction without a risk word. Otherwise read body.word for the verdict and body.parties for each wallet’s risk, exposure and counterparties. A contract prediction alone cannot raise the transaction word. The following field names describe version 2 (default). ` +
   'Know your transaction (KYT): answers who is on each side of one mined transaction and how risky each is, before you accept a payment or after you sent one. ' +
+  'Name it by its hash, or on Bittensor by its extrinsic, such as 5913583-11: the payer is then a party and no signer is named. ' +
   'It reads the transaction (its sender, the contract it called or created), its movements (transfers, swaps, liquidity, bridge crossings, mints and burns) and every party with its roles and the risk word aml_address_risk gives it. ' +
   'Pass me, your own address: me received checks who paid you (side_checked input), me sent checks who you paid (output); without me, or when me did both, both sides are checked. A party of the other side is screened only and never raises the word. ' +
   'Every party is screened. The sender, every counterparty of me (a zero-value transfer from a look-alike included) and every checked-side party with any risk get the full aml_address_risk answer, with no cap; of the rest, dust (under 1 USD in all) is dropped and the 20 that moved the most USD get it. ' +
@@ -143,6 +146,21 @@ export const CHAIN_READS_PER_BATCH = 1
 export const CHAIN_BATCH_SPACING_MS = 1000
 /** A transaction hash as a caller may type it: 0x plus 64 hex characters, any case. */
 export const TX_HASH_INPUT = /^0x[0-9a-fA-F]{64}$/
+/** A Bittensor extrinsic as its transfers name it: the block, a dash, and its index in the block. */
+const EXTRINSIC_INPUT = /^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/
+/** The one text for what names a transaction. */
+export const TRANSACTION_ID_TEXT =
+  '0x plus 64 hex characters, or on Bittensor the block and the extrinsic number, such as 5913583-11'
+
+export type TransactionId = { kind: 'hash'; id: string } | { kind: 'extrinsic'; id: string; block: number }
+
+/** The transaction a caller names, or null. An extrinsic names one on Bittensor only. */
+export function parseTransactionId(network: string, raw: unknown): TransactionId | null {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  if (TX_HASH_INPUT.test(text)) return { kind: 'hash', id: text.toLowerCase() }
+  const extrinsic = network === 'bittensor' ? EXTRINSIC_INPUT.exec(text) : null
+  return extrinsic ? { kind: 'extrinsic', id: text, block: Number(extrinsic[1]) } : null
+}
 
 export type Side = 'input' | 'output' | 'both'
 export type Direction = 'received' | 'sent' | 'both' | 'not_a_party'
@@ -392,33 +410,48 @@ function assertTxHash(txHash: string): void {
 /** Batch 1: the chain row and the facts rows by hash; with me, me's TRANSFER rows each way. */
 export function transactionReadQueries(txHash: string, me: string | null): Batch {
   assertTxHash(txHash)
-  const queries: Batch = [
+  return [
     {
       id: 'chain',
       query:
         `USE chain MATCH (t:Transaction {tx_id: "${txHash}"}) ` +
         `RETURN ${CHAIN_COLUMNS.map((column) => `t.${column}`).join(', ')}`,
     },
-    ...FACTS_READS.map(({ id, relationship, columns }) => ({
-      id,
-      query:
-        `USE facts MATCH (a:Address)-[t:${relationship}]->(b:Address) WHERE t.tx_id = "${txHash}" ` +
-        `RETURN ${columns} LIMIT ${FACTS_ROW_LIMIT}`,
-    })),
+    ...factsQueries(`t.tx_id = "${txHash}"`, me),
   ]
+}
+
+/** The Block row of an extrinsic, in place of the Transaction row: it holds the height, the day and the time. */
+function extrinsicBlockQueries(block: number): Batch {
+  return [
+    {
+      id: 'chain',
+      query: `USE chain MATCH (b:Block {block_height: ${block}}) RETURN b.block_height, b.block_date, b.block_timestamp`,
+    },
+  ]
+}
+
+/** The facts rows of one transaction; with me, me's TRANSFER rows each way. */
+function factsQueries(filter: string, me: string | null): Batch {
+  const queries: Batch = FACTS_READS.map(({ id, relationship, columns }) => ({
+    id,
+    query:
+      `USE facts MATCH (a:Address)-[t:${relationship}]->(b:Address) WHERE ${filter} ` +
+      `RETURN ${columns} LIMIT ${FACTS_ROW_LIMIT}`,
+  }))
   if (me !== null) {
     assertReadAddress(me)
     queries.push(
       {
         id: 'me_out',
         query:
-          `USE facts MATCH (a:Address {address: "${me}"})-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "${txHash}" ` +
+          `USE facts MATCH (a:Address {address: "${me}"})-[t:TRANSFER]->(b:Address) WHERE ${filter} ` +
           `RETURN ${ME_COLUMNS} LIMIT ${FACTS_ROW_LIMIT}`,
       },
       {
         id: 'me_in',
         query:
-          `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address {address: "${me}"}) WHERE t.tx_id = "${txHash}" ` +
+          `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address {address: "${me}"}) WHERE ${filter} ` +
           `RETURN ${ME_COLUMNS} LIMIT ${FACTS_ROW_LIMIT}`,
       }
     )
@@ -699,22 +732,27 @@ export function readTransaction(
   members: Map<string, Member>
 ): TransactionRead | { failure: string } {
   const chain = members.get('chain')
-  if (!memberAnswered(chain)) return { failure: memberRefusal('chain', chain).reason }
-  const chainRow = memberRows(chain)[0]
-  if (!chainRow) {
-    return {
-      found: false,
-      transaction: emptyTransaction(txHash),
-      direction: me === null ? null : 'not_a_party',
-      side_checked: 'both',
-      movements: [],
-      movements_truncated: false,
-      parties: [],
-      me_counterparties: [],
-      no_movements: true,
-      not_read: [],
-    }
+  const missing = (notRead: TransactionNotRead[] = []): TransactionRead => ({
+    found: false,
+    transaction: emptyTransaction(txHash),
+    direction: me === null ? null : 'not_a_party',
+    side_checked: 'both',
+    movements: [],
+    movements_truncated: false,
+    parties: [],
+    me_counterparties: [],
+    no_movements: true,
+    not_read: notRead,
+  })
+  const extrinsic = EXTRINSIC_INPUT.test(txHash)
+  if (!memberAnswered(chain)) {
+    const refusal = memberRefusal('chain', chain)
+    return extrinsic && refusal.reason.includes('chain_block_out_of_range')
+      ? missing([{ part: 'movements', code: 'block_not_mined', reason: 'the block of this id is above the head of the chain' }])
+      : { failure: refusal.reason }
   }
+  const chainRow = memberRows(chain)[0]
+  if (!chainRow) return missing()
   const transaction = transactionOf(txHash, chainRow)
   const notRead: TransactionNotRead[] = []
   const movements: Movement[] = []
@@ -738,6 +776,20 @@ export function readTransaction(
           (relationship === 'TRANSFER' && me !== null ? "; me's rows were read by me" : ''),
       })
     }
+  }
+  // The Block row proves the block, never the extrinsic: only a movement does.
+  if (extrinsic && movements.length === 0) {
+    const unread = notRead[0]
+    if (unread) return { failure: unread.reason }
+    return missing([
+      {
+        part: 'movements',
+        code: 'no_movements',
+        reason:
+          `block ${transaction.block_height} holds no movement of extrinsic ${txHash}: ` +
+          'the id is wrong, the extrinsic moved no funds, or its rows are not written yet',
+      },
+    ])
   }
   // me's rows past the cut: each row of the reads by me that the read by hash does not hold.
   if (me !== null) {
@@ -1295,22 +1347,25 @@ async function readAmlTransactionRisk(
       err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`
     )
   }
-  const rawHash = typeof record.tx_hash === 'string' ? record.tx_hash.trim() : ''
-  if (!TX_HASH_INPUT.test(rawHash)) {
-    return failedWith('invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters, a mined transaction.')
+  const transactionId = parseTransactionId(network, record.tx_hash)
+  if (transactionId === null) {
+    return failedWith(`invalid_tx_hash: tx_hash is required: ${TRANSACTION_ID_TEXT}. It names a mined transaction.`)
   }
   let me: string | null = null
   if (record.me !== undefined && record.me !== null && record.me !== '') {
     const rawMe = typeof record.me === 'string' ? record.me.trim() : ''
-    if (!ADDRESS_INPUT.test(rawMe)) {
-      return failedWith('invalid_me: me is your own address, 0x plus 40 hex characters, or left out.')
+    const key = transactionId.kind === 'extrinsic' ? parseNetworkAddress(network, rawMe) : null
+    if (key ? !key.ok : !ADDRESS_INPUT.test(rawMe)) {
+      return failedWith(
+        `invalid_me: me is your own address, ${key ? 'the full Bittensor account key of 48 characters' : '0x plus 40 hex characters'}, or left out.`
+      )
     }
-    me = rawMe.toLowerCase()
+    me = key?.ok ? key.address : rawMe.toLowerCase()
   }
   if (record.surroundings !== undefined && typeof record.surroundings !== 'boolean') {
     return failedWith('invalid_surroundings: surroundings is true or false.')
   }
-  const txHash = rawHash.toLowerCase()
+  const txHash = transactionId.id
   const surroundings = record.surroundings === true
 
   const unavailable = await deps.unavailable?.()
@@ -1379,7 +1434,15 @@ async function readAmlTransactionRisk(
   }
 
   // Batch 1: the chain row and the facts rows by hash, and me's rows.
-  await send(transactionReadQueries(txHash, me))
+  if (transactionId.kind === 'hash') await send(transactionReadQueries(txHash, me))
+  else {
+    // The facts of an extrinsic are read by its id and its day, which the block gives.
+    await send(extrinsicBlockQueries(transactionId.block))
+    const day = textOrNull(memberRows(members.get('chain'))[0]?.block_date)
+    if (day !== null && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      await send(factsQueries(`t.tx_id = "${txHash}" AND t.block_date = "${day}"`, me))
+    }
+  }
   const read = readTransaction(txHash, me, members)
   if ('failure' in read) {
     return failedWith(
