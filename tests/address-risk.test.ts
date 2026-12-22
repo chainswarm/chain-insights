@@ -681,6 +681,34 @@ describe('aml_address_risk', () => {
     expect(failed.structuredContent).toMatchObject({ error_detail: { code: 'risk_view_unavailable' }, body: null })
   })
 
+  it('names the reason of the server when it cannot say what it offers', async () => {
+    const limit = 'Error POSTing to endpoint (HTTP 429): too many requests from this address; retry after 33 seconds'
+    const ask = (message: string, result_version?: number) =>
+      handleAmlAddressRisk(
+        { network: 'robinhood', address: SUBJECT, ...(result_version ? { result_version } : {}) },
+        {
+          ...deps(fullMembers()),
+          riskView: Object.assign(async () => { throw new Error('No read may start.') }, {
+            available: async () => { throw new Error(message) },
+          }),
+        }
+      )
+    // Version 2 needs no view: it reads by itself, and its own read meets the limit or not.
+    expect((await ask(limit)).structuredContent).toMatchObject({ error_detail: null, body: { word: {} } })
+    expect((await ask(limit, 3)).structuredContent).toMatchObject({
+      error_detail: { code: 'rate_limited', class: 'capacity', fix: 'Wait 33 seconds, then send the same request once.' },
+      body: null,
+    })
+    expect((await ask('fetch failed', 3)).structuredContent).toMatchObject({ error_detail: { code: 'graph_unreachable' } })
+    // A payment fault, a wrong shape or half a view is no limit: neither version may go on.
+    for (const fault of ['Incomplete risk view.', 'Failed to create payment payload: rate limit of the facilitator'])
+      for (const version of [2, 3])
+        expect((await ask(fault, version)).structuredContent).toMatchObject({
+          error_detail: { code: 'risk_view_unavailable', class: 'refused' },
+          body: null,
+        })
+  })
+
   it('sends no read when the graph is down or the dictionary is missing; names no exchange when the lookup fails', async () => {
     const sent: Batch[] = []
     const down = await handleAmlAddressRisk(

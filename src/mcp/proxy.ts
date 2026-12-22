@@ -1803,7 +1803,7 @@ export async function createProxy(): Promise<void> {
   const addressRiskDependencies: AddressRiskDependencies = {
     riskView: riskViewClient(async () => {
       await ensureRemote()
-      if (!remoteConnected) throw new Error('Risk view unavailable.')
+      if (!remoteConnected) throw new Error(remoteUnavailableMessage ?? 'Risk view unavailable.')
       return remoteClient
     }),
     loadAddressCard: loadCard,

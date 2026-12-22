@@ -4,6 +4,14 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.121.2] - 2026-12-22
+
+### Fixed
+
+- A risk check that meets the request limit says so again: `rate_limited`, with the seconds to wait. In 0.121.0 and 0.121.1 it said `The requested view could not be verified`. The same holds for a timeout and a lost connection.
+- The MCP proxy asks once in five minutes whether the server offers version 3, not before every risk check. Each question counts against your request limit.
+- A wallet that an imported list only names as malicious now reads `Named as a malicious actor on an imported list.` Two new suspect words, address poisoning and a look-alike payer, say `Not confirmed`.
+
 ## [0.121.1] - 2026-12-22
 
 ### Fixed
