@@ -783,6 +783,15 @@
       "question": "evidence",
       "level": "critical",
       "standing": "reported",
+      "plain": "Named as a malicious actor on an imported list.",
+      "category": "malicious",
+      "malicious_kind": "deception"
+    },
+    {
+      "word": "malicious",
+      "question": "evidence",
+      "level": "critical",
+      "standing": "reported",
       "plain": "On a legal sanctions list.",
       "category": "malicious",
       "type": "sanctioned",
@@ -840,6 +849,24 @@
       "value": "SWEEPER_DELEGATE",
       "plain": "Code that accounts delegate to, and that moved their funds.",
       "category": "suspect"
+    },
+    {
+      "word": "suspect",
+      "question": "judgement",
+      "level": "none",
+      "value": "ADDRESS_POISONING",
+      "plain": "Looks like address poisoning: it resembles an address the target had paid before. Not confirmed.",
+      "category": "suspect",
+      "type": "poisoning"
+    },
+    {
+      "word": "suspect",
+      "question": "judgement",
+      "level": "none",
+      "value": "INBOUND_IMPERSONATION",
+      "plain": "Paid from an address that resembles one the target had paid before. Not confirmed.",
+      "category": "suspect",
+      "type": "inbound-impersonation"
     },
     {
       "word": "exposed",

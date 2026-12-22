@@ -11,8 +11,15 @@ import {
   type LoadedAddressCard,
 } from '../src/mcp/address-card.js'
 import { handleAmlAddressRisk, rowRisk, type AmlAddressRiskResult } from '../src/mcp/address-risk.js'
-import { maliciousLabelsOf, splitMaliciousLabel } from '../src/mcp/malicious-labels.js'
 import {
+  labelReasonsOf,
+  maliciousLabelEntriesOf,
+  maliciousLabelsOf,
+  splitMaliciousLabel,
+} from '../src/mcp/malicious-labels.js'
+import {
+  reasonOf,
+  caseJudgementReasonOf,
   CARD_EDITION_BY_VERSION,
   NEXT_CARD_VERSION,
   cardEditionOf,
@@ -103,6 +110,38 @@ describe('which dictionary reads a card, by card_version', () => {
   it('a card of version 5 is read by the next words when the severity words did not load', () => {
     expect(readingEditionOf({ card_version: '5' }, { ...dictionaries, severity: null })).toBe('next')
     expect(readingEditionOf({ card_version: '5' }, { ...dictionaries, severity: null, next: null })).toBe('frozen')
+  })
+
+  it('a plain malicious label never speaks of a sanctions list, a sanctioned one still does', () => {
+    const words = v5.document.words
+    for (const entry of ['malicious', 'malicious:Some reported name']) {
+      const reason = reasonOf(entry, words, true)
+      expect(reason?.plain).toBe('Named as a malicious actor on an imported list.')
+      expect(reason?.level).toBe('critical')
+    }
+    const judged = (type: string) =>
+      caseJudgementReasonOf({ category: 'malicious', type, role: null, case: 'list:x' }, words, true)
+    expect(judged('sanctioned')?.plain).toBe('On a legal sanctions list.')
+    expect(judged('')?.plain).toBe('Named as a malicious actor on an imported list.')
+    const [sanctioned, deception] = labelReasonsOf(
+      maliciousLabelEntriesOf([
+        'sanctioned|critical|data:ofac-sanctions|list:x||||A Name',
+        'deception|high|data:csv-seeds|list:y||||Another Name',
+      ]),
+      words
+    )
+    expect(sanctioned).toMatchObject({ level: 'critical', plain: 'On a legal sanctions list.' })
+    expect(deception).toMatchObject({ level: 'high', plain: 'Named as a malicious actor on an imported list.' })
+  })
+
+  it('a suspected lookalike is not confirmed and sets no level, a malicious one keeps its words', () => {
+    const words = v5.document.words
+    for (const value of ['ADDRESS_POISONING', 'INBOUND_IMPERSONATION']) {
+      const suspect = reasonOf(`suspect:${value}`, words, true)
+      expect(suspect).toMatchObject({ word: 'suspect', question: 'judgement', level: 'none' })
+      expect(suspect?.plain).toMatch(/Not confirmed\.$/)
+      expect(reasonOf(`malicious:${value}`, words, true)).toMatchObject({ word: 'malicious', level: 'critical' })
+    }
   })
 
   it('the packaged severity words are valid, and the version 4 dictionary stays byte for byte', () => {
