@@ -94,11 +94,6 @@ export async function readShareContext(): Promise<InvestigatorConfig['shareConte
   return (await loadStoredConfig()).shareContext
 }
 
-/** Recording can be switched off by a separate CLI process between tool calls. */
-export async function readMining(): Promise<InvestigatorConfig['mining']> {
-  return (await loadStoredConfig()).mining
-}
-
 export async function saveConfig(updates: Partial<InvestigatorConfig>): Promise<void> {
   const current = await loadStoredConfig()
   let next: InvestigatorConfig

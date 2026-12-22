@@ -62,7 +62,6 @@ const Switch = (key: string) => z.enum(['on', 'off'], { error: `${key} must be o
 
 export const ConfigSchema = z.object({
   shareContext: Switch('shareContext'),
-  mining: Switch('mining'),
   graphMcpEndpoint: endpointSchema('graphMcpEndpoint').default(DEFAULT_GRAPH_MCP_ENDPOINT),
   graphMcpAuthToken: z.string().optional(),
   graphMcpMode: z.enum(['paid', 'debug']).default('paid'),
@@ -94,7 +93,6 @@ export const DEFAULT_CONFIG: InvestigatorConfig = parseInvestigatorConfig({})
 
 export const CONFIG_KEYS = [
   'shareContext',
-  'mining',
   'graphMcpEndpoint',
   'graphMcpAuthToken',
   'graphMcpMode',

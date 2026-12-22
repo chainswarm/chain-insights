@@ -10,13 +10,12 @@
     "content": [
       {
         "type": "text",
-        "text": "{\"shared\":false,\"setting\":\"off\",\"mining\":\"off\"}"
+        "text": "{\"shared\":false,\"setting\":\"off\"}"
       }
     ],
     "structuredContent": {
       "shared": false,
-      "setting": "off",
-      "mining": "off"
+      "setting": "off"
     }
   }
 }

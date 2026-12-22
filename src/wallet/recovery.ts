@@ -19,13 +19,13 @@ const both = payment.extend({
 })
 
 export function paymentWallet(key: string) {
-  if (!hex.safeParse(key).success) throw new GammaError('Check the payment private key.')
+  if (!hex.safeParse(key).success) throw new GammaError('Check the Base private key.')
   const paymentKey = key.toLowerCase() as Hex
   assertPrivateKeyNotPublic(paymentKey)
   try {
     return { version: 2 as const, paymentKey, address: privateKeyToAccount(paymentKey).address }
   } catch {
-    throw new GammaError('Check the payment private key.')
+    throw new GammaError('Check the Base private key.')
   }
 }
 

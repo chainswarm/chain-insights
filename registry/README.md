@@ -24,7 +24,7 @@ Centralized exchanges have their own folder, [exchanges/](#centralized-exchanges
 
 | File | Rows served | Why |
 |---|---|---|
-| [robinhood.md](robinhood.md) | 89 | registry version 9, recorded 2026-11-19 |
+| [robinhood.md](robinhood.md) | 89 | registry version 10, recorded 2026-12-22 |
 | [robinhood.json](robinhood.json) | 43 exchanges | the served copy of `robinhood.md`, never edited by hand |
 
 A change to the rows merged on `main` reaches every running proxy within one
@@ -45,7 +45,7 @@ hour. No release is needed for a data change.
      its verified source must tie it to the exchange.
    Write the check into the file's `## Verification` section.
 3. **An unchecked exchange has no row.** A row enters the table when its support
-   is serving and its check passes. Its facts wait on an AP1000 issue until then.
+   is serving and its check passes. Its facts wait until then.
 4. **The chain wins over the source.** When the chain shows a different
    factory or block than the source, the row follows the chain and the file
    says so.

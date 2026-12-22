@@ -76,8 +76,7 @@ describe('a reply that fails its schema', () => {
         registered.push(handler)
       },
     }
-    const recorder = { call: async () => {} }
-    installToolLogging(server as never, logger as never, recorder as never)
+    installToolLogging(server as never, logger as never)
     const answer = { schema: 'x', tool: 'aml_evm_deployer_screen', network: 'robinhood', input: SECRET_VALUE, found: true, input_kind: null, not_covered: [] }
     ;(server.registerTool as (name: string, config: unknown, handler: () => Promise<unknown>) => void)('aml_evm_deployer_screen', {}, async () =>
       respond('aml_evm_deployer_screen', { network: 'robinhood' }, answered(answer), { log: () => {} })
@@ -90,7 +89,7 @@ describe('a reply that fails its schema', () => {
 
   it('a good reply says nothing', () => {
     const lines: string[] = []
-    respond('meta_session_context', {}, answered({ shared: false, setting: 'off', mining: 'off' }), { log: (line) => lines.push(line) })
+    respond('meta_session_context', {}, answered({ shared: false, setting: 'off' }), { log: (line) => lines.push(line) })
     expect(lines).toEqual([])
   })
 

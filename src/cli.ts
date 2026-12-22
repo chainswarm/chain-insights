@@ -1,12 +1,12 @@
 import { riskViewClient } from './mcp/risk-view-call.js'
 import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
-import { Command, Option } from 'commander'
+import { Command, InvalidArgumentError, Option } from 'commander'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { PACKAGE_INFO, PACKAGE_VERSION } from './version.js'
-import { assertGraphOpen, requireOrdinaryWallet, selectGammaRetry } from './gamma/transport.js'
+import { assertGraphOpen, selectGammaRetry } from './gamma/transport.js'
 import { CIA_WORKFLOWS, formatCiaWorkflows, registerRiskWorkflows, riskVersion, workflowGroup, workflowSummary } from './investigation/workflows.js'
 import { formatToolReply, printMcpTextContent, type McpTextResult } from './mcp/print-result.js'
 
@@ -576,11 +576,21 @@ for (const command of workflowCommand.commands) {
   if (workflow) command.helpGroup(workflowGroup(workflow)).summary(workflowSummary(workflow))
 }
 
+/** The method new graph queries use. A test key wins over prepaid credit. */
+async function paymentMethod(config: { graphMcpMode: string; graphMcpAuthToken?: string }) {
+  if (config.graphMcpMode === 'debug' && config.graphMcpAuthToken?.trim()) return 'test key'
+  const { readSelection } = await import('./gamma/storage.js')
+  const selection = await readSelection().catch(() => null)
+  if (selection?.kind === 'prepaid') return 'prepaid credit'
+  const { isWalletConfigured } = await import('./wallet/index.js')
+  return (await isWalletConfigured()) ? 'USDC on Base' : 'free queries only'
+}
+
 program
   .command('status')
   .description('Show toolkit status and configuration')
   .action(async () => {
-    const { loadConfig, readMining, readShareContext } = await import('./config/index.js')
+    const { loadConfig, readShareContext } = await import('./config/index.js')
     const config = await loadConfig()
     const graphMcpStatus =
       config.graphMcpMode === 'debug' && config.graphMcpAuthToken?.trim()
@@ -588,9 +598,9 @@ program
         : `${config.graphMcpMode} mode`
     console.log('Config: ', config.dataDir)
     console.log('Chain Insights Graph:', graphMcpStatus)
+    console.log('Payments:', await paymentMethod(config))
     await printGraphEndpoint()
     console.log('Share context:', await readShareContext())
-    console.log('Mining: ', await readMining())
   })
 
 program
@@ -882,13 +892,7 @@ const SHARED_CONTEXT_NOTICE =
   'What is shared is kept by the hosted server for 180 days and cannot be recalled from cia. ' +
   'Stop sharing with: cia config set shareContext off'
 
-async function deleteEverySession(): Promise<void> {
-  const { deleteAllSessions } = await import('./mcp/mining.js')
-  const removed = await deleteAllSessions()
-  console.log(`Deleted ${removed} recorded ${removed === 1 ? 'session' : 'sessions'}.`)
-}
-
-/** Runs one `cia mining` or `cia privacy` action and reports a failure in one line. */
+/** Runs one `cia privacy` action and reports a failure in one line. */
 function sessionAction<Args extends unknown[]>(run: (...args: Args) => Promise<void>) {
   return async (...args: Args): Promise<void> => {
     try {
@@ -901,164 +905,53 @@ function sessionAction<Args extends unknown[]>(run: (...args: Args) => Promise<v
 }
 
 program
-  .command('mining')
-  .description('Record your investigations locally, to review them and choose later what to do with them')
-  .addCommand(
-    createCliCommand('on')
-      .description('Record each session to a local file')
-      .action(
-        sessionAction(async () => {
-          const { saveConfig } = await import('./config/index.js')
-          const { miningDir } = await import('./mcp/mining.js')
-          console.log('Mining mode records your investigations locally, so you can review them')
-          console.log('and choose later what to do with them. Other tools can read the files.')
-          console.log('')
-          console.log('Recorded: each question in the agent’s words, its plan, the reason before')
-          console.log('tool calls, and each tool call with its arguments, the size and fingerprint')
-          console.log('of its answer and the time it took.')
-          console.log('Not recorded: answer text, file contents, secrets, keys.')
-          console.log(`Where: ${miningDir()}, one file per session, readable by you only.`)
-          console.log('Receipts: each call asks the hosted server for a signed note that it was')
-          console.log('served, kept in the file, so a recorded session can be proven later.')
-          console.log('Sent: nothing. cia never sends a session file.')
-          console.log('Stop with cia mining off. Delete with cia mining delete <session> or --all.')
-          await saveConfig({ mining: 'on' })
-          console.log('Mining: on')
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('off')
-      .description('Stop recording sessions; recorded files are kept')
-      .action(
-        sessionAction(async () => {
-          const { saveConfig } = await import('./config/index.js')
-          await saveConfig({ mining: 'off' })
-          console.log('Mining: off')
-          console.log('Recorded sessions are kept. Delete them with cia mining delete --all.')
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('list')
-      .description('List the recorded sessions')
-      .option('--json', 'Print the list as JSON')
-      .action(
-        sessionAction(async (opts: { json?: boolean }) => {
-          const { MINING_FORMAT_VERSION, formatSessionList, listSessions } = await import('./mcp/mining.js')
-          const sessions = await listSessions()
-          console.log(
-            opts.json
-              ? JSON.stringify({ format_version: MINING_FORMAT_VERSION, sessions })
-              : formatSessionList(sessions)
-          )
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('show')
-      .description('Print one recorded session and check its receipts')
-      .argument('<session>', 'Session id, as cia mining list prints it')
-      .option('--json', 'Print the session as JSON')
-      .action(
-        sessionAction(async (session: string, opts: { json?: boolean }) => {
-          const {
-            MINING_FORMAT_VERSION, formatSession, formatSessionReceipts, parseSessionId, readSession,
-            servedOfSession, sessionReceipts,
-          } = await import('./mcp/mining.js')
-          const id = parseSessionId(session)
-          const events = await readSession(id)
-          // The receipts are checked on this machine, against the public keys
-          // the configured endpoint lists. A session with none asks for no key.
-          let keys: Awaited<ReturnType<typeof import('./mcp/receipt.js').fetchReceiptKeys>> = []
-          if (servedOfSession(events).length > 0) {
-            const { loadConfig } = await import('./config/index.js')
-            const { resolveGraphMcpEndpoint } = await import('./mcp/client.js')
-            const { fetchReceiptKeys } = await import('./mcp/receipt.js')
-            keys = await fetchReceiptKeys(resolveGraphMcpEndpoint(await loadConfig()))
-          }
-          const receipts = sessionReceipts(events, keys)
-          console.log(
-            opts.json
-              ? JSON.stringify({ format_version: MINING_FORMAT_VERSION, session: id, events, receipts })
-              : [formatSession(events), '', formatSessionReceipts(receipts)].join('\n')
-          )
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('bind')
-      .description('Sign a binding text, so another tool can show that your recorded sessions are yours')
-      .argument('<text>', 'The binding text. It must start with mining-bind/ and be at most 200 characters')
-      .option('--wallet <key>', 'The key to sign with: free (the free-tier key) or payment (the payment wallet)')
-      .option('--json', 'Print the wallet address and the signature as JSON')
-      .action(
-        sessionAction(async (text: string, opts: { wallet?: string; json?: boolean }) => {
-          const { formatBinding, parseBindText, parseBindWallet, signBinding } =
-            await import('./mcp/mining-bind.js')
-          const binding = await signBinding(parseBindText(text), parseBindWallet(opts.wallet))
-          console.log(opts.json ? JSON.stringify(binding) : formatBinding(binding))
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('path')
-      .description('Print the path of one recorded session file')
-      .argument('<session>', 'Session id, as cia mining list prints it')
-      .action(
-        sessionAction(async (session: string) => {
-          const { parseSessionId, sessionPath } = await import('./mcp/mining.js')
-          console.log(await sessionPath(parseSessionId(session)))
-        })
-      )
-  )
-  .addCommand(
-    createCliCommand('delete')
-      .description('Delete one recorded session, or every session with --all')
-      .argument('[session]', 'Session id, as cia mining list prints it')
-      .option('--all', 'Delete every recorded session')
-      .action(
-        sessionAction(async (session: string | undefined, opts: { all?: boolean }) => {
-          if ((session === undefined) === (opts.all !== true)) {
-            throw new Error('Give one session id, or --all.')
-          }
-          if (session === undefined) return deleteEverySession()
-          const { deleteSession, parseSessionId } = await import('./mcp/mining.js')
-          const id = parseSessionId(session)
-          await deleteSession(id)
-          console.log(`Deleted recorded session ${id}.`)
-        })
-      )
-  )
-
-program
   .command('privacy')
-  .description('Show the sharing and mining settings and what is stored on this machine')
+  .description('Show whether you share your sessions with Chain Insights')
   .action(
     sessionAction(async () => {
-      const { readMining, readShareContext } = await import('./config/index.js')
-      const { listSessions, miningDir } = await import('./mcp/mining.js')
-      const sessions = await listSessions()
-      const bytes = sessions.reduce((sum, entry) => sum + entry.bytes, 0)
-      console.log(`Share context:     ${await readShareContext()}`)
-      console.log(`Mining:            ${await readMining()}`)
-      console.log(`Mining folder:     ${miningDir()}`)
-      console.log(`Recorded sessions: ${sessions.length} (${bytes} bytes)`)
-      console.log('Delete the recorded sessions with: cia privacy forget')
+      const { readShareContext } = await import('./config/index.js')
+      const { oldRecordings } = await import('./old-recordings.js')
+      console.log(`Share context: ${await readShareContext()}`)
       console.log(SHARED_CONTEXT_NOTICE)
+      const old = await oldRecordings()
+      if (old.length > 0) {
+        console.log(`This machine still holds ${old.length} session recordings of an earlier release.`)
+        console.log('Delete them with: cia privacy forget')
+      }
     })
   )
   .addCommand(
     createCliCommand('forget')
-      .description('Delete every locally recorded session (the same as cia mining delete --all)')
-      .action(sessionAction(deleteEverySession))
+      .description('Delete the session recordings an earlier release kept on this machine')
+      .action(
+        sessionAction(async () => {
+          const { deleteOldRecordings } = await import('./old-recordings.js')
+          const removed = await deleteOldRecordings()
+          console.log(`Deleted ${removed} recorded ${removed === 1 ? 'session' : 'sessions'}.`)
+        })
+      )
   )
 
-function walletAsset() {
-  return new Option(
-    '--asset <asset>',
-    'Use Base USDC by default or native TAO on Bittensor'
-  ).choices(['usdc', 'tao'])
+/**
+ * One --asset for every wallet command, with one text for a wrong value. TAO and Gamma live on the
+ * same Bittensor address, so where only `tao` is offered, `gamma` is told to use it.
+ */
+function walletAsset(
+  choices: readonly string[] = ['usdc', 'tao'],
+  description = 'Show one alone: usdc on Base, or tao on Bittensor'
+) {
+  const list = choices.length > 1 ? choices.slice(0, -1).join(', ') + ' or ' + choices.at(-1) : choices[0]
+  const option = new Option('--asset <asset>', description).argParser((value: string) => {
+    if (choices.includes(value)) return value
+    throw new InvalidArgumentError(
+      value === 'gamma' && choices.includes('tao')
+        ? 'use --asset tao. TAO and Gamma live on the same Bittensor address.'
+        : 'choose ' + list + '.'
+    )
+  })
+  // Help lists the choices as for any Commander option with choices.
+  option.argChoices = [...choices]
+  return option
 }
 program
   .command('wallet')
@@ -1073,18 +966,23 @@ program
   )
   .addCommand(
     createCliCommand('import')
-      .description('Import a Base payment wallet')
-      .argument('<private-key>', '0x-prefixed EVM private key')
+      .description('Import a Base private key: `cia wallet import -` reads it from a hidden prompt or stdin')
+      // A key typed as an argument lands in the shell history. It still works, but no text shows it.
+      .allowExcessArguments(true)
       .option(
         '--force',
         'Replace an existing wallet (the previous key is backed up next to wallet.json)'
       )
-      .action(async (privateKey: string, opts: { force?: boolean }) => {
+      .action(async (opts: { force?: boolean }, command: Command) => {
         try {
+          // Bare prints help. `-` reads the key from a hidden prompt or stdin.
+          if (command.args.length === 0) return command.outputHelp()
+          const { readPrivateKey } = await import('./gamma/wallet/prompt.js')
+          if (command.args.length > 1) throw new Error('Give one private key, or - to type it.')
+          const privateKey = command.args[0] === '-' ? await readPrivateKey() : command.args[0]
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
-          const { confirmImportReplacement } = await import('./gamma/wallet/prompt.js')
-          const address = await setWalletPrivateKey(privateKey, { force: opts.force, confirm: confirmImportReplacement })
+          const address = await setWalletPrivateKey(privateKey, { force: opts.force })
           if (replacing) {
             console.log('Previous wallet key backed up next to ~/.chain-insights/wallet.json')
           }
@@ -1099,20 +997,16 @@ program
           console.error((err as Error).message)
           process.exit(1)
         }
-      }),
-    { hidden: true }
+      })
   )
   .addCommand(
     createCliCommand('address')
-      .description('Show your receiving address')
+      .description('Show your Base and Bittensor addresses')
       .addOption(walletAsset())
-      .action(async (options: { asset?: string }) => {
+      .action(async (options: { asset?: 'usdc' | 'tao' }) => {
         try {
-          if (options.asset === 'tao')
-            return (await import('./gamma/wallet/cli.js')).nativeAddress()
-          const { getWalletAccount } = await import('./wallet/tools.js')
-          const account = await getWalletAccount()
-          console.log(account.address)
+          const { showWalletAddress } = await import('./wallet/show-address.js')
+          await showWalletAddress(options.asset)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -1122,8 +1016,8 @@ program
   .addCommand(
     createCliCommand('balance')
       .description('Show your balances and prepaid credit')
-      .addOption(new Option('--asset <asset>', 'Limit balances to Base or Bittensor').choices(['usdc', 'tao']))
-      .option('--json', 'Print verified balances and credit as JSON')
+      .addOption(walletAsset())
+      .option('--json', 'Print the balances and credit as JSON')
       .action(async (options: { asset?: 'usdc' | 'tao'; json?: boolean }) => {
         try {
           const { showWalletBalance } = await import('./wallet/show-balance.js')
@@ -1134,52 +1028,24 @@ program
         }
       })
   )
-  .addCommand(walletApproval('approval'), { hidden: true })
+  .addCommand(walletApproval('approval'))
   .addCommand(walletApproval('ready'), { hidden: true })
   .addCommand(
     createCliCommand('topup')
-      .description('Add USDC on Base, or TAO or Gamma on Bittensor')
-      .addOption(
-        new Option('--asset <asset>', 'Choose the asset to transfer').choices(['usdc', 'tao', 'gamma'])
-      )
-      .option('--no-open', 'Show the QR code without opening a browser')
-      .option('--json', 'Print machine-readable top-up metadata')
-      .action(async (opts: { open?: boolean; json?: boolean; asset?: string }, command: Command) => {
-        if (!opts.asset && !opts.json) {
+      .description('Show your wallet address to add USDC on Base, or TAO or Gamma on Bittensor')
+      .addOption(walletAsset(['usdc', 'tao', 'gamma'], 'Asset: usdc on Base, or tao or gamma on Bittensor'))
+      .option('--no-open', 'Start the top-up page without opening a browser')
+      .option('--json', 'Print the wallet address as JSON and exit')
+      .action(async (opts: { open?: boolean; json?: boolean; asset?: 'usdc' | 'tao' | 'gamma' }, command: Command) => {
+        // Bare prints help. `--json` alone means USDC, as since npm 0.115.2.
+        const asset = opts.asset ?? (opts.json && opts.open !== false ? 'usdc' : undefined)
+        if (!asset && !opts.json && opts.open !== false) {
           command.outputHelp()
           return
         }
         try {
-          const asset = opts.asset
-          if (asset === 'gamma')
-            return (await import('./gamma/wallet/cli.js')).gammaTopup(opts.json, opts.open)
-          if (asset === 'tao')
-            return (await import('./gamma/wallet/cli.js')).topup(opts.json, opts.open)
-          // Showing the Base receive address does not select a payment method.
-          const { assertWalletKeyNotPublic, buildTopupInfo, getWalletAccount } =
-            await import('./wallet/tools.js')
-          const { startTopupServer } = await import('./wallet/topup-server.js')
-          const account = await getWalletAccount()
-          assertWalletKeyNotPublic(account)
-          const url = await startTopupServer(account)
-          const info = buildTopupInfo(account.address, url)
-
-          if (opts.json) {
-            console.log(JSON.stringify(info, null, 2))
-          } else {
-            const { qrTerminalText } = await import('./wallet/mcp-proxy/qr.js')
-            const { topupText } = await import('./wallet/topup-text.js')
-            console.log(topupText({
-              token: 'USDC', network: 'Base', address: account.address, url,
-              qr: qrTerminalText(account.address, { invert: true }),
-            }))
-            console.log('Press Ctrl+C to stop the top-up server.')
-          }
-
-          if (opts.open !== false) {
-            const open = (await import('open')).default
-            await open(url)
-          }
+          if (!asset) throw new Error('Choose an asset: cia wallet topup --asset usdc|tao|gamma.')
+          await (await import('./wallet/topup.js')).runTopup(asset, opts)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -1190,28 +1056,30 @@ program
   .addCommand(
     createCliCommand('backup')
       .description('Show your private keys for backup')
-      .addOption(new Option('--asset <asset>', 'Export a Bittensor backup').choices(['tao']))
-      .option('--out <file>', 'Write a new file outside CIA settings with --asset tao')
+      // For Bittensor files of earlier releases only: the flags stay out of the help.
+      .addOption(walletAsset(['tao'], 'Export an earlier Bittensor file').hideHelp())
+      .addOption(new Option('--out <file>', 'Write a new file outside CIA settings with --asset tao').hideHelp())
       .action(async (options: { asset?: string; out?: string }) => {
         if (options.asset === undefined && options.out === undefined)
           return (await import('./wallet/setup.js')).showBackup()
         if (options.asset !== 'tao' || !options.out)
-          throw new Error('To export a file, use cia wallet backup --asset tao --out <file>.')
+          throw new Error('To export an earlier Bittensor file, use `cia wallet backup --asset tao --out <file>`.')
         await (await import('./gamma/wallet/cli.js')).backup(options.out)
       })
   )
   .addCommand(
     createCliCommand('restore')
       .description('Restore your wallet from private keys')
-      .option('--legacy-phrase', 'Recover a wallet made by an earlier release')
-      .addOption(new Option('--asset <asset>', 'Restore an older Bittensor file').choices(['tao']))
-      .option('--from <file>', 'Use an older encrypted Bittensor backup with --asset tao')
+      // For backups of earlier releases only: the flags stay out of the help.
+      .addOption(new Option('--legacy-phrase', 'Recover a wallet made by an earlier release').hideHelp())
+      .addOption(walletAsset(['tao'], 'Restore an earlier Bittensor file').hideHelp())
+      .addOption(new Option('--from <file>', 'Use an earlier encrypted Bittensor backup with --asset tao').hideHelp())
       .action(async (options: { from?: string; asset?: string; legacyPhrase?: boolean }) => {
         if (options.asset === undefined && options.from === undefined)
           return (await import('./wallet/setup.js')).setupWallet(options.legacyPhrase ? 'legacy' : 'restore')
         if (options.legacyPhrase) throw new Error('Choose a single recovery method.')
         if (options.asset !== 'tao' || !options.from)
-          throw new Error('To restore a file, use cia wallet restore --asset tao --from <file>.')
+          throw new Error('To restore an earlier Bittensor file, use `cia wallet restore --asset tao --from <file>`.')
         await (await import('./gamma/wallet/cli.js')).restore(options.from)
       })
   )
@@ -1219,80 +1087,41 @@ program
 registerSubscriptionCommands(program, createCliCommand)
 registerFreeKeyCommands(program, createCliCommand)
 
-program
-  .addCommand(
-    createCliCommand('login')
-      .description('Sign in to prepaid queries on this device')
-      .requiredOption('--gamma', 'Select prepaid Gamma credit for graph queries')
-      .option('--publisher <address>', 'Use credit at a specific current or previous publisher')
-      .action(async (options: { publisher?: string }) => {
-        const { loadConfig } = await import('./config/index.js')
-        const { loginGamma } = await import('./gamma/session.js')
-        const config = await loadConfig()
-        await loginGamma(config.graphMcpEndpoint, options.publisher, line => {
-          process.stderr.write(line + '\n')
-        })
-        console.log('Prepaid credit is available on this device. Check cia wallet balance.')
-      }),
-    { hidden: true }
-  )
-  .addCommand(
-    createCliCommand('logout')
-      .description('Revoke the Gamma session on this device and return to your configured payments')
-      .action(async () => {
-        const { logoutGamma } = await import('./gamma/session.js')
-        await logoutGamma()
-        console.log('Prepaid access ended on this device. Your configured payment method applies to new queries.')
-      }),
-    { hidden: true }
-  )
-
-program.addCommand(
-  createCliCommand('gamma')
-    .description('Convert TAO into Gamma')
-    .addCommand(
-      createCliCommand('balance')
-        .description('Show your unspent Gamma deposit and Chain Insights query credit')
-        .option('--json', 'Print verified amounts and account details as JSON')
-        .action(async (options: { json?: boolean }) => {
-          const { loadConfig } = await import('./config/index.js')
-          const { gammaBalance, formatBalance, publicBalance } = await import('./gamma/balance.js')
-          const config = await loadConfig()
-          const report = await gammaBalance(config.graphMcpEndpoint)
-          console.log(options.json ? JSON.stringify(publicBalance(report), null, 2) : formatBalance(report))
-        }),
-      { hidden: true }
-    )
-    .addCommand(
-      createCliCommand('buy')
-        .description('Convert TAO into a Gamma deposit on Bittensor subnet 134')
-        .requiredOption('--tao <amount>', 'Amount of TAO to convert before fees')
-        .action(async (options: { tao: string }) =>
-          (await import('./gamma/wallet/cli.js')).purchase(options)
-        )
-    )
-)
-
 program.addCommand(
   createCliCommand('credits')
-    .description('Buy or check prepaid query credit')
+    .description('Buy prepaid query credit with TAO or Gamma, and check it')
+    .addHelpText('after', '\nExample: cia credits buy --usd 1\nNew credit is used for your queries right away.')
     .addCommand(
       createCliCommand('buy')
-        .description('Review a one-time purchase of prepaid query credit')
-        .option('--gamma <amount>', 'Spend deposited Gamma')
-        .option('--usd <amount>', 'Buy this much credit with --pay-with tao')
-        .option('--pay-with <asset>', 'Use tao to buy Gamma with an empty deposit')
-        .action(async (options: { gamma?: string; usd?: string; payWith?: string }) =>
+        .description('Buy credit with TAO or Gamma. You see the price first and confirm with yes.')
+        .requiredOption('--usd <amount>', 'Credit to buy, from 1 to 100 US dollars')
+        .addHelpText('after', '\nExample: cia credits buy --usd 1')
+        .action(async (options: { usd: string }) =>
           (await import('./gamma/wallet/cli.js')).purchase(options)
         )
     )
     .addCommand(
       createCliCommand('status')
-        .description('Check the transfer, conversion, payment and available credit')
-        .option('--json', 'Print verified amounts and payment status as JSON')
+        .description('Show your credit, your TAO and Gamma, and any payment not final yet')
+        .option('--json', 'Print the credit and funds as JSON')
         .action(async (options: { json?: boolean }) =>
           (await import('./gamma/wallet/cli.js')).creditStatus(options.json)
         )
+    )
+    .addCommand(
+      createCliCommand('off')
+        .description('Stop using your credit on this device and pay with USDC. Your credit is kept.')
+        .action(async () => {
+          const { logoutGamma } = await import('./gamma/session.js')
+          await logoutGamma()
+          console.log('Your credit is off on this device. It is kept.')
+          console.log('To use it again, run `cia credits on`.')
+        })
+    )
+    .addCommand(
+      createCliCommand('on')
+        .description('Use your credit again, after `cia credits off` or on a new device')
+        .action(async () => (await import('./gamma/wallet/cli.js')).useCredit())
     )
 )
 
@@ -1394,7 +1223,7 @@ mcpCommand.addCommand(
   createCliCommand('call')
     .description('Call a low-level MCP tool directly (advanced)')
     .option('--json', 'Print machine-readable JSON output')
-    .option('--gamma-request-id <uuid>', 'Read only the receipt for an identical graph_query or graph_query_batch using its Gamma UUID v4')
+    .option('--gamma-request-id <uuid>', 'Read only the charge of an identical graph_query or graph_query_batch, by the request ID shown')
     .argument('<tool>', 'Tool name to call')
     .argument('[args...]', 'Key=value arguments (e.g. address=0x1234... network=robinhood)')
     .action(async (tool: string, rawArgs: string[], opts: { json?: boolean; gammaRequestId?: string }) => {
@@ -1408,7 +1237,6 @@ mcpCommand.addCommand(
         validatePublicMcpToolArguments(tool, args)
 
         if (tool === 'account_wallet_balance') {
-          await requireOrdinaryWallet()
           const { getWalletBalanceText } = await import('./wallet/tools.js')
           console.log(await getWalletBalanceText())
           return
@@ -1604,7 +1432,6 @@ mcpCommand.addCommand(
               )
               let wallet: string | null = null
               if (subscriptionStatusNeedsWallet(remote)) {
-                await requireOrdinaryWallet()
                 const { getWalletAccount } = await import('./wallet/tools.js')
                 wallet = (await getWalletAccount()).address
               }

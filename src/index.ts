@@ -10,13 +10,8 @@ export {
   setWalletPrivateKey,
   walletAddressFromPrivateKey,
 } from './wallet/index.js'
+export { generateWalletPrivateKey } from './wallet/create.js'
 export {
-  formatWalletBackupWarning,
-  generateWalletPrivateKey,
-  isWalletBackupConfirmed,
-} from './wallet/create.js'
-export {
-  buildTopupInfo,
   formatWalletBalance,
   formatWalletBalanceResult,
   getBalanceEth,
@@ -25,5 +20,5 @@ export {
   getWalletBalanceResult,
   getWalletBalanceText,
 } from './wallet/tools.js'
-export { generateArtifactHtml, getTopupUrl, startTopupServer } from './wallet/topup-server.js'
+export { generateArtifactHtml, getTopupUrl, startTopupServer } from './wallet/mcp-proxy/topup-server.js'
 export { createMcpFetchClient } from './mcp/client.js'

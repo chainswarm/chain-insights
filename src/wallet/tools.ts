@@ -1,3 +1,4 @@
+import { screen } from '../lib/screen.js'
 import {
   createPublicClient,
   createWalletClient,
@@ -70,14 +71,6 @@ export interface PaymentWalletAccount {
   keyIsPublic?: boolean
 }
 
-export interface TopupInfo {
-  wallet_address: string
-  network: 'Base'
-  chain_id: typeof BASE_CHAIN_ID
-  token: 'USDC'
-  token_contract: typeof USDC_ADDRESS
-  topup_url?: string
-}
 
 export interface WalletReadiness {
   address: Address
@@ -283,7 +276,7 @@ function readinessNextSteps(
 ): string[] {
   const nextSteps: string[] = []
   if (readiness.hasUsdc === false) {
-    nextSteps.push('Run `cia wallet topup` and send USDC on Base to this wallet.')
+    nextSteps.push('Run `cia wallet topup --asset usdc` and send USDC on Base to this wallet.')
   }
   if (readiness.hasUsdc === null) {
     nextSteps.push(
@@ -360,20 +353,20 @@ export async function getWalletReadiness(
 export function formatAllowance(readiness: WalletReadiness, approval?: PaymentApprovalResult) {
   const amount = (value: string, unit: string) => value === 'unknown' ? 'Unavailable' : value + ' ' + unit
   const lines = [
-    'Chain Insights  ·  USDC approval',
+    screen.title('USDC approval'),
     '',
     'Base',
-    '  Wallet      ' + readiness.address,
-    '  Allowance   ' + amount(readiness.paymentApprovalUsdc, 'USDC'),
-    '  Balance     ' + amount(readiness.balanceUsdc, 'USDC'),
-    '  Gas         ' + amount(readiness.balanceEth, 'ETH'),
+    screen.row('Wallet', readiness.address),
+    screen.row('Allowance', amount(readiness.paymentApprovalUsdc, 'USDC')),
+    screen.row('USDC', amount(readiness.balanceUsdc, 'USDC')),
+    screen.row('Gas', amount(readiness.balanceEth, 'ETH')),
   ]
   if (approval?.status === 'approved') lines.push('', 'USDC approval confirmed.')
   else if (readiness.paymentApprovalUsdc === 'unknown')
     lines.push('', 'Could not verify the allowance. Try again.')
   else if (readiness.needsPaymentApproval) {
     if (readiness.hasGas === false) lines.push('', 'Approving USDC needs ETH on Base for gas.')
-    lines.push('', 'To approve an amount, run cia wallet approval --usdc <amount>.')
+    lines.push('', 'To approve an amount, run `cia wallet approval --usdc <amount>`.')
   }
   return lines.join('\n')
 }
@@ -544,15 +537,4 @@ export function formatWalletBalanceResult(result: WalletBalanceResult): string {
 
 export async function getWalletBalanceText(account?: PaymentWalletAccount): Promise<string> {
   return formatWalletBalanceResult(await getWalletBalanceResult(account))
-}
-
-export function buildTopupInfo(address: string, topupUrl?: string): TopupInfo {
-  return {
-    wallet_address: address,
-    network: 'Base',
-    chain_id: BASE_CHAIN_ID,
-    token: 'USDC',
-    token_contract: USDC_ADDRESS,
-    ...(topupUrl ? { topup_url: topupUrl } : {}),
-  }
 }

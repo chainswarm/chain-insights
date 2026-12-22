@@ -12,13 +12,12 @@ import {
   type FileHandle,
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { lock } from 'proper-lockfile'
 import { z } from 'zod'
 import { GammaError } from '../identity.js'
-import { walletActivity } from './events.js'
-import { changeSelection } from '../storage.js'
-import type { Policy, Evidence } from './purchase.js'
+import { readSelection } from '../storage.js'
+import type { OrderRecord } from './plan.js'
 import { parseJson } from '../http.js'
 import { readLocalWallet, type WalletFile } from '../../wallet/recovery.js'
 import { inspectWallet, nativeWallet, verifyRecovery, type WalletEnvelope } from './vault.js'
@@ -29,7 +28,7 @@ const settings = () => join(homedir(), '.chain-insights')
 const directory = () => join(settings(), 'bittensor')
 const primary = () => join(settings(), 'wallet.json')
 const local = () => join(directory(), 'wallet.json')
-const pending = () => join(directory(), 'order.json')
+const record = (owner: string) => join(directory(), 'purchase-' + owner + '.json')
 
 function fileError(error: unknown): never {
   if (error instanceof GammaError) throw error
@@ -39,7 +38,7 @@ function fileError(error: unknown): never {
     )
   }
   throw new GammaError(
-    'Cannot access the native wallet. Check file permissions and available space.'
+    'Cannot read or write your wallet files in ~/.chain-insights. Check that only you can read them and that the disk has space.'
   )
 }
 
@@ -102,7 +101,6 @@ async function backupPath(path: string) {
 }
 
 async function readText(path: string): Promise<string | null> {
-  walletActivity('read')
   const file = await open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -194,21 +192,31 @@ export async function paymentFile() {
       .parse(value)
     return { kind: 'legacy' as const, data: legacy }
   } catch {
-    throw new GammaError('Cannot read the payment wallet. Check file permissions and your backup.')
+    throw new GammaError(
+      'Cannot read your wallet file ~/.chain-insights/wallet.json. Check that only you can read it.'
+    )
   }
 }
 
+/** `bittensor`: whether the change replaces the Bittensor key, which a purchase or a prepaid sign-in uses. */
 export async function withWalletChange<T>(
+  bittensor: 'kept' | 'changed',
   run: (state: Awaited<ReturnType<typeof walletState>>) => Promise<T>
 ) {
   await preparePrivateSettings()
-  return withOrderLock(async (pending) => {
-    if (pending) throw new GammaError('Check cia credits status before changing a wallet.')
-    return changeSelection(async (selection) => {
-      if (selection) throw new GammaError('Run cia logout before changing your spending wallet.')
-      const current = await walletState()
-      return run(current)
-    })
+  return withWalletLock(async () => {
+    if (bittensor === 'changed') {
+      const current = await readWallet()
+      if (current && (await readRecord(current.owner.address)))
+        throw new GammaError(
+          'A payment from this wallet is not final yet. Check it with `cia credits status` before you change the wallet.'
+        )
+      if ((await readSelection())?.kind === 'prepaid')
+        throw new GammaError(
+          'This device uses prepaid credit of the current wallet. Run `cia credits off` before you change the wallet.'
+        )
+    }
+    return run(await walletState())
   })
 }
 
@@ -280,9 +288,16 @@ export async function readWallet() {
   }
 }
 
+/** The one text for a wallet without a Bittensor key, in every command. */
+export const NO_BITTENSOR_ADDRESS =
+  'This wallet has no Bittensor address. Add one with `cia wallet create`. Your Base key stays.'
+
 export async function requireWallet() {
   const wallet = await readWallet()
-  if (!wallet) throw new GammaError('Run cia wallet create to set up your spending wallet.')
+  if (!wallet) {
+    if (await paymentFile()) throw new GammaError(NO_BITTENSOR_ADDRESS)
+    throw new GammaError('Wallet not configured. Run `cia wallet create` or `cia wallet restore`.')
+  }
   return wallet
 }
 
@@ -291,13 +306,13 @@ async function checkedCopy(wallet: WalletEnvelope, file: string, passphrase: str
   const copy = await read(file)
   const restored = await verifyRecovery(copy, passphrase)
   if (restored.owner !== wallet.owner.address || restored.payer !== wallet.payer.address) {
-    throw new GammaError('Backup verification failed. Do not send funds.')
+    throw new GammaError('The backup could not be read back. Nothing was replaced. Choose another file.')
   }
 }
 
 async function unoccupied() {
   if (await readWallet())
-    throw new GammaError('A Bittensor wallet already exists. Run cia wallet address --asset tao.')
+    throw new GammaError('A Bittensor wallet already exists. See it with `cia wallet address --asset tao`.')
 }
 
 export async function openBackup(path: string) {
@@ -329,90 +344,102 @@ export async function activate(wallet: WalletEnvelope, code: string) {
 }
 
 const orderRecord = z.strictObject({
-  phase: z.enum(['mint', 'spend']),
-  terms_digest: z.string().regex(/^[0-9a-f]{64}$/),
-  call_hash: z.string().regex(/^[0-9a-f]{64}$/),
+  phase: z.enum(['assign', 'mint', 'spend']),
+  hash: z.string().regex(/^0x[0-9a-f]{64}$/),
+  nonce: z.int().nonnegative(),
+  amount: z.string().regex(/^[1-9]\d{0,29}$/),
   height: z.int().positive(),
+  era: z.int().positive().max(4096),
+  totalBefore: z.string().regex(/^(0|[1-9]\d{0,29})$/),
 })
-export type OrderRecord = z.infer<typeof orderRecord>
 
-/** Only a confirmed call with the original terms can release a wallet for replacement. */
-export function completedOrder(saved: OrderRecord, policy: Policy, evidence: Evidence) {
-  const match = policy[saved.phase]
-  return (
-    !!match &&
-    saved.call_hash !== '' &&
-    saved.call_hash === match.call_hash &&
-    saved.terms_digest === match.terms_digest &&
-    saved.height === match.height &&
-    (policy.fund
-      ? evidence.fund === 'final' && evidence.mint === 'final'
-      : saved.phase === 'spend' && evidence.fund === 'none' && evidence.mint === 'none') &&
-    (policy.spend
-      ? evidence.spend === 'final'
-      : saved.phase === 'mint' && evidence.spend === 'none')
+/** A damaged record this old is set aside: its call's era ended long ago, and the next plan reads the real balances. */
+const DAMAGED_AFTER_MS = 3_600_000
+
+/**
+ * The signed call of this wallet that has no final answer yet. Called under the wallet lock.
+ * A damaged or unreadable record is never "none" while it is young; after an hour it is set
+ * aside as `damaged-…` so it cannot lock buying for ever.
+ */
+export async function readRecord(owner: string): Promise<OrderRecord | null> {
+  const path = record(owner)
+  try {
+    const raw = await read(path)
+    if (raw === null) return null
+    const parsed = orderRecord.safeParse(raw)
+    if (parsed.success) return parsed.data
+  } catch {
+    // Unreadable: decided below by the age of the file.
+  }
+  const stat = await lstat(path).catch(() => null)
+  if (!stat) return null
+  const age = Date.now() - stat.mtimeMs
+  if (age >= DAMAGED_AFTER_MS) {
+    await rename(path, join(directory(), 'damaged-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID() + '.json')).catch(fileError)
+    await syncDirectory(path)
+    return null
+  }
+  const at = new Date(stat.mtimeMs + DAMAGED_AFTER_MS).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  throw new GammaError(
+    'The record of your last payment cannot be read. Do not pay again. Check `cia credits status` after ' + at + '.'
   )
 }
 
-/** Under the order lock, move the exact confirmed record to private history in one rename. */
-export async function finishOrder(saved: OrderRecord, policy: Policy, evidence: Evidence) {
-  if (!completedOrder(saved, policy, evidence)) return false
-  const path = pending()
-  const current = orderRecord.safeParse(await read(path))
-  if (
-    !current.success ||
-    current.data.phase !== saved.phase ||
-    !completedOrder(current.data, policy, evidence)
-  ) {
-    throw new GammaError('The purchase record changed. Check cia credits status before continuing.')
+/**
+ * Proof that a signed call's record is on disk. Only `writeRecord` makes one, and a signed call
+ * can be sent only with the proof of its own record: no record, no send.
+ */
+export class Recorded {
+  readonly #proof = true
+  private constructor(readonly record: OrderRecord) {}
+
+  /**
+   * Written and synced before the call is sent. Published by one rename under the held wallet
+   * lock, so a kill leaves either no record or the whole record. Never overwrites a record.
+   */
+  static async write(owner: string, value: OrderRecord): Promise<Recorded> {
+    const path = record(owner)
+    const temp = path + '.' + randomUUID() + '.new'
+    try {
+      if (await lstat(path).catch(() => null))
+        throw new GammaError('A payment of this wallet is not final yet. Do not pay again. Check `cia credits status`.')
+      await exclusiveWrite(temp, orderRecord.parse(value))
+      await rename(temp, path)
+      await syncDirectory(path)
+    } catch (error) {
+      fileError(error)
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined)
+    }
+    return new Recorded(value)
   }
-  const history = join(directory(), 'confirmed-' + policy.owner + '-' + randomUUID() + '.json')
-  await rename(path, history)
-  await syncDirectory(history)
-  return true
+
+  /** For `send`: the proof belongs to this call. */
+  proves(hash: string) {
+    return this.#proof && this.record.hash === hash
+  }
 }
 
-/** A second device recovers the same hash from the service before it may do anything. */
-export async function recordOrder(order: OrderRecord) {
-  const path = pending()
-  const temp = join(directory(), basename(path) + '.' + randomUUID())
-  try {
-    await exclusiveWrite(temp, orderRecord.parse(order))
-    // Never let a new phase overwrite an unresolved call.
-    await link(temp, path)
-    await rm(temp)
-    await syncDirectory(path)
-  } catch (error) {
-    fileError(error)
-  } finally {
-    await rm(temp, { force: true }).catch(() => undefined)
-  }
+export const writeRecord = (owner: string, value: OrderRecord) => Recorded.write(owner, value)
+
+/** Only after the chain gave the call a final answer, or its era ended with the nonce unused. */
+export async function clearRecord(owner: string, value: OrderRecord) {
+  const current = await readRecord(owner)
+  if (!current || current.hash !== value.hash)
+    throw new GammaError('The record of your last payment changed. Do not pay again. Check `cia credits status`.')
+  const done = join(directory(), 'done-' + value.hash.slice(2, 18) + '-' + randomUUID() + '.json')
+  await rename(record(owner), done).catch(fileError)
+  await syncDirectory(done)
 }
 
-// A browser may read the previous file while this command replaces it.
-export async function writeReceivePage(asset: 'TAO' | 'Gamma', html: string) {
-  await prepare()
-  const file = join(directory(), asset === 'TAO' ? 'topup-tao.html' : 'topup-gamma.html')
-  const temp = file + '.' + randomUUID()
-  await exclusiveWrite(temp, html)
-  try {
-    await rename(temp, file)
-  } finally {
-    await rm(temp, { force: true })
-  }
-  return file
-}
-
-export async function withOrderLock<T>(run: (saved: OrderRecord | null) => Promise<T>): Promise<T> {
+/** One lock for the wallet, across every cia process: purchases, status and wallet changes. */
+export async function withWalletLock<T>(run: () => Promise<T>): Promise<T> {
   await prepare()
   const release = await lock(directory(), { stale: 30_000 }).catch(() => {
-    throw new GammaError('Another purchase is being checked. Review cia credits status.')
+    throw new GammaError('Another cia command is using this wallet. Wait for it to finish, then try again.')
   })
   try {
-    const raw = await read(pending()).catch(fileError)
-    const state = orderRecord.nullable().safeParse(raw)
-    if (!state.success) throw new GammaError('The purchase record needs review. Do not pay again.')
-    return await run(state.data)
+    return await run()
   } finally {
     await release()
   }

@@ -25,13 +25,25 @@ lists the commands. Use `cia workflow <name> --help` for per-screen flags.
   even though `cia privacy forget` is a separate action.
 - A typo or a partial invocation such as `cia network --schema` fails with
   a diagnostic on stderr. Keep successful `--json` output free of prose.
+- Build every screen with `src/lib/screen.ts`: the title
+  `Chain Insights  ·  <what>` and `Label:  value` rows. Put a command inside a
+  sentence in backticks, and none after `Next:`.
+- A command that a hint or an error names is visible in help.
+  `tests/cli-conventions.test.ts` collects every `cia ...` hint in `src` and
+  checks it against the visible command tree.
+- Confirm money with one typed `yes` (any case), new keys with `BACKED UP`,
+  an overwritten wallet with `REPLACE` beside the new addresses, and
+  everything else with `[y/N]`. No prompt has a time limit.
 - Register required arguments and flags in Commander. Classify new commands
   and aliases in `tests/cli-conventions.test.ts`. Preserve payment confirmations.
-- Reuse `topupText` and `walletCard` for every top-up. Show the QR and
-  destination first. A TAO top-up reads only the public account balance.
-  Keep all quotes, fees and reservations in `cia credits buy`. Test the QR
-  payload, Base theme, repeated opening and `--no-open` output. Static
-  receive pages need no listener.
+- Every top-up goes through `runTopup` in `src/wallet/topup.ts`: USDC,
+  $CIA, TAO and Gamma. It prints the same terminal text and starts the one
+  page of `startTopupServer` on one localhost port until Ctrl+C. Only the
+  rail text differs; the USDC page on Base is the reference look.
+- A top-up shows an address and a public balance, nothing else. It reads no
+  session, purchase or payment history and changes no payment setting. Keep
+  all quotes, fees and checks in `cia credits buy`. `--json` prints the facts
+  and exits, with no server and no browser.
 - Add a workflow to `src/investigation/workflows.ts` only with a working
   command and a tested mapping to its tool. The canonical tool name determines
   whether it is generic, EVM or Bittensor. Keep existing CLI names stable.

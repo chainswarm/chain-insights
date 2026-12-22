@@ -1,20 +1,20 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import jsQR from 'jsqr'
-import { execFileSync } from 'node:child_process'
-import { receiveView, showReceive } from '../src/wallet/receive.js'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { qrTerminalText } from '../src/wallet/mcp-proxy/qr.js'
+import { NO_BITTENSOR_ADDRESS, topupFacts, topupText } from '../src/wallet/topup.js'
 
-it('prints the standard help and exits when no asset is given', () => {
-  const run = (...args: string[]) =>
-    execFileSync(process.execPath, ['bin/cli.js', 'wallet', 'topup', ...args], {
-      encoding: 'utf8',
-      timeout: 5000,
-    })
-  const help = run('--help')
-  expect(run()).toBe(help)
-  expect(help).toContain('--asset <asset>')
-  expect(help).toContain('Show the QR code without opening a browser')
-  expect(help.replace(/\s+/g, ' ')).toContain('"usdc", "tao", "gamma"')
-})
+function cia(args: string[], home?: string) {
+  const run = spawnSync(process.execPath, ['bin/cli.js', 'wallet', 'topup', ...args], {
+    encoding: 'utf8',
+    timeout: 8000,
+    env: home ? { ...process.env, HOME: home } : process.env,
+  })
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr }
+}
 
 function scan(text: string) {
   const lines = text.split('\n').filter((l) => /^[ ▄▀█]+$/.test(l))
@@ -28,137 +28,76 @@ function scan(text: string) {
     }
   return jsQR(pixels, side, side)?.data
 }
-const address = '5' + 'x'.repeat(47)
-const tao = { asset: 'TAO', address, balance: '0.0071' } as const
 
-it('uses the Base receive card and terminal labels for TAO without a checkout report', () => {
-  const view = receiveView(tao)
-  expect(scan(view.text)).toBe(address)
-  expect(view.text).toContain('Chain Insights  ·  TAO on Bittensor')
-  expect(view.text).toContain('Wallet:     ' + address)
-  expect(view.text).toContain('Network:    Bittensor (Finney)')
-  expect(view.text).toContain('Token:      TAO')
-  for (const part of [view.text, view.html]) {
-    expect(part).not.toMatch(
-      /\bfee\b|sending wallet|send exactly|reserve|after deposit|credits buy|quote at block|phone|<pre>/i
-    )
-  }
-  expect(view.text.trimEnd().endsWith('Token:      TAO')).toBe(true)
-  expect(view.html).toContain('Current balance:')
-  expect(view.html).toContain('0.0071</span> TAO')
-  expect(receiveView({ ...tao, balance: null }).html).toContain('Unavailable')
-  expect(view.html).toContain('Click to copy address')
-  expect(view.html).toContain('Fund your wallet with TAO on Bittensor')
-  expect(view.html).not.toContain('fetchBal')
-  expect(view.html).not.toContain('USDC')
-  for (const name of ['card', 'logo', 'qr', 'address-wrap', 'address', 'badge']) {
-    expect(view.html).toContain('class="' + name + '"')
-  }
+it('prints help when bare, refuses --no-open without an asset, and keeps --json alone as USDC', () => {
+  const help = cia(['--help']).stdout
+  expect(cia([])).toMatchObject({ status: 0, stdout: help })
+  expect(help).toContain('--asset <asset>')
+  expect(help).toContain('Start the top-up page without opening a browser')
+  expect(help.replace(/\s+/g, ' ')).toContain('"usdc", "tao", "gamma"')
+  const refused = cia(['--no-open'])
+  expect(refused.status).toBe(1)
+  expect(refused.stdout).toBe('')
+  expect(refused.stderr).toContain('--asset usdc|tao|gamma')
 })
 
-it('scans a full unsigned Gamma call and leaves TAO as a plain address', () => {
-  const call = '0x' + 'ab'.repeat(78)
-  const address = '5' + 'x'.repeat(47)
-  const gamma = receiveView({
-    asset: 'Gamma',
-    call,
-    address,
-    hotkey: '5' + 'z'.repeat(47),
-    balance: '0',
-    command: '<check>',
-  })
-  const url =
-    'https://polkadot.js.org/apps/?rpc=wss%3A%2F%2Fentrypoint-finney.opentensor.ai#/extrinsics/decode/' +
-    call
-  expect(scan(gamma.text)).toBe(url)
-  expect(gamma.html).toContain(url)
-  expect(gamma.html).toContain('&lt;check&gt;')
-  expect(gamma.html).toContain('<svg')
-  expect(gamma.html).toContain('class="card"')
-  expect(gamma.html).toContain('Review 1 Gamma in Polkadot.js')
-  expect(gamma.html).not.toContain('Click to copy address')
-  expect(gamma.html).toContain('1 Gamma')
-  expect(gamma.text).toContain('Hotkey:')
-  expect(gamma.text).not.toMatch(/credits buy|fee|btcli/)
-  expect(scan(receiveView(tao).text)).toBe(address)
-  expect(() =>
-    receiveView({
-      asset: 'Gamma',
-      call: '0x',
-      address,
-      hotkey: address,
-      balance: '0',
-      command: '',
-    })
-  ).toThrow()
+it('prints the same terminal text on every rail: title, inverted QR, URL, wallet, network, token', () => {
+  const owner = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+  const url = 'http://localhost:4500'
+  const text = topupText(topupFacts('tao', owner), url, qrTerminalText(owner, { invert: true }))
+  expect(scan(text)).toBe(owner)
+  const lines = text.split('\n')
+  expect(lines.slice(0, 2)).toEqual(['Chain Insights  ·  TAO on Bittensor', ''])
+  expect(lines.slice(-5)).toEqual([
+    'Top-up URL: ' + url,
+    'Wallet:     ' + owner,
+    'Network:    Bittensor',
+    'Token:      TAO',
+    'Press Ctrl+C to stop the top-up server.',
+  ])
+  const gammaText = topupText(topupFacts('gamma', owner), url, '')
+  expect(gammaText.split('\n')[0]).toBe('Chain Insights  ·  Gamma on Bittensor')
+  expect(gammaText).toContain('Token:      Gamma, subnet 134 (no hotkey)\nPress Ctrl+C to stop the top-up server.')
+  expect(gammaText.split('\n')).toHaveLength(topupText(topupFacts('usdc', '0x' + '1'.repeat(40)), url, '').split('\n').length)
+  expect(topupText(topupFacts('cia', '0x' + '1'.repeat(40)), url, '').split('\n')[0]).toBe(
+    'Chain Insights  ·  $CIA on Robinhood Chain'
+  )
 })
 
-it('uses exactly the Base wallet theme, including logo, pattern and balance colors', async () => {
-  const { generateArtifactHtml } = await import('../src/wallet/topup-server.js')
-  const base = generateArtifactHtml('0x' + '1'.repeat(40), 'http://localhost:4500')
-  const styles = (page: string) =>
-    page
-      .split('<style>')[1]
-      .split('</style>')[0]
-      .replace(/url\('[^']*'\)/g, 'url(background)')
-  const page = receiveView(tao).html
-  expect(styles(page)).toBe(styles(base))
-  expect(page.match(/data:image\/png;base64,iVBOR/g)).toHaveLength(2)
-})
-
-it('prints the QR and instructions without opening a page with --no-open', async () => {
-  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
-  try {
-    const address = '5' + 'x'.repeat(47)
-    await showReceive(tao, false)
-    expect(output).toHaveBeenCalledTimes(1)
-    expect(scan(output.mock.calls[0][0])).toBe(address)
-    expect(output.mock.calls[0][0]).not.toMatch(/fee|file:|credits buy/i)
-  } finally {
-    output.mockRestore()
-  }
-})
-
-it('reopens a self-contained TAO page without a server or a second transfer request', async () => {
-  const { readFile, stat } = await import('node:fs/promises')
-  const { receivePage } = await import('../src/wallet/receive.js')
-  const url = await receivePage(tao)
-  expect(url.protocol).toBe('file:')
-  const page = await readFile(url, 'utf8')
-  expect(page).toContain('Content-Security-Policy')
-  expect(page).toContain(address)
-  expect(page).not.toMatch(/localhost|127\.0\.0\.1|fetch\(|WebSocket|setInterval/)
-  expect((await stat(url)).mode & 0o077).toBe(0)
-  expect((await receivePage(tao)).href).toBe(url.href)
-  expect(await readFile(url, 'utf8')).toBe(page)
-})
-
-it('can reopen TAO twice without a session, quote or purchase record', async () => {
-  const { mkdtemp, mkdir, writeFile, readdir, rm } = await import('node:fs/promises')
-  const { tmpdir } = await import('node:os')
-  const { join } = await import('node:path')
-  const { newSpendingWallet } = await import('../src/wallet/recovery.js')
-  const home = await mkdtemp(join(tmpdir(), 'receive-tao-'))
+it('--json prints the facts and exits for TAO and Gamma, and names the missing Bittensor key', async () => {
+  const { newSpendingWallet, paymentWallet } = await import('../src/wallet/recovery.js')
+  const { generateWalletPrivateKey } = await import('../src/wallet/create.js')
+  const home = await mkdtemp(join(tmpdir(), 'topup-json-'))
   try {
     const dir = join(home, '.chain-insights')
     await mkdir(dir, { mode: 0o700 })
     const wallet = await newSpendingWallet()
     await writeFile(join(dir, 'wallet.json'), JSON.stringify(wallet), { mode: 0o600 })
-    const run = () =>
-      execFileSync(
-        process.execPath,
-        ['bin/cli.js', 'wallet', 'topup', '--asset', 'tao', '--no-open'],
-        {
-          env: { ...process.env, HOME: home },
-          timeout: 8000,
-          encoding: 'utf8',
-        }
-      )
-    const first = run()
-    expect(run()).toBe(first)
-    expect(first).toContain('Wallet:     ' + scan(first))
-    expect(await readdir(join(dir, 'bittensor'))).toEqual([])
+    for (const asset of ['tao', 'gamma'] as const) {
+      const run = cia(['--asset', asset, '--json'], home)
+      expect(run.status, run.stderr).toBe(0)
+      expect(JSON.parse(run.stdout)).toEqual({
+        wallet_address: wallet.gamma.owner,
+        network: 'Bittensor',
+        token: asset === 'tao' ? 'TAO' : 'Gamma',
+        asset,
+        ...(asset === 'gamma' ? { netuid: 134 } : {}),
+      })
+    }
+    const base = paymentWallet(generateWalletPrivateKey())
+    await writeFile(join(dir, 'wallet.json'), JSON.stringify(base), { mode: 0o600 })
+    const refused = cia(['--asset', 'gamma', '--json'], home)
+    expect(refused.status).toBe(1)
+    expect(refused.stderr.trim()).toBe(NO_BITTENSOR_ADDRESS)
+    // An older Bittensor file beside a Base-only wallet still shows its public owner address.
+    const { createWallet } = await import('../src/gamma/wallet/vault.js')
+    const older = await createWallet('older-wallet-passphrase')
+    await mkdir(join(dir, 'bittensor'), { recursive: true, mode: 0o700 })
+    await writeFile(join(dir, 'bittensor', 'wallet.json'), JSON.stringify(older), { mode: 0o600 })
+    const shown = cia(['--asset', 'tao', '--json'], home)
+    expect(shown.status, shown.stderr).toBe(0)
+    expect(JSON.parse(shown.stdout).wallet_address).toBe(older.owner.address)
   } finally {
     await rm(home, { recursive: true, force: true })
   }
-}, 20000)
+}, 30000)

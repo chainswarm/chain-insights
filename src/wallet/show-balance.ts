@@ -1,96 +1,62 @@
 import { loadConfig } from '../config/index.js'
-import { formatBalance, gammaBalance, publicBalance } from '../gamma/balance.js'
-import { GammaError } from '../gamma/identity.js'
-import { loginGamma, renewsWallet } from '../gamma/session.js'
-import { readSelection } from '../gamma/storage.js'
-import { readWallet } from '../gamma/wallet/files.js'
-import { isTerminal } from '../gamma/wallet/prompt.js'
+import { GammaError, isWalletEndpoint } from '../gamma/identity.js'
+import { readCredit, type CreditRead } from '../gamma/session.js'
+import { readRecord, readWallet } from '../gamma/wallet/files.js'
 import type { NativeWallet, WalletAddresses } from '../gamma/wallet/vault.js'
 import { formatWallet, walletSummary } from './balance.js'
 import { retryAllowanceSetup } from './free-key-link.js'
 import { isWalletConfigured } from './index.js'
-import { formatWalletBalanceResult, getWalletBalanceResult } from './tools.js'
+import { getWalletBalanceResult } from './tools.js'
 
 async function readBittensor(wallet: WalletAddresses) {
-  const { snapshot, withFinney } = await import('../gamma/wallet/finney.js')
-  const { decimal } = await import('../gamma/wallet/purchase.js')
-  const s = await withFinney(async (api) => (await snapshot(api, wallet)).state)
+  const { readFunds, withFinney } = await import('../gamma/wallet/chain.js')
+  const { exactAmount } = await import('../gamma/wallet/plan.js')
+  const funds = await withFinney((api) => readFunds(api, wallet))
   return {
     wallet_address: wallet.owner,
-    tao: decimal(s.free),
-    unallocated_gamma: decimal(s.unallocated),
-    deposit_gamma: decimal(s.deposit),
-    finalized_height: s.height,
+    tao: exactAmount(funds.tao),
+    gamma: exactAmount(funds.loose + funds.deposit),
+    finalized_height: funds.height,
+    total: funds.total,
   }
 }
 
-async function readCredit(native: NativeWallet | null, interactive: boolean) {
-  const state = await readSelection()
-  if (!state) return undefined
+async function credit(native: NativeWallet): Promise<CreditRead | null> {
   const { graphMcpEndpoint: endpoint } = await loadConfig()
-  if (interactive && native?.version === 2 && state.kind === 'active') {
-    const request = {
-      endpoint,
-      payer: native.payer.address,
-      attempt: state.session.attempt,
-      now: Math.floor(Date.now() / 1000),
-    }
-    if (renewsWallet(state, request)) {
-      await loginGamma(endpoint, undefined, () => undefined, {
-        data: native,
-        passphrase: null,
-        renew: request.attempt,
-      })
-    }
-  }
-  return gammaBalance(endpoint)
+  if (!isWalletEndpoint(endpoint)) return null
+  const { unlockLocal } = await import('../gamma/wallet/keychain.js')
+  return readCredit(endpoint, native, await unlockLocal(native))
 }
 
-// A balance read never selects a payment method, reserves funds or retries a query.
+// A balance read never changes the payment method, never pays and never asks a question.
 export async function showWalletBalance(options: { asset?: 'usdc' | 'tao'; json?: boolean }) {
   const { asset, json } = options
   const includeBase = asset !== 'tao' && (await isWalletConfigured())
-  if (includeBase && !json) await retryAllowanceSetup()
-  const native = asset === 'usdc' ? null : await readWallet()
+  if (includeBase) await retryAllowanceSetup()
+  const native = asset === 'usdc' ? null : await readWallet().catch(() => null)
   const wallet = native ? { owner: native.owner.address, payer: native.payer.address } : undefined
+  if (!includeBase && !wallet) {
+    // A wallet file without a Bittensor key gets the one text for that, as everywhere.
+    const { requireWallet } = await import('../gamma/wallet/files.js')
+    await requireWallet()
+  }
   const [base, funds, report] = await Promise.all([
     includeBase ? getWalletBalanceResult().catch(() => null) : undefined,
     wallet ? readBittensor(wallet).catch(() => null) : undefined,
-    asset !== 'usdc' ? readCredit(native, !json && isTerminal()).catch(() => null) : undefined,
+    native ? credit(native).catch(() => null) : undefined,
   ])
-
-  if (!includeBase && !wallet && !report) {
-    throw new GammaError(
-      report === null ? 'Query credit unavailable.' : 'No wallet found. Run cia wallet create.'
-    )
-  }
-  if (!wallet && report && !report.local) {
-    // Older browser accounts can have a deposit with no local Bittensor key.
-    const external = publicBalance(report)
-    console.log(
-      json
-        ? JSON.stringify({ base: base?.facts.wallet, gamma: external }, null, 2)
-        : [base && formatWalletBalanceResult(base), formatBalance(report)]
-            .filter(Boolean)
-            .join('\n\n')
-    )
-    return
-  }
-  if (!wallet && !report && base && !json && report !== null) {
-    console.log(formatWalletBalanceResult(base))
-    return
-  }
   const b = base?.facts.wallet
   const view = walletSummary(
     b
-      ? { address: b.address, usdc: b.token_balance, gas_eth: b.gas_balance }
+      ? { wallet_address: b.address, usdc: b.token_balance, gas_eth: b.gas_balance }
       : base === null
         ? null
         : undefined,
     funds,
-    report,
-    wallet?.payer
+    report
   )
-  if (!b && !funds && !report) throw new GammaError('Wallet balance unavailable. Try again later.')
-  console.log(json ? JSON.stringify(view, null, 2) : formatWallet(view))
+  const sent = wallet
+    ? await readRecord(wallet.owner).then((record) => record && record.height, () => 'unknown' as const)
+    : null
+  console.log(json ? JSON.stringify(view, null, 2) : formatWallet(view, sent))
 }

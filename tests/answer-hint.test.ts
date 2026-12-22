@@ -160,7 +160,7 @@ describe('the answer format in every reply\'s hint', () => {
       const handlers: Array<(args: unknown, extra: unknown) => Promise<unknown>> = []
       const server = { registerTool: (_name: string, _config: unknown, handler: (args: unknown, extra: unknown) => Promise<unknown>) => void handlers.push(handler) }
       const logger = { filePath: '', info: async () => {}, error: async () => {} }
-      installToolLogging(server as never, logger as never, { call: async () => {} } as never, { answer_hint, evidence_max: 7 })
+      installToolLogging(server as never, logger as never, { answer_hint, evidence_max: 7 })
       // The recorded risk replies are all unscored: one is given the word high, as a scored address has.
       const recorded = fitted.find((item) => item.tool === 'aml_evm_token_risk' && reportsFindings(item.reply))!
       const body = recorded.reply.body as { word: Record<string, unknown> }

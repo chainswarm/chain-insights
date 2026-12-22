@@ -188,7 +188,7 @@ describe('shipped Chain Insights skills contract', () => {
     }
     expect(cypher).not.toContain('cia gamma balance')
     expect(cypher).not.toContain('cia wallet ready')
-    expect(cypher).not.toContain('cia login')
+    expect(cypher).not.toMatch(/cia log(in|out)/)
     expect(cypher).toContain('verifies access automatically')
     expect(cypher).toContain('Only the user can approve a purchase')
     expect(cypher).toContain('Never retry a payment')

@@ -4,9 +4,12 @@ import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
 import * as z from 'zod'
 import { PACKAGE_VERSION } from '../src/version.js'
 import { factsReadViolations } from './support/facts-contract.js'
+// These tests start the CLI. A busy machine needs more than the default 5 s.
+vi.setConfig({ testTimeout: 20_000 })
 
 function retiredName(head: string, tail: string): string {
   return `${head}${tail}`
@@ -92,11 +95,6 @@ vi.mock('../src/wallet/tools.js', () => ({
         'Payment network: Base',
       ].join('\n')
     ),
-}))
-
-vi.mock('../src/wallet/topup-server.js', () => ({
-  startTopupServer: vi.fn().mockResolvedValue('http://127.0.0.1:4500'),
-  generateArtifactHtml: vi.fn().mockReturnValue('<html>copied topup component</html>'),
 }))
 
 // The Robinhood Chain balance reads of account_subscription_topup: no node in a push test.

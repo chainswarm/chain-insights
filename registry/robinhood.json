@@ -1,8 +1,8 @@
 {
   "schema": "chain-insights.dex-registry.v1",
   "network": "robinhood",
-  "registry_version": 9,
-  "recorded_on": "2026-11-19",
+  "registry_version": 10,
+  "recorded_on": "2026-12-22",
   "rows": [
     {
       "dex": "aero",
@@ -347,7 +347,7 @@
       "example_pool": "0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca",
       "pool_floor": null,
       "since_block": 105000018,
-      "source": "https://github.com/chainswarm/scout-agent/issues/164"
+      "source": "https://robin.etherscan.io/address/0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
     {
       "dex": "uniswap-v4",
@@ -612,7 +612,7 @@
       "example_pool": null,
       "pool_floor": null,
       "since_block": 461784,
-      "source": "https://github.com/chainswarm/devops/blob/e270ee1a3c8a2afc52e9d5549be5dbb8b98f0914/charts/chainswarm-indexer-evm-dex/registry/robinhood-v29.json"
+      "source": "https://robin.etherscan.io/address/0x2f4579ca81717d3d61bf8b6f06571877bbe54a07"
     },
     {
       "dex": "tessera",
@@ -894,7 +894,7 @@
       "example_pool": null,
       "pool_floor": null,
       "since_block": 0,
-      "source": "https://github.com/chainswarm/devops/blob/de68f8676adac3e2f004fb0cd24c313f9516846e/charts/chainswarm-indexer-evm-dex/registry/robinhood-v24.json"
+      "source": "https://robin.etherscan.io/address/0x09f1b640d53c9c4c1807bf5aa306745128ee4375"
     },
     {
       "dex": "spcx",
@@ -926,7 +926,7 @@
       "example_pool": "0x1de3f839184cf48696cbb9cc283855eb32dc2c51",
       "pool_floor": 1,
       "since_block": 0,
-      "source": "https://github.com/chainswarm/AP1000/blob/main/openspec/changes/spcx-launchpad-adapter/design.md"
+      "source": "https://robin.etherscan.io/address/0x3d6ea4e97b8ab9e1a1b4943febffe22d8c920091"
     },
     {
       "dex": "pons",
@@ -972,7 +972,7 @@
       "example_pool": "0x01e7afb5fc124f6b8270bcd2b7d203dcad68c861",
       "pool_floor": 1,
       "since_block": 54625631,
-      "source": "https://github.com/chainswarm/devops/blob/e270ee1a3c8a2afc52e9d5549be5dbb8b98f0914/charts/chainswarm-indexer-evm-dex/registry/robinhood-v29.json"
+      "source": "https://robin.etherscan.io/address/0xc4210279fb1e1de24a87d6f5cc597c9422aef899"
     },
     {
       "dex": "single-router-launchpad",
@@ -999,7 +999,7 @@
       "example_pool": null,
       "pool_floor": null,
       "since_block": 99903488,
-      "source": "https://github.com/chainswarm/scout-agent/issues/131"
+      "source": "https://robin.etherscan.io/address/0x006fee8a9a5482dd7cdf7f21b4d78fa6e246ca4c"
     },
     {
       "dex": "virtuals",
@@ -1023,7 +1023,7 @@
       "example_pool": null,
       "pool_floor": null,
       "since_block": 0,
-      "source": "https://github.com/chainswarm/AP1000/blob/main/openspec/changes/archive/2026-10-16-silent-factory-discovery-and-labels/design.md"
+      "source": "https://robin.etherscan.io/address/0xfc2e4da3edb2e18100473339c763705d263d20a9"
     },
     {
       "dex": "weth-unwrap-helper",
@@ -1048,7 +1048,7 @@
       "example_pool": null,
       "pool_floor": null,
       "since_block": 103295248,
-      "source": "https://github.com/chainswarm/scout-agent/issues/162"
+      "source": "https://robin.etherscan.io/address/0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
     {
       "dex": "realm-etf",
@@ -1167,7 +1167,7 @@
       "example_pool": null,
       "pool_floor": null,
       "since_block": 90471772,
-      "source": "https://github.com/chainswarm/scout-agent/issues/134"
+      "source": "https://robin.etherscan.io/address/0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
   ]
 }

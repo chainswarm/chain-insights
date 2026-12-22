@@ -87,7 +87,7 @@ describe('meta_evm_dex_lookup for Aero, against the recorded batch', () => {
     const { result, structured } = await lookup({ network: 'robinhood', name: 'Aerodrome' })
     expect(result.isError).toBe(false)
     expect(readV2(result).reply).toMatchObject({ tool: 'meta_evm_dex_lookup', family: 'meta' })
-    expect(structured.registry_version).toBe(9)
+    expect(structured.registry_version).toBe(10)
     expect(structured.registry_source).toBe('packaged')
     const matched = structured.matched!
     expect(matched.dex).toBe('aero')

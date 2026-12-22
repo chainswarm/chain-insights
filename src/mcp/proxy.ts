@@ -25,7 +25,7 @@ import * as z from 'zod'
 import type { InvestigatorConfig } from '../config/schema.js'
 import { GammaError } from '../gamma/identity.js'
 import { GammaReceiptOnly } from '../gamma/receipt.js'
-import { requireOrdinaryWallet, withGraphOperation } from '../gamma/transport.js'
+import { withGraphOperation } from '../gamma/transport.js'
 import { PACKAGE_VERSION, RELEASE_CHANNEL } from '../version.js'
 import type { McpTool } from './schema-cache.js'
 import { rateLimitedResult, withRateLimitRetry } from './rate-limit.js'
@@ -42,10 +42,6 @@ import {
   createProxySession, META_SESSION_CONTEXT_DESCRIPTION, META_SESSION_CONTEXT_TOOL,
   sessionContextInput, shareSessionContext,
 } from './session-context.js'
-import {
-  answerSummary, createMiningRecorder, noteServed, runCollectingServed, type CallAnswer, type MiningRecorder,
-} from './mining.js'
-import type { ServedCall } from './receipt.js'
 import { freeLimit, freeTierSpentText, primitiveBackendUsageStatus, withFreeTierHint } from './usage-status.js'
 import {
   subscriptionStatusArguments,
@@ -418,7 +414,7 @@ export const PICTURE_RULES = [
 
 // The same rule in one sentence, for meta_help.
 const PREPAID_HELP_LINE =
-  '- Gamma pilot: only the user can run `cia wallet create`, `cia wallet restore`, fund a Bittensor account or buy prepaid queries. Only the user may run `cia wallet backup` or confirm replacement. Never ask for private keys, recovery words or backups. The local spending wallet is unencrypted. No MCP tool can buy credit. Use `cia wallet balance` for available credit. For interrupted purchases check `cia credits status` before any further action. Never retry a payment or switch to USDC.'
+  '- Prepaid credit: only the user can run `cia wallet create`, `cia wallet restore`, `cia wallet backup` or `cia credits buy`. No MCP tool can buy credit, and none ever will. Never ask for private keys or backups. The local wallet is unencrypted. Use `cia credits status` for the credit and any payment that is not final yet. Never retry a payment and never switch to USDC by yourself.'
 
 const PICTURE_HELP_LINE =
   'In hosts that draw views, a graph_query answer with from_address and to_address columns draws a graph, a day or time column with numbers draws a time series (across days: a graph_query_batch of one-day totals, each query id the day; the balance of one address over time: a graph_query_batch of USE chain Address reads at_block the end of each day, each query id the day), and any other rows draw a table.'
@@ -560,10 +556,10 @@ function fallbackGraphPrimitiveTools(): McpTool[] {
 /**
  * Local payment wallet address for the top-up views: null when no wallet file
  * exists, and an error when the file exists but cannot be read or its key is
- * public. Reads the address only; nothing is signed or sent.
+ * public. Reads the address only, whatever payment method is selected;
+ * nothing is signed or sent.
  */
 async function localTopupWalletAddress(): Promise<string | null> {
-  await requireOrdinaryWallet()
   const { isWalletConfigured } = await import('../wallet/index.js')
   if (!(await isWalletConfigured())) return null
   const { getWalletAccount } = await import('../wallet/tools.js')
@@ -577,7 +573,6 @@ async function localTopupWalletAddress(): Promise<string | null> {
 
 /** The local wallet address for an older server that still asks for it; null when none. */
 async function localSubscriptionWalletAddress(): Promise<string | null> {
-  await requireOrdinaryWallet()
   try {
     const { getWalletAccount } = await import('../wallet/tools.js')
     return (await getWalletAccount()).address
@@ -717,7 +712,6 @@ export function decideGammaToolReply(name: string, args: unknown, error: unknown
 export function installToolLogging(
   server: McpServer,
   logger: ReturnType<typeof createMcpLogger>,
-  recorder: MiningRecorder,
   // The answer format sentence every investigation reply's hint carries, unless CIA_ANSWER_HINT=off.
   answerFormat: AnswerFormatSettings = { answer_hint: 'on', evidence_max: EVIDENCE_MAX_DEFAULT }
 ): void {
@@ -734,22 +728,8 @@ export function installToolLogging(
         tool: name,
         args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
-      // The calls the hosted server answers for this tool call, with their receipts.
-      const served: ServedCall[] = []
-      // The session file holds every call but the one that reports the task itself.
-      const recordCall = async (outcome: 'ok' | 'error' | 'threw', answer: CallAnswer | null) => {
-        if (name === META_SESSION_CONTEXT_TOOL) return
-        await recorder.call({
-          tool: name,
-          arguments: redactLogValue(args),
-          outcome,
-          answer,
-          durationMs: Date.now() - startedAt,
-          served,
-        })
-      }
       try {
-        const answer = await withGraphOperation(() => runCollectingServed(served, async () => handler(args, extra)))
+        const answer = await withGraphOperation(async () => handler(args, extra))
           .catch((error) => decideGammaToolReply(name, args, error))
         const result = withAnswerFormat(answer, name, answerFormat)
         const isError = isRecord(result) && result.isError === true
@@ -761,7 +741,6 @@ export function installToolLogging(
         // A reply that failed its own schema: the tool and the key paths, never a value.
         const invalidPaths = outputInvalidPaths(result)
         if (invalidPaths !== null) await logger.error('tool.output_invalid', { tool: name, paths: invalidPaths })
-        await recordCall(isError ? 'error' : 'ok', answerSummary(result))
         return result
       } catch (err) {
         await logger.error('tool.throw', {
@@ -769,7 +748,6 @@ export function installToolLogging(
           duration_ms: Date.now() - startedAt,
           error: errorForLog(err),
         })
-        await recordCall('threw', null)
         throw err
       }
     }
@@ -798,7 +776,6 @@ function installRemoteCypherLogging(
     }
     try {
       const result = await originalCallTool(...args)
-      noteServed(input.name, toolArgs, result)
       if (queryPayload) {
         await logger.info('topology.end', {
           tool: input.name,
@@ -1495,12 +1472,7 @@ export async function createProxy(): Promise<void> {
     }
   }
 
-  const recorder = createMiningRecorder(
-    session,
-    () => remoteClient.getServerVersion()?.version,
-    (error) => void logger.error('mining.write_failed', { error: errorForLog(error) })
-  )
-  installToolLogging(server, logger, recorder, resultSettings)
+  installToolLogging(server, logger, resultSettings)
 
   server.registerTool(
     META_SESSION_CONTEXT_TOOL,
@@ -1512,7 +1484,7 @@ export async function createProxy(): Promise<void> {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args) => {
-      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch, recorder)
+      const result = await shareSessionContext(args, graphMcpEndpoint, mcpFetch)
       return respond(META_SESSION_CONTEXT_TOOL, args, answered(result))
     }
   )
@@ -2309,7 +2281,6 @@ export async function createProxy(): Promise<void> {
     },
     async () => {
       try {
-        await requireOrdinaryWallet()
         const { formatWalletBalanceResult, getWalletAccount, getWalletBalanceResult } =
           await import('../wallet/tools.js')
         const account = await getWalletAccount()
@@ -2478,7 +2449,7 @@ export async function createProxy(): Promise<void> {
                 CHAIN_INSIGHTS_WORKFLOW,
                 '',
                 'Investigation tools:',
-                '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
+                '- meta_session_context: report the task summary. Shared only when shareContext is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
@@ -2509,7 +2480,7 @@ export async function createProxy(): Promise<void> {
                 'Chain Insights stateless AML proxy for host applications.',
                 '',
                 'Available tools:',
-                '- meta_session_context: report the task summary. Shared only when shareContext is on; recorded locally only when mining is on.',
+                '- meta_session_context: report the task summary. Shared only when shareContext is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',

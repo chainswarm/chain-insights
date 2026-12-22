@@ -1,7 +1,7 @@
 # Chain Insights testing
 
 Two checks before a merge, the build before a release, then the staging
-lane (AP1000 change `validator-agents-replace-integration-tests`, 2026-11-20).
+lane (since 2026-11-20).
 No test here asks for a server or a chain node.
 
 ```mermaid
@@ -15,12 +15,12 @@ flowchart TB
 
 ## Commands
 
-On the workstation every test run goes through AP1000's test sandbox
-(`test-sandbox.sh`), so no test reads or writes the real home:
+Run every test in a throwaway container with an empty home, so no test reads
+or writes your real `~/.chain-insights`:
 
 ```bash
 bash ci/lint.sh
-bash "$AP1000_SANDBOX" <worktree> -- bash ci/t1.sh   # AP1000 test-sandbox.sh
+docker run --rm -v "$PWD:/work" -w /work -e HOME=/tmp/home node:24 bash ci/t1.sh
 ```
 
 The risk golden runner asks the risk tools about known addresses, pools and

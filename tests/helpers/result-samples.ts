@@ -126,7 +126,7 @@ export function sampleBody(tool: InvestigationTool): Json {
     case 'meta_help':
       return { kind: 'text', text: 'The rules, as plain text.' }
     case 'meta_session_context':
-      return { kind: 'state', state: { shared: false, setting: 'off', mining: 'off' } }
+      return { kind: 'state', state: { shared: false, setting: 'off' } }
     case 'meta_schema':
     case 'meta_network_capabilities':
     case 'meta_evm_dex_lookup':

@@ -45,7 +45,6 @@ async function withStatusReader<T>(fn: (reader: StatusReader) => Promise<T>): Pr
     )
     let wallet: string | null = null
     if (remote && subscriptionStatusNeedsWallet(remote)) {
-      await requireOrdinaryWallet()
       const { getWalletAccount } = await import('../wallet/tools.js')
       wallet = (await getWalletAccount()).address
     }
@@ -100,19 +99,18 @@ function fail(err: unknown): never {
 export function registerSubscriptionCommands(program: Command, command: CommandFactory): void {
   program
     .command('subscription')
-    .description('Buy subscription days with $CIA or native TAO and check the shared allowance')
+    .description('Buy subscription days with $CIA and check your allowance')
+    .addHelpText('after', '\nPaid with $CIA only. With TAO or Gamma, buy query credit: cia credits buy --usd 1')
     .addCommand(
       command('topup')
         .description(
           'Show the wallet address and QR code to fund with $CIA and ETH on Robinhood Chain'
         )
-        .option('--no-open', 'Print the top-up page URL without opening a browser')
-        .option('--json', 'Print machine-readable top-up facts')
+        .option('--no-open', 'Start the top-up page without opening a browser')
+        .option('--json', 'Print the wallet address as JSON and exit')
         .action(async (opts: { open?: boolean; json?: boolean }) => {
           try {
-            await requireOrdinaryWallet()
-            const { runSubscriptionTopup } = await import('./topup.js')
-            await runSubscriptionTopup(opts)
+            await (await import('../wallet/topup.js')).runTopup('cia', opts)
           } catch (err) {
             fail(err)
           }
@@ -144,7 +142,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
             json?: boolean
           }) => {
             try {
-              await requireOrdinaryWallet()
+              // The customer names this payment; only an automatic USDC payment is refused while prepaid is on.
               const { assertDays, fetchCiaUsdPrice } = await import('./quote.js')
               const { assertConfirmable, executeBuy, formatBuyResult } = await import('./buy.js')
               const days = Number(opts.days)
@@ -182,7 +180,6 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
                 executeBuy({
                   account,
                   days,
-                  beforePurchase: requireOrdinaryWallet,
                   readStatus: () => reader.read(),
                   fetchPrice: () => fetchCiaUsdPrice(),
                   confirm: async (text) => {
@@ -217,7 +214,9 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
           } catch (err) {
             fail(err)
           }
-        })
+        }),
+      // TAO payment is not offered yet. A saved quote still works by name.
+      { hidden: true }
     )
     .addCommand(
       command('status')

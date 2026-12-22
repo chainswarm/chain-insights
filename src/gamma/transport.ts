@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { GammaError } from './identity.js'
 import { decideReceipt, GammaReceiptOnly, type GammaReceipt } from './receipt.js'
 import { readSelection } from './storage.js'
-import { FINAL_SPEND_WARNING } from './warning.js'
+import { rateLimitedText, replyCode, retryAfter, type ServiceCode } from './service.js'
+import { TEXT } from './session.js'
 
-type Route = { kind: 'ordinary' } | { kind: 'gamma'; attempt: string }
+type Route = { kind: 'ordinary' } | { kind: 'gamma'; hotkey: string }
 type Blocked = { kind: 'blocked'; message: string }
-type Selection = { kind: 'unselected' } | Blocked | { kind: 'active'; session: { attempt: string } }
+type Selection = { kind: 'unselected' } | Blocked | { kind: 'active'; session: { hotkey: string } }
 type Retry = { tool: 'graph_query' | 'graph_query_batch'; id: string }
 type Operation = {
   route?: Route
@@ -17,9 +18,8 @@ type Operation = {
   onReceipt?: (receipt: GammaReceipt) => void
 }
 
-const changed =
-  'The Gamma selection changed. Check cia wallet balance before starting another request.'
-const signIn = 'Check prepaid access with cia credits status in your terminal.'
+const changed = 'Your payment method changed during this command. Run it again.'
+const signIn = TEXT.signInAgain
 const operation = new AsyncLocalStorage<Operation>()
 
 /** Pin the first choice for a workflow. Each new proxy tool call starts fresh. */
@@ -34,9 +34,10 @@ export function decideRoute(
     if (prior?.kind === 'gamma') return { kind: 'blocked', message: changed }
     return { kind: 'ordinary' }
   }
-  if (prior && (prior.kind !== 'gamma' || prior.attempt !== access.session.attempt))
+  // A renewed sign-in of the same wallet keeps the route.
+  if (prior && (prior.kind !== 'gamma' || prior.hotkey !== access.session.hotkey))
     return { kind: 'blocked', message: changed }
-  return { kind: 'gamma', attempt: access.session.attempt }
+  return { kind: 'gamma', hotkey: access.session.hotkey }
 }
 
 export function withGraphOperation<T>(
@@ -90,39 +91,19 @@ export function mayResubmitGraphCall(): boolean {
 export async function gammaSelected(): Promise<boolean> {
   const scope = operation.getStore()
   if (scope?.route?.kind === 'gamma' || scope?.retry || scope?.stopped) return true
+  // Only prepaid credit counts. A purchase waiting for its credit keeps the other methods.
   return readSelection().then(
-    (value) => value !== null,
+    (value) => value?.kind === 'prepaid',
     () => true
   )
-}
-
-type WalletUse =
-  { kind: 'purchase' } | { kind: 'allowance'; wallet: 'available' | 'absent' | 'unavailable' }
-
-/** An existing wallet may prove allowance eligibility only. A locked subscription must not become a debit. */
-export function decideGammaWallet(
-  use: WalletUse
-): Blocked | { kind: 'wallet-proof' } | { kind: 'installation-proof' } {
-  if (use.kind === 'purchase')
-    return {
-      kind: 'blocked',
-      message:
-        'Gamma is selected. Run cia wallet balance to check your credit. Run cia logout before using another wallet.',
-    }
-  if (use.wallet === 'unavailable')
-    return {
-      kind: 'blocked',
-      message:
-        'Unlock the configured Ethereum wallet to check your allowance before using Gamma credit.',
-    }
-  return use.wallet === 'available' ? { kind: 'wallet-proof' } : { kind: 'installation-proof' }
 }
 
 export async function requireOrdinaryWallet(): Promise<void> {
   assertGraphOpen()
   if (!(await gammaSelected())) return
-  const decision = decideGammaWallet({ kind: 'purchase' })
-  if (decision.kind === 'blocked') throw new GammaError(decision.message)
+  throw new GammaError(
+    'This device uses prepaid credit, so cia makes no USDC payment. To pay with USDC, run `cia credits off`.'
+  )
 }
 
 function validateRetry(retry: { tool: string; id: string }): asserts retry is Retry {
@@ -131,7 +112,7 @@ function validateRetry(retry: { tool: string; id: string }): asserts retry is Re
     !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(retry.id)
   )
     throw new GammaError(
-      'Use --gamma-request-id with a UUID v4 and the original graph_query or graph_query_batch.'
+      'Use --gamma-request-id with the request ID cia printed and the same graph_query or graph_query_batch call.'
     )
 }
 
@@ -162,19 +143,20 @@ export function planGammaRequest(
   try {
     message = body === null ? null : JSON.parse(body)
   } catch {
-    throw new GammaError('Gamma needs a JSON MCP request.')
+    throw new GammaError('A prepaid query must be one JSON MCP message. Nothing was charged.')
   }
   if (body !== null && (!message || typeof message !== 'object' || Array.isArray(message)))
-    throw new GammaError('Send one MCP message at a time with Gamma.')
+    throw new GammaError('A prepaid query must be one JSON MCP message. Nothing was charged.')
   let tool: string | undefined
   let id = fresh
   if (message?.method === 'tools/call') {
     if (typeof message.params?.name !== 'string' || !message.params.name)
-      throw new GammaError('Gamma needs an MCP tool name.')
+      throw new GammaError('A prepaid query needs an MCP tool name. Nothing was charged.')
     tool = message.params.name
     if (retry) {
       validateRetry(retry)
-      if (retry.tool !== tool) throw new GammaError('Retry the original Gamma tool only.')
+      if (retry.tool !== tool)
+        throw new GammaError('Look up a request ID only with the tool that sent it. Nothing was charged.')
       id = retry.id.toLowerCase()
     }
   }
@@ -201,10 +183,13 @@ export function planGammaRequest(
 type Reply =
   { kind: 'accept' } | { kind: 'retry'; request: Planned } | { kind: 'stop'; message: string }
 
+/** Pure. The text comes from the code of the reply, never from its prose. */
 export function decideGammaReply(
   request: Planned,
   status: number | 'lost' | 'cancelled',
-  attempt: 1 | 2
+  attempt: 1 | 2,
+  code: ServiceCode | null = null,
+  wait: number | null = null
 ): Reply {
   if (
     status === 200 ||
@@ -213,45 +198,27 @@ export function decideGammaReply(
     return { kind: 'accept' }
   if (status === 'lost' && request.kind === 'call' && attempt === 1)
     return { kind: 'retry', request }
-  const reference = request.tool ? ' Keep request ID ' + request.id + '.' : ''
-  if (status === 401) return { kind: 'stop', message: signIn + (attempt === 2 ? reference : '') }
+  const keep = request.tool ? ' Keep request ID ' + request.id + '.' : ''
+  const stop = (message: string) => ({ kind: 'stop', message }) as const
   if (request.kind === 'receipt-only')
-    return {
-      kind: 'stop',
-      message:
-        'No matching terminal Gamma receipt was confirmed.' +
-        reference +
-        ' Check the original account with cia wallet balance. Do not start a new query to check a charge.',
-    }
-  if (status === 402)
-    return {
-      kind: 'stop',
-      message:
-        FINAL_SPEND_WARNING +
-        ' Run cia wallet balance before you top up. Wait for the credit to appear before trying again.' +
-        (attempt === 2 ? reference : ''),
-    }
-  const reason =
-    status === 409
-      ? 'That Gamma request is pending, closed or conflicts with an earlier call.'
-      : status === 503
-        ? 'Gamma is paused or unavailable.'
-        : 'The Gamma result could not be confirmed.'
-  if (!request.tool)
-    return { kind: 'stop', message: reason + ' Run cia wallet balance to check the service.' }
-  const check = ' Run cia wallet balance. Check the wallet and service you used.' + reference
-  const guidance =
-    status === 409 || status === 503
-      ? ' Wait for confirmation of this request.'
-      : ['graph_query', 'graph_query_batch'].includes(request.tool)
-        ? ' To look up the receipt, use the identical direct cia mcp call with --gamma-request-id ' +
-          request.id +
-          '. This asks for the receipt only.'
-        : ''
-  return {
-    kind: 'stop',
-    message: reason + check + guidance + ' Do not rerun an investigation to check a charge.',
-  }
+    return stop('No charge was found for this request ID.' + keep + ' Do not run the query again to check a charge.')
+  if (code === 'closed' || status === 404) return stop(TEXT.closed)
+  // Before any sign-in text: a 429 is never "sign in again".
+  if (code === 'rate_limited' || status === 429) return stop(rateLimitedText(wait))
+  if (code === 'credit_used_up' || (status === 402 && code === null)) return stop(TEXT.usedUp)
+  if (code === 'credit_held') return stop(TEXT.held)
+  if (code === 'sign_in_required' || status === 401) return stop(TEXT.signInAgain)
+  if (code === 'wrong_account' || status === 403) return stop(TEXT.otherWallet)
+  if (code === 'bad_request' || status === 400) return stop('Chain Insights refused this request. Nothing was charged.')
+  const lookup =
+    request.tool && ['graph_query', 'graph_query_batch'].includes(request.tool)
+      ? ' To look up the charge, repeat the same `cia mcp call` with --gamma-request-id ' + request.id + '.'
+      : ''
+  if (code === 'request_conflict' || status === 409)
+    return stop('This request is still running or was already used.' + keep + ' Wait a minute.' + lookup)
+  return stop(
+    'The result of this prepaid query is not confirmed.' + keep + lookup + ' Do not run the investigation again to check a charge.'
+  )
 }
 
 /** Assign a new query ID before one SDK call. It can never override a receipt lookup. */
@@ -279,19 +246,9 @@ export function planNextRequest(body: string | null, headers: Headers): Planned 
   return { ...plan, id: query.id }
 }
 
-export function allowanceSource(method: 'wallet-v1' | undefined) {
-  return method === 'wallet-v1' ? 'device' : 'browser'
-}
-
 /** Only a lost tool response permits one retry. A terminal receipt never enters the SDK's row validator. */
-export async function sendGammaRequest(
-  request: Request,
-  baseFetch: typeof fetch,
-  withAllowanceProof: ((send: typeof fetch) => Promise<typeof fetch>) | null
-): Promise<Response> {
+export async function sendGammaRequest(request: Request, send: typeof fetch): Promise<Response> {
   const plan = planNextRequest(request.body ? await request.text() : null, request.headers)
-  const send =
-    plan.kind === 'call' && withAllowanceProof ? await withAllowanceProof(baseFetch) : baseFetch
   async function attempt(call: Planned, number: 1 | 2): Promise<Response> {
     let response: Response | undefined
     let current: GammaReceipt | undefined
@@ -324,15 +281,19 @@ export async function sendGammaRequest(
       if (error instanceof GammaError) {
         await response?.body?.cancel().catch(() => undefined)
         if (error instanceof GammaReceiptOnly) throw error
-        if (call.tool) throw new GammaError(error.message + ' Keep request ID ' + call.id + '.')
+        if (call.tool && !error.message.includes(call.id))
+          throw new GammaError(error.message + ' Keep request ID ' + call.id + '.')
         throw error
       }
       response = undefined
     }
+    const code = response && response.status >= 400 ? await replyCode(response.clone()) : null
     const decision = decideGammaReply(
       call,
       response?.status ?? (request.signal.aborted ? 'cancelled' : 'lost'),
-      number
+      number,
+      code,
+      response && response.status === 429 ? retryAfter(response.headers) : null
     )
     if (decision.kind === 'retry') return attempt(decision.request, 2)
     if (decision.kind === 'accept' && response) {

@@ -10,7 +10,7 @@
  *   meta_exchange_lookup        catalogue   the exchanges
  *   meta_evm_token_lookup           catalogue   the contracts of a symbol
  *   meta_rules, meta_help       text        their text, also as the text block
- *   meta_session_context        state       shared, setting, mining
+ *   meta_session_context        state       shared, setting
  *
  * A read-on offset (`next_offset`) is a `next` read with the same tool, never
  * a cursor. A part the tool could not read is in `not_read`: meta_schema of a
@@ -189,12 +189,11 @@ const capabilities: ToolBuilder = {
 export const SESSION_CONTEXT_PLACES = {
   shared: 'body',
   setting: 'body',
-  mining: 'body',
   error: 'core',
 } as const satisfies Readonly<Record<string, Placement>>
 
 /** The state is the whole answer but the error: every key goes in, in its order. */
-const SESSION_CONTEXT_PLACES_IN_STATE = { ...SESSION_CONTEXT_PLACES, shared: 'detail', setting: 'detail', mining: 'detail' } as const satisfies Readonly<
+const SESSION_CONTEXT_PLACES_IN_STATE = { ...SESSION_CONTEXT_PLACES, shared: 'detail', setting: 'detail' } as const satisfies Readonly<
   Record<string, Placement>
 >
 

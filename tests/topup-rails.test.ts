@@ -1,102 +1,115 @@
-import { afterAll, describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+import { request } from 'node:http'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// No chain node in a unit test: every Bittensor read fails, as when Finney is down.
+vi.mock('../src/wallet/bittensor-balance.js', () => ({
+  bittensorBalances: () => ({
+    read: () => Promise.reject(new Error('offline')),
+    close: () => {},
+  }),
+}))
 
 const WALLET = '0x0000000000000000000000000000000000000001'
+const OWNER = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
 
-describe('the Base top-up page and view stay as they were', () => {
-  afterAll(async () => {
-    const { stopTopupServer } = await import('../src/wallet/topup-server.js')
+function get(url: string, host?: string) {
+  return new Promise<{ status: number; headers: Record<string, unknown>; body: string }>(
+    (resolve, reject) => {
+      const target = new URL(url)
+      const req = request(
+        { host: '127.0.0.1', port: target.port, path: target.pathname, headers: host ? { host } : {} },
+        (res) => {
+          let body = ''
+          res.on('data', (chunk) => (body += chunk))
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }))
+        }
+      )
+      req.on('error', reject)
+      req.end()
+    }
+  )
+}
+
+describe('one top-up page for USDC, $CIA, TAO and Gamma', () => {
+  afterEach(async () => {
+    const { stopTopupServer } = await import('../src/wallet/mcp-proxy/topup-server.js')
     await stopTopupServer()
   })
 
-  it('the Base page is unchanged', async () => {
-    const { startTopupServer } = await import('../src/wallet/mcp-proxy/topup-server.js')
-    const url = await startTopupServer(WALLET)
-    const page = await (await fetch(`${url}/`)).text()
-    // The 0.73.1 snapshot, byte for byte: the wallet page is the baseline.
-    expect(page).toMatchSnapshot()
-  })
-
-  it('both rails serve one page: the same markup, style and script, only the text differs', async () => {
-    const { generateTopupPage } = await import('../src/wallet/mcp-proxy/topup-server.js')
-    // Each rail's own strings, the same slot at the same index.
-    const text = {
-      'base-usdc': [
-        '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', '0x2105',
-        'Chain Insights — Fund Wallet',
-        'Fund your wallet to use blockchain intelligence tools',
-        'Base Network &middot; USDC',
-        'class="currency">USDC<', 'balance_usdc',
-        'Base ETH is used for one-time payment setup gas.',
-        'Send Base USDC to the wallet address above.',
-      ],
-      'robinhood-cia': [
-        '0x766bd6598182586beda76414dc5f8deb1530a213', '0x1237',
-        'Chain Insights — Fund Subscription Wallet',
-        'Fund your wallet to buy a Chain Insights subscription',
-        'Robinhood Chain &middot; $CIA',
-        'class="currency">$CIA<', 'balance_cia',
-        'Robinhood Chain ETH is used for the buy transaction gas.',
-        'Send $CIA and Robinhood Chain ETH to the wallet address above.',
-      ],
-    } as const
-    const skeleton = (rail: keyof typeof text) => {
-      let page = generateTopupPage(WALLET, rail)
-      // Longest first, so a short string inside a sentence is not swapped early.
-      const order = text[rail].map((value, i) => ({ value, i })).sort((a, b) => b.value.length - a.value.length)
-      for (const { value, i } of order) {
-        expect(page, `${rail} prints ${value}`).toContain(value)
-        page = page.split(value).join(`<<text ${i}>>`)
-      }
-      return page
-    }
-    expect(skeleton('robinhood-cia')).toBe(skeleton('base-usdc'))
-  })
-
-  it('cia subscription topup opens the cia wallet topup page, only the network text differs', async () => {
-    const { generateArtifactHtml } = await import('../src/wallet/topup-server.js')
+  it('serves all four rails from one page: only the rail text differs, the gas line on EVM, the fee line on TAO and the subnet on Gamma in the same place', async () => {
+    const { generateArtifactHtml } = await import('../src/wallet/mcp-proxy/topup-server.js')
     const url = 'http://localhost:4500'
+    const gas = (note: string) =>
+      `<br>Gas balance: <span class="gas" id="gas">--</span><span> ETH</span><br>${note}`
     // Each rail's own strings, the same slot at the same index.
     const text = {
-      'base-usdc': [
-        'Fund your wallet with USDC on Base',
-        'Base Network &middot; USDC',
-        '</span> USDC<br>',
-        'balance_usdc',
-        'Base ETH is used for one-time payment setup gas.',
-      ],
-      'robinhood-cia': [
-        'Fund your wallet with $CIA on Robinhood Chain',
-        'Robinhood Chain &middot; $CIA',
-        '</span> $CIA<br>',
-        'balance_cia',
-        'Robinhood Chain ETH is used for the buy transaction gas.',
-      ],
+      'base-usdc': [WALLET, 'class="address"', 'Fund your wallet with USDC on Base', 'Base Network &middot; USDC',
+        '<span> USDC</span>', 'balance_usdc', 'DECIMALS = 2', '10000',
+        gas('Base ETH is used for one-time payment setup gas.')],
+      'robinhood-cia': [WALLET, 'class="address"', 'Fund your wallet with $CIA on Robinhood Chain', 'Robinhood Chain &middot; $CIA',
+        '<span> $CIA</span>', 'balance_cia', 'DECIMALS = 2', '10000',
+        gas('Robinhood Chain ETH is used for the buy transaction gas.')],
+      'bittensor-tao': [OWNER, 'class="address narrow"', 'Fund your wallet with TAO on Bittensor', 'Bittensor Network &middot; TAO',
+        '<span> TAO</span>', 'balance_tao', 'DECIMALS = null', '12000',
+        '<br>TAO is also used for network fees.'],
+      'bittensor-gamma': [OWNER, 'class="address narrow"', 'Fund your wallet with Gamma on Bittensor', 'Bittensor Network &middot; Gamma',
+        '<span> Gamma</span>', 'balance_gamma', 'DECIMALS = null', '12000',
+        '<br>Subnet 134 only. Send without a hotkey.'],
     } as const
     const skeleton = (rail: keyof typeof text) => {
-      let page = generateArtifactHtml(WALLET, url, rail)
+      let page = generateArtifactHtml(text[rail][0], url, rail).replace(/<svg[\s\S]*?<\/svg>/, '<qr>')
       text[rail].forEach((value, i) => {
         expect(page, `${rail} prints ${value}`).toContain(value)
-        page = page.split(value).join(`<<text ${i}>>`)
+        page = page.split(value).join(i === 8 ? '' : `<<text ${i}>>`)
       })
       return page
     }
-    expect(skeleton('robinhood-cia')).toBe(skeleton('base-usdc'))
+    const base = skeleton('base-usdc')
+    for (const rail of ['robinhood-cia', 'bittensor-tao', 'bittensor-gamma'] as const)
+      expect(skeleton(rail), rail).toBe(base)
     expect(generateArtifactHtml(WALLET, url, 'robinhood-cia').toLowerCase()).not.toContain(
       '0x67a8c068cc762e371706ea6c399178171f92810d'
     )
+    expect(() => generateArtifactHtml(WALLET, url, 'bittensor-tao')).toThrow('Bittensor address')
   })
 
-  it('cia subscription topup serves the wallet page with the $CIA balance', async () => {
-    const { startTopupServer, stopTopupServer } = await import('../src/wallet/topup-server.js')
-    const url = await startTopupServer(WALLET, 'robinhood-cia')
-    const page = await (await fetch(`${url}/`)).text()
-    expect(page).toContain('Robinhood Chain &middot; $CIA')
-    expect(page).toContain(`${url}/assets/logo.png`)
+  it('keeps one localhost port open for reloads, answers only its own host, and closes on stop', async () => {
+    const { startTopupServer, stopTopupServer, getTopupUrl } = await import(
+      '../src/wallet/mcp-proxy/topup-server.js'
+    )
+    const tao = await startTopupServer(OWNER, 'bittensor-tao')
+    expect(tao).toMatch(/^http:\/\/localhost:\d+$/)
+    expect(await startTopupServer(OWNER, 'bittensor-tao')).toBe(tao)
+    for (let reload = 0; reload < 2; reload++) {
+      const page = await get(tao, new URL(tao).host)
+      expect(page.status).toBe(200)
+      expect(page.headers['access-control-allow-origin']).toBeUndefined()
+      const script = /<script>([\s\S]*?)<\/script>/.exec(page.body)![1]
+      const hash = createHash('sha256').update(script).digest('base64')
+      expect(page.headers['content-security-policy']).toContain(`'sha256-${hash}'`)
+      expect(page.body).toContain(OWNER)
+    }
+    expect((await get(tao, 'attacker.example:80')).status).toBe(404)
+    expect((await get(tao + '/assets/logo.png', new URL(tao).host)).status).toBe(200)
+    const balance = await get(tao + '/api/balance', new URL(tao).host)
+    expect(JSON.parse(balance.body)).toEqual({ balance_tao: 'unknown' })
+
+    // A second rail replaces the first: one port at a time.
+    const gamma = await startTopupServer(OWNER, 'bittensor-gamma', { payer: OWNER })
+    expect(gamma).not.toBe(tao)
+    await expect(get(tao, new URL(tao).host)).rejects.toThrow()
+    expect(getTopupUrl()).toBe(gamma)
     await stopTopupServer()
+    expect(getTopupUrl()).toBeNull()
+    await expect(get(gamma, new URL(gamma).host)).rejects.toThrow()
   })
 
+})
+
+describe('the Base top-up page and view stay as they were', () => {
   it('the Base artifact page is unchanged', async () => {
-    const { generateArtifactHtml } = await import('../src/wallet/topup-server.js')
+    const { generateArtifactHtml } = await import('../src/wallet/mcp-proxy/topup-server.js')
     expect(generateArtifactHtml(WALLET, 'http://localhost:4500')).toMatchSnapshot()
   })
 
@@ -104,42 +117,5 @@ describe('the Base top-up page and view stay as they were', () => {
     const { topupToolResult } = await import('../src/wallet/mcp-proxy/topup-server.js')
     expect(topupToolResult(WALLET)).toMatchSnapshot()
     expect(topupToolResult(null)).toMatchSnapshot()
-  })
-})
-
-describe('the subscription top-up rail', () => {
-  const SINK = '0x67a8c068cc762e371706ea6c399178171f92810d'
-
-  it('subscription page names Robinhood Chain and $CIA and never the sink address', async () => {
-    const { generateSubscriptionPage, startTopupServer } = await import('../src/wallet/mcp-proxy/topup-server.js')
-    const page = generateSubscriptionPage(WALLET)
-    expect(page).toContain('Robinhood Chain &middot; $CIA')
-    expect(page).toContain('Send $CIA and Robinhood Chain ETH to the wallet address above.')
-    expect(page).toContain(WALLET)
-    expect(page.toLowerCase()).not.toContain(SINK)
-
-    const baseUrl = await startTopupServer(WALLET)
-    const railUrl = await startTopupServer(WALLET, 'robinhood-cia')
-    expect(railUrl).not.toBe(baseUrl)
-    const served = await (await fetch(`${railUrl}/`)).text()
-    expect(served).toBe(page)
-  })
-
-  it('the subscription facts and terminal text name the wallet, never the sink', async () => {
-    const { subscriptionTopupFacts, subscriptionTopupText } = await import('../src/subscription/topup.js')
-    const facts = subscriptionTopupFacts(WALLET, 'http://localhost:4600')
-    expect(facts).toEqual({
-      wallet_address: WALLET,
-      network: 'Robinhood Chain',
-      chain_id: 4663,
-      token: '$CIA',
-      token_contract: '0x766bd6598182586beda76414dc5f8deb1530a213',
-      gas_token: 'ETH',
-      topup_url: 'http://localhost:4600',
-    })
-    const text = subscriptionTopupText(facts)
-    expect(text).toContain(`Wallet:      ${WALLET}`)
-    expect(text).toContain('▀')
-    expect(text.toLowerCase()).not.toContain(SINK)
   })
 })

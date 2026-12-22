@@ -14,7 +14,7 @@ export function needsHelp(root: Command, args: readonly string[]): boolean {
 
   // These commands accept alternative inputs which are individually optional.
   const path = [command.parent?.name(), command.name()].join(' ')
-  if (['wallet topup', 'credits buy', 'mining delete'].includes(path)) return true
+  if (['wallet topup', 'wallet import', 'credits buy'].includes(path)) return true
   return (
     (command.commands.length > 0 && command.name() !== 'privacy') ||
     command.registeredArguments.some((argument) => argument.required) ||

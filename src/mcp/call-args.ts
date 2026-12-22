@@ -48,7 +48,7 @@ export function parseMcpCallArgs(rawArgs: string[]): Record<string, unknown> {
  * The arguments `cia mcp call meta_evm_dex_lookup` hands the lookup: network, name
  * and address as typed, pools as a boolean when given. The CLI builds this call
  * itself, so every argument the tool admits must be carried here; 0.71.3
- * admitted `address` at the gate and dropped it here (AP1000 #1716).
+ * admitted `address` at the gate and dropped it here.
  */
 export function metaDexLookupArgs(args: Record<string, unknown>): {
   network: unknown
