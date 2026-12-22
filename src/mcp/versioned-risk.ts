@@ -23,7 +23,7 @@ import {
   type SetBy,
 } from './risk-word.js'
 import { openRiskView, requireView, type RiskViewCall } from './risk-view.js'
-import { versionedJudgement } from './result/judgement.js'
+import { versionedJudgement, type Failure } from './result/judgement.js'
 import {
   surroundings,
   SURROUNDINGS_NODE_LIMIT,
@@ -42,6 +42,7 @@ import {
 } from './result/risk-v3.js'
 import { pinnedVersionTwo } from './pinned-v2.js'
 import { failedWith, refusedWith, respond, type ToolReply } from './result/decide.js'
+import { readToolText } from './result/errors.js'
 
 const words = z
   .array(
@@ -695,6 +696,42 @@ function withVersionTwoNote(reply: ToolReply): ToolReply {
   return { ...reply, structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent, null, 2) }] }
 }
 
+const SERVER_STATES = new Set(['rate_limited', 'timeout', 'graph_unreachable'])
+
+/**
+ * A request limit, a timeout or a lost connection, with what to do about it. Null for a wrong shape,
+ * for anything about a payment, and for every text that names no such state.
+ */
+function serverState(error: unknown): Failure | null {
+  if (error instanceof PaymentRequiredError || error instanceof z.ZodError) return null
+  const message = error instanceof Error ? error.message : String(error)
+  if (/payment|x402|\b402\b/i.test(message)) return null
+  const read = readToolText(message)
+  if (read.kind !== 'error' || !SERVER_STATES.has(read.detail.code)) return null
+  return read.detail.code === 'timeout'
+    ? { ...read.detail, fix: 'The graph did not answer in time. Send the same request once more.' }
+    : read.detail
+}
+
+/** Why a check has no answer. One reading for both versions. */
+function failureOf(error: unknown, reading: boolean): Failure {
+  if (error instanceof PaymentRequiredError)
+    return {
+      code: 'payment_required',
+      rule: 'A paid read could not continue.',
+      fix: 'Check the account allowance and payment settings before making another request.',
+    }
+  return (
+    serverState(error) ?? {
+      code: 'risk_view_unavailable',
+      rule: reading
+        ? 'A consistent risk view could not be verified.'
+        : 'Check the network and identifier, and leave out the cursor.',
+      fix: 'Check the request and retry the whole read.',
+    }
+  )
+}
+
 export async function handleRiskVersion(
   tool: RiskTool,
   args: unknown,
@@ -732,7 +769,15 @@ export async function handleRiskVersion(
     const me = request.me === undefined ? null : canonical(net, request.me)
     reading = true
     requireView(call)
-    if (call.available && !(await call.available()))
+    const offered =
+      !call.available ||
+      (await call.available().catch((error: unknown) => {
+        assertGraphOpen(error)
+        // The question met a limit or a lost connection. Version 2 reads by itself and gives the server's own reason.
+        if (version === 2 && serverState(error)) return false
+        throw error
+      }))
+    if (!offered)
       return version === 2 ? legacy() : withVersionTwoNote(await legacy())
     const reader = await openRiskView(call, version)
     let absent = false
@@ -766,40 +811,10 @@ export async function handleRiskVersion(
     assertGraphOpen(error)
     // Let the original validators describe malformed version 2 arguments before any read.
     if (version === 2 && !reading && request.cursor === undefined) return legacy()
-    if (version === 2)
-      return respond(
-        tool,
-        args,
-        refusedWith({
-          class: 'refused',
-          code:
-            error instanceof PaymentRequiredError ? 'payment_required' : 'risk_view_unavailable',
-          rule:
-            error instanceof PaymentRequiredError
-              ? 'A paid read could not continue.'
-              : 'The requested view could not be verified.',
-          fix:
-            error instanceof PaymentRequiredError
-              ? 'Check the account allowance.'
-              : 'Check the request and retry the whole read.',
-          example: '',
-        })
-      )
-    if (error instanceof PaymentRequiredError)
-      return versionedJudgement(tool, net, null, null, {
-        code: 'payment_required',
-        rule: 'A paid read could not continue.',
-        fix: 'Check the account allowance and payment settings before making another request.',
-      })
-    return versionedJudgement(
-      tool,
-      net,
-      null,
-      null,
-      reading
-        ? 'A consistent risk view could not be verified.'
-        : 'Check the network and identifier. Request version 3 without a cursor.'
-    )
+    const failure = failureOf(error, reading)
+    return version === 2
+      ? respond(tool, args, refusedWith({ class: 'refused', example: '', ...failure }))
+      : versionedJudgement(tool, net, null, null, failure)
   }
 }
 

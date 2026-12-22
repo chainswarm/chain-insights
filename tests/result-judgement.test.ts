@@ -341,6 +341,21 @@ describe('versioned risk', () => {
     await expect(discover([['graph_query_batch', 'risk_view_pin'], ['risk_view_read']])).resolves.toBe(true)
     for (const names of [[], ['graph_query_batch', 'risk_view_pin'], ['risk_view_read']])
       await expect(discover([names])).rejects.toThrow('Incomplete risk view.')
+    // A server without the view is asked once in five minutes: each question counts against the caller's limit.
+    let asked = 0
+    let offered = ['graph_query_batch']
+    let clock = 0
+    const patient = riskViewClient(async () => ({
+      listTools: async () => {
+        asked++
+        return { tools: offered.map(name => ({ name, inputSchema: { type: 'object' as const } })) }
+      },
+      callTool: async () => { throw Error('No read may start.') },
+    }) as Awaited<ReturnType<Parameters<typeof riskViewClient>[0]>>, () => clock)
+    expect([await patient.available!(), await patient.available!(), asked]).toEqual([false, false, 1])
+    offered = ['graph_query_batch', 'risk_view_pin', 'risk_view_read']
+    clock = 5 * 60_000
+    expect([await patient.available!(), await patient.available!(), asked]).toEqual([true, true, 3])
     const base = { network, address: input.address }
     for (const result_version of [undefined, 2]) {
       const requests: Json[] = []

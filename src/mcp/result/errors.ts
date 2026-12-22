@@ -236,7 +236,7 @@ const RETRY_AFTER = /(?:retry after|wait) (\d+) seconds?/i
 const TIMEOUT_WORDS = /timed out|aborted due to timeout|\btimeout\b/i
 /** The words of a transport failure (src/mcp/transport-error.ts) and of a proxy with no graph. */
 const UNREACHABLE_WORDS =
-  /Chain Insights Graph is not connected at|Chain Insights Graph setup unavailable at|Could not reach the Chain Insights Graph endpoint|fetch failed|socket hang up|other side closed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET/i
+  /Chain Insights Graph is not connected at|Chain Insights Graph unreachable at|Chain Insights Graph setup unavailable at|Could not reach the Chain Insights Graph endpoint|fetch failed|socket hang up|other side closed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET/i
 
 /**
  * The payment answers, by their first words, in this order: the free tier
