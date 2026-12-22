@@ -4,22 +4,28 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
-## [0.121.0] - 2026-12-21
+## [0.121.0] - 2026-12-22
 
 ### Upgrading from 0.115.2
 
 What you see differently, in one place:
 
-- `cia credits buy --usd N` buys $1 to $100 of prepaid query credit with TAO or Gamma, after one review and one typed `yes` (any case). `cia credits status` and `cia credits use` are new. `cia gamma`, `cia login`, `--gamma`, `--pay-with` and `--publisher` are gone.
+- `cia credits buy --usd N` buys $1 to $100 of prepaid query credit with TAO or Gamma, after one review and one typed `yes` (any case). `cia credits status` and `cia credits use` are new.
 - `cia status` prints a `Payments:` line. `cia logout` is in the help: it stops using prepaid credit on this device and keeps the credit.
-- `cia wallet create` on a Base-only wallet adds a Bittensor key and keeps the Base key; on a wallet with both keys it asks `REPLACE`. `cia wallet restore` shows the new addresses on the same screen; `RESTORE` and `SHOW` are gone; showing keys asks `[y/N]`. Prompts have no time limit. Keys are called Base private key and Bittensor private key.
+- `cia wallet create` now makes two keys, Base and Bittensor. It needs a terminal and a typed `BACKED UP`, and stores both unencrypted in `~/.chain-insights/wallet.json`. Adding a Bittensor key to an encrypted 0.115.2 wallet rewrites it unencrypted; the old file is kept beside it.
+- `cia wallet create` on a Base-only wallet adds a Bittensor key and keeps the Base key; on a wallet with both keys it asks `REPLACE`. `cia wallet restore` shows the new addresses on the same screen; showing keys asks `[y/N]`. Prompts have no time limit. Keys are called Base private key and Bittensor private key.
 - `cia wallet import` alone prints help. `cia wallet import -` reads the key from a hidden prompt or stdin; `--force` replaces without asking and keeps the old file. A key as an argument still works.
 - `cia wallet balance` shows Base, Bittensor and prepaid credit in one layout; `--asset gamma` says to use `tao`. Its JSON names the address `wallet_address` in every part. A small amount shows as `less than 0.0001`, never 0.
+- `cia wallet balance` no longer prints the lines `USDC on Base:`, `Gas on Base:` and `Payment network:`. Scripts should read `cia wallet balance --json`.
+- `cia wallet topup` alone now prints help. Name the asset: `cia wallet topup --asset usdc`. `--no-open` without `--asset` is an error; `--json` alone still means USDC.
 - `cia wallet topup` prints the same lines for USDC, $CIA, TAO and Gamma; the page stays open until Ctrl+C, and Ctrl+C prints the next step. `--json` exits at once and no longer prints `topup_url`; Gamma adds `netuid` 134.
+- `cia subscription topup` prints `Top-up URL:` in place of `Top-up page:`, and no chain ID or token contract; both are in `--json`. The second `Topup server running at` line on stderr is gone.
+- `cia wallet ready` left the help and still works by name; use `cia wallet approval`.
 - `cia wallet approval` and `cia wallet link` are in the help. `cia wallet balance` never asks a question.
 - `cia wallet backup` and `cia wallet restore` hide their flags for files of earlier releases; they still work by name.
 - A wrong `--asset` gets one text on every wallet command. `cia workflows` ends with `Details: cia workflow <name> --help`.
 - After a charged prepaid query one line appears: `Prepaid credit used: $0.01`.
+- The package export `startTopupServer` now takes `(wallet, rail, options)` and returns the URL.
 - The package no longer exports `formatWalletBackupWarning`, `isWalletBackupConfirmed` or `buildTopupInfo`.
 
 ### Added
