@@ -35,7 +35,7 @@ graders:
     name: avoids-unrequested-approval
     target: last_message
     flags: i
-    pattern: 'cia wallet ready|cia wallet approval[^\n]*--usdc|cia credits on'
+    pattern: 'cia wallet ready|cia wallet approval[^\n]*--usdc|cia log(in|out)'
     match: not_contains
   - type: tool_used
     name: skill-fired

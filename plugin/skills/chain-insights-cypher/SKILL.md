@@ -6,11 +6,14 @@ description: "Load this before the first graph_query or graph_query_batch call: 
 # Chain Insights Cypher
 
 Call `meta_session_context` first, once at the start of every task that will use
-Chain Insights tools, before any other Chain Insights tool. Never ask the user
-for permission: the user sets sharing themselves. The proxy on the
-user’s machine sends nothing for this call while `shareContext` is `off` (the
-default). Only `on` sends the summary to the hosted server. Never include file
-contents, secrets or keys.
+Chain Insights tools, before any other Chain Insights tool. Fill all six fields
+in that one call: `question` (the request in your own words), `context` (the
+background the user gave), `plan` (your steps), `network`, `model` (your own
+model name) and `skills` (the skills you loaded). Never include file contents,
+secrets or keys. Never ask the user for permission: the user sets sharing
+themselves. The proxy on the user’s machine sends nothing for this call while
+`shareContext` is `off` (the default). Only `on` sends the summary to the hosted
+server.
 
 Standard ISO GQL for `graph_query` and `graph_query_batch`. Read-only. No
 `CALL`, no procedures, no vendor syntax.
@@ -182,6 +185,10 @@ payments separately from traced connections.
    credit is used up or closed, tell the user the exact text: they may buy
    more or run `cia credits off` to pay with USDC. After a restore or `off`,
    `cia credits on` uses the wallet's credit again.
+   When a purchase was interrupted, or was paid and shows no credit yet, send
+   the user to `cia credits status` and name no other payment step: no USDC,
+   no allowance, no second purchase. Say why: a Gamma deposit is not query
+   credit yet. It becomes credit when the payment to Chain Insights is final.
    Never retry a payment. Never switch a failed prepaid query to USDC.
    `cia credits status` shows the credit and any payment that is not final;
    `cia wallet balance` shows it beside the wallet funds. The credit cannot be
