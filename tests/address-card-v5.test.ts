@@ -130,7 +130,7 @@ describe('which dictionary reads a card, by card_version', () => {
       ]),
       words
     )
-    expect(sanctioned).toMatchObject({ level: 'critical', plain: 'Named on a sanctions list.' })
+    expect(sanctioned).toMatchObject({ level: 'critical', plain: 'On a legal sanctions list.' })
     expect(deception).toMatchObject({ level: 'high', plain: 'Named as a malicious actor on an imported list.' })
   })
 

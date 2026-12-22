@@ -189,6 +189,10 @@ export function labelledValuesOf(entries: readonly MaliciousLabelEntry[]): Set<s
   return new Set(entries.map((entry) => (entry.value ?? '').toLowerCase()))
 }
 
+/** The kind of harm a dictionary item names, when it names one. */
+const kindOf = (item: AddressCardWord): string | undefined =>
+  (item as AddressCardWord & { malicious_kind?: string }).malicious_kind
+
 /**
  * The reasons of a card's malicious labels: one per kind and value, at the
  * highest level any of its cases gives (with that case's trail). The standing
@@ -209,8 +213,18 @@ export function labelReasonsOf(
     }
   }
   return [...best.values()].map((entry) => {
-    const item = cardWordOf(entry.value === null ? 'malicious' : `malicious:${entry.value}`, dictionaryWords)
-    const itemKind = (item as (AddressCardWord & { malicious_kind?: string }) | null)?.malicious_kind
+    const found = cardWordOf(entry.value === null ? 'malicious' : `malicious:${entry.value}`, dictionaryWords)
+    // The plain word can have one entry for each kind of harm: a sanctions list has its own.
+    const item =
+      found?.value === undefined
+        ? (dictionaryWords.find(
+            (word) =>
+              word.word.toLowerCase() === 'malicious' &&
+              word.value === undefined &&
+              kindOf(word) === entry.malicious_kind
+          ) ?? found)
+        : found
+    const itemKind = item ? kindOf(item) : undefined
     const plain =
       item && (itemKind === undefined || itemKind === entry.malicious_kind)
         ? item.plain
