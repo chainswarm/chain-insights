@@ -1134,15 +1134,12 @@ program
   )
   .addCommand(
     createCliCommand('address')
-      .description('Show your receiving address')
+      .description('Show your Base and Bittensor addresses. --asset prints one address alone')
       .addOption(walletAsset())
-      .action(async (options: { asset?: string }) => {
+      .action(async (options: { asset?: 'usdc' | 'tao' }) => {
         try {
-          if (options.asset === 'tao')
-            return (await import('./gamma/wallet/cli.js')).nativeAddress()
-          const { getWalletAccount } = await import('./wallet/tools.js')
-          const account = await getWalletAccount()
-          console.log(account.address)
+          const { showWalletAddress } = await import('./wallet/show-address.js')
+          await showWalletAddress(options.asset)
         } catch (err) {
           console.error((err as Error).message)
           process.exit(1)
@@ -1236,7 +1233,8 @@ program.addCommand(
 
 program.addCommand(
   createCliCommand('credits')
-    .description('Buy or check prepaid query credit')
+    .description('Buy prepaid query credit with TAO or Gamma, and check it')
+    .addHelpText('after', '\nWith TAO or Gamma in your wallet: cia credits buy --usd 1')
     .addCommand(
       createCliCommand('buy')
         .description('Buy prepaid query credit with TAO or Gamma on Bittensor, after one review')

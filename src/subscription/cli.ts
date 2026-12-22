@@ -100,6 +100,7 @@ export function registerSubscriptionCommands(program: Command, command: CommandF
   program
     .command('subscription')
     .description('Buy subscription days with $CIA and check your allowance')
+    .addHelpText('after', '\nPaid with $CIA only. With TAO or Gamma, buy query credit: cia credits buy --usd 1')
     .addCommand(
       command('topup')
         .description(

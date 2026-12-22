@@ -190,15 +190,19 @@ async function device() {
 
 type Device = Awaited<ReturnType<typeof device>>
 
-// An empty retry marker is valid only for this wallet, installation and service.
-function marker(d: Device) {
+// Empty marker files, each valid only for this wallet, installation and service. `pending`: the
+// link of a saved wallet still has to be sent. `done`: the service answered, so it is not sent again.
+function marker(d: Device, state: 'pending' | 'done' = 'pending') {
   const id = createHash('sha256')
     .update(JSON.stringify([d.endpoint, d.paymentAccount.address, d.freeAccount.address]))
     .digest('hex')
-  return join(dirname(freeKeyPath()), 'free-link-' + id + '.pending')
+  return join(dirname(freeKeyPath()), 'free-link-' + id + '.' + state)
 }
 
-async function clearMarker(d: Device) {
+const isFile = async (path: string) => Boolean((await lstat(path).catch(() => null))?.isFile())
+
+async function settle(d: Device) {
+  await writeFile(marker(d, 'done'), '', { mode: 0o600 })
   await unlink(marker(d)).catch(() => undefined)
 }
 
@@ -206,7 +210,7 @@ async function clearMarker(d: Device) {
 export async function linkStoredWallet(): Promise<LinkResult> {
   const d = await device()
   const result = await shareAllowance(d, true)
-  if (result.status === 'linked') await clearMarker(d)
+  if (result.status === 'linked') await settle(d)
   return result
 }
 
@@ -238,7 +242,7 @@ async function finishSetup(retry: boolean, print: (line: string) => void) {
   await withWalletLock(async () => {
     const d = await device()
     const path = marker(d)
-    if (retry && !(await lstat(path).catch(() => null))?.isFile()) return
+    if (retry && !(await isFile(path)) && (await isFile(marker(d, 'done')))) return
     if (!retry) {
       await writeFile(path, '', { flag: 'wx', mode: 0o600 }).catch((error) => {
         if (error.code !== 'EEXIST') throw error
@@ -249,7 +253,7 @@ async function finishSetup(retry: boolean, print: (line: string) => void) {
       if (!retry) print('Free queries will sync the next time you check your wallet balance.')
       return
     }
-    await clearMarker(d)
+    await settle(d)
     if (result.status === 'limit') print('Free queries are not shared on this device. Run `cia wallet link`.')
   })
 }
@@ -259,11 +263,18 @@ export async function linkAfterWalletSaved() {
   await finishSetup(false, console.log).catch(() => console.log(LINK_UNAVAILABLE_TEXT))
 }
 
-/** Quiet: a balance read retries the link and never asks a question. */
+/**
+ * Quiet: a balance read links a wallet that was never linked from this installation, such as one
+ * made by an earlier release, and retries a link that failed. It never asks a question.
+ */
 export async function retryAllowanceSetup() {
   try {
+    const { isWalletEndpoint } = await import('../gamma/identity.js')
     const files = await readdir(dirname(freeKeyPath()))
-    if (files.some((file) => /^free-link-[a-f0-9]{64}\.pending$/.test(file)))
+    if (
+      isWalletEndpoint(await graphEndpoint()) ||
+      files.some((file) => /^free-link-[a-f0-9]{64}\.pending$/.test(file))
+    )
       await finishSetup(true, console.error)
   } catch {
     // Balances remain available if setup is offline or another task holds the wallet.
@@ -312,7 +323,7 @@ export function registerFreeKeyCommands(
               removed.status === 'unlinked' &&
               removed.key.toLowerCase() === d.freeAccount.address.toLowerCase()
             )
-              await clearMarker(d)
+              await settle(d)
             return removed
           })
           console.log(unlinkResultText(result))

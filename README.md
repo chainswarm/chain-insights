@@ -421,7 +421,7 @@ not final, CIA sends no new one. Never repeat a payment by hand.
 | `cia credits use`                            | Uses this wallet's credit on this device again, after a restore or `cia logout`.                |
 | `cia credits status`                         | Shows your credit, TAO, Gamma and any payment that is not final yet. Add `--json` for JSON.     |
 | `cia wallet balance`                         | Shows Base, Bittensor and prepaid credit together. `--asset usdc` or `--asset tao` limits it.   |
-| `cia wallet address --asset tao`             | Prints your Bittensor address. TAO and Gamma both arrive here.                                  |
+| `cia wallet address`                         | Shows your Base and Bittensor addresses. `--asset usdc` or `--asset tao` prints one alone.      |
 | `cia wallet backup --asset tao --out FILE`   | Saves a verified encrypted copy of an earlier Bittensor wallet in a new file.                    |
 | `cia wallet restore --asset tao --from FILE` | Restores an earlier Bittensor file on a device with no Bittensor wallet in CIA.                  |
 | `cia logout`                                 | Stops using prepaid credit on this device. Your credit is kept.                                 |

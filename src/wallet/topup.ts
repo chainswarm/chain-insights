@@ -31,8 +31,8 @@ export interface TopupFacts {
 export const TOPUP_NEXT: Readonly<Record<TopupAsset, string>> = {
   usdc: 'Next: cia wallet balance',
   cia: 'Next: cia subscription buy --days <n>',
-  tao: 'Next: cia credits buy --usd <amount>',
-  gamma: 'Next: cia credits buy --usd <amount>',
+  tao: 'Next: cia credits buy --usd 1',
+  gamma: 'Next: cia credits buy --usd 1',
 }
 
 export function topupFacts(asset: TopupAsset, address: string): TopupFacts {

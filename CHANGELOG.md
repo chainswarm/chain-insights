@@ -15,6 +15,7 @@ What you see differently, in one place:
 - `cia wallet create` now makes two keys, Base and Bittensor. It needs a terminal and a typed `BACKED UP`, and stores both unencrypted in `~/.chain-insights/wallet.json`. Adding a Bittensor key to an encrypted 0.115.2 wallet rewrites it unencrypted; the old file is kept beside it.
 - `cia wallet create` on a Base-only wallet adds a Bittensor key and keeps the Base key; on a wallet with both keys it asks `REPLACE`. `cia wallet restore` shows the new addresses on the same screen; showing keys asks `[y/N]`. Prompts have no time limit. Keys are called Base private key and Bittensor private key.
 - `cia wallet import` alone prints help. `cia wallet import -` reads the key from a hidden prompt or stdin; `--force` replaces without asking and keeps the old file. A key as an argument still works.
+- `cia wallet address` shows the Base and the Bittensor address. It printed the bare Base address before; scripts should use `cia wallet address --asset usdc`.
 - `cia wallet balance` shows Base, Bittensor and prepaid credit in one layout; `--asset gamma` says to use `tao`. Its JSON names the address `wallet_address` in every part. A small amount shows as `less than 0.0001`, never 0.
 - `cia wallet balance` no longer prints the lines `USDC on Base:`, `Gas on Base:` and `Payment network:`. Scripts should read `cia wallet balance --json`.
 - `cia wallet topup` alone now prints help. Name the asset: `cia wallet topup --asset usdc`. `--no-open` without `--asset` is an error; `--json` alone still means USDC.
@@ -43,7 +44,9 @@ What you see differently, in one place:
 - The prepaid sign-in is kept in a private file beside `wallet.json`, on every system and in containers, instead of the kernel keyring. A purchase checks that it can keep it before it asks for the yes.
 - One balance layout for every wallet, one confirmation style (yes for money, BACKED UP for new keys, REPLACE beside the new addresses, [y/N] for the rest), no prompt time limit. Keys are named Base private key and Bittensor private key.
 - Every command an error or hint names is visible in help: `cia wallet approval`, `cia wallet import`, `cia wallet link`, `cia logout`.
-- `cia wallet create`, `cia wallet balance`, `cia credits status` and the purchase review name your Bittensor address as the coldkey. Send TAO and Gamma there, never to a hotkey. `--json` keeps the bare address.
+- `cia wallet create`, `cia wallet address`, `cia wallet balance`, `cia credits status` and the purchase review name your Bittensor address as the coldkey. Send TAO and Gamma there, never to a hotkey. `--json` keeps the bare address.
+- `cia wallet balance` links this installation's free allowance to a wallet that was never linked, such as one made by an earlier release. New and restored wallets are linked when they are saved.
+- `cia wallet balance` names the next step, `cia credits buy --usd 1`, when the wallet holds TAO or Gamma and no credit. The help of `cia subscription` says which payment it takes and points to `cia credits buy`.
 - `cia wallet balance` never asks a question; only `cia wallet link` offers to replace another device.
 - The subscription help no longer offers TAO; `cia subscription resume` works by name only.
 

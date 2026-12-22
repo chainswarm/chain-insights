@@ -109,5 +109,10 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
   } else if (credit?.status === 'unavailable') {
     lines.push('', 'Prepaid query credit', 'Unavailable now. Check it with `cia credits status`.')
   }
+  // TAO or Gamma and no credit left: the one next step. A payment on its way is never bought twice.
+  const waits = credit && 'waiting_usd' in credit && credit.waiting_usd
+  const empty = credit?.status === 'none' || (credit?.status === 'active' && nano(credit.remaining_usd) === 0n)
+  if (bittensor && !waits && empty && (parseExact(bittensor.tao) > 0n || parseExact(bittensor.gamma) > 0n))
+    lines.push('', 'Next: cia credits buy --usd 1')
   return lines.join('\n')
 }

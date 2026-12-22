@@ -9,10 +9,6 @@ import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } 
 import { creditWaiting, exactAmount, gamma, parseUsd, tao, usdOfNano, type OrderRecord } from './plan.js'
 import type { WalletEnvelope } from './vault.js'
 
-export async function nativeAddress() {
-  console.log((await requireWallet()).owner.address)
-}
-
 function recoveryInstructions(wallet: WalletEnvelope, file: string) {
   console.log(
     [
@@ -142,7 +138,7 @@ function nextLine(record: OrderRecord | null, waiting: bigint | 'unknown', stuck
   if (stuck) return 'Next: cia logout'
   // A payment waiting for its credit: use it, never buy again.
   if (waiting !== 'unknown' && waiting > 0n) return 'Next: cia credits use'
-  return 'Next: cia credits buy --usd <amount>'
+  return 'Next: cia credits buy --usd 1'
 }
 
 /** Never changes the payment method. Resolves a finished or cleared payment record. */
