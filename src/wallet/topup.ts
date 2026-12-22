@@ -1,4 +1,3 @@
-import { screen } from '../lib/screen.js'
 import { BASE_CHAIN_ID, USDC_ADDRESS } from './tools.js'
 import { CIA_SYMBOL, CIA_TOKEN_ADDRESS, ROBINHOOD_CHAIN_ID, ROBINHOOD_NETWORK_DISPLAY } from './robinhood.js'
 import type { TopupRail } from './mcp-proxy/topup-server.js'
@@ -74,7 +73,7 @@ export function topupText(facts: TopupFacts, url: string, qr: string): string {
     '',
     qr,
     'Top-up URL: ' + url,
-    'Wallet:     ' + (facts.network === 'Bittensor' ? screen.coldkey(facts.wallet_address) : facts.wallet_address),
+    'Wallet:     ' + facts.wallet_address,
     'Network:    ' + facts.network,
     'Token:      ' + (facts.token === 'Gamma' ? 'Gamma, subnet 134 (no hotkey)' : facts.token),
     'Press Ctrl+C to stop the top-up server.',

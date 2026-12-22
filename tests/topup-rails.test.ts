@@ -37,7 +37,7 @@ describe('one top-up page for USDC, $CIA, TAO and Gamma', () => {
     await stopTopupServer()
   })
 
-  it('serves all four rails from one page: only the rail text differs, the gas line on EVM, the next step on TAO and the subnet on Gamma in the same place', async () => {
+  it('serves all four rails from one page: only the rail text differs, the gas line on EVM, the fee line on TAO and the subnet on Gamma in the same place', async () => {
     const { generateArtifactHtml } = await import('../src/wallet/mcp-proxy/topup-server.js')
     const url = 'http://localhost:4500'
     const gas = (note: string) =>
@@ -52,10 +52,10 @@ describe('one top-up page for USDC, $CIA, TAO and Gamma', () => {
         gas('Robinhood Chain ETH is used for the buy transaction gas.')],
       'bittensor-tao': [OWNER, 'class="address narrow"', 'Fund your wallet with TAO on Bittensor', 'Bittensor Network &middot; TAO',
         '<span> TAO</span>', 'balance_tao', 'DECIMALS = null', '12000',
-        '<br>This is your coldkey. Then buy query credit: cia credits buy --usd 5'],
+        '<br>TAO is also used for network fees.'],
       'bittensor-gamma': [OWNER, 'class="address narrow"', 'Fund your wallet with Gamma on Bittensor', 'Bittensor Network &middot; Gamma',
         '<span> Gamma</span>', 'balance_gamma', 'DECIMALS = null', '12000',
-        '<br>This is your coldkey. Subnet 134 only. Send without a hotkey.'],
+        '<br>Subnet 134 only. Send without a hotkey.'],
     } as const
     const skeleton = (rail: keyof typeof text) => {
       let page = generateArtifactHtml(text[rail][0], url, rail).replace(/<svg[\s\S]*?<\/svg>/, '<qr>')

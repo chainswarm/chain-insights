@@ -76,7 +76,7 @@ const RAILS: Record<
     subtitle: 'Fund your wallet with TAO on Bittensor',
     badge: 'Bittensor Network &middot; TAO',
     currency: 'TAO',
-    note: 'This is your coldkey. Then buy query credit: cia credits buy --usd 5',
+    note: 'TAO is also used for network fees.',
     balanceField: 'balance_tao',
     decimals: null,
     refreshMs: 12_000,
@@ -85,7 +85,7 @@ const RAILS: Record<
     subtitle: 'Fund your wallet with Gamma on Bittensor',
     badge: 'Bittensor Network &middot; Gamma',
     currency: 'Gamma',
-    note: 'This is your coldkey. Subnet 134 only. Send without a hotkey.',
+    note: 'Subnet 134 only. Send without a hotkey.',
     balanceField: 'balance_gamma',
     decimals: null,
     refreshMs: 12_000,
@@ -350,9 +350,13 @@ export function generateArtifactHtml(
 var lastBal = null;
 var TOPUP_URL = ${topupUrlJson};
 var DECIMALS = ${JSON.stringify(text.decimals)};
+// 0 reads 0.00 as on every rail; a small amount such as 0.0071 keeps its digits.
+function atLeastCents(value) {
+  return /^[0-9]+([.][0-9])?$/.test(value) ? parseFloat(value).toFixed(2) : value;
+}
 function show(el, value, decimals) {
   var known = value !== undefined && value !== null && value !== 'unknown';
-  el.textContent = !known ? 'Unavailable' : decimals === null ? value : parseFloat(value).toFixed(decimals);
+  el.textContent = !known ? 'Unavailable' : decimals === null ? atLeastCents(value) : parseFloat(value).toFixed(decimals);
   el.nextElementSibling.hidden = !known;
   return known ? el.textContent : null;
 }

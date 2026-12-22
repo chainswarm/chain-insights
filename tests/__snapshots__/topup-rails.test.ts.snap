@@ -152,9 +152,13 @@ exports[`the Base top-up page and view stay as they were > the Base artifact pag
 var lastBal = null;
 var TOPUP_URL = "http://localhost:4500";
 var DECIMALS = 2;
+// 0 reads 0.00 as on every rail; a small amount such as 0.0071 keeps its digits.
+function atLeastCents(value) {
+  return /^[0-9]+([.][0-9])?$/.test(value) ? parseFloat(value).toFixed(2) : value;
+}
 function show(el, value, decimals) {
   var known = value !== undefined && value !== null && value !== 'unknown';
-  el.textContent = !known ? 'Unavailable' : decimals === null ? value : parseFloat(value).toFixed(decimals);
+  el.textContent = !known ? 'Unavailable' : decimals === null ? atLeastCents(value) : parseFloat(value).toFixed(decimals);
   el.nextElementSibling.hidden = !known;
   return known ? el.textContent : null;
 }
