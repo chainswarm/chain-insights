@@ -134,6 +134,16 @@ describe('which dictionary reads a card, by card_version', () => {
     expect(deception).toMatchObject({ level: 'high', plain: 'Named as a malicious actor on an imported list.' })
   })
 
+  it('a suspected lookalike is not confirmed and sets no level, a malicious one keeps its words', () => {
+    const words = v5.document.words
+    for (const value of ['ADDRESS_POISONING', 'INBOUND_IMPERSONATION']) {
+      const suspect = reasonOf(`suspect:${value}`, words, true)
+      expect(suspect).toMatchObject({ word: 'suspect', question: 'judgement', level: 'none' })
+      expect(suspect?.plain).toMatch(/Not confirmed\.$/)
+      expect(reasonOf(`malicious:${value}`, words, true)).toMatchObject({ word: 'malicious', level: 'critical' })
+    }
+  })
+
   it('the packaged severity words are valid, and the version 4 dictionary stays byte for byte', () => {
     expect(addressCardFault(v5.document)).toBeNull()
     expect(v5.document.version).toBe('5')
