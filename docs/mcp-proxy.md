@@ -153,8 +153,7 @@ On a server with versioned reads, both result formats keep the same block,
 reader version and holder data throughout the answer. A server with the
 original graph tools can still answer version 2. A failed view read ends
 the request. Version 3 issues no cursor. Retry the whole call if needed.
-The action log records timing and outcome for internal view calls. Session
-files omit these calls and their receipts to keep the view token private.
+The action log records timing and outcome for internal view calls.
 
 ### The core
 

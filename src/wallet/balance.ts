@@ -64,7 +64,8 @@ export function walletSummary(
   }
 }
 
-export function formatWallet(view: ReturnType<typeof walletSummary>) {
+/** `sent`: the block of a payment this device sent and has not cleared; `unknown` when its record cannot be read. */
+export function formatWallet(view: ReturnType<typeof walletSummary>, sent: number | 'unknown' | null) {
   const { base, bittensor, credit } = view
   const lines = [screen.title('Wallet balance')]
   if (base) {
@@ -109,10 +110,13 @@ export function formatWallet(view: ReturnType<typeof walletSummary>) {
   } else if (credit?.status === 'unavailable') {
     lines.push('', 'Prepaid query credit', 'Unavailable now. Check it with `cia credits status`.')
   }
-  // TAO or Gamma and no credit left: the one next step. A payment on its way is never bought twice.
+  // A payment on its way is never bought twice: `cia credits status` tells what became of it.
+  if (typeof sent === 'number') lines.push(screen.row('Payment', 'sent at block ' + sent + '. Do not pay again before you check it.'))
+  if (sent !== null) lines.push('', 'Next: cia credits status')
+  // TAO or Gamma and no credit left: the one next step.
   const waits = credit && 'waiting_usd' in credit && credit.waiting_usd
   const empty = credit?.status === 'none' || (credit?.status === 'active' && nano(credit.remaining_usd) === 0n)
-  if (bittensor && !waits && empty && (parseExact(bittensor.tao) > 0n || parseExact(bittensor.gamma) > 0n))
+  if (sent === null && bittensor && !waits && empty && (parseExact(bittensor.tao) > 0n || parseExact(bittensor.gamma) > 0n))
     lines.push('', 'Next: cia credits buy --usd 1')
   return lines.join('\n')
 }

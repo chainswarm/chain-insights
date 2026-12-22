@@ -76,6 +76,14 @@ it('asks again after a failed link, and names the command once at the device lim
   expect(out).toEqual(['Free queries are not shared on this device. Run `cia wallet link`.'])
 })
 
+it('does not send a refused link on every balance', async () => {
+  send.mockImplementation(async () => new Response(null, { status: 403 }))
+  await retryAllowanceSetup()
+  await retryAllowanceSetup()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(out).toEqual(['Free queries are not shared on this device. Run `cia wallet link`.'])
+})
+
 it('sends no link to a custom endpoint', async () => {
   state.endpoint = 'https://example.com/mcp'
   await retryAllowanceSetup()
@@ -110,9 +118,15 @@ it('names the purchase as the next step only for a wallet with TAO or Gamma and 
   const next = 'Next: cia credits buy --usd 1'
   const wallet = (tao: string, total = 0n) => ({ wallet_address: state.bittensor!, tao, gamma: '0', finalized_height: 1, total })
   const none = { kind: 'refused', code: 'no_payment_yet' } as Parameters<typeof walletSummary>[2]
-  expect(formatWallet(walletSummary(undefined, wallet('0.1'), none)).split('\n').at(-1)).toBe(next)
-  expect(formatWallet(walletSummary(undefined, wallet('0'), none))).not.toContain(next)
+  expect(formatWallet(walletSummary(undefined, wallet('0.1'), none), null).split('\n').at(-1)).toBe(next)
+  expect(formatWallet(walletSummary(undefined, wallet('0'), none), null)).not.toContain(next)
   // One Gamma is paid and not credited yet: never a hint to pay again.
-  expect(formatWallet(walletSummary(undefined, wallet('0.1', 1_000_000_000n), none))).not.toContain(next)
-  expect(formatWallet(walletSummary(undefined, wallet('0.1'), null))).not.toContain(next)
+  expect(formatWallet(walletSummary(undefined, wallet('0.1', 1_000_000_000n), none), null)).not.toContain(next)
+  expect(formatWallet(walletSummary(undefined, wallet('0.1'), null), null)).not.toContain(next)
+  // Sent and not cleared, or its record cannot be read: check it, never buy.
+  for (const sent of [9_776_000, 'unknown'] as const) {
+    const text = formatWallet(walletSummary(undefined, wallet('0.1'), none), sent)
+    expect(text).not.toContain(next)
+    expect(text.split('\n').at(-1)).toBe('Next: cia credits status')
+  }
 })

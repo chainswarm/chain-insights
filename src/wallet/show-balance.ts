@@ -1,7 +1,7 @@
 import { loadConfig } from '../config/index.js'
 import { GammaError, isWalletEndpoint } from '../gamma/identity.js'
 import { readCredit, type CreditRead } from '../gamma/session.js'
-import { readWallet } from '../gamma/wallet/files.js'
+import { readRecord, readWallet } from '../gamma/wallet/files.js'
 import type { NativeWallet, WalletAddresses } from '../gamma/wallet/vault.js'
 import { formatWallet, walletSummary } from './balance.js'
 import { retryAllowanceSetup } from './free-key-link.js'
@@ -55,5 +55,8 @@ export async function showWalletBalance(options: { asset?: 'usdc' | 'tao'; json?
     funds,
     report
   )
-  console.log(json ? JSON.stringify(view, null, 2) : formatWallet(view))
+  const sent = wallet
+    ? await readRecord(wallet.owner).then((record) => record && record.height, () => 'unknown' as const)
+    : null
+  console.log(json ? JSON.stringify(view, null, 2) : formatWallet(view, sent))
 }

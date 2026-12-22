@@ -27,10 +27,11 @@ export function freeLinkMessage(host: string, freeKeyAddress: string, unix: numb
   return `cia-free-link\n${host}\n${freeKeyAddress.toLowerCase()}\n${unix}`
 }
 
+/** `refused`: the service said no, and the same request would get the same answer. */
 export type LinkResult =
   | { status: 'linked' }
   | { status: 'limit'; limit: number; linked: string[] }
-  | { status: 'unavailable'; reason: string }
+  | { status: 'unavailable'; reason: string; refused?: true }
 
 export type UnlinkResult =
   | { status: 'unlinked'; key: string }
@@ -94,9 +95,10 @@ export async function linkFreeKey(opts: {
         const result: LinkResult = { status: 'limit', limit: body.limit, linked: body.linked }
         if (oldestDevice(result)) return result
       }
-      return { status: 'unavailable', reason: 'Unconfirmed device limit' }
+      return { status: 'unavailable', reason: 'Unconfirmed device limit', refused: true }
     }
-    return { status: 'unavailable', reason: `HTTP ${response.status}` }
+    const refused = response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status)
+    return { status: 'unavailable', reason: `HTTP ${response.status}`, ...(refused ? { refused } : {}) }
   } catch (err) {
     return { status: 'unavailable', reason: (err as Error).message }
   }
@@ -249,12 +251,12 @@ async function finishSetup(retry: boolean, print: (line: string) => void) {
       })
     }
     const result = await shareAllowance(d, false)
-    if (result.status === 'unavailable') {
+    if (result.status === 'unavailable' && !result.refused) {
       if (!retry) print('Free queries will sync the next time you check your wallet balance.')
       return
     }
     await settle(d)
-    if (result.status === 'limit') print('Free queries are not shared on this device. Run `cia wallet link`.')
+    if (result.status !== 'linked') print('Free queries are not shared on this device. Run `cia wallet link`.')
   })
 }
 

@@ -938,7 +938,7 @@ program
  */
 function walletAsset(
   choices: readonly string[] = ['usdc', 'tao'],
-  description = 'Asset: usdc on Base (default), or tao on Bittensor'
+  description = 'Show one alone: usdc on Base, or tao on Bittensor'
 ) {
   const list = choices.length > 1 ? choices.slice(0, -1).join(', ') + ' or ' + choices.at(-1) : choices[0]
   const option = new Option('--asset <asset>', description).argParser((value: string) => {
@@ -1001,7 +1001,7 @@ program
   )
   .addCommand(
     createCliCommand('address')
-      .description('Show your Base and Bittensor addresses. --asset prints one address alone')
+      .description('Show your Base and Bittensor addresses')
       .addOption(walletAsset())
       .action(async (options: { asset?: 'usdc' | 'tao' }) => {
         try {
@@ -1115,7 +1115,7 @@ program.addCommand(
           const { logoutGamma } = await import('./gamma/session.js')
           await logoutGamma()
           console.log('Your credit is off on this device. It is kept.')
-          console.log('Next: cia credits on')
+          console.log('To use it again, run `cia credits on`.')
         })
     )
     .addCommand(
