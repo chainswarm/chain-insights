@@ -677,6 +677,24 @@ async function read(
   }
 }
 
+/** A server without the version 3 view still answers. The reply says which version it is. */
+function withVersionTwoNote(reply: ToolReply): ToolReply {
+  const answer = reply.structuredContent
+  if (reply.isError || !Array.isArray(answer.not_read)) return reply
+  const structuredContent = {
+    ...answer,
+    not_read: [
+      ...answer.not_read,
+      {
+        part: 'result_version',
+        code: 'not_served',
+        reason: 'The server does not offer version 3 yet. This is the version 2 answer: its exposure covers direct payments only.',
+      },
+    ],
+  }
+  return { ...reply, structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent, null, 2) }] }
+}
+
 export async function handleRiskVersion(
   tool: RiskTool,
   args: unknown,
@@ -701,7 +719,7 @@ export async function handleRiskVersion(
     const raw =
       typeof request.network === 'string' ? request.network.trim().toLowerCase() : request.network
     if (version === 2 && !network.safeParse(raw).success) return legacy()
-    net = network.parse(version === 2 ? raw : request.network)
+    net = network.parse(raw)
     requireView(tool !== 'aml_evm_token_risk' || net !== 'bittensor')
     requireView(
       request.cursor === undefined &&
@@ -714,7 +732,8 @@ export async function handleRiskVersion(
     const me = request.me === undefined ? null : canonical(net, request.me)
     reading = true
     requireView(call)
-    if (version === 2 && call.available && !(await call.available())) return legacy()
+    if (call.available && !(await call.available()))
+      return version === 2 ? legacy() : withVersionTwoNote(await legacy())
     const reader = await openRiskView(call, version)
     let absent = false
     if (tool === 'aml_address_risk') {
