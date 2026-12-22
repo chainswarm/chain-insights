@@ -8,7 +8,7 @@ All notable changes to Chain Insights are recorded here.
 
 ### Fixed
 
-- A risk check that asks for `result_version: 3` now answers on a server that does not offer version 3 yet. It returns the complete version 2 answer and says so under `not_read`. In 0.121.0 it returned `risk_view_unavailable`, so an agent that chose version 3 could not assess an address.
+- A risk check that asks for `result_version: 3` now answers on a server that does not offer version 3 yet. It returns the version 2 answer and says so under `not_read`. In 0.121.0 it returned `risk_view_unavailable`, so an agent that chose version 3 could not assess an address.
 
 ## [0.121.0] - 2026-12-22
 

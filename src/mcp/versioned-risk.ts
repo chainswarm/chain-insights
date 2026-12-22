@@ -688,7 +688,7 @@ function withVersionTwoNote(reply: ToolReply): ToolReply {
       {
         part: 'result_version',
         code: 'not_served',
-        reason: 'The server does not offer version 3 yet. This is the complete version 2 answer.',
+        reason: 'The server does not offer version 3 yet. This is the version 2 answer: its exposure covers direct payments only.',
       },
     ],
   }
@@ -719,7 +719,7 @@ export async function handleRiskVersion(
     const raw =
       typeof request.network === 'string' ? request.network.trim().toLowerCase() : request.network
     if (version === 2 && !network.safeParse(raw).success) return legacy()
-    net = network.parse(version === 2 ? raw : request.network)
+    net = network.parse(raw)
     requireView(tool !== 'aml_evm_token_risk' || net !== 'bittensor')
     requireView(
       request.cursor === undefined &&

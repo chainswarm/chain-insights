@@ -655,9 +655,9 @@ describe('aml_address_risk', () => {
       },
       { available: async () => false }
     )
-    const ask = (result_version?: number) =>
+    const ask = (result_version?: number, network = 'robinhood') =>
       handleAmlAddressRisk(
-        { network: 'robinhood', address: SUBJECT, ...(result_version ? { result_version } : {}) },
+        { network, address: SUBJECT, ...(result_version ? { result_version } : {}) },
         { ...deps(fullMembers()), riskView }
       )
     const two = await ask()
@@ -672,6 +672,7 @@ describe('aml_address_risk', () => {
     })
     expect(JSON.parse(three.content[0].text)).toEqual(three.structuredContent)
     expect(readV2(three).error).toBeNull()
+    expect((await ask(3, ' Robinhood ')).structuredContent).toEqual(three.structuredContent)
     expect(read).toEqual([])
     const failed = await handleAmlAddressRisk(
       { network: 'robinhood', address: SUBJECT, result_version: 3 },

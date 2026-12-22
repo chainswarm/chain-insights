@@ -107,8 +107,8 @@ Set the numeric argument `result_version` to `3` on `aml_address_risk`,
 keep the direct-payment meaning of `exposure`. The version 3 schema is
 [`schemas/result.v3.json`](../schemas/result.v3.json).
 
-A server that does not offer version 3 yet answers with the complete version 2
-reply. Its `not_read` then holds the part `result_version` with the code
+A server that does not offer version 3 yet answers with the version 2 reply,
+where `exposure` covers direct payments only. Its `not_read` then holds the part `result_version` with the code
 `not_served`.
 
 Use these workflows with your own address, transaction hash or contract.
