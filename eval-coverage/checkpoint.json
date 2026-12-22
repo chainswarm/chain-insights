@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "8575f813dec0c0b627455efc61ae25f0ac20404e1316a3a4d18fc9a56d3b1c82",
+  "digest": "937b45fe499c9b61eb5865944438fd7320d619e3d4ed072bbea4f010083e3319",
   "steps": {
     "inventory": {
       "state": "done"
@@ -35,10 +35,10 @@
     "tools_without_family": 0
   },
   "judged": {
-    "rules": 1082,
-    "covered": 566,
-    "uncovered": 325,
-    "doubts": 1335,
+    "rules": 1086,
+    "covered": 569,
+    "uncovered": 320,
+    "doubts": 1354,
     "unjudged": 0
   }
 }
