@@ -10,9 +10,9 @@ import {
 } from '../src/gamma/wallet/vault.js'
 
 it('restores a single payment key and keeps the existing Bittensor wallet if present', async () => {
-  const { newSpendingWallet, walletFromKeys, readLocalWallet } = await import('../src/wallet/recovery.js')
-  const previous = await newSpendingWallet()
-  const next = await newSpendingWallet()
+  const { newPhraseWallet, walletFromKeys, readLocalWallet } = await import('../src/wallet/recovery.js')
+  const previous = (await newPhraseWallet()).wallet
+  const next = (await newPhraseWallet()).wallet
   const only = await walletFromKeys(next.paymentKey, '')
   expect('gamma' in only).toBe(false)
   expect((await readLocalWallet(only)).address).toBe(next.address)
@@ -89,15 +89,15 @@ it('recovers earlier phrase backups without changing the address of either role'
     words + '//other',
     'absent '.repeat(24),
   ])
-    await expect(recoverFromPhrase(bad)).rejects.toThrow(/phrase/)
+    await expect(recoverFromPhrase(bad)).rejects.toThrow(/words/)
 }, 25000)
 
 it('recovers the whole spending wallet from two raw keys without a password or keychain', async () => {
-  const { newSpendingWallet, spendingWallet, readSpendingWallet } =
+  const { newPhraseWallet, spendingWallet, readSpendingWallet } =
     await import('../src/wallet/recovery.js')
   const { privateKeyToAccount } = await import('viem/accounts')
   const { Keyring } = await import('@polkadot/keyring')
-  const a = await newSpendingWallet()
+  const a = (await newPhraseWallet()).wallet
   const b = await spendingWallet(a.paymentKey, a.gamma.key)
   const restored = await readSpendingWallet(JSON.parse(JSON.stringify(b)))
   expect(restored.address).toBe(privateKeyToAccount(a.paymentKey).address)

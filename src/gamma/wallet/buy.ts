@@ -3,6 +3,7 @@ import type { ApiPromise } from '@polkadot/api'
 import { GammaError, isWalletEndpoint, WALLET_ORIGIN } from '../identity.js'
 import { nano, serviceListing, type Credit } from '../service.js'
 import { awaitCredit, readCredit } from '../session.js'
+import { joinAfterRead } from './join-shell.js'
 import { probeTokenStore } from '../storage.js'
 import { RECONNECTING } from '../quiet.js'
 import * as chain from './chain.js'
@@ -68,6 +69,8 @@ export interface ServicePort {
   credit(select: boolean): Promise<{ view: CreditView; credit: Credit | null }>
   awaitCredit(): Promise<void>
   probeStore(): Promise<string | null>
+  /** The join of the two keys, after the purchase and outside its lock. The credit read again, or null. */
+  join?(): Promise<Credit | null>
 }
 
 export type Deps = Readonly<{
@@ -119,6 +122,14 @@ export function realDeps(customer: Customer): Deps {
     service: {
       listing: () => serviceListing(WALLET_ORIGIN).catch(() => ({ accepting: false, time: null })),
       credit: (select) => creditOf(customer, select),
+      // After the purchase, outside its lock, once: the Base key gets this credit. No question here.
+      async join() {
+        const ctx = { endpoint: customer.endpoint, wallet: customer.wallet, passphrase: customer.passphrase, mayAsk: false }
+        const read = await readCredit(customer.endpoint, customer.wallet, customer.passphrase)
+        if (!(await joinAfterRead(ctx, read))) return null
+        const again = await readCredit(customer.endpoint, customer.wallet, customer.passphrase)
+        return again.kind === 'credit' ? again.credit : null
+      },
       awaitCredit: () => awaitCredit(customer.wallet.payer.address),
       probeStore: probeTokenStore,
     },
@@ -251,6 +262,14 @@ export type BuyResult =
 export async function buyCredit(customer: Customer, cents: Cents, deps: Deps = realDeps(customer)): Promise<BuyResult> {
   const wallet = addresses(customer.wallet)
   if (!isWalletEndpoint(customer.endpoint)) throw new GammaError(BLOCKED_TEXT.endpoint_custom)
+  const result = await purchaseLocked(customer, cents, deps, wallet)
+  // Once the credit has arrived and the lock is free. Never before the review, never in the polls.
+  if (result.kind !== 'credit' || !deps.service.join) return result
+  const joined = await deps.service.join().catch(() => null)
+  return joined ? { kind: 'credit', credit: joined } : result
+}
+
+function purchaseLocked(customer: Customer, cents: Cents, deps: Deps, wallet: WalletAddresses): Promise<BuyResult> {
   return withWalletLock(() =>
     deps.open(async (port) => {
       const earlier = await resolveRecord(port, wallet.owner)

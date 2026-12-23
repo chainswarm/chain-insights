@@ -11,7 +11,9 @@ export default defineConfig({
           name: 'unit',
           // The proxy refreshes the skill copies in the real home when it
           // starts; a test run must never write there.
-          env: { CHAIN_INSIGHTS_SKILL_REFRESH: '0' },
+          // A test is never "inside an AI agent", also when an agent starts it: `cia wallet create`,
+          // `restore` and `backup` refuse such a session (src/gamma/wallet/prompt.ts).
+          env: { CHAIN_INSIGHTS_SKILL_REFRESH: '0', CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', CODEX_SANDBOX_NETWORK_DISABLED: '' },
           include: ['tests/**/*.test.ts'],
           // No test reaches a host other than this machine: a request to one
           // is refused and fails the test that sent it.

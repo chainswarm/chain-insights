@@ -233,20 +233,24 @@ export async function walletState() {
   }
 }
 
-/** Called with the enclosing order and account locks. Publish a complete file at once. */
+/**
+ * Called with the enclosing order and account locks. Publish a complete file at once. Returns
+ * the full name of the saved previous file, or null when there was none.
+ */
 export async function publishWallet(
   wallet: WalletFile,
   expected: Awaited<ReturnType<typeof walletState>>
-) {
+): Promise<string | null> {
   const target = primary()
   const temp = target + '.new-' + randomUUID()
   let staged = false
+  let previous: string | null = null
   try {
     await readLocalWallet(wallet)
     await exclusiveWrite(temp, wallet)
     staged = true
-    const saved = await readLocalWallet(await read(temp))
-    if (JSON.stringify(saved) !== JSON.stringify(wallet)) throw new Error()
+    const written = await readLocalWallet(await read(temp))
+    if (JSON.stringify(written) !== JSON.stringify(wallet)) throw new Error()
     const unchanged = async () => {
       if ((await walletState()).fingerprint !== expected.fingerprint)
         throw new GammaError('Wallet changed during setup. Nothing was replaced.')
@@ -259,6 +263,7 @@ export async function publishWallet(
         target + '.bak-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
       await exclusiveWrite(backup, current)
       if ((await readText(backup)) !== current) throw new Error()
+      previous = backup
       await unchanged()
       await rename(temp, target)
       staged = false
@@ -273,6 +278,7 @@ export async function publishWallet(
   } finally {
     if (staged) await rm(temp, { force: true }).catch(() => undefined)
   }
+  return previous
 }
 
 export async function readWallet() {
@@ -432,15 +438,145 @@ export async function clearRecord(owner: string, value: OrderRecord) {
   await syncDirectory(done)
 }
 
-/** One lock for the wallet, across every cia process: purchases, status and wallet changes. */
-export async function withWalletLock<T>(run: () => Promise<T>): Promise<T> {
+/** How many wallet locks this process holds now. The join never waits for its own lock. */
+let held = 0
+
+/**
+ * One lock for the wallet, across every cia process: purchases, status and wallet changes.
+ * `wait`: wait up to about 2 seconds for another process, instead of refusing at once.
+ */
+export async function withWalletLock<T>(run: () => Promise<T>, wait = false): Promise<T> {
   await prepare()
-  const release = await lock(directory(), { stale: 30_000 }).catch(() => {
+  const release = await lock(directory(), {
+    stale: 30_000,
+    ...(wait ? { retries: { retries: 8, factor: 1.3, minTimeout: 100, maxTimeout: 400 } } : {}),
+  }).catch(() => {
     throw new GammaError('Another cia command is using this wallet. Wait for it to finish, then try again.')
   })
+  held++
   try {
     return await run()
   } finally {
+    held--
     await release()
+  }
+}
+
+// Which web key this device gave the credit of each payment key, which web keys it replaced, and
+// how often such a join ended. Its own file beside the Bittensor wallet: wallet.json of an earlier
+// release refuses an unknown field. A missing file reads as empty; a broken one is set aside.
+const joinsFile = () => join(directory(), 'credit-keys.json')
+// A web key with its kind: `base` today. An unknown kind is kept as written, so a later release
+// can add one without this one dropping the file.
+const webKey = z.strictObject({ kind: z.string().regex(/^[a-z][a-z0-9_]{0,15}$/), address: z.string().min(1).max(64) })
+const joinEntry = z.strictObject({
+  joined: webKey.nullable(),
+  replaced: z.array(webKey).max(32),
+  ended: z.int().min(0).max(1_000),
+  ended_at: z.int().positive().nullable().default(null),
+})
+const joinsSchema = z.strictObject({
+  version: z.literal(1),
+  keys: z.record(z.string().regex(/^5[1-9A-HJ-NP-Za-km-z]{47}$/), joinEntry),
+})
+type Joins = z.infer<typeof joinsSchema>
+export type JoinRecord = z.infer<typeof joinEntry>
+const emptyJoin: JoinRecord = { joined: null, replaced: [], ended: 0, ended_at: null }
+
+/**
+ * `broken`: the name a broken file was set aside under, in this call: not JSON, or version 1 in a
+ * wrong shape. `blocked`: a read fault, or a file of a newer cia; it stays where it is, and
+ * nothing may be joined or written in this command, so the list of replaced keys is never lost.
+ */
+async function readJoins(): Promise<{ joins: Joins; broken: string | null; blocked: 'unreadable' | 'newer' | null }> {
+  const empty = { version: 1 as const, keys: {} }
+  const path = joinsFile()
+  let text: string | null
+  try {
+    text = await readText(path)
+  } catch {
+    return { joins: empty, broken: null, blocked: 'unreadable' }
+  }
+  if (text === null) return { joins: empty, broken: null, blocked: null }
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    raw = undefined
+  }
+  const version = raw && typeof raw === 'object' && 'version' in raw ? (raw as { version: unknown }).version : undefined
+  if (typeof version === 'number' && Number.isInteger(version) && version > 1) return { joins: empty, broken: null, blocked: 'newer' }
+  const parsed = joinsSchema.safeParse(raw)
+  if (parsed.success) return { joins: parsed.data, broken: null, blocked: null }
+  const name = 'credit-keys.json.broken-' + new Date().toISOString().replace(/[:.]/g, '-')
+  const moved = await rename(path, join(directory(), name)).then(
+    () => true,
+    () => false
+  )
+  return moved ? { joins: empty, broken: name, blocked: null } : { joins: empty, broken: null, blocked: 'unreadable' }
+}
+
+/** The entry of one payment key. Never throws. */
+export async function readJoin(
+  payer: string
+): Promise<{ entry: JoinRecord; broken: string | null; blocked: 'unreadable' | 'newer' | null }> {
+  try {
+    const { joins, broken, blocked } = await readJoins()
+    return { entry: joins.keys[payer] ?? emptyJoin, broken, blocked }
+  } catch {
+    return { entry: emptyJoin, broken: null, blocked: 'unreadable' }
+  }
+}
+
+/**
+ * Under a short lock, right before a join is sent: the wallet file names the same Base address
+ * and the record holds the same entry as when the join was decided.
+ */
+export async function joinUnchanged(payer: string, base: string, entry: Readonly<{ [K in keyof JoinRecord]: unknown }>): Promise<boolean> {
+  if (held > 0) return false
+  try {
+    return await withWalletLock(async () => {
+      const file = await paymentFile()
+      const { decryptKey, walletAddressFromPrivateKey } = await import('../../wallet/index.js')
+      const address =
+        file?.kind === 'local'
+          ? file.data.address.toLowerCase()
+          : file
+            ? walletAddressFromPrivateKey(await decryptKey()).toLowerCase()
+            : null
+      const { joins, blocked } = await readJoins()
+      return !blocked && address === base.toLowerCase() && JSON.stringify(joins.keys[payer] ?? emptyJoin) === JSON.stringify(entry)
+    }, true)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Change the entry of one payment key under the wallet lock, mode 600. Never throws; false when
+ * not written. Never called while this process holds the lock: it would wait for itself.
+ */
+export async function updateJoin(payer: string, change: (entry: JoinRecord) => JoinRecord): Promise<boolean> {
+  if (held > 0) return false
+  try {
+    return await withWalletLock(async () => {
+      const { joins: all, blocked } = await readJoins()
+      // Never overwrite a record that could not be read, or one of a newer cia.
+      if (blocked) return false
+      const next = joinEntry.parse(change(all.keys[payer] ?? emptyJoin))
+      const value = joinsSchema.parse({ version: 1, keys: { ...all.keys, [payer]: next } })
+      const target = joinsFile()
+      const temp = target + '.' + randomUUID() + '.new'
+      try {
+        await exclusiveWrite(temp, JSON.stringify(value) + '\n')
+        await rename(temp, target)
+        await syncDirectory(target)
+      } finally {
+        await rm(temp, { force: true }).catch(() => undefined)
+      }
+      return true
+    }, true)
+  } catch {
+    return false
   }
 }

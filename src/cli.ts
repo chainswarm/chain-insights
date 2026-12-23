@@ -977,21 +977,31 @@ program
         try {
           // Bare prints help. `-` reads the key from a hidden prompt or stdin.
           if (command.args.length === 0) return command.outputHelp()
-          const { readPrivateKey } = await import('./gamma/wallet/prompt.js')
+          const { readPrivateKey, WORDS_IN_HISTORY } = await import('./gamma/wallet/prompt.js')
+          // Recovery words typed as arguments: they are in the shell history now.
+          if (command.args.length > 1 && command.args.every((word) => /^[a-zA-Z]+$/.test(word))) throw new Error(WORDS_IN_HISTORY)
           if (command.args.length > 1) throw new Error('Give one private key, or - to type it.')
           const privateKey = command.args[0] === '-' ? await readPrivateKey() : command.args[0]
           const { setWalletPrivateKey, isWalletConfigured } = await import('./wallet/index.js')
           const replacing = opts.force === true && (await isWalletConfigured())
-          const address = await setWalletPrivateKey(privateKey, { force: opts.force })
-          if (replacing) {
-            console.log('Previous wallet key backed up next to ~/.chain-insights/wallet.json')
-          }
+          let previous: string | null = null
+          let saved: string | null = null
+          const address = await setWalletPrivateKey(privateKey, {
+            force: opts.force,
+            replacing: (value) => void (previous = value),
+            saved: (path) => void (saved = path),
+          })
+          if (replacing && saved) console.log((await import('./wallet/setup.js')).previousFileText(saved))
           console.log(`Wallet imported: ${address}`)
           console.log(
             'Keep your private key safe. Only hold what you are willing to spend.'
           )
           console.log('Unencrypted local copy: ~/.chain-insights/wallet.json')
           await linkAfterWalletSaved()
+          // The credit of the old Base key moves to the new one in this command. Never fails it.
+          // `previous` is null for an older locked file: the record's last key stands in for it.
+          if (replacing)
+            await (await import('./gamma/wallet/join-shell.js')).moveJoin({ previous, command: 'cia wallet import - --force' })
           console.log('Next: cia wallet balance')
         } catch (err) {
           console.error((err as Error).message)

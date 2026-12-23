@@ -1,12 +1,13 @@
 import { loadConfig } from '../../config/index.js'
 import { screen } from '../../lib/screen.js'
 import { GammaError, isWalletEndpoint } from '../identity.js'
-import { dollars, isRateLimited, nano, rateLimitedText, type Credit } from '../service.js'
+import { dollars, isRateLimited, nano, rateLimitedText, screenCredit, usableUsd, type Credit } from '../service.js'
 import { readCredit, TEXT, type CreditRead } from '../session.js'
 import { activate, openBackup, readRecord, requireWallet, saveBackup, withWalletChange, withWalletLock } from './files.js'
-import { askRecovery, confirmBackup, requireTerminal } from './prompt.js'
+import { askRecovery, confirmBackup, requireOwnTerminal } from './prompt.js'
 import { backupMaterial, protectDevice, recoveryLabel, savedCode, unlockLocal } from './keychain.js'
 import { creditWaiting, exactAmount, gamma, parseUsd, tao, usdOfNano, type OrderRecord } from './plan.js'
+import { joinAfterRead, readCreditAndJoin } from './join-shell.js'
 import type { WalletEnvelope } from './vault.js'
 
 function recoveryInstructions(wallet: WalletEnvelope, file: string) {
@@ -27,7 +28,7 @@ function recoveryInstructions(wallet: WalletEnvelope, file: string) {
 }
 
 export async function backup(out: string) {
-  requireTerminal()
+  requireOwnTerminal()
   const native = await requireWallet()
   // A wallet of this release keeps both keys in wallet.json; only earlier files export.
   if (native.version === 2)
@@ -39,7 +40,7 @@ export async function backup(out: string) {
 }
 
 export async function restore(from: string) {
-  requireTerminal()
+  requireOwnTerminal()
   return withWalletChange('changed', async () => {
     const original = await openBackup(from)
     const known = await savedCode(original)
@@ -78,7 +79,7 @@ export async function purchase(options: { usd: string }) {
   console.log(
     [
       'Payment finalized. Prepaid credit is now used for graph queries on this device.',
-      screen.row('Available', dollars(result.credit.remaining_usd)),
+      screen.row('Available', dollars(usableUsd(result.credit))),
       'Next: cia workflows',
     ].join('\n')
   )
@@ -101,16 +102,18 @@ function waitingFor(funds: Funds, read: CreditRead) {
 const waitingRow = (waiting: bigint) =>
   screen.row('Waiting', usdOfNano(waiting) + ' paid, not credited yet. This usually takes under a minute.')
 
-function creditText(read: CreditRead, waiting: bigint | 'unknown'): string[] {
+/** The credit rows of `cia credits status`: one credit, every row the sum over all accounts. Waiting is this wallet's own. */
+export function creditText(read: CreditRead, waiting: bigint | 'unknown'): string[] {
   if (typeof waiting === 'bigint' && waiting > 0n && read.kind !== 'credit')
     return [screen.row('Available', '$0.00'), waitingRow(waiting)]
   if (read.kind === 'credit') {
     const c: Credit = read.credit
+    const shown = screenCredit(c)
     return [
-      screen.row('Available', dollars(c.remaining_usd)),
-      screen.row('Used', dollars(c.used_usd)),
-      screen.row('Held', dollars(c.held_usd)),
-      screen.row('Credited', dollars(c.credited_usd)),
+      screen.row('Available', dollars(shown.remaining_usd)),
+      screen.row('Used', dollars(shown.used_usd)),
+      screen.row('Held', dollars(shown.held_usd)),
+      screen.row('Credited', dollars(shown.credited_usd)),
       ...(c.pending_gamma === null
         ? [screen.row('Pending', 'Unavailable')]
         : c.pending_gamma !== '0.00'
@@ -132,12 +135,15 @@ function paymentText(record: OrderRecord | null) {
   return screen.row('Payment', 'sent at block ' + record.height + ', not final yet. Do not pay again.')
 }
 
-function nextLine(record: OrderRecord | null, waiting: bigint | 'unknown', stuck: boolean) {
+function nextLine(record: OrderRecord | null, waiting: bigint | 'unknown', stuck: boolean, read: CreditRead) {
   if (record) return 'Next: cia credits status'
   // Prepaid credit is selected but the sign-in is refused: queries cannot run until the customer leaves it.
   if (stuck) return 'Next: cia credits off'
   // A payment waiting for its credit: use it, never buy again.
   if (waiting !== 'unknown' && waiting > 0n) return 'Next: cia credits on'
+  // Credit of the Base key is left: no advice to buy.
+  if (read.kind === 'credit' && read.credit.shared && nano(usableUsd(read.credit)) > 0n)
+    return read.prepaid ? 'Next: cia workflows' : 'Next: cia credits on'
   return 'Next: cia credits buy --usd 1'
 }
 
@@ -150,7 +156,7 @@ export async function creditStatus(json = false) {
   const addresses = { owner: wallet.owner.address, payer: wallet.payer.address }
   const { resolveRecord } = await import('./buy.js')
   const { readFunds, seen, withFinney } = await import('./chain.js')
-  const [funds, read] = await Promise.all([
+  const [funds, first] = await Promise.all([
     withWalletLock(() =>
       withFinney(async (api): Promise<Funds & { record: OrderRecord | null; earlier: string | null; outcome: string | null }> => {
         const earlier = await resolveRecord({ seen: (record) => seen(api, record, addresses) }, addresses.owner)
@@ -167,6 +173,9 @@ export async function creditStatus(json = false) {
     ),
     readCredit(endpoint, wallet, passphrase),
   ])
+  // The join runs after the wallet lock is free again: its record is written under that lock.
+  const ctx = { endpoint, wallet, passphrase }
+  const read = (await joinAfterRead(ctx, first)) ? await readCredit(endpoint, wallet, passphrase).catch(() => first) : first
   const waiting = waitingFor(funds, read)
   const { readSelection } = await import('../storage.js')
   const refused =
@@ -199,6 +208,7 @@ export async function creditStatus(json = false) {
                   credited_usd: read.credit.credited_usd,
                   pending_gamma: read.credit.pending_gamma,
                   withdrawable: false,
+                  usable_usd: usableUsd(read.credit),
                 }
               : null,
           credit_status: read.kind === 'credit' ? 'active' : (read.code ?? 'refused_' + read.status),
@@ -222,7 +232,7 @@ export async function creditStatus(json = false) {
       paymentText(funds.record),
       ...(funds.earlier ? [funds.earlier] : []),
       '',
-      nextLine(funds.record, waiting, stuck),
+      nextLine(funds.record, waiting, stuck, read),
     ].join('\n')
   )
 }
@@ -232,10 +242,11 @@ export async function useCredit() {
   const wallet = await requireWallet()
   const { graphMcpEndpoint: endpoint } = await loadConfig()
   if (!isWalletEndpoint(endpoint)) throw new GammaError(TEXT.endpoint)
-  const read = await readCredit(endpoint, wallet, await unlockLocal(wallet), true)
+  const passphrase = await unlockLocal(wallet)
+  const read = await readCreditAndJoin({ endpoint, wallet, passphrase }, true)
   if (read.kind === 'credit' && read.prepaid) {
     console.log(
-      ['Prepaid credit is now used for graph queries on this device.', screen.row('Available', dollars(read.credit.remaining_usd)), 'Next: cia workflows'].join('\n')
+      ['Prepaid credit is now used for graph queries on this device.', screen.row('Available', dollars(usableUsd(read.credit))), 'Next: cia workflows'].join('\n')
     )
     return
   }
