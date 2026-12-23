@@ -65,13 +65,13 @@ it('prints the same terminal text on every rail: title, inverted QR, URL, wallet
 })
 
 it('--json prints the facts and exits for TAO and Gamma, and names the missing Bittensor key', async () => {
-  const { newSpendingWallet, paymentWallet } = await import('../src/wallet/recovery.js')
+  const { newPhraseWallet, paymentWallet } = await import('../src/wallet/recovery.js')
   const { generateWalletPrivateKey } = await import('../src/wallet/create.js')
   const home = await mkdtemp(join(tmpdir(), 'topup-json-'))
   try {
     const dir = join(home, '.chain-insights')
     await mkdir(dir, { mode: 0o700 })
-    const wallet = await newSpendingWallet()
+    const wallet = (await newPhraseWallet()).wallet
     await writeFile(join(dir, 'wallet.json'), JSON.stringify(wallet), { mode: 0o600 })
     for (const asset of ['tao', 'gamma'] as const) {
       const run = cia(['--asset', asset, '--json'], home)

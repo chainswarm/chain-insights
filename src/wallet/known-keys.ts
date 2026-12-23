@@ -17,7 +17,7 @@ const SMALL_KEY_LIMIT = 1n << 128n
 // such as one byte repeated.
 const MIN_DISTINCT_BYTES = 8
 
-// The public test accounts, by address only. A key never sits in this file.
+// The public test accounts, by address only. A key or a phrase never sits in this file.
 // - The 20 accounts of the 'test test ... junk' mnemonic that Anvil and
 //   Hardhat print at start.
 // - The 10 accounts of the Ganache deterministic mnemonic.
@@ -53,6 +53,22 @@ const PUBLIC_TEST_ADDRESSES = new Set(
     '0x28a8746e75304c0780E011BEd21C72cD78cd535E',
     '0xACa94ef8bD5ffEE41947b4585a84BdA5a3d3DA6E',
     '0x1dF62f291b2E969fB0849d99D9Ce41e2F137006e',
+    // The Base address (m/44'/60'/0'/0/0) of public recovery words: BIP39 and Trezor test
+    // vectors, and the Substrate development words.
+    '0xF278cF59F82eDcf871d630F28EcC8056f25C1cdb', // abandon x23 art
+    '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', // abandon x11 about
+    '0x54bE88525B024a20229Fe7f6F62DC0884e4aAA0a', // abandon x14 address
+    '0x197A1bEE163923815Ba58EaD0F14B3Fcd8C5926d', // abandon x17 agent
+    '0x15cc2210a0AFbb1A2d80Dd3D585aA94eBa6c10E0', // abandon x20 admit
+    '0x1959f5f4979c5Cd87D5CB75c678c770515cb5E0E', // zoo x23 vote
+    '0xfc2077CA7F403cBECA41B1B0F62D91B5EA631B5E', // zoo x11 wrong
+    '0xbb2Ca357e5780141f34500D43E492bEe15531211', // zoo x17 when
+    '0x2f826cb22E80a2c40f149Ecb92b2Fa5ecBf67170', // legal winner … title
+    '0x58A57ed9d8d624cBD12e2C467D34787555bB1b25', // legal winner … yellow
+    '0x3061750d3dF69ef7B8d4407CB7f3F879Fd9d2398', // letter advice … above
+    '0xc6e4A4f5A9743fAB9bC8D648499e63E083d2519A', // letter advice … bless
+    '0x73d0385F4d8E00C5e6504C6030F47BF6212736A8', // all x12
+    '0xf24FF3a9CF04c71Dbc94D0b566f7A27B94566cac', // bottom drive obey lake … (Substrate development)
   ].map((address) => address.toLowerCase())
 )
 

@@ -352,9 +352,9 @@ cut off. When you see `truncated: true`:
 
 Prepaid credit pays for queries with TAO or Gamma on Bittensor subnet 134.
 1 Gamma buys $1.00 of credit. Use your existing CIA wallet. If you have none,
-run `cia wallet create` in a private terminal, save both private keys and type
-`BACKED UP`. A wallet with only a Base key gets its Bittensor key from
-`cia wallet create`; the Base key and address stay.
+run `cia wallet create` in a private terminal, write down the 24 words it
+shows once, and type `BACKED UP`. A wallet with only a Base key gets its
+Bittensor key from `cia wallet create`; the Base key and address stay.
 **Local keys are unencrypted. Only hold what you are willing to spend.**
 
 ```mermaid
@@ -398,6 +398,24 @@ in the terminal and in the MCP proxy. Renewal signs a sign-in, never a
 payment. An older encrypted Bittensor wallet cannot renew by itself: run
 `cia credits status` to sign in again.
 
+### One credit for both keys of a wallet
+
+One cia wallet is one credit: the credit of your Bittensor wallet and of your
+Base key is one sum. The Chain Insights web app will use the same credit. It is
+not open yet. When it is, import the Base key into a browser wallet such as
+MetaMask: `cia wallet backup` shows it. cia sets this up by itself, in a
+terminal, at `cia credits buy`, `cia credits on`, `cia credits status` and
+`cia wallet backup`. You never sign anything for it on a website.
+
+Once your keys share the credit, anyone with your Base key can use it. If the
+key leaks, replace it with `cia wallet import - --force` in a terminal. That
+command moves the credit to the new key at once and says whether it worked:
+`Done`, `Not done` or `Not checked`. Without a terminal the key changes, but
+the credit does not move: run `cia credits status` in a terminal, which shows
+both keys and moves the credit after a typed `yes`.
+`cia wallet create` and a `cia wallet restore` with another Bittensor key
+start a new wallet: the credit of the old one stays with its old keys.
+
 ### If a payment stops midway
 
 CIA writes a record of each signed call before it sends it. Run
@@ -431,15 +449,25 @@ encryption. The file is readable only by your user account. Anyone who can
 read it can spend the balance. Use this wallet for top-ups and query payments.
 Keep larger balances elsewhere.
 
+- `cia wallet create`, `restore` and `backup` run only in your own terminal. Inside
+  an AI agent session they refuse.
 - To see the keys again, run `cia wallet backup` in private and answer `y`.
+  It shows the two keys; the recovery words are not kept, so it cannot show them.
   Save the Base private key and the Bittensor private key together. Never
   paste them in chat or into a shell command.
+- `cia wallet create` makes a new wallet from 24 random words. It shows them
+  once, on a private screen; cia never stores them. Talisman and SubWallet
+  open both addresses with these words, MetaMask opens the Base address.
 - If a wallet with both keys exists, `cia wallet create` asks before
-  generating new keys. **Press Enter to keep the current wallet.** Type
+  making a new wallet. **Press Enter to keep the current wallet.** Type
   `REPLACE` only when you have saved the old keys. Funds stay at the old
   addresses. CIA saves the previous file beside the new one.
-- To restore, run `cia wallet restore`. Enter the Base private key and the
-  Bittensor private key at the hidden prompts. Check both addresses on the
+- To restore, run `cia wallet restore`. Enter the recovery words (12 to 24,
+  also those of a Talisman wallet), or the Base private key and then the
+  Bittensor private key, at the hidden prompts. Words may come on several
+  lines: end with an empty line when you have fewer than 24.
+  Never enter the words of a wallet with your savings: cia keeps keys
+  unencrypted on this computer. Check both addresses on the
   same screen. Over an existing wallet, type `REPLACE`; otherwise answer `y`.
   For an older Base-only backup, leave the Bittensor key blank. CIA keeps any
   existing Bittensor key and replaces only the Base key.
@@ -553,7 +581,7 @@ Create a local payment wallet when paid access is needed:
 cia wallet create
 ```
 
-Copy the two private keys in a private terminal and type `BACKED UP`.
+Write down the 24 words it shows in a private terminal and type `BACKED UP`.
 The local wallet file is unencrypted. Keep only what you are willing to
 spend. Run `cia wallet balance` to check the funds. See
 [Back up or replace a wallet](#back-up-or-replace-a-wallet) for recovery.

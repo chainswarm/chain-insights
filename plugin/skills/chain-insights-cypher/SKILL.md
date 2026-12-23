@@ -170,7 +170,8 @@ payments separately from traced connections.
    (1 to 100) in a terminal and type `yes` to the one review. No tool can
    buy or pay, and none ever will.
    Only the user can run `cia wallet create`, `cia wallet restore` or
-   `cia wallet backup`. New wallets store two private keys unencrypted. Keep
+   `cia wallet backup`. A new wallet shows its 24 words once and stores its
+   two private keys unencrypted. Keep
    only what you are willing to spend. Enter keeps the current wallet.
    Never request recovery words, private keys, passwords or files. Never
    open the wallet file or ask for terminal output containing keys.

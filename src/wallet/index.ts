@@ -80,6 +80,10 @@ export async function encryptKey(
 export interface SetWalletPrivateKeyOptions {
   /** Replace an existing wallet. The old file is backed up next to wallet.json first. */
   force?: boolean
+  /** Told the Base address being replaced, under the wallet lock, before the write. */
+  replacing?: (previous: string | null) => void
+  /** Told the full name of the saved previous file. */
+  saved?: (path: string) => void
 }
 
 /**
@@ -118,10 +122,12 @@ export async function setWalletPrivateKey(
           '. Back it up with `cia wallet backup`, then run `cia wallet import - --force`.'
       )
     }
+    if (current) options.replacing?.(current.kind === 'local' ? current.data.address : await existingWalletAddress())
     const value = current?.kind === 'local'
       ? await walletFromKeys(normalized, '', current.data)
       : next
-    await publishWallet(value, state)
+    const saved = await publishWallet(value, state)
+    if (saved) options.saved?.(saved)
     return value.address
   })
 }

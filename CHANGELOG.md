@@ -4,6 +4,36 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-23
+
+### Added
+
+- `cia wallet create` makes a new wallet from 24 random words. It shows them once, in 4 lines of 6 on a private screen, with both addresses, and saves the wallet after you type `BACKED UP` (any case). Another answer asks again; an empty Enter cancels and says that no wallet was saved. cia never stores the words; the wallet file holds the two keys, as before. Talisman and SubWallet open both addresses with the words, MetaMask opens the Base address.
+- `cia wallet restore` takes recovery words (12, 15, 18, 21 or 24, so also a wallet made in Talisman) or the Base private key at its first hidden prompt. Words may come on several lines, typed or pasted: cia reads on until 24 words or an empty line, and says how many it has. Two keys pasted together need no second question. Nothing of a paste reaches your shell, also when the words are wrong. Wrong words get one plain sentence and change nothing; cia reads English recovery words only.
+- One cia wallet is one credit: your Bittensor key and your Base key use the same one. The Chain Insights web app will use it too; it is not open yet. Until then these steps stay silent. cia sets this up by itself at `cia credits buy`, `cia credits on`, `cia credits status` and `cia wallet backup`, and says once: "Anyone with your Base key can use the credit you buy with this wallet. If the key leaks, replace it with `cia wallet import - --force`." It does so only in a terminal, never in the MCP proxy, in a script or for a test key.
+- `cia wallet import - --force`, and `cia wallet restore` with the same Bittensor key, move the credit to the new Base key in the same command, when they run in a terminal. They print `Done` with what stays with the old key, `Not done` or `Not checked` with the command to run again, or that no credit was used with the old key. The key change itself always works, also without internet and without a terminal; without a terminal the credit does not move, and the command says to run `cia credits status` in a terminal. `cia wallet create` and a restore with another Bittensor key start a new wallet: the credit of the old one stays with its old keys, and the command says so before you confirm.
+- When your credit is still used with an old Base key of this wallet, `cia credits status` and `cia credits on` show both keys and move the credit only after a typed `yes`. `cia wallet backup` and the end of a purchase ask nothing; they name `cia credits status`.
+- When your credit is used with a Base key this wallet does not know, `cia credits status` names that key and the command to replace it. It changes nothing.
+- When the Base address already shares credit with another wallet, one line names that address and how to end it. Nothing is changed.
+- A Base key that was replaced on this device does not get the credit again by itself: it needs a typed `yes` in a terminal.
+- When two cia wallets use one Base key, cia sets it up again once, then says that another cia wallet uses this Base key.
+- When the web app opens, credit bought there with the Bittensor address of your cia wallet counts in cia too. cia tells Chain Insights once that its payment key belongs to that wallet, signed by both keys of the wallet. This happens by itself at `cia credits buy`, `cia credits on`, `cia credits status` and `cia wallet backup`, only in a terminal, never in the MCP proxy or for a test key.
+- When the wallet already shares credit with another address, cia names it in one line and changes nothing.
+
+### Changed
+
+- After a replacing `create` or `restore`, and after `cia wallet import --force`, cia names the saved previous file and how to go back to it.
+- `cia wallet import` with recovery words points to `cia wallet restore`.
+- `cia wallet create`, `restore` and `backup` refuse to run inside a known AI agent session.
+- `cia wallet backup` says that cia does not keep the recovery words; the two keys it shows open the wallet as well.
+- Public test words, and words with fewer than 8 different words, are refused like a public key.
+- Credit screens show one sum over every account that belongs to the same owner, also when it is more than two.
+- Wallets made before stay as they are. A wallet with only a Base key still gets a random Bittensor key from `cia wallet create`.
+- `cia credits status`, `cia credits buy`, `cia credits on` and `cia wallet balance` show one credit: every row is the sum of your Bittensor wallet and your Base key. `--json` gains `usable_usd`, the same sum as Available; its other fields, `Waiting` and the check against a second payment stay on the Bittensor wallet's own credit. While credit is left, they do not tell you to buy more.
+- A Bittensor wallet that never paid, whose Base key bought credit on the web, signs in and pays its queries with that credit.
+- `cia wallet backup` says that a browser wallet such as MetaMask opens the Base address with the Base key.
+- The credit sums also count accounts the server does not list one by one.
+
 ## [0.121.2] - 2026-12-22
 
 ### Fixed

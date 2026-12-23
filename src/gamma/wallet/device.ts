@@ -127,7 +127,16 @@ export function signedRequest(signer: Signer, request: DeviceProof) {
   if (signer.type !== 'sr25519' || signer.address !== body.hotkey || body.audience !== origin) {
     throw new GammaError('This sign-in belongs to another wallet. Nothing was sent.')
   }
-  const bytes = JSON.stringify(body)
+  return signedPost(signer, path, JSON.stringify(body), body.publisher)
+}
+
+/**
+ * One POST signed by the Bittensor payment key, with the headers of `/gamma/device`. The path is
+ * in the signed lines, so a signature for one route never opens another.
+ */
+export function signedPost(signer: Signer, path: '/gamma/device' | '/gamma/link' | '/gamma/claim', bytes: string, publisher: string) {
+  if (signer.type !== 'sr25519' || !address.safeParse(signer.address).success)
+    throw new GammaError('This sign-in belongs to another wallet. Nothing was sent.')
   const nonce = nextNonce()
   const message = [
     'btauth/1',
@@ -137,7 +146,7 @@ export function signedRequest(signer: Signer, request: DeviceProof) {
     digest(bytes),
     nonce,
     signer.address,
-    body.publisher,
+    publisher,
   ].join('\n')
   const signature = Buffer.from(signer.sign(Buffer.from(message))).toString('hex')
   return new Request(origin + path, {
@@ -149,7 +158,7 @@ export function signedRequest(signer: Signer, request: DeviceProof) {
       'Content-Type': 'application/json',
       'X-Bittensor-Version': '1',
       'X-Bittensor-Hotkey': signer.address,
-      'X-Bittensor-Receiver': body.publisher,
+      'X-Bittensor-Receiver': publisher,
       'X-Bittensor-Nonce': nonce,
       'X-Bittensor-Signature': '0x' + signature,
     },

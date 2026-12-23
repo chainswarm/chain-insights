@@ -6,10 +6,14 @@ import { join } from 'node:path'
 import { keccak256, toHex } from 'viem'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+// Real keys and signatures: 5 seconds are too few on a busy machine.
+vi.setConfig({ testTimeout: 30_000 })
+
 const asked: string[] = []
 vi.mock('../src/gamma/wallet/prompt.js', async (load) => ({
   ...(await load<typeof import('../src/gamma/wallet/prompt.js')>()),
   requireTerminal: () => undefined,
+  requireOwnTerminal: () => undefined,
   showPrivateKeys: async (keys: { base?: string; bittensor?: string }) => void asked.push('BACKED UP ' + Object.keys(keys).join('+')),
   confirmReplacement: async () => {
     asked.push('REPLACE')

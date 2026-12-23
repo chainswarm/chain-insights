@@ -10,6 +10,9 @@ import { CURRENT_PUBLISHER, FINNEY } from '../src/gamma/identity.js'
 import type { Block, ChainPort, Deps, Signed } from '../src/gamma/wallet/buy.js'
 import { NANO, parseUsd, type ChainView, type OrderRecord, type Seen, type Step } from '../src/gamma/wallet/plan.js'
 
+// Real keys and signatures: 5 seconds are too few on a busy machine.
+vi.setConfig({ testTimeout: 30_000 })
+
 const endpoint = 'https://mcp.chain-insights.ai/'
 let home: string
 let previous: string | undefined
@@ -49,6 +52,7 @@ async function scene(s: Scene) {
   const { readRecord } = await import('../src/gamma/wallet/files.js')
   const log: string[] = []
   const said: string[] = []
+  const joins: string[] = []
   let height = 100
   const base: ChainView = {
     height,
@@ -108,29 +112,38 @@ async function scene(s: Scene) {
         },
       awaitCredit: async () => undefined,
       probeStore: async () => null,
+      // The join of the two keys runs after the purchase, outside its lock: its record write works.
+      async join() {
+        const { updateJoin } = await import('../src/gamma/wallet/files.js')
+        joins.push((await updateJoin(wallet.payer.address, (entry) => entry)) ? 'written' : 'refused under the lock')
+        return null
+      },
     },
     io: { terminal: () => s.terminal ?? true, ask: async () => s.answer ?? 'yes', say: (text) => void said.push(text) },
     wait: async () => undefined,
   }
   const { buyCredit } = await import('../src/gamma/wallet/buy.js')
   const buy = (usd = '5') => buyCredit({ endpoint, wallet, passphrase: null }, parseUsd(usd), deps)
-  return { wallet, log, said, buy, port, deps, setView: (next: Partial<ChainView>) => void (view = { ...view, ...next }) }
+  return { wallet, log, said, joins, buy, port, deps, setView: (next: Partial<ChainView>) => void (view = { ...view, ...next }) }
 }
 
 // The Bittensor library loads once, for seconds on a busy machine. No test's time limit pays for it.
 beforeAll(async () => {
   await import('../src/gamma/wallet/buy.js')
-  await (await import('../src/wallet/recovery.js')).newSpendingWallet()
+  await (await import('../src/wallet/recovery.js')).newPhraseWallet()
 }, 60_000)
 
 it('writes the record before it sends, and sends only after one yes', async () => {
   const ok = await scene({})
   await expect(ok.buy()).resolves.toMatchObject({ kind: 'credit', credit: { remaining_usd: '5.00' } })
   expect(ok.log).toEqual(['sign mint', 'send mint after its record', 'sign spend', 'send spend after its record'])
+  expect(ok.joins).toEqual(['written'])
   for (const [answer, terminal] of [['no', true], ['y', true], ['yes', false]] as const) {
     const refused = await scene({ answer, terminal })
     await expect(refused.buy()).rejects.toThrow(terminal ? 'Cancelled. Nothing was sent.' : 'interactive terminal')
     expect(refused.log, answer + ' ' + terminal).toEqual([])
+    // No join before the review, and none when nothing was bought.
+    expect(refused.joins).toEqual([])
   }
 })
 
