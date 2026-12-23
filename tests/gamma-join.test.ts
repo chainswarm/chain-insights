@@ -361,9 +361,10 @@ it('joins only in a terminal of a command the customer runs: before a second sig
   expect(said).toEqual([])
 
   // Paid only on the web: no ledger row for this key. Join first, then sign in again.
-  const fake = service({ paid: false, webPaid: true })
+  // This service knows no claim: one 404, and not a word.
+  const fake = service({ paid: false, webPaid: true, claim: { status: 404, body: {} } })
   const read = await readCreditAndJoin(ctx(), true)
-  expect(fake.paths).toEqual(['/gamma/config', '/gamma/device', '/gamma/link', '/gamma/config', '/gamma/device', '/gamma/balance'])
+  expect(fake.paths).toEqual(['/gamma/config', '/gamma/device', '/gamma/link', '/gamma/claim', '/gamma/config', '/gamma/device', '/gamma/balance'])
   expect(read).toMatchObject({ kind: 'credit', prepaid: true })
   expect(said).toEqual([FIRST_JOIN])
   // The record: its own file beside the Bittensor wallet, mode 600, one entry for the payment key.
@@ -449,6 +450,11 @@ it('joins only in a terminal of a command the customer runs: before a second sig
   const webOnly = service({ paid: false, link: { status: 404, body: { error: 'no', code: 'no_payment_yet' } }, claimPays: true })
   expect(await readCreditAndJoin(ctx())).toMatchObject({ kind: 'credit' })
   expect(webOnly.paths).toEqual(['/gamma/config', '/gamma/device', '/gamma/link', '/gamma/claim', '/gamma/config', '/gamma/device', '/gamma/balance'])
+  // Paid with both addresses, then restored here: the join gives a ledger row, and the claim follows
+  // in the same command. The first screen shows the whole sum.
+  const both = service({ paid: false, webPaid: true, claimed: null })
+  expect(await readCreditAndJoin(ctx())).toMatchObject({ kind: 'credit', credit: { claimed: wallet.owner.address } })
+  expect(both.paths.filter((path) => path === '/gamma/link' || path === '/gamma/claim')).toEqual(['/gamma/link', '/gamma/claim'])
   // Refusals: already shared names the address; a missing route is quiet.
   said.length = 0
   service({ paid: true, joined: base, claimed: null, claim: { status: 409, body: { error: 'x', code: 'already_shared', address: VECTOR_OTHER } } })

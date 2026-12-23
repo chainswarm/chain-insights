@@ -239,8 +239,9 @@ export async function joinAfterRead(ctx: JoinContext, read: CreditRead): Promise
   if (!io.terminal()) return false
   // The Base key's join first, then the claim of the wallet's own 5… address, at most once each.
   const joined = await baseJoin(ctx, read, io)
-  // With no payment yet, the claim is the second try: only when the Base key's join found none.
-  const claimed = joined && read.kind === 'refused' ? false : await claimAfterRead(ctx, read, io)
+  // With no payment yet, the claim follows also after a join: the first command after a restore then
+  // shows the credit of both addresses. A service without the claim answers 404, and nothing is said.
+  const claimed = await claimAfterRead(ctx, read, io)
   return joined || claimed
 }
 
