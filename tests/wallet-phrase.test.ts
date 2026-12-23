@@ -68,18 +68,21 @@ type Answer = string | { paste: string } | { lines: string[]; gapMs: number }
 /**
  * Run cia in a pseudo terminal. Each step waits for its prompt, then gives its answer. After cia a
  * reader stands in for the shell for a second: whatever cia left unread shows after "__SHELL__".
+ * `--foreground`: the reader reads the terminal as a shell does. Without it the Rust `timeout` of
+ * Ubuntu 26.04 never ends.
  */
 function drive(home: string, args: string[], steps: Array<[RegExp, Answer]>, env: Record<string, string> = {}) {
   return new Promise<{ out: string; code: number | null; shell: string }>((resolve, reject) => {
     const cia = [process.execPath, 'bin/cli.js', ...args].map((part) => "'" + part + "'").join(' ')
-    const command = cia + '; code=$?; echo __SHELL__; timeout 1 cat; exit $code'
+    const command = cia + '; code=$?; echo __SHELL__; timeout --foreground 1 cat; exit $code'
     const child = spawn('script', ['-qfec', command, '/dev/null'], { env: { ...process.env, HOME: home, ...env } })
     let out = ''
     let from = 0
     let step = 0
     const timer = setTimeout(() => {
       child.kill()
-      reject(new Error('cia did not finish. Output so far:\n' + out))
+      // The words of a throwaway wallet stay out of a build log.
+      reject(new Error('cia did not finish. Output so far:\n' + plain(out).replace(/^([a-z]+ ){5}[a-z]+$/gm, '<six words>')))
     }, 80_000)
     child.stdout.on('data', (chunk: Buffer) => {
       out += chunk.toString('utf8')
@@ -210,16 +213,18 @@ it('shows the words once with both addresses, never outside the screen, in a fil
   const { walletFromPhrase } = await import('../src/wallet/recovery.js')
   expect(await walletFromPhrase(words)).toEqual(file)
 
-  // Wrong words pasted as the 4 lines of the screen: one plain sentence, nothing changed, and no
+  // Wrong words sent as the 4 lines of the screen, and one line more: one plain sentence, nothing changed, and no
   // rest of the block reaches the shell. The fixed vector with two words swapped fails for certain.
   const shuffled = (VECTOR_12 + ' ' + VECTOR_12).split(' ')
   ;[shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]]
   const before = await readFile(join(home, '.chain-insights', 'wallet.json'), 'utf8')
-  const wrong = await drive(home, ['wallet', 'restore'], [[ENTRY, { paste: lines4(shuffled.join(' ')).join('\r') + '\r' }]])
+  const wrong = await drive(home, ['wallet', 'restore'], [[ENTRY, { lines: [...lines4(shuffled.join(' ')), 'zebra late line'], gapMs: 100 }]])
   expect(wrong.code).not.toBe(0)
   expect(plain(wrong.out)).toContain('Never enter the words of a wallet with your savings. cia keeps keys unencrypted on this computer.')
   expect(plain(wrong.out)).toContain('Check the recovery words: one is misspelled, or two are in the wrong order. Nothing was changed.')
   noWordsIn(plain(wrong.out), shuffled.join(' '))
+  // The line after the last word came late: cia read it and threw it away.
+  expect(wrong.shell).not.toContain('zebra')
   for (const word of new Set(shuffled)) expect(wrong.shell).not.toMatch(new RegExp('\\b' + word + '\\b'))
   expect(await readFile(join(home, '.chain-insights', 'wallet.json'), 'utf8')).toBe(before)
 
