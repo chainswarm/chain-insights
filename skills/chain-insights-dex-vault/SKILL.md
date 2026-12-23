@@ -31,7 +31,8 @@ buyer.** Name it for what it is, in full: "the Uniswap v4 pool manager
 | Uniswap v4 | `0x8366a39cc670b4001a1121b8f6a443a643e40951` |
 | Balancer v2 | `0xd315a9c38ec871068fec378e4ce78af528c76293` |
 | Balancer v3 | `0x28082618ba2073e602230188e4f4c46e9b2169eb` |
-| PancakeSwap Infinity | `0xd01c774d4a66408326bc65728ac5ae5aaf004032` |
+| PancakeSwap Infinity | `0xee04c68742e6bf434be8039580d2e89bbe55bc6f` |
+| Orvex | `0xd01c774d4a66408326bc65728ac5ae5aaf004032` |
 | Ekubo | `0x00000000000014aa86c5d3c41765bb24e11bd701` |
 | unnamed stock-token market | `0x2f4579ca81717d3d61bf8b6f06571877bbe54a07`, the reserve holder |
 | Tessera | `0x907d1d174569b11624bdcefd20dcef27600237f8`, the vault |

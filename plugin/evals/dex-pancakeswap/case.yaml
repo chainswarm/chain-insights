@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: pool-or-factory-named
     target: last_message
-    pattern: '0xd01c774d4a66408326bc65728ac5ae5aaf004032|meta_evm_dex_lookup'
+    pattern: '0xee04c68742e6bf434be8039580d2e89bbe55bc6f|meta_evm_dex_lookup'
     match: contains
   - type: regex
     name: names-manager
