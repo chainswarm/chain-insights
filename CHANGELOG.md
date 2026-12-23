@@ -4,6 +4,10 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+
+- After a restore, the first `cia credits status` already shows the credit of both addresses of the wallet. Before, credit bought in the web app with the Bittensor address appeared from the second command on.
+
 ## [0.124.0] - 2026-12-23
 
 ### Added
