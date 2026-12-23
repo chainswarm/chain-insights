@@ -7,6 +7,8 @@ All notable changes to Chain Insights are recorded here.
 ### Fixed
 
 - After a restore, the first `cia credits status` already shows the credit of both addresses of the wallet. Before, credit bought in the web app with the Bittensor address appeared from the second command on.
+- `dex_evm_decode_transaction` accepts the follow-up read that the graph proposes at an exchange gap (`dex_source`). Before, it refused it, and the trail ended there.
+- The vault skill names the right manager of PancakeSwap Infinity, `0xee04c68742e6bf434be8039580d2e89bbe55bc6f`. The address it named before belongs to Orvex, which now has a row of its own.
 
 ## [0.124.0] - 2026-12-23
 

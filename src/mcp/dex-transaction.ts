@@ -77,7 +77,7 @@ export const dexTransactionArgs = {
 }
 const inputSchema = z.object(dexTransactionArgs).strict()
 const gapRead =
-  /^USE chain MATCH \(t:Transaction \{tx_id: "(0x[0-9a-f]{64})"\}\) RETURN t\.block_hash AS block_hash, t\.(native_funding|transfer_evidence) AS \2$/
+  /^USE chain MATCH \(t:Transaction \{tx_id: "(0x[0-9a-f]{64})"\}\) RETURN t\.block_hash AS block_hash, t\.(native_funding|transfer_evidence|dex_source) AS \2$/
 function pin(raw: unknown) {
   const args = inputSchema.parse(raw)
   if (args.next_read) {

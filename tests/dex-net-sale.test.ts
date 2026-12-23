@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toEventSelector } from 'viem'
-import { decodeDexSource } from '../src/mcp/dex-transaction.js'
+import { decodeDexSource, dexTransaction } from '../src/mcp/dex-transaction.js'
 
 const curve = '0x8c2c7e5e0b0c2afa03bed452e861c3f2bd744ce0'
 const token = '0xfd68ee5d93d213c69a2b3e9bfd56a85d98815555'
@@ -96,4 +96,29 @@ describe('direct fee-curve sales', () => {
       ])
     }
   )
+})
+
+describe('the follow-up read of a gap', () => {
+  const read = (property: string) => ({
+    next_read: {
+      tool: 'graph_query',
+      arguments: {
+        network: pin.network,
+        query: `USE chain MATCH (t:Transaction {tx_id: "${pin.tx_hash}"}) RETURN t.block_hash AS block_hash, t.${property} AS ${property}`,
+      },
+      expected_block_hash: pin.expected_block_hash,
+    },
+  })
+
+  it('is accepted in every form the graph proposes, and in no other', async () => {
+    for (const property of ['transfer_evidence', 'native_funding', 'dex_source']) {
+      const asked: unknown[] = []
+      await dexTransaction(read(property), async (_tool, args) => {
+        asked.push(args)
+        return { structuredContent: { facts: { query: { results: [] } } } }
+      })
+      expect(JSON.stringify(asked)).toContain(pin.tx_hash)
+    }
+    await expect(dexTransaction(read('status'), async () => ({}))).rejects.toThrow('original pinned FlowGap next_read')
+  })
 })
