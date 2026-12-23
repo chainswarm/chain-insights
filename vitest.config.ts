@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
+    // The real home folder holds a wallet: each run gets an empty one.
+    globalSetup: ['tests/setup/empty-home.ts'],
     projects: [
       {
         test: {
