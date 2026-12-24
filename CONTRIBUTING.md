@@ -32,15 +32,17 @@ npm run check:types-resolution  # arethetypeswrong
 
 ## Reporting bugs
 
-Open an issue with the bug-report template. Include the `cia` version
+Report a bug in [our channel on the Bittensor Discord](https://discord.com/channels/799672011265015819/1166816300962693170).
+If the link opens an empty page, [join the server](https://discord.gg/bittensor) first, then open it
+again. Include the `cia` version
 (`cia --version`), the command you ran, and the unexpected output. Never paste
 live private keys, bearer tokens, seed phrases, or funded wallet material — see
 [SECURITY.md](SECURITY.md).
 
 ## Proposing features
 
-Open an issue with the feature-request template first. One paragraph on the
-user problem is enough to start the conversation.
+Start in the same Discord channel. One paragraph on the user problem is enough.
+GitHub issues and pull requests are open to maintainers only.
 
 ## Where things live
 
