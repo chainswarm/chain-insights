@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Report a bug or propose a feature
+    url: https://discord.com/channels/799672011265015819/1166816300962693170
+    about: Our channel on the Bittensor Discord. Join the server first at https://discord.gg/bittensor.
   - name: Security report
     url: https://github.com/chainswarm/chain-insights/security/policy
     about: Report vulnerabilities privately — never as a public issue.
