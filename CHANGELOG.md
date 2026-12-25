@@ -15,6 +15,7 @@ All notable changes to Chain Insights are recorded here.
 - `trade_wallet_record` sends one `graph_query_batch` of its two reads. When one read fails, the answer keeps the other and names the failed one in `not_read`.
 - Round trips are listed for the last 400 days. A `to_day` before them is refused before any read is sent, and the last page says from which day the round trips are listed; the record's totals count every day. A range with no round trip says the day the record counts through, and that no round trip is no proof that the coldkey never traded. `detail.note` names that day too, and prints TAO with 9 decimals.
 - `cia workflow trade-wallet-record` prints the hint: an empty record, a day of 100 round trips that may hold more, and the first listed day. `page.returned` counts the round trips of the page.
+- `position_kind` has a fourth value, `mixed`: one row for positions of different kinds that one extrinsic opened on a subnet and that ended on one day, such as a stake beside a short. Their TAO is summed.
 - A round trip with `began_on_bag` true counts neither as judged nor as won, whatever its `judged` field says; the rule, the tool description and the skill say so.
 
 ## [0.125.0] - 2026-12-25

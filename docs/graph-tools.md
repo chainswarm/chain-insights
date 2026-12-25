@@ -242,8 +242,11 @@ the failed one in `not_read`. Each page sends both reads again.
 - `round_trips` lists the round trips and later bag sales, latest day first.
   `token` is the subnet's alpha as `alpha:<subnet>@<registered height>`, and
   `subnet` and `registered_height` give its two numbers. Each row gives
-  `kind`, `position_kind` (long, short or buy_long), `ended`, `cost_native`,
+  `kind`, `position_kind` (long, short, buy_long or mixed), `ended`, `cost_native`,
   `proceeds_native`, `realized_native` and their USD, and `judged`.
+  `mixed` is one row for positions of different kinds that one extrinsic
+  opened on the subnet and that ended on one day, such as a stake beside a
+  short: their TAO is summed.
 - A round trip with `handed_in_units` (alpha handed in by another key) or
   `spent_units` (alpha that left without a sale) true is shown and not
   judged. Each round trip also marks `withdrawn` (units left without a sale),
