@@ -1,7 +1,7 @@
 ---
 name: chain-insights-subnet
 door: trade_bittensor_subnet_activity
-description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading and the trades of one coldkey.
+description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading, and the trades and trading record of one coldkey.
 ---
 
 # Investigate a Bittensor subnet
@@ -56,6 +56,24 @@ hotkey is a limit order filled in a batch: its TAO includes the order fee.
 State the trades with their numbers. Never call
 the coldkey skilled, lucky, a bot or a manipulator from this alone, and never
 advise.
+
+## One coldkey's trading record
+
+When the question asks how a coldkey has traded (its round trips, what it
+won, what it realized), call `trade_wallet_record`. Use network `bittensor`
+and the coldkey as `wallet` (48 characters, its case as written).
+`from_day` and `to_day` (YYYY-MM-DD) keep the round trips inside a day range;
+`limit` is 1 to 100 round trips (default 25). Every amount is in TAO in the
+`_native` fields, with USD beside in the `_usd` fields: say "about N TAO
+(about M USD)". `income_native` is TAO from alpha the coldkey earned and never
+bought: it is no trade and never counts as won. A round trip with
+`handed_in_units` or `spent_units` true is shown and not judged. When
+`next_to_day` or `day_cut` is set, the page is cut: send the reads in `next`,
+tell repeated rows apart by `day`, `token`, `tx_key`, `opened_tx_key` and
+`kind`, and stop when both are null. An empty record says so in `hint`; a
+failed read is no answer, never "no trades". State the record with its
+numbers. Never call the coldkey skilled, lucky, a bot or a manipulator from
+this alone, and never advise.
 
 ## Price and capital flows
 

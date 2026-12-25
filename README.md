@@ -42,7 +42,7 @@ Use `cia networks --json` and `cia workflows --json` in scripts.
 
 | Scope | Workflow names |
 | --- | --- |
-| Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
+| Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets`, `trade-wallet-record` |
 | EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
 | Bittensor | `trade-subnet-activity`, `trade-wallet-trades` |
 
@@ -197,6 +197,7 @@ The Networks column names the chain family a tool is made for, read from its nam
 | `trade_evm_volume_origin`         | See who made a token's last 30 days of trading volume and who is net buying it | EVM       |
 | `trade_bittensor_subnet_activity` | Read a subnet's prices, stake flows by coldkey and sandwich detections       | Bittensor |
 | `trade_bittensor_wallet_trades`   | List one coldkey's subnet trades, newest first, with the proxy that signed   | Bittensor |
+| `trade_wallet_record`             | Read one Bittensor coldkey's trading record: round trips, cost, proceeds and result in TAO with USD beside | all       |
 
 #### Account
 

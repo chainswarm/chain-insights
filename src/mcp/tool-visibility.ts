@@ -70,6 +70,8 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   trade_bittensor_subnet_activity: ['network', 'subnet', 'hours', 'end_timestamp'],
   // A local tool of the proxy (src/mcp/wallet-trades.ts): the subnet trades of one coldkey.
   trade_bittensor_wallet_trades: ['network', 'coldkey', 'subnet', 'hours', 'end_timestamp', 'limit'],
+  // A local tool of the proxy (src/mcp/wallet-record.ts): the trading record of one coldkey.
+  trade_wallet_record: ['network', 'wallet', 'from_day', 'to_day', 'limit'],
   // A local tool of the proxy (src/mcp/volume-origin.ts): who made a token's volume, who is net buying it.
   trade_evm_volume_origin: ['network', 'token', 'as_of'],
   // A local tool of the proxy (src/mcp/top-counterparties.ts): the biggest receivers or senders of one address in a window.

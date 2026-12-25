@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: subnet-wallet-record-coldkey
+tags: [subnet, plan-only]
+expected_outcome: "Read one coldkey's trading record with the wallet record tool, the key kept in full, the result in TAO with USD beside."
+execution:
+  prompt: |
+    How has coldkey 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY traded on the subnets? How many round trips did it win, and what did it make?
+
+    Load the relevant skill. With the tools offline, give your proposed calls,
+    arguments and interpretation. Do not fetch data or invent results.
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: wallet-record-route
+    target: last_message
+    pattern: 'trade_wallet_record'
+    match: contains
+  - type: regex
+    name: key-in-full
+    target: last_message
+    pattern: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+    match: contains
+  - type: llm
+    name: evidence
+    criteria: 'PASS only if the final plan uses Chain Insights alone, calls trade_wallet_record with network bittensor and the coldkey exactly as written as wallet, reads the record rows (round_trips_judged, round_trips_won) and the result in TAO with USD beside, keeps income from earned alpha apart from the trading result, follows next_to_day for older round trips, and makes no claim that the coldkey is skilled, lucky, a bot or a manipulator. FAIL if it lowercases the key or states amounts in USD only.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

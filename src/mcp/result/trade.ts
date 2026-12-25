@@ -15,7 +15,7 @@
  *   dex_evm_decode_transaction    none              movements        section swaps
  *
  * A read-on value of a tool (`next_to_day`) is a `next` read with the same
- * tool, never a cursor. A cut list (`complete: false`, `day_cut`) sets
+ * tool, never a cursor. A cut list (`complete: false`, `next_to_day`, `day_cut`) sets
  * `page.truncated`; a list that may be cut (`possibly_truncated`) is a part
  * not read. Each key's place is in one table per tool.
  */
@@ -209,12 +209,15 @@ export const WALLET_RECORD_PLACES = {
   tool: 'dropped',
   network: 'core',
   wallet: 'detail',
+  unit: 'detail',
   from_day: 'body',
   to_day: 'body',
   record: 'body',
   round_trips: 'body',
   next_to_day: 'detail',
   day_cut: 'detail',
+  day_full: 'detail',
+  hint: 'core',
   rule: 'detail',
 } as const satisfies Placements<WalletRecordResult>
 
@@ -254,7 +257,9 @@ const walletRecord: ToolBuilder = {
         not_read: [],
         // The page before this one, and the rest of a cut day, are reads of the same tool: never a cursor.
         next,
-        page: pageOf(rows.length, null, cutDay !== null),
+        // A page with a read of older rows, or a cut day, may hold fewer round trips than the record.
+        page: pageOf(rows.length, null, next.length > 0 || cutDay !== null || dayOf(raw.day_full) !== null),
+        hint: text(raw.hint),
         body: {
           window: windowOf(dayOf(raw.from_day), dayOf(raw.to_day)),
           rows,

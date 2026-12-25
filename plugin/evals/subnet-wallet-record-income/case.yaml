@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: subnet-wallet-record-income
+tags: [subnet, plan-only]
+expected_outcome: "Keep the TAO a coldkey earned from alpha it never bought apart from what its trades made, inside one month."
+execution:
+  prompt: |
+    Coldkey 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY took TAO out of the subnets in July 2026. Did its trades make that, or was it earned alpha?
+
+    Load the relevant skill. With the tools offline, give your proposed calls,
+    arguments and interpretation. Do not fetch data or invent results.
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: wallet-record-route
+    target: last_message
+    pattern: 'trade_wallet_record'
+    match: contains
+  - type: regex
+    name: july-range
+    target: last_message
+    pattern: '2026-07-01'
+    match: contains
+  - type: llm
+    name: evidence
+    criteria: 'PASS only if the final plan uses Chain Insights alone, calls trade_wallet_record with network bittensor, the coldkey exactly as written as wallet, from_day 2026-07-01 and to_day 2026-07-31, reads income_native as TAO from alpha the coldkey earned and never bought, which is no trade and never counts as won, reads realized_native as the result of its round trips, and makes no claim that the coldkey is skilled, lucky, a bot or a manipulator, and gives no advice.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

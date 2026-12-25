@@ -265,6 +265,7 @@
             "aml_exchange_deposit_check",
             "aml_evm_deployer_screen",
             "trade_evm_volume_origin",
+            "trade_wallet_record",
             "trade_bittensor_subnet_activity",
             "trade_bittensor_wallet_trades",
             "aml_top_counterparties",

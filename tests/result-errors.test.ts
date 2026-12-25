@@ -248,6 +248,9 @@ describe('every error text the tools make today has its own rule', () => {
       'src/mcp/volume-origin.ts: input.error',
       'src/mcp/volume-origin.ts: parsedAsOf.error',
       'src/mcp/wallet-record.ts: checked.error',
+      // failureText: facts_not_served first, else `The wallet record read failed: ...` or `The round trips read failed: ...`, read by its read rule.
+      'src/mcp/wallet-record.ts: record.failure',
+      'src/mcp/wallet-record.ts: trips.failure',
       // The throws of the trades read's argument check: their texts are read at their throw sites.
       'src/mcp/wallet-trades.ts: error instanceof Error ? error.message : String(error)',
       // failureText: a server code first (facts_no_anchor, not_served), else `The trades read failed: ...`, read by its read rule.
@@ -292,12 +295,12 @@ describe('server refusals pass through', () => {
     codes: Array<{ code: string; class: string }>
   }).codes
 
-  it('holds the 42 pinned server codes with their classes', () => {
-    expect(pinned).toHaveLength(42)
+  it('holds the 43 pinned server codes with their classes', () => {
+    expect(pinned).toHaveLength(43)
     expect(SERVER_REFUSAL_CODES).toEqual(Object.fromEntries(pinned.map(({ code, class: c }) => [code, c])))
   })
 
-  it('passes each of the 42 pinned server codes with its own code and class', () => {
+  it('passes each of the 43 pinned server codes with its own code and class', () => {
     for (const { code, class: errorClass } of pinned) {
       const detail = errorFromServer({ code, rule: 'scope', class: errorClass, fix: 'Start with USE.', example: 'USE topology' })
       expect(detail).toEqual({ code, rule: 'scope', class: errorClass, fix: 'Start with USE.', example: 'USE topology' })

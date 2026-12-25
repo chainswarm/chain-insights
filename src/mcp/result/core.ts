@@ -58,12 +58,11 @@ export type InvestigationTool = (typeof INVESTIGATION_TOOLS)[number]
  * passes none through from the graph endpoint, and `cia mcp call` answers a
  * call to one as to a tool that does not exist. Every published list of tools
  * (the answer scope, the answer and result schema files, the eval graders)
- * leaves them out. They wait for the server to serve the trading record.
+ * leaves them out. They wait for the server to serve their reads.
  */
 export const NOT_OFFERED_TOOLS = [
   'trade_smart_flow',
   'trade_token_smart_money',
-  'trade_wallet_record',
 ] as const satisfies readonly InvestigationTool[]
 export type NotOfferedTool = (typeof NOT_OFFERED_TOOLS)[number]
 export type OfferedTool = Exclude<InvestigationTool, NotOfferedTool>
@@ -312,7 +311,7 @@ export const NextSchema = nextOf(OFFERED_TOOL_ENUM)
 
 /**
  * A next read of a reply of a tool not offered yet (its code stays in the
- * tree, for instance trade_wallet_record pages through itself). Not named
+ * tree, for instance a reply that pages through itself). Not named
  * `...Schema`, so the published schema file never holds it.
  */
 export const NEXT_OF_ANY_TOOL = nextOf(z.enum(INVESTIGATION_TOOLS))

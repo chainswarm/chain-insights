@@ -80,6 +80,7 @@ export const SERVER_REFUSAL_CODES = {
   facts_hops_refused: 'refused',
   facts_order_not_served: 'refused',
   facts_plan_refused: 'refused',
+  facts_not_served: 'refused',
   facts_query_memory_limit: 'killed',
   facts_query_timeout: 'killed',
   facts_query_cpu_limit: 'killed',
