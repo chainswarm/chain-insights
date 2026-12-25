@@ -57,7 +57,8 @@ const WALLET_TRADES_HINT =
   'registered_height tells two registrations of one subnet number apart. ' +
   'page.truncated true means older trades of the window are not on this page, and the oldest block on it may be incomplete. ' +
   'Send the read in next: it repeats that block. Drop the trades you already hold (same block_height, extrinsic_index and event_index) ' +
-  'and any trade before the start of the window first asked, and go on until a page is not truncated. ' +
+  'and any trade before the start of the window first asked. ' +
+  'Stop when a page is not truncated, or when it holds a trade before the start of the window first asked: rows come newest first, so the window is then complete. ' +
   'A coldkey with more trades in one block than the limit is read one subnet at a time, with subnet. ' +
   'State the trades with their numbers; never call the coldkey skilled, lucky, a bot or a manipulator from this alone, and never advise. ' +
   'Write every key in full, all 48 characters, with its case as written.'
@@ -227,6 +228,8 @@ export function nextPageOf(request: WalletTradesRequest, trades: Array<Record<st
 }
 
 const EMPTY_WINDOW = 'This window holds no trade of this coldkey.'
+const BLOCK_TOO_BIG =
+  'The oldest block of this page is incomplete and no next read reaches the rest of it: read this window one subnet at a time, with subnet.'
 
 /** The answer: the trades, the window with its UTC twins, whether the page is cut, and the read of the older trades. */
 export function walletTradesResult(
@@ -236,6 +239,8 @@ export function walletTradesResult(
 ): WalletTradesResult {
   const trades = rows.map(tradeRowOf)
   const cut = cutByServer || rows.length >= request.limit
+  const nextPage = cut ? nextPageOf(request, trades) : null
+  const lead = trades.length === 0 ? EMPTY_WINDOW : cut && nextPage === null ? BLOCK_TOO_BIG : null
   return {
     schema: WALLET_TRADES_SCHEMA,
     tool: WALLET_TRADES_TOOL,
@@ -245,12 +250,12 @@ export function walletTradesResult(
     window: addTimestampText({ start_timestamp: request.start, end_timestamp: request.end }),
     trades,
     cut,
-    next_page: cut ? nextPageOf(request, trades) : null,
-    hint: trades.length === 0 ? `${EMPTY_WINDOW} ${WALLET_TRADES_HINT}` : WALLET_TRADES_HINT,
+    next_page: nextPage,
+    hint: lead === null ? WALLET_TRADES_HINT : `${lead} ${WALLET_TRADES_HINT}`,
   }
 }
 
-/** The server knows no SubnetTrade read: it answers as for a read that names no anchor, or with no code at all. */
+/** The server knows no SubnetTrade read: it answers as for a read that names no anchor, or with the code not_served. */
 const NO_READ_CODES = new Set(['facts_no_anchor', 'not_served'])
 /** The classes of a failure that waiting can mend: the server was busy, slow, or did not answer. */
 const WAITING_HELPS = new Set(['capacity', 'killed', 'failed'])
@@ -278,7 +283,20 @@ function rowsOfAnswer(answer: GraphAnswer): { rows: Array<Record<string, unknown
     return { rows: query.results.filter(isRecord), cut: query.truncated === true }
   }
   const refusal = refusalOf(answer)
-  return { failure: failureText(refusal.text, refusal.code) }
+  const code = serverCodeOf(answer)
+  // refusalOf names an error with no code not_served: such an error gets the plain ending, never the sentence of a server without the read.
+  return { failure: code === null ? `The trades read failed: ${refusal.text} ${NOT_AN_ANSWER}` : failureText(refusal.text, code) }
+}
+
+/** The code the server sent with its error, in its error object or at the head of its text, or null. */
+function serverCodeOf(answer: GraphAnswer): string | null {
+  const detail = isRecord(answer.structuredContent) ? answer.structuredContent.error_detail : undefined
+  if (isRecord(detail) && typeof detail.code === 'string' && detail.code !== '') return detail.code
+  const text = (Array.isArray(answer.content) ? answer.content : [])
+    .map((block) => (isRecord(block) && typeof block.text === 'string' ? block.text : ''))
+    .join('\n')
+    .trim()
+  return /^([a-z][a-z0-9_]*):/.exec(text)?.[1] ?? null
 }
 
 async function readWalletTrades(args: unknown, reader: WalletTradesReader): Promise<ToolOutcome> {

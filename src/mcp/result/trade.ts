@@ -387,7 +387,7 @@ const walletTrades: ToolBuilder = {
                 {
                   tool: 'trade_bittensor_wallet_trades',
                   arguments: nextPage,
-                  why: 'The older trades of the window. It repeats the oldest block of this page: drop the trades already held (same block_height, extrinsic_index and event_index) and any trade before the start of the window first asked.',
+                  why: 'The older trades of the window. It repeats the oldest block of this page: drop the trades already held (same block_height, extrinsic_index and event_index) and any trade before the start of the window first asked. Stop when a page is not truncated, or when it holds a trade before the start of the window first asked.',
                 },
               ],
         // A page as long as the limit, or one the server cut, may hold fewer trades than the window.

@@ -180,7 +180,9 @@ a block. `next` then holds the exact read of the older trades:
    the window you asked, so it can reach a little further back.
 3. Drop the trades you already hold: same `block_height`, `extrinsic_index`
    and `event_index`. Drop any trade before the start of the window you asked.
-4. Send `next` again until a page is not truncated.
+4. Stop when a page is not truncated, or when it holds a trade before the
+   start of the window you asked. Rows come newest first, so the window is
+   then complete. Else send its `next`.
 
 A coldkey with more trades in one block than the limit is read one subnet at a
 time, with `subnet`.

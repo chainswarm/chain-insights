@@ -139,15 +139,24 @@ describe('trade_bittensor_wallet_trades', () => {
     expect(Math.ceil((oldest + 1 - start) / 3_600_000)).toBe(159)
     expect(String(cut.structuredContent.hint)).toMatch(/page\.truncated/)
     expect(String(cut.structuredContent.hint)).not.toMatch(/\bcut true\b/)
+    expect(String(cut.structuredContent.hint)).toMatch(/Stop when a page is not truncated, or when it holds a trade before the start of the window first asked/)
     expect(formatToolReply(cut).text).toContain('Next reads:')
     // A page that is one block only would repeat itself: next asks for the most rows instead.
     const block = await handleWalletTrades({ ...args, end_timestamp: end, limit: 2 }, reader(rows.slice(1)))
     expect(block.structuredContent).toMatchObject({ next: [{ arguments: { end_timestamp: oldest + 1, limit: 100 } }] })
+    // One block with more trades than the most a read gives: no next read, and the hint says the block is incomplete.
+    const tooBig = await handleWalletTrades({ ...args, end_timestamp: end, limit: 100 }, reader(rows.slice(1), true))
+    expect(tooBig.structuredContent).toMatchObject({ page: { truncated: true }, next: [] })
+    expect(String(tooBig.structuredContent.hint)).toMatch(/^The oldest block of this page is incomplete/)
+    expect(String(cut.structuredContent.hint)).not.toMatch(/^The oldest block/)
     const whole = await handleWalletTrades({ ...args, end_timestamp: end, limit: 100 }, reader(rows))
     expect(whole.structuredContent).toMatchObject({ page: { truncated: false }, next: [] })
     const empty = await handleWalletTrades({ ...args, end_timestamp: end }, reader([]))
     expect(String(empty.structuredContent.hint)).toMatch(/^This window holds no trade of this coldkey\./)
     expect(formatToolReply(empty).text).toContain('Rows: none in this window')
+    // A reply whose body holds no window never says "in this window".
+    const body = { ...(empty.structuredContent.body as Record<string, unknown>), window: null }
+    expect(formatToolReply({ ...empty, structuredContent: { ...empty.structuredContent, body } }).text).not.toContain('in this window')
   })
 
   it('says to try again later only where waiting helps, and names a server that does not serve the read', async () => {
@@ -176,6 +185,14 @@ describe('trade_bittensor_wallet_trades', () => {
     )
     expect(unknown.fix).toMatch(/does not serve the subnet trades of a coldkey yet/)
     expect(unknown.fix).not.toMatch(/relationship|try again/i)
+    // An error with no code is no server without the read: it gets the plain ending.
+    const uncoded = await fixOf({
+      graphQuery: async () => ({ isError: true, content: [{ type: 'text', text: 'Something broke on the server.' }] }),
+      describeFailure: (err: unknown) => String(err),
+      now: () => new Date(now),
+    })
+    expect(uncoded.fix).not.toMatch(/does not serve/)
+    expect(uncoded.fix).toMatch(/not "no trades"\.$/)
     const slow = await fixOf(failing(new Error('Request timed out')))
     expect(slow.code).toBe('timeout')
     const down = await fixOf(failing(new Error('fetch failed: ECONNREFUSED')))

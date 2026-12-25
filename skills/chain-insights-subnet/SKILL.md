@@ -49,7 +49,8 @@ coldkey: write it in full. When `page.truncated` is true, older trades of the
 window are not on the page and its oldest block may be incomplete: send the
 read in `next`, which repeats that block. Drop the trades you already hold
 (same `block_height`, `extrinsic_index` and `event_index`) and any trade before
-the start of the window asked, until a page is not truncated. A coldkey with
+the start of the window asked. Stop when a page is not truncated, or when it
+holds a trade before the start of the window asked. A coldkey with
 more trades in one block than the limit is read with `subnet`. A trade with no
 hotkey is a limit order filled in a batch: its TAO includes the order fee.
 State the trades with their numbers. Never call
