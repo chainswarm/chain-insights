@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: subnet-wallet-trades-signer
+tags: [subnet, plan-only]
+expected_outcome: "Name the proxy that signed each trade of one coldkey, apart from the coldkey."
+execution:
+  prompt: |
+    Did another key sign the stakes and unstakes of coldkey 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY this week?
+
+    Load the relevant skill. With the tools offline, give your proposed calls,
+    arguments and interpretation. Do not fetch data or invent results.
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: wallet-trades-route
+    target: last_message
+    pattern: 'trade_bittensor_wallet_trades'
+    match: contains
+  - type: regex
+    name: week-window
+    target: last_message
+    pattern: '168'
+    match: contains
+  - type: llm
+    name: evidence
+    criteria: 'PASS only if the final plan uses Chain Insights alone, calls trade_bittensor_wallet_trades with network bittensor, the coldkey exactly as written and hours 168, reads the operator of each trade as the proxy that signed for the coldkey, keeps the signer apart from the coldkey, and says that a cut page leaves older trades of the window unread.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

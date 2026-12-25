@@ -45,6 +45,7 @@ export const INVESTIGATION_TOOLS = [
   'trade_token_smart_money',
   'trade_wallet_record',
   'trade_bittensor_subnet_activity',
+  'trade_bittensor_wallet_trades',
   'aml_top_counterparties',
   'aml_bridge_top_wallets',
   'dex_evm_decode_transaction',
@@ -77,7 +78,7 @@ export const OFFERED_INVESTIGATION_TOOLS: readonly OfferedTool[] = INVESTIGATION
   (tool): tool is OfferedTool => isOfferedTool(tool)
 )
 
-/** The family of each investigation tool, fixed: query 2, meta 8, judgement 5, trade 8. */
+/** The family of each investigation tool, fixed: query 2, meta 8, judgement 5, trade 9. */
 export const TOOL_FAMILY = {
   graph_query: 'query',
   graph_query_batch: 'query',
@@ -99,6 +100,7 @@ export const TOOL_FAMILY = {
   trade_token_smart_money: 'trade',
   trade_wallet_record: 'trade',
   trade_bittensor_subnet_activity: 'trade',
+  trade_bittensor_wallet_trades: 'trade',
   aml_top_counterparties: 'trade',
   aml_bridge_top_wallets: 'trade',
   dex_evm_decode_transaction: 'trade',
@@ -134,6 +136,7 @@ export const CHAIN_SOURCED_TOOLS = [
   'trade_token_smart_money',
   'trade_wallet_record',
   'trade_bittensor_subnet_activity',
+  'trade_bittensor_wallet_trades',
   'aml_top_counterparties',
   'aml_bridge_top_wallets',
   'dex_evm_decode_transaction',

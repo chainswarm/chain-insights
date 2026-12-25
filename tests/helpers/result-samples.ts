@@ -158,6 +158,7 @@ export function sampleBody(tool: InvestigationTool): Json {
     case 'trade_token_smart_money':
     case 'aml_top_counterparties':
     case 'aml_bridge_top_wallets':
+    case 'trade_bittensor_wallet_trades':
       return trade()
   }
 }

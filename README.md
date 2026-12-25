@@ -44,7 +44,7 @@ Use `cia networks --json` and `cia workflows --json` in scripts.
 | --- | --- |
 | Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
 | EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
-| Bittensor | `trade-subnet-activity` |
+| Bittensor | `trade-subnet-activity`, `trade-wallet-trades` |
 
 Generic screens can apply across network families. Availability depends on
 the data for the selected network. The screens run locally. Use
@@ -196,6 +196,7 @@ The Networks column names the chain family a tool is made for, read from its nam
 | --------------------------------- | ---------------------------------------------------------------------------- | --------- |
 | `trade_evm_volume_origin`         | See who made a token's last 30 days of trading volume and who is net buying it | EVM       |
 | `trade_bittensor_subnet_activity` | Read a subnet's prices, stake flows by coldkey and sandwich detections       | Bittensor |
+| `trade_bittensor_wallet_trades`   | List one coldkey's subnet trades, newest first, with the proxy that signed   | Bittensor |
 
 #### Account
 

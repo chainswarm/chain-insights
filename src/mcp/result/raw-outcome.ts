@@ -200,6 +200,7 @@ const CONTENT: Record<InvestigationTool, Content> = {
   trade_token_smart_money: (structured) => byCount(size(structured.rows), 'rows'),
   trade_wallet_record: (structured) => byCount(size(structured.record) + size(structured.round_trips), 'record rows'),
   trade_bittensor_subnet_activity: subnetActivity,
+  trade_bittensor_wallet_trades: (structured) => byCount(size(structured.trades), 'trades'),
   aml_top_counterparties: (structured) => byCount(size(structured.counterparties), 'counterparties'),
   aml_bridge_top_wallets: (structured) => byCount(size(structured.wallets), 'wallets'),
   dex_evm_decode_transaction: decoded,

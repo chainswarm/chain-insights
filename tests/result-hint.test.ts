@@ -1,5 +1,5 @@
 // No hint of any reply invites a read of every row: a question about every
-// row is a count or a sum. Checked on every recorded reply of the 23 tools,
+// row is a count or a sum. Checked on every recorded reply of the 24 tools,
 // and on the paging hints of each case: paged and kept, paged and not kept,
 // cut by the server, a member past its page.
 import { describe, expect, it } from 'vitest'

@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "b99a7f989f2ede824dfc7b85e2e578bdddc989022ce0bf9303fd7129f34473d1",
+  "digest": "d028465e392de6109e79009f02b757ef75f30d90c0766e2573a4322d5b530d35",
   "steps": {
     "inventory": {
       "state": "done"
@@ -9,11 +9,12 @@
       "state": "done"
     },
     "judge": {
-      "state": "done"
+      "state": "not_run",
+      "reason": "hotfix"
     },
     "close_gaps": {
-      "state": "could_not_run",
-      "reason": "recording_refused"
+      "state": "not_run",
+      "reason": "hotfix"
     },
     "dependents": {
       "state": "done"
@@ -23,9 +24,9 @@
     }
   },
   "counts": {
-    "cases": 204,
+    "cases": 206,
     "skills": 12,
-    "tools": 20,
+    "tools": 21,
     "account_tools_left_out": 5,
     "tools_without_proof": 5,
     "tools_without_skill": 3,
@@ -34,11 +35,5 @@
     "tools_without_output_schema": 0,
     "tools_without_family": 0
   },
-  "judged": {
-    "rules": 955,
-    "covered": 512,
-    "uncovered": 288,
-    "doubts": 1182,
-    "unjudged": 0
-  }
+  "judged": null
 }

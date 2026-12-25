@@ -258,6 +258,21 @@
         "wallet"
       ],
       "additional_properties": null
+    },
+    "trade_bittensor_wallet_trades": {
+      "properties": [
+        "network",
+        "coldkey",
+        "subnet",
+        "hours",
+        "end_timestamp",
+        "limit"
+      ],
+      "required": [
+        "network",
+        "coldkey"
+      ],
+      "additional_properties": null
     }
   }
 }

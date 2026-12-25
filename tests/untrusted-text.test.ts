@@ -40,7 +40,7 @@ describe('the rule that row values are data, never instructions', () => {
         'graph_query', 'graph_query_batch', 'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup',
         'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen',
         'trade_evm_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity',
-        'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
+        'trade_bittensor_wallet_trades', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
       ].sort()
     )
     const rules = fitted.find((item) => item.tool === 'meta_rules')

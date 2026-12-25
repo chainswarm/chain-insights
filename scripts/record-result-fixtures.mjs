@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Records the raw replies of the 23 investigation tools, the proof set of the
+// Records the raw replies of the 24 investigation tools, the proof set of the
 // result.v2 schemas.
 //
 //   npm run build
@@ -31,7 +31,7 @@
 // check verifies against those declared arguments (N_A_REASONS).
 //
 // `--check` reads every file, judges its content, and prints one line per
-// tool and `tools=23 incomplete=<n>`; it exits 1 while any tool is incomplete.
+// tool and `tools=24 incomplete=<n>`; it exits 1 while any tool is incomplete.
 // The run spends units of the Chain Insights Graph access it runs with: run
 // it with a home folder that holds no wallet and no access key, so only the
 // free allowance is used.
@@ -62,7 +62,8 @@ export const TOOLS = [
   'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup',
   'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen',
   'trade_evm_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record',
-  'trade_bittensor_subnet_activity', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
+  'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades', 'aml_top_counterparties', 'aml_bridge_top_wallets',
+  'dex_evm_decode_transaction',
 ]
 
 /** The four shapes every tool is recorded in, or written n/a with a verified reason. */
@@ -120,6 +121,10 @@ const SMART_TOKEN = '0x9be12387d3c532df81b7a710ff32dff8cb7a7777'
 const TRADER_WALLET = '0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
 const KNOWN_TRANSFER_TX = '0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901'
 const KNOWN_COLDKEY = '5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE'
+// A coldkey that traded on the subnets on 22 and 23 December 2026, and the end of the window in
+// epoch milliseconds: 23:00 UTC on 23 December (trade_bittensor_wallet_trades/found.bittensor.json).
+const TRADER_COLDKEY = '5EkS5kbiY3sq9vXzu9A96Nq1pLC7okA6eC17C3ajpLp6cRzo'
+const TRADER_DAYS_END = 1_798_066_800_000
 // Made up, so that nothing on the chain holds them.
 const UNUSED_ADDRESS = `0x${'5eed'.repeat(10)}`
 const UNUSED_TX = `0x${'ab'.repeat(32)}`
@@ -330,6 +335,17 @@ export const RECORD_PLAN = {
       // A subnet number past 65535: refused before any read.
       call(OWN_REFUSAL_KIND, TAO, { network: TAO, subnet: 'SN70000' }),
       ...SUBNET_SECTION_KINDS.map((kind) => na(kind, 'no_section_argument')),
+    ],
+  },
+  trade_bittensor_wallet_trades: {
+    networks: [TAO],
+    cases: [
+      call('found', TAO, { network: TAO, coldkey: TRADER_COLDKEY, hours: 48, end_timestamp: TRADER_DAYS_END }),
+      none('not_found', NO_FOUND_FLAG),
+      call('empty', TAO, { network: TAO, coldkey: KNOWN_COLDKEY, hours: 1, end_timestamp: 1_746_057_600_000 }),
+      call('refusal', TAO, { network: TAO, coldkey: KNOWN_COLDKEY, hours: 1000 }),
+      // A key one character short: refused before any read.
+      call(OWN_REFUSAL_KIND, TAO, { network: TAO, coldkey: KNOWN_COLDKEY.slice(0, 47) }),
     ],
   },
   aml_top_counterparties: {

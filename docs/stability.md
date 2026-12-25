@@ -36,6 +36,7 @@ The proxy exposes the following public MCP tools.
 - `aml_evm_token_risk`
 - `aml_transaction_risk`
 - `trade_bittensor_subnet_activity`
+- `trade_bittensor_wallet_trades`
 - `trade_evm_volume_origin`
 - `aml_top_counterparties`
 - `aml_bridge_top_wallets`
@@ -47,7 +48,7 @@ The proxy exposes the following public MCP tools.
 - `account_wallet_topup`
 - `account_subscription_topup`
 
-`graph_expand` is the twenty-sixth tool the proxy registers. The view calls it
+`graph_expand` is the twenty-seventh tool the proxy registers. The view calls it
 when you click in a picture; hosts keep it out of the model's tool list. It
 is not part of the public surface.
 

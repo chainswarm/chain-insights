@@ -527,7 +527,8 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       'Start with trade_bittensor_subnet_activity. Resolve the current registration with USE topology MATCH (s:Subnet) WHERE s.netuid = 90 AND s.removed_height IS NULL RETURN s.address, s.name LIMIT 2. ' +
       'TRADED_ALPHA runs from coldkey to registered subnet for both sides. SWAPPED_STAKE_TO runs from source subnet to destination subnet. ' +
       'OWNS_SUBNET and OWNS_HOTKEY point from the owner to the subnet and hotkey. SANDWICHED points from actor to affected wallet across subnets. ' +
-      'These are aggregate links. Never take lifetime totals as window totals.'
+      'These are aggregate links. Never take lifetime totals as window totals. ' +
+      'For the trades of one coldkey in a window, use trade_bittensor_wallet_trades.'
     )
   }
   const words = [...topology.property_keys, ...Object.values(topology.samples).flat()]

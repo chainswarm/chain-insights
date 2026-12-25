@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { metaDexLookupArgs } from '../src/mcp/call-args.js'
+import { metaDexLookupArgs, walletTradesArgs } from '../src/mcp/call-args.js'
 
 describe('metaDexLookupArgs carries every argument the lookup admits', () => {
   it('passes address through, so `cia mcp call meta_evm_dex_lookup address=0x…` reaches the address branch', () => {
@@ -14,4 +14,9 @@ describe('metaDexLookupArgs carries every argument the lookup admits', () => {
       pools: false,
     })
   })
+})
+
+it('reads a digits-only subnet of trade_bittensor_wallet_trades as a number, and leaves any other value to the tool', () => {
+  expect(walletTradesArgs({ network: 'bittensor', subnet: '113', hours: 48 })).toEqual({ network: 'bittensor', subnet: 113, hours: 48 })
+  expect(walletTradesArgs({ network: 'bittensor', subnet: 'SN90' })).toEqual({ network: 'bittensor', subnet: 'SN90' })
 })

@@ -133,6 +133,63 @@ Use `meta_schema` for current Bittensor reads. On topology, `TRADED_ALPHA`,
 activity cannot give a day's totals. Use [bounded subnet reads](graph-query-compatibility.md#subnet-event-reads)
 for a specific period.
 
+## Bittensor wallet trades
+
+Ask what one coldkey bought and sold. The MCP tool
+`trade_bittensor_wallet_trades` lists its subnet trades, newest first: each
+stake (a buy of a subnet's alpha with TAO) and each unstake (a sale of alpha
+for TAO).
+
+```json
+{"network":"bittensor","coldkey":"5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY","subnet":90,"hours":24}
+```
+
+- `coldkey` is the full key of 48 characters, its case as written.
+- `subnet` keeps the trades of one subnet, a number from 1 to 65535.
+- `hours` is 1 to 168. The default is 24.
+- `end_timestamp` is the exclusive end in epoch milliseconds. It defaults to
+  now. The start is included.
+- `limit` is 1 to 100 trades. The default is 50.
+
+### Reading the answer
+
+- Each trade gives the block, its time with a `_utc` twin, the subnet, the
+  hotkey, the side, the TAO and the alpha. `extrinsic_index` and
+  `event_index` place it inside its block.
+- `price_tao_per_alpha` is the TAO of the trade per alpha. A trade with no
+  alpha has no price.
+- A trade with no hotkey is a limit order filled in a batch. Its TAO includes
+  the order fee, so its price is what the coldkey paid or got, not the pool
+  price.
+- `operator` is the proxy that signed for the coldkey, written in full. It is
+  null when the coldkey signed the trade itself.
+- `registered_height` tells two registrations of one subnet number apart. A
+  subnet registered again inside the window gives trades of both.
+- `page.truncated` is true when the page holds as many trades as the limit,
+  or the server cut it. Older trades of the window are then not on the page,
+  and the oldest block on it may be incomplete.
+
+### Reading every trade of a busy window
+
+One block can hold many trades of one coldkey, so a cut page can end inside
+a block. `next` then holds the exact read of the older trades:
+
+1. Its `end_timestamp` is the oldest trade's `block_timestamp` plus 1. It
+   repeats the oldest block of the page.
+2. Its `hours` is the smallest whole number that still reaches the start of
+   the window you asked, so it can reach a little further back.
+3. Drop the trades you already hold: same `block_height`, `extrinsic_index`
+   and `event_index`. Drop any trade before the start of the window you asked.
+4. Stop when a page is not truncated, or when it holds a trade before the
+   start of the window you asked. Rows come newest first, so the window is
+   then complete. Else send its `next`.
+
+A coldkey with more trades in one block than the limit is read one subnet at a
+time, with `subnet`.
+
+The answer states the trades with their numbers. It never calls the coldkey
+skilled, lucky, a bot or a manipulator from the trades alone.
+
 ## Pick the layer first
 
 A graph query goes to one of three layers. Name the layer at the start of the

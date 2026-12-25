@@ -1,7 +1,7 @@
 ---
 name: chain-insights-subnet
 door: trade_bittensor_subnet_activity
-description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation and sandwich trading.
+description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading and the trades of one coldkey.
 ---
 
 # Investigate a Bittensor subnet
@@ -36,6 +36,26 @@ even if the earlier request named another subnet. Retain the prior duration unle
 user replaces it. Use 24 hours by default even if a funding claim refers
 to a past payment. Check prior funding separately. The activity tool
 checks network capabilities itself, even when chain lookup is disabled.
+
+## One coldkey's trades
+
+When the question names a coldkey (what it bought or sold, in which subnets,
+who signed for it), call `trade_bittensor_wallet_trades`. Use network
+`bittensor`, the coldkey as `coldkey` (48 characters, its case as written),
+and `subnet` when the user names one. `hours` is 1 to 168 (default 24),
+`limit` 1 to 100 trades (default 50). Trades come newest first. The price of
+a trade is its TAO per alpha. `operator` is the proxy that signed for the
+coldkey: write it in full. When `page.truncated` is true, older trades of the
+window are not on the page and its oldest block may be incomplete: send the
+read in `next`, which repeats that block. Drop the trades you already hold
+(same `block_height`, `extrinsic_index` and `event_index`) and any trade before
+the start of the window asked. Stop when a page is not truncated, or when it
+holds a trade before the start of the window asked. A coldkey with
+more trades in one block than the limit is read with `subnet`. A trade with no
+hotkey is a limit order filled in a batch: its TAO includes the order fee.
+State the trades with their numbers. Never call
+the coldkey skilled, lucky, a bot or a manipulator from this alone, and never
+advise.
 
 ## Price and capital flows
 

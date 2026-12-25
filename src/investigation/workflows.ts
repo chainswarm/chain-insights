@@ -41,6 +41,13 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow trade-subnet-activity',
   },
   {
+    name: 'trade-wallet-trades',
+    tool: 'trade_bittensor_wallet_trades',
+    network: 'bittensor',
+    description: 'List the subnet trades of one Bittensor coldkey, newest first, with the proxy that signed each one.',
+    command: 'cia workflow trade-wallet-trades',
+  },
+  {
     name: 'trade-volume-origin',
     tool: 'trade_evm_volume_origin',
     network: 'robinhood',
@@ -92,6 +99,7 @@ const summaries: Record<string, string> = {
   'aml-token-risk': 'Check a token, its founder and pools.',
   'trade-volume-origin': 'See who drove 30 days of trading.',
   'trade-subnet-activity': 'See prices, stake flows and sandwiches.',
+  'trade-wallet-trades': "List one coldkey's subnet trades.",
 }
 
 export function workflowGroup(workflow: CiaWorkflow) {
