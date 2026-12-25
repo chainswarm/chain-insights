@@ -123,8 +123,10 @@ const KNOWN_COLDKEY = '5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE'
 // epoch milliseconds: 23:00 UTC on 23 December (trade_bittensor_wallet_trades/found.bittensor.json).
 const TRADER_COLDKEY = '5EkS5kbiY3sq9vXzu9A96Nq1pLC7okA6eC17C3ajpLp6cRzo'
 const TRADER_DAYS_END = 1_798_066_800_000
-// The well-known development key: a valid coldkey with no trading record. Check that its record is empty on the day of recording.
-const QUIET_COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+// A well-known development key (Bob): a valid coldkey with no trading record on the day of
+// recording. The first development key (Alice) has traded: it holds two round trips.
+// Check that this one's record is still empty before recording again.
+const QUIET_COLDKEY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty'
 // Made up, so that nothing on the chain holds them.
 const UNUSED_ADDRESS = `0x${'5eed'.repeat(10)}`
 const UNUSED_TX = `0x${'ab'.repeat(32)}`
