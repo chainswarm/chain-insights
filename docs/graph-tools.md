@@ -195,7 +195,9 @@ skilled, lucky, a bot or a manipulator from the trades alone.
 Ask how one coldkey has traded. The MCP tool `trade_wallet_record` gives its
 trading record: its round trips in each subnet (alpha bought, then sold),
 their cost, proceeds and result, overall and per entry timing and speed. It
-sends two reads, `TraderRecord` and `TraderRoundTrip`.
+sends one `graph_query_batch` of two reads, `TraderRecord` and
+`TraderRoundTrip`. When one read fails, the answer keeps the other and names
+the failed one in `not_read`. Each page sends both reads again.
 
 ```json
 {"network":"bittensor","wallet":"5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY","limit":25}
@@ -205,6 +207,9 @@ sends two reads, `TraderRecord` and `TraderRoundTrip`.
 - `wallet` is the coldkey, the full key of 48 characters, its case as written.
 - `from_day` and `to_day` (YYYY-MM-DD, UTC) keep the round trips inside a day
   range. Leave them out for the latest.
+- Round trips are listed for the last 400 days. A `to_day` before them is
+  refused before any read is sent. The record's totals count every day the
+  record holds.
 - `limit` is 1 to 100 round trips. The default is 25.
 
 ### Reading the answer
@@ -224,12 +229,16 @@ sends two reads, `TraderRecord` and `TraderRoundTrip`.
   - `open_realized_native`: the result so far of positions still open, in TAO.
   - `withdrawn_cost_native`: the cost in TAO of units that left without a sale,
     such as a transfer to another wallet or liquidity added. A record with a
-    large withdrawn cost moved its result to another wallet.
+    large withdrawn cost holds part of its result outside this record: a
+    transfer to another key, or liquidity added.
 - `round_trips_on_bag` counts round trips that began on a bag held at cost 0.
-  `round_trips_won` never counts them.
+  `round_trips_won` never counts them. A round trip with `began_on_bag` true
+  counts neither as judged nor as won, whatever its `judged` field says.
 - `detail.note` says in one sentence what realized leaves out, when the row
-  with cell `all` holds a number other than 0 in either field. A field the
-  server does not send is null, never 0, and the note says nothing of it.
+  with cell `all` holds a number other than 0 in either field, in TAO with 9
+  decimals. It then says the day the record counts through, whenever the
+  server gives that day. A field the server does not send is null, never 0,
+  and the note says nothing of it.
 - `round_trips` lists the round trips and later bag sales, latest day first.
   `token` is the subnet's alpha as `alpha:<subnet>@<registered height>`, and
   `subnet` and `registered_height` give its two numbers. Each row gives
@@ -240,13 +249,13 @@ sends two reads, `TraderRecord` and `TraderRoundTrip`.
   judged. Each round trip also marks `withdrawn` (units left without a sale),
   `sold_by_chain` (the chain sold the units itself), `began_on_bag` and
   `unpriced` (a sale with no price, realizing 0): true, false or null.
-- When the record holds nothing for the coldkey, `hint` says so, with the
-  day the record is complete through when the server names it. A position
-  still open and alpha never sold write no round trip; the single trades of
-  the coldkey are listed by `trade_bittensor_wallet_trades`.
-- A failed read is never zero. `facts_not_served` means the server has no
-  trading record of Bittensor coldkeys to read yet: there is no answer, which
-  is not "no trades".
+- When the record holds nothing for the coldkey, or no round trip falls in
+  the range, `hint` says so, with the day the record counts through when the
+  server names it. No round trip is no proof that the coldkey never traded: a
+  position still open and alpha never sold write no round trip. The single
+  trades of the coldkey are listed by `trade_bittensor_wallet_trades`.
+  `cia` prints the hint.
+- A failed read is never zero: there is no answer, which is not "no trades".
 
 ### Reading every round trip
 
@@ -255,9 +264,12 @@ sends two reads, `TraderRecord` and `TraderRoundTrip`.
    them apart by `day`, `token`, `tx_key`, `opened_tx_key` and `kind`.
 2. A full page of one day sets `day_cut` too. `next` then also holds the read
    of that one day with `limit` 100.
-3. A day with more than 100 round trips is named in `hint`: the page holds
-   its newest 100.
-4. Stop when `next_to_day` and `day_cut` are both null.
+3. A day with 100 round trips in one read may hold more. It is named in
+   `hint`: the page holds its newest 100.
+4. Stop when `next_to_day` and `day_cut` are both null. Every listed round
+   trip is then read. Round trips are listed for the last 400 days only, and
+   `hint` names the first listed day; the record's totals count further back.
+   `page.returned` counts the round trips of the page.
 
 The answer states the record with its numbers. It never calls the coldkey
 skilled, lucky, a bot or a manipulator from the record alone, and never

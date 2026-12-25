@@ -417,8 +417,8 @@ async function runWalletRecordCli(args: Record<string, unknown>, json?: boolean)
   const session = lazyGraphSession('chain-insights-cli-trade-wallet-record')
   try {
     const result = await handleTradeWalletRecord(args, {
-      graphQuery: async (queryArgs) =>
-        (await session.client()).callTool({ name: 'graph_query', arguments: queryArgs }) as Promise<GraphAnswer>,
+      graphQueryBatch: async (batchArgs) =>
+        (await session.client()).callTool({ name: 'graph_query_batch', arguments: batchArgs }) as Promise<GraphAnswer>,
       describeFailure: (err) => String(err),
     })
     if (printToolReply(result, json)) process.exitCode = 1

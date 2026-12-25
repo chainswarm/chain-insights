@@ -828,9 +828,11 @@ describe('cia mcp call — real command passes the request timeout', () => {
     const coldkey = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
     await runCia('mcp', 'call', 'trade_wallet_record', 'network=bittensor', `wallet=${coldkey}`, 'from_day=2026-07-01', 'to_day=2026-07-31', 'limit=40')
 
-    const sent = mockClientCallTool.mock.calls.map(([params]) => params as { name: string; arguments: { network: string; query: string } })
-    expect(sent.map((params) => [params.name, params.arguments.network])).toEqual([['graph_query', 'bittensor'], ['graph_query', 'bittensor']])
-    const trips = sent.map((params) => params.arguments.query).find((query) => query.includes('TraderRoundTrip')) ?? ''
+    // One paid batch of two members, never two graph_query calls at once.
+    const sent = mockClientCallTool.mock.calls.map(([params]) => params as { name: string; arguments: { network: string; queries: Array<{ id: string; query: string }> } })
+    expect(sent.map((params) => [params.name, params.arguments.network])).toEqual([['graph_query_batch', 'bittensor']])
+    expect(sent[0]!.arguments.queries.map((query) => query.id)).toEqual(['record', 'round_trips'])
+    const trips = sent[0]!.arguments.queries.map((query) => query.query).find((query) => query.includes('TraderRoundTrip')) ?? ''
     expect(trips).toContain(`{wallet_address: "${coldkey}", from_day: "2026-07-01", to_day: "2026-07-31"}`)
     expect(trips).toMatch(/LIMIT 40$/)
   })

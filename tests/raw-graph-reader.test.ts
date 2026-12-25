@@ -103,7 +103,15 @@ describe('dedicated tools read the raw v1 reply', () => {
 
   it.each([
     ['trade_smart_flow', (answer: Json) => handleTradeSmartFlow({ network: 'robinhood', day: '2026-12-18' }, { ...graph, graphQuery: async () => answer })],
-    ['trade_wallet_record', (answer: Json) => handleTradeWalletRecord({ network: 'bittensor', wallet: COLDKEY }, { ...graph, graphQuery: async () => answer })],
+    // The record sends one batch: the raw reply is the recorded batch, the wrapped one the same rows wrapped.
+    [
+      'trade_wallet_record',
+      (answer: Json) =>
+        handleTradeWalletRecord(
+          { network: 'bittensor', wallet: COLDKEY },
+          { ...graph, graphQueryBatch: async (args: { queries: Array<{ id: string }> }) => (answer === RAW_QUERY ? rawBatchFor(args.queries) : answer) }
+        ),
+    ],
     ['trade_token_smart_money', (answer: Json) => handleTradeTokenSmartMoney({ network: 'robinhood', token: madeUpAddress(11) }, { ...graph, graphQuery: async () => answer })],
   ] as const)('%s reads rows only where the raw reply holds them: a wrapped reply is no input for it', async (_tool, run) => {
     const fromRaw = readV2(await run(RAW_QUERY))

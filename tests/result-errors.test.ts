@@ -248,9 +248,9 @@ describe('every error text the tools make today has its own rule', () => {
       'src/mcp/volume-origin.ts: input.error',
       'src/mcp/volume-origin.ts: parsedAsOf.error',
       'src/mcp/wallet-record.ts: checked.error',
-      // failureText: facts_not_served first, else `The wallet record read failed: ...` or `The round trips read failed: ...`, read by its read rule.
+      // failureText: facts_not_served (or facts_no_anchor of an older server) first, else `The wallet record read failed: ...` or `The round trips read failed: ...`, read by its read rule. read.failure is the whole batch's failure, record.failure the record member's when both members failed.
       'src/mcp/wallet-record.ts: record.failure',
-      'src/mcp/wallet-record.ts: trips.failure',
+      'src/mcp/wallet-record.ts: read.failure',
       // The throws of the trades read's argument check: their texts are read at their throw sites.
       'src/mcp/wallet-trades.ts: error instanceof Error ? error.message : String(error)',
       // failureText: a server code first (facts_no_anchor, not_served), else `The trades read failed: ...`, read by its read rule.

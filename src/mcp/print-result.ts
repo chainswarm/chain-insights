@@ -373,6 +373,8 @@ export function formatToolReply(result: McpTextResult, options: Pick<McpPrintOpt
     ...(reply.found === null ? [] : [`Found: ${displayValue(reply.found)}`]),
     ...(page.truncated === true ? [`Rows: ${displayValue(page.returned)} of ${page.total === null ? 'more' : displayValue(page.total)}`] : []),
     ...bodyLines(reply.family, body),
+    // trade_wallet_record's hint is a sentence for a person: an empty record, a full day, the days listed.
+    ...(reply.tool === 'trade_wallet_record' && typeof reply.hint === 'string' ? ['', `Hint: ${reply.hint}`] : []),
     ...(notRead.length > 0 ? ['', 'Not read:', ...notRead.map((entry) => `- ${displayValue(entry.part)} (${displayValue(entry.code)}): ${displayValue(entry.reason)}`)] : []),
     ...(next.length > 0 ? ['', 'Next reads:', ...next.map((entry) => `- ${displayValue(entry.tool)} ${JSON.stringify(entry.arguments)}: ${displayValue(entry.why)}`)] : []),
   ]

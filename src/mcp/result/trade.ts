@@ -220,6 +220,7 @@ export const WALLET_RECORD_PLACES = {
   note: 'detail',
   hint: 'core',
   rule: 'detail',
+  not_read: 'not_read',
 } as const satisfies Placements<WalletRecordResult>
 
 const walletRecord: ToolBuilder = {
@@ -255,11 +256,12 @@ const walletRecord: ToolBuilder = {
         network,
         found: null,
         through_block: null,
-        not_read: [],
+        // A member of the batch that did not answer; the answer keeps the other.
+        not_read: notReadOf(ctx, raw.not_read),
         // The page before this one, and the rest of a cut day, are reads of the same tool: never a cursor.
         next,
-        // A page with a read of older rows, or a cut day, may hold fewer round trips than the record.
-        page: pageOf(rows.length, null, next.length > 0 || cutDay !== null || dayOf(raw.day_full) !== null),
+        // The page counts round trips. One with a read of older rows, or a cut day, may hold fewer round trips than the record.
+        page: pageOf(records(raw.round_trips).length, null, next.length > 0 || cutDay !== null || dayOf(raw.day_full) !== null),
         hint: text(raw.hint),
         body: {
           window: windowOf(dayOf(raw.from_day), dayOf(raw.to_day)),

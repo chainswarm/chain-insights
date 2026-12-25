@@ -2111,11 +2111,11 @@ export async function createProxy(): Promise<void> {
     async (args) => handleTradeTokenSmartMoney(args, smartMoneyDependencies)
   )
 
-  // trade_wallet_record: one Bittensor coldkey's trading record, two USE facts
-  // reads (TraderRecord and TraderRoundTrip of the coldkey), billed as any read.
-  // Its network enum holds the networks the record is offered on.
+  // trade_wallet_record: one Bittensor coldkey's trading record, one graph_query_batch
+  // of two USE facts reads (TraderRecord and TraderRoundTrip of the coldkey), billed as
+  // any read. Its network enum holds the networks the record is offered on.
   const walletRecordDependencies: WalletRecordDependencies = {
-    graphQuery: tokenDependencies.graphQuery,
+    graphQueryBatch: tokenDependencies.graphQueryBatch,
     unavailable: tokenDependencies.unavailable,
     describeFailure: dexDependencies.describeFailure,
   }
