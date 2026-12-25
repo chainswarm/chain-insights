@@ -121,6 +121,10 @@ const SMART_TOKEN = '0x9be12387d3c532df81b7a710ff32dff8cb7a7777'
 const TRADER_WALLET = '0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
 const KNOWN_TRANSFER_TX = '0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901'
 const KNOWN_COLDKEY = '5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE'
+// A coldkey that traded on the subnets on 22 and 23 December 2026, and the end of the window in
+// epoch milliseconds: 23:00 UTC on 23 December (trade_bittensor_wallet_trades/found.bittensor.json).
+const TRADER_COLDKEY = '5EkS5kbiY3sq9vXzu9A96Nq1pLC7okA6eC17C3ajpLp6cRzo'
+const TRADER_DAYS_END = 1_798_066_800_000
 // Made up, so that nothing on the chain holds them.
 const UNUSED_ADDRESS = `0x${'5eed'.repeat(10)}`
 const UNUSED_TX = `0x${'ab'.repeat(32)}`
@@ -336,7 +340,7 @@ export const RECORD_PLAN = {
   trade_bittensor_wallet_trades: {
     networks: [TAO],
     cases: [
-      call('found', TAO, { network: TAO, coldkey: KNOWN_COLDKEY, hours: 168, end_timestamp: TRADED_DAY_END }),
+      call('found', TAO, { network: TAO, coldkey: TRADER_COLDKEY, hours: 48, end_timestamp: TRADER_DAYS_END }),
       none('not_found', NO_FOUND_FLAG),
       call('empty', TAO, { network: TAO, coldkey: KNOWN_COLDKEY, hours: 1, end_timestamp: 1_746_057_600_000 }),
       call('refusal', TAO, { network: TAO, coldkey: KNOWN_COLDKEY, hours: 1000 }),
