@@ -58,6 +58,8 @@ export const WALLET_RECORD_RULE =
   'Every amount is in TAO in the _native fields, with USD beside in the _usd fields at the day\'s TAO price: say "about N TAO (about M USD)". ' +
   'income_native is TAO from alpha the coldkey earned and never bought: it is no trade and never counts as won. ' +
   'A round trip with handed_in_units or spent_units true is shown and not judged. ' +
+  'realized_native counts closed round trips only: read open_realized_native (the result so far of positions still open) and withdrawn_cost_native (the cost of units that left without a sale) beside it before calling the coldkey a winner; a record with a large withdrawn cost moved its result to another wallet. ' +
+  'round_trips_on_bag counts round trips that began on a bag held at cost 0, which round_trips_won never counts. A field the server does not send is null, never 0. ' +
   'State the record with its numbers; never call the coldkey skilled, lucky, a bot or a manipulator from this alone, and never advise. ' +
   'Write every key in full, all 48 characters, with its case as written.'
 
@@ -78,9 +80,10 @@ export const TRADE_WALLET_RECORD_DESCRIPTION =
   "wallet is the 48-character coldkey, its case as written. Every amount is in TAO, with USD beside at the day's TAO price. " +
   'income_native is TAO from alpha the coldkey earned and never bought: it is no trade and never counts as won. ' +
   'A round trip with alpha handed in by another key, or alpha that left without a sale, is shown and not judged. ' +
+  'realized_native counts closed round trips only: read open_realized_native (the result so far of positions still open) and withdrawn_cost_native (the cost of units that left without a sale) beside it before calling the coldkey a winner; a record with a large withdrawn cost moved its result to another wallet. ' +
   'from_day and to_day (YYYY-MM-DD, UTC) keep the round trips inside a day range; leave them out for the latest. limit is 1 to 100 round trips (default 25). ' +
-  'The answer holds record (one row per cell and one with cell "all": round_trips_judged, round_trips_won, realized_native, realized_usd, income_native, open_cost_native, open_value_native, realized_native_90d, through_day and more) ' +
-  'and round_trips, latest day first (day, token as alpha:<subnet>@<registered height>, subnet, registered_height, kind, position_kind, ended, cost_native, cost_usd, proceeds_native, proceeds_usd, realized_native, realized_usd, income_native, judged, handed_in_units, spent_units, cell, buys, sells). ' +
+  'The answer holds record (one row per cell and one with cell "all": round_trips_judged, round_trips_won, realized_native, realized_usd, income_native, open_realized_native, withdrawn_cost_native, round_trips_on_bag, open_cost_native, open_value_native, realized_native_90d, through_day and more) ' +
+  'and round_trips, latest day first (day, token as alpha:<subnet>@<registered height>, subnet, registered_height, kind, position_kind, ended, cost_native, cost_usd, proceeds_native, proceeds_usd, realized_native, realized_usd, income_native, judged, handed_in_units, spent_units, withdrawn, sold_by_chain, began_on_bag, unpriced, cell, buys, sells). note says in one sentence what realized leaves out. ' +
   PAGING_RULE +
   ' The single trades of the coldkey are listed by trade_bittensor_wallet_trades. ' +
   'State the record with its numbers. Never call the coldkey skilled, lucky, a bot or a manipulator from this alone, and never advise. Write every key in full.'
@@ -138,6 +141,12 @@ export interface RecordRow {
   realized_usd_90d: number | null
   round_trips_judged_90d: number | null
   round_trips_won_90d: number | null
+  /** The result so far of positions still open, in TAO: realized_native leaves it out. */
+  open_realized_native: number | null
+  /** The cost in TAO of units that left without a sale (a transfer to another wallet, liquidity added). */
+  withdrawn_cost_native: number | null
+  /** Round trips that began on a bag held at cost 0: round_trips_won never counts them. */
+  round_trips_on_bag: number | null
   through_day: string | null
 }
 
@@ -160,6 +169,14 @@ export interface RoundTripRow {
   judged: boolean | null
   handed_in_units: boolean | null
   spent_units: boolean | null
+  /** Units left without a sale. */
+  withdrawn: boolean | null
+  /** The chain sold the units itself. */
+  sold_by_chain: boolean | null
+  /** The round trip began on a bag held at cost 0. */
+  began_on_bag: boolean | null
+  /** A sale with no price, realizing 0. */
+  unpriced: boolean | null
   cell: string | null
   buys: number | null
   sells: number | null
@@ -181,6 +198,8 @@ export interface WalletRecordResult {
   day_cut: string | null
   /** A day with more round trips than one read gives: the page holds its newest 100. */
   day_full: string | null
+  /** What realized leaves out, in one sentence, when the record of all cells holds it; else null. */
+  note: string | null
   hint: string | null
   rule: string
 }
@@ -266,6 +285,9 @@ const RECORD_PROPERTIES: Record<Book, readonly string[]> = {
     'realized_usd_90d',
     'round_trips_judged_90d',
     'round_trips_won_90d',
+    'open_realized_native',
+    'withdrawn_cost_native',
+    'round_trips_on_bag',
     'through_day',
   ],
   usd: [
@@ -306,6 +328,10 @@ const ROUND_TRIP_PROPERTIES: Record<Book, readonly string[]> = {
     'judged',
     'handed_in_units',
     'spent_units',
+    'withdrawn',
+    'sold_by_chain',
+    'began_on_bag',
+    'unpriced',
     'cell',
     'buys',
     'sells',
@@ -403,6 +429,9 @@ export function recordRowOf(row: Record<string, unknown>): RecordRow | null {
     realized_usd_90d: numberOrNull(row.realized_usd_90d),
     round_trips_judged_90d: numberOrNull(row.round_trips_judged_90d),
     round_trips_won_90d: numberOrNull(row.round_trips_won_90d),
+    open_realized_native: numberOrNull(row.open_realized_native),
+    withdrawn_cost_native: numberOrNull(row.withdrawn_cost_native),
+    round_trips_on_bag: numberOrNull(row.round_trips_on_bag),
     through_day: dayOrNull(row.through_day),
   }
 }
@@ -430,6 +459,10 @@ export function roundTripRowOf(row: Record<string, unknown>): RoundTripRow | nul
     judged: booleanOrNull(row.judged),
     handed_in_units: booleanOrNull(row.handed_in_units),
     spent_units: booleanOrNull(row.spent_units),
+    withdrawn: booleanOrNull(row.withdrawn),
+    sold_by_chain: booleanOrNull(row.sold_by_chain),
+    began_on_bag: booleanOrNull(row.began_on_bag),
+    unpriced: booleanOrNull(row.unpriced),
     cell: textOrNull(row.cell),
     buys: numberOrNull(row.buys),
     sells: numberOrNull(row.sells),
@@ -504,6 +537,21 @@ export function leadOf(
     return `Day ${page.dayFull} holds more round trips than one page of ${LIMIT_MAX}: this page lists the newest ${LIMIT_MAX} of that day.${rest}`
   }
   return null
+}
+
+/**
+ * The sentence of what realized leaves out, from the record row over all cells: the result so far
+ * of positions still open and the cost of units that left without a sale, each said only when it
+ * is a number other than 0. Null when neither is; a field the server did not send is null.
+ */
+export function noteOf(records: RecordRow[]): string | null {
+  const all = records.find((row) => row.cell === 'all')
+  const said = (value: number | null | undefined): value is number => typeof value === 'number' && value !== 0
+  const parts = [
+    ...(said(all?.open_realized_native) ? [`positions still open hold a result of ${all.open_realized_native} TAO`] : []),
+    ...(said(all?.withdrawn_cost_native) ? [`units that cost ${all.withdrawn_cost_native} TAO left without a sale`] : []),
+  ]
+  return parts.length === 0 ? null : `realized counts closed round trips only: ${parts.join(', and ')}.`
 }
 
 const NOT_AN_ANSWER = 'There is no answer, which is not "no trades".'
@@ -582,6 +630,7 @@ async function readTradeWalletRecord(args: unknown, deps: WalletRecordDependenci
     next_to_day: page.nextToDay,
     day_cut: page.dayCut,
     day_full: page.dayFull,
+    note: book === 'native' ? noteOf(records) : null,
     hint: leadOf(input, { record: records.length, roundTrips: roundTrips.length }, page, trips.hint ?? record.hint),
     rule: `${book === 'native' ? WALLET_RECORD_RULE : WALLET_RECORD_RULE_USD} ${PAGING_RULE}`,
   }

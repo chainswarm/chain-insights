@@ -66,7 +66,13 @@ and the coldkey as `wallet` (48 characters, its case as written).
 `limit` is 1 to 100 round trips (default 25). Every amount is in TAO in the
 `_native` fields, with USD beside in the `_usd` fields: say "about N TAO
 (about M USD)". `income_native` is TAO from alpha the coldkey earned and never
-bought: it is no trade and never counts as won. A round trip with
+bought: it is no trade and never counts as won. `realized_native` counts
+closed round trips only: before you call a coldkey a winner, read
+`open_realized_native` (the result so far of positions still open) and
+`withdrawn_cost_native` (the cost of units that left without a sale) beside
+it. A record with a large withdrawn cost moved its result to another wallet.
+`round_trips_won` never counts the round trips on a bag (`round_trips_on_bag`).
+A field that is null was not sent: never read it as 0. A round trip with
 `handed_in_units` or `spent_units` true is shown and not judged. When
 `next_to_day` or `day_cut` is set, the page is cut: send the reads in `next`,
 tell repeated rows apart by `day`, `token`, `tx_key`, `opened_tx_key` and

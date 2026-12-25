@@ -217,6 +217,7 @@ export const WALLET_RECORD_PLACES = {
   next_to_day: 'detail',
   day_cut: 'detail',
   day_full: 'detail',
+  note: 'detail',
   hint: 'core',
   rule: 'detail',
 } as const satisfies Placements<WalletRecordResult>

@@ -319,6 +319,8 @@ function bodyLines(family: unknown, body: JsonRecord): string[] {
       ...(window && Array.isArray(body.rows) && body.rows.length === 0 && !sections.some((section) => Array.isArray(section.rows) && section.rows.length > 0)
         ? ['', 'Rows: none in this window']
         : []),
+      // A tool's one sentence for a person (trade_wallet_record: what realized leaves out) stands in words.
+      ...(isRecord(body.detail) && typeof body.detail.note === 'string' ? ['', `Note: ${body.detail.note}`] : []),
       ...jsonBlock('Detail', body.detail),
     ]
   }

@@ -219,6 +219,17 @@ sends two reads, `TraderRecord` and `TraderRoundTrip`.
   `through_day`.
 - `income_native` is TAO from alpha the coldkey earned and never bought. It
   is no trade and never counts as won.
+- `realized_native` counts closed round trips only. Read two fields beside it
+  before calling a coldkey a winner:
+  - `open_realized_native`: the result so far of positions still open, in TAO.
+  - `withdrawn_cost_native`: the cost in TAO of units that left without a sale,
+    such as a transfer to another wallet or liquidity added. A record with a
+    large withdrawn cost moved its result to another wallet.
+- `round_trips_on_bag` counts round trips that began on a bag held at cost 0.
+  `round_trips_won` never counts them.
+- `detail.note` says in one sentence what realized leaves out, when the row
+  with cell `all` holds a number other than 0 in either field. A field the
+  server does not send is null, never 0, and the note says nothing of it.
 - `round_trips` lists the round trips and later bag sales, latest day first.
   `token` is the subnet's alpha as `alpha:<subnet>@<registered height>`, and
   `subnet` and `registered_height` give its two numbers. Each row gives
@@ -226,7 +237,9 @@ sends two reads, `TraderRecord` and `TraderRoundTrip`.
   `proceeds_native`, `realized_native` and their USD, and `judged`.
 - A round trip with `handed_in_units` (alpha handed in by another key) or
   `spent_units` (alpha that left without a sale) true is shown and not
-  judged.
+  judged. Each round trip also marks `withdrawn` (units left without a sale),
+  `sold_by_chain` (the chain sold the units itself), `began_on_bag` and
+  `unpriced` (a sale with no price, realizing 0): true, false or null.
 - When the record holds nothing for the coldkey, `hint` says so, with the
   day the record is complete through when the server names it. A position
   still open and alpha never sold write no round trip; the single trades of

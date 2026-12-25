@@ -12,6 +12,7 @@ import {
   type WalletRecordDependencies,
 } from '../src/mcp/wallet-record.js'
 import { checkReply } from '../src/mcp/result/tools.js'
+import { formatToolReply } from '../src/mcp/print-result.js'
 import { readV2 } from './helpers/v2-reply.js'
 
 const COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
@@ -126,6 +127,31 @@ describe('wallet record: the reads', () => {
 })
 
 describe('wallet record: the tool', () => {
+  it('reads what realized leaves out: the open result, the withdrawn cost and the round trips on a bag, null as null and absent as nothing', async () => {
+    const all = { ...recordRow('all', 7, 5), open_realized_native: -3.5, withdrawn_cost_native: 12.25, round_trips_on_bag: 2 }
+    const trip = { ...tripRow('2026-09-30'), withdrawn: 1, sold_by_chain: 0, began_on_bag: null, unpriced: 1 }
+    const present = await handleTradeWalletRecord(args, depsWith([], [trip], [all]))
+    expect(checkReply(TRADE_WALLET_RECORD_TOOL, present.structuredContent)).toEqual({ ok: true })
+    const { body, detail } = readV2<{ note: string | null }, { rows: Array<Record<string, unknown>>; sections: Array<{ rows: Array<Record<string, unknown>> }> }>(present)
+    expect(body.rows[0]).toMatchObject({ open_realized_native: -3.5, withdrawn_cost_native: 12.25, round_trips_on_bag: 2 })
+    expect(body.sections[0]!.rows[0]).toMatchObject({ withdrawn: true, sold_by_chain: false, began_on_bag: null, unpriced: true })
+    expect(detail.note).toBe(
+      'realized counts closed round trips only: positions still open hold a result of -3.5 TAO, and units that cost 12.25 TAO left without a sale.'
+    )
+    expect(formatToolReply(present).text).toContain(`Note: ${detail.note}`)
+    // Null stays null, never 0, and says nothing; a row of an older server without the fields does not fail.
+    const nulls = await handleTradeWalletRecord(args, depsWith([], [tripRow('2026-09-30')], [{ ...all, open_realized_native: null, withdrawn_cost_native: 0, round_trips_on_bag: null }]))
+    expect(readV2<{ note: string | null }, { rows: Array<Record<string, unknown>> }>(nulls).body.rows[0]).toMatchObject({ open_realized_native: null, round_trips_on_bag: null })
+    expect(readV2<{ note: string | null }>(nulls).detail.note).toBeNull()
+    const absent = await handleTradeWalletRecord(args, depsWith([], [tripRow('2026-09-30')], [recordRow('all', 7, 5)]))
+    expect(absent.isError).toBe(false)
+    expect(readV2<{ note: string | null }, { rows: Array<Record<string, unknown>> }>(absent).body.rows[0]).toMatchObject({ withdrawn_cost_native: null })
+    expect(formatToolReply(absent).text).not.toContain('Note:')
+    // Only the part that holds a number is said.
+    const open = await handleTradeWalletRecord(args, depsWith([], [], [{ ...all, withdrawn_cost_native: null }]))
+    expect(readV2<{ note: string | null }>(open).detail.note).toBe('realized counts closed round trips only: positions still open hold a result of -3.5 TAO.')
+  })
+
   it('answers the record in TAO with USD beside, the subnet of each round trip, and the next page', async () => {
     const sent: string[] = []
     const result = await handleTradeWalletRecord(

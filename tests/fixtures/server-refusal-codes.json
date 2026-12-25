@@ -1,6 +1,6 @@
 {
   "source": "graph server refusal codes",
-  "server_commit": "6f8c149d8f7d3803fc612076cff7fed7c40b0a6e",
+  "server_commit": "4b547dd15c0c22fc1559d67425244d995211ad27",
   "codes": [
     {
       "code": "invalid_scope",
