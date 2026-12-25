@@ -2,7 +2,7 @@ import { riskViewClient } from './risk-view-call.js'
 import { RISK_V3_READING, versionOption, isVersionedRisk } from './result/risk-v3.js'
 import { versionedJudgement } from './result/judgement.js'
 import { SUBNET_TOOL, SUBNET_ROUTE, SUBNET_DESCRIPTION, handleSubnetActivity, subnetInput } from './subnet-activity.js'
-import { WALLET_TRADES_TOOL, WALLET_TRADES_TITLE, WALLET_TRADES_DESCRIPTION, handleWalletTrades, walletTradesInput } from './wallet-trades.js'
+import { WALLET_TRADES_TOOL, WALLET_TRADES_TITLE, WALLET_TRADES_DESCRIPTION, WALLET_TRADES_ROUTE, handleWalletTrades, walletTradesInput } from './wallet-trades.js'
 import { DEX_TRANSACTION_TOOL, DEX_TRANSACTION_DESCRIPTION, dexTransactionArgs, handleDexDecodeTransaction } from './dex-transaction.js'
 import { answered, failedWith, respond, textAnswer, toolReplyOf } from './result/decide.js'
 import { EVIDENCE_MAX_DEFAULT, withAnswerFormat, type AnswerFormatSettings } from './result/answer.js'
@@ -2473,7 +2473,7 @@ export async function createProxy(): Promise<void> {
                 '- meta_session_context: report the task summary. Shared only when shareContext is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
-                '- trade_bittensor_wallet_trades: the subnet trades of one Bittensor coldkey, newest first: stakes and unstakes with the subnet, the hotkey, the TAO, the alpha and the key that signed for the coldkey.',
+                '- trade_bittensor_wallet_trades: ' + WALLET_TRADES_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_evm_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
                 '- meta_evm_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
@@ -2505,7 +2505,7 @@ export async function createProxy(): Promise<void> {
                 '- meta_session_context: report the task summary. Shared only when shareContext is on.',
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
-                '- trade_bittensor_wallet_trades: the subnet trades of one Bittensor coldkey, newest first: stakes and unstakes with the subnet, the hotkey, the TAO, the alpha and the key that signed for the coldkey.',
+                '- trade_bittensor_wallet_trades: ' + WALLET_TRADES_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_evm_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
                 '- meta_evm_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',

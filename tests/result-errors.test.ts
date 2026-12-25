@@ -250,6 +250,8 @@ describe('every error text the tools make today has its own rule', () => {
       'src/mcp/wallet-record.ts: checked.error',
       // The throws of the trades read's argument check: their texts are read at their throw sites.
       'src/mcp/wallet-trades.ts: error instanceof Error ? error.message : String(error)',
+      // failureText: a server code first (facts_no_anchor, not_served), else `The trades read failed: ...`, read by its read rule.
+      'src/mcp/wallet-trades.ts: read.failure',
     ])
     const found = new Set(expressions.map((item) => `${item.file}: ${item.expression}`))
     expect([...found].filter((item) => !known.has(item))).toEqual([])

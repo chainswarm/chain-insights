@@ -10,10 +10,15 @@
  * registrations: registered_height tells them apart. A limit order filled in
  * a batch stands under the coldkey that signed it.
  *
+ * One block can hold many trades of one coldkey, so a cut page may end inside
+ * its oldest block. The read of the older trades (nextPageOf) ends just after
+ * that block and repeats it; each trade carries block_height, extrinsic_index
+ * and event_index, so the trades already held are dropped by those three.
+ *
  * The input is checked once (parseWalletTradesRequest), the read and the rows
- * are pure (walletTradesRead, tradeRowOf, walletTradesResult), and the shell
- * at the bottom sends the read. No user text enters the read except the
- * checked key and numbers.
+ * are pure (walletTradesRead, tradeRowOf, walletTradesResult, failureText), and
+ * the shell at the bottom sends the read. No user text enters the read except
+ * the checked key and numbers.
  */
 
 import * as z from 'zod'
@@ -21,11 +26,15 @@ import { parseNetworkAddress } from './network-address.js'
 import { addressOrNull, isRecord, numberOrNull, textOrNull } from './row-values.js'
 import { addTimestampText, isEpochMs } from './timestamp-text.js'
 import { refusalOf, type GraphAnswer } from './token-lookup.js'
+import { readToolText } from './result/errors.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const WALLET_TRADES_TOOL = 'trade_bittensor_wallet_trades' as const
 export const WALLET_TRADES_SCHEMA = 'chain-insights.wallet-trades.v1' as const
 export const WALLET_TRADES_TITLE = 'Subnet trades of one Bittensor coldkey'
+/** The tool's line in the proxy's two help texts. */
+export const WALLET_TRADES_ROUTE =
+  'the subnet trades of one Bittensor coldkey, newest first: stakes and unstakes with the subnet, the hotkey, the TAO, the alpha and the key that signed for the coldkey.'
 
 export const HOURS_DEFAULT = 24
 export const HOURS_MAX = 168
@@ -43,11 +52,13 @@ export const WALLET_TRADES_DESCRIPTION =
 
 const WALLET_TRADES_HINT =
   'Trades newest first; the window end is exclusive. price_tao_per_alpha is the TAO of the trade per alpha. ' +
-  'A trade with no hotkey is a limit order filled in a batch: its TAO holds the order fee, so its price is what the coldkey paid or got, not the pool price. ' +
+  'A trade with no hotkey is a limit order filled in a batch: its TAO includes the order fee, so its price is what the coldkey paid or got, not the pool price. ' +
   'operator is the proxy that signed for the coldkey; null means the coldkey signed itself. ' +
   'registered_height tells two registrations of one subnet number apart. ' +
-  'cut true means the page holds as many trades as the limit, or the server cut it: older trades of the window are not on this page; ' +
-  'say so, and ask again with a shorter window or an earlier end_timestamp. ' +
+  'page.truncated true means older trades of the window are not on this page, and the oldest block on it may be incomplete. ' +
+  'Send the read in next: it repeats that block. Drop the trades you already hold (same block_height, extrinsic_index and event_index) ' +
+  'and any trade before the start of the window first asked, and go on until a page is not truncated. ' +
+  'A coldkey with more trades in one block than the limit is read one subnet at a time, with subnet. ' +
   'State the trades with their numbers; never call the coldkey skilled, lucky, a bot or a manipulator from this alone, and never advise. ' +
   'Write every key in full, all 48 characters, with its case as written.'
 
@@ -86,6 +97,8 @@ export interface TradeRow {
   block_timestamp: number | null
   netuid: number | null
   registered_height: number | null
+  extrinsic_index: number | null
+  event_index: number | null
   hotkey: string | null
   side: string | null
   tao: number | null
@@ -103,6 +116,8 @@ export interface WalletTradesResult {
   window: Record<string, unknown>
   trades: Array<Record<string, unknown>>
   cut: boolean
+  /** The arguments of the read of the older trades, when the page is cut and a read can reach them. */
+  next_page: Record<string, unknown> | null
   hint: string
 }
 
@@ -139,7 +154,19 @@ export type WalletTradesRequest = ReturnType<typeof parseWalletTradesRequest>
 
 // ---------------------------------------------------------------- the read and the rows
 
-const COLUMNS = ['block_height', 'block_timestamp', 'netuid', 'registered_height', 'hotkey', 'side', 'tao', 'alpha', 'operator'] as const
+const COLUMNS = [
+  'block_height',
+  'block_timestamp',
+  'netuid',
+  'registered_height',
+  'extrinsic_index',
+  'event_index',
+  'hotkey',
+  'side',
+  'tao',
+  'alpha',
+  'operator',
+] as const
 
 /** The one read. The coldkey passed its SS58 checksum: letters and digits only, it cannot leave the quotes. */
 export function walletTradesRead({ coldkey, netuid, start, end, limit }: WalletTradesRequest): string {
@@ -163,6 +190,8 @@ export function tradeRowOf(row: Record<string, unknown>): Record<string, unknown
     block_timestamp: numberOrNull(row.block_timestamp),
     netuid: numberOrNull(row.netuid),
     registered_height: numberOrNull(row.registered_height),
+    extrinsic_index: numberOrNull(row.extrinsic_index),
+    event_index: numberOrNull(row.event_index),
     hotkey: addressOrNull(row.hotkey),
     side: textOrNull(row.side),
     tao,
@@ -173,12 +202,40 @@ export function tradeRowOf(row: Record<string, unknown>): Record<string, unknown
   return addTimestampText(trade)
 }
 
-/** The answer: the trades, the window with its UTC twins, and whether the page is cut. */
+/**
+ * The arguments of the read of the older trades of a cut page: it ends just
+ * after the oldest block of the page, so it repeats that block, and its whole
+ * hours still reach the start of this window. A page that is one block only
+ * would come back the same: then the read asks for the most trades, or there
+ * is none, and the coldkey is read one subnet at a time.
+ */
+export function nextPageOf(request: WalletTradesRequest, trades: Array<Record<string, unknown>>): Record<string, unknown> | null {
+  const times = trades.map((trade) => trade.block_timestamp).filter((time): time is number => typeof time === 'number')
+  if (times.length === 0) return null
+  const oldest = Math.min(...times)
+  const oneBlock = oldest === Math.max(...times)
+  if (oneBlock && request.limit >= LIMIT_MAX) return null
+  const end = oldest + 1
+  return {
+    network: 'bittensor',
+    coldkey: request.coldkey,
+    ...(request.netuid === null ? {} : { subnet: request.netuid }),
+    hours: Math.ceil((end - request.start) / 3_600_000),
+    end_timestamp: end,
+    limit: oneBlock ? LIMIT_MAX : request.limit,
+  }
+}
+
+const EMPTY_WINDOW = 'This window holds no trade of this coldkey.'
+
+/** The answer: the trades, the window with its UTC twins, whether the page is cut, and the read of the older trades. */
 export function walletTradesResult(
   request: WalletTradesRequest,
   rows: Array<Record<string, unknown>>,
   cutByServer: boolean
 ): WalletTradesResult {
+  const trades = rows.map(tradeRowOf)
+  const cut = cutByServer || rows.length >= request.limit
   return {
     schema: WALLET_TRADES_SCHEMA,
     tool: WALLET_TRADES_TOOL,
@@ -186,25 +243,43 @@ export function walletTradesResult(
     coldkey: request.coldkey,
     subnet: request.netuid,
     window: addTimestampText({ start_timestamp: request.start, end_timestamp: request.end }),
-    trades: rows.map(tradeRowOf),
-    cut: cutByServer || rows.length >= request.limit,
-    hint: WALLET_TRADES_HINT,
+    trades,
+    cut,
+    next_page: cut ? nextPageOf(request, trades) : null,
+    hint: trades.length === 0 ? `${EMPTY_WINDOW} ${WALLET_TRADES_HINT}` : WALLET_TRADES_HINT,
   }
+}
+
+/** The server knows no SubnetTrade read: it answers as for a read that names no anchor, or with no code at all. */
+const NO_READ_CODES = new Set(['facts_no_anchor', 'not_served'])
+/** The classes of a failure that waiting can mend: the server was busy, slow, or did not answer. */
+const WAITING_HELPS = new Set(['capacity', 'killed', 'failed'])
+const NOT_AN_ANSWER = 'There is no answer, which is not "no trades".'
+
+/**
+ * The text of a failed read. A server that does not know the read says so; a
+ * failure that waiting can mend says to try again later; a refusal says no more.
+ */
+export function failureText(cause: string, code: string | null): string {
+  if (code !== null && NO_READ_CODES.has(code))
+    return `${code}: This server does not serve the subnet trades of a coldkey yet. ${NOT_AN_ANSWER}`
+  const text = `The trades read failed: ${cause} ${NOT_AN_ANSWER}`
+  const reading = readToolText(text)
+  return reading.kind === 'error' && WAITING_HELPS.has(reading.detail.class) ? `${text} Try again later.` : text
 }
 
 // ---------------------------------------------------------------- the shell
 
-/** The rows of a graph_query answer and whether the server cut them, or the reason it gave none. */
+/** The rows of a graph_query answer and whether the server cut them, or the text of its failure. */
 function rowsOfAnswer(answer: GraphAnswer): { rows: Array<Record<string, unknown>>; cut: boolean } | { failure: string } {
   const facts = isRecord(answer.structuredContent) ? answer.structuredContent.facts : undefined
   const query = isRecord(facts) ? facts.query : undefined
   if (answer.isError !== true && isRecord(query) && Array.isArray(query.results)) {
     return { rows: query.results.filter(isRecord), cut: query.truncated === true }
   }
-  return { failure: refusalOf(answer).text }
+  const refusal = refusalOf(answer)
+  return { failure: failureText(refusal.text, refusal.code) }
 }
-
-const NOT_AN_ANSWER = 'There is no answer, which is not "no trades": try again later.'
 
 async function readWalletTrades(args: unknown, reader: WalletTradesReader): Promise<ToolOutcome> {
   let request: WalletTradesRequest
@@ -219,9 +294,9 @@ async function readWalletTrades(args: unknown, reader: WalletTradesReader): Prom
   try {
     read = rowsOfAnswer(await reader.graphQuery({ network: 'bittensor', query: walletTradesRead(request) }))
   } catch (error) {
-    read = { failure: reader.describeFailure(error) }
+    read = { failure: failureText(reader.describeFailure(error), null) }
   }
-  if ('failure' in read) return failedWith(`The trades read failed: ${read.failure} ${NOT_AN_ANSWER}`)
+  if ('failure' in read) return failedWith(read.failure)
   return answered(walletTradesResult(request, read.rows, read.cut))
 }
 

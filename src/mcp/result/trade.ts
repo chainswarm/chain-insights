@@ -361,6 +361,8 @@ export const WALLET_TRADES_PLACES = {
   window: 'detail',
   trades: 'body',
   cut: 'core',
+  // The arguments of the read of the older trades: they become the reply's next.
+  next_page: 'core',
   hint: 'core',
 } as const satisfies Placements<WalletTradesResult>
 
@@ -370,12 +372,24 @@ const walletTrades: ToolBuilder = {
     unnamedOf(ctx, '', raw, namedKeys(WALLET_TRADES_PLACES))
     const rows = records(raw.trades)
     const window = objectOf(raw.window) ?? {}
+    const nextPage = objectOf(raw.next_page)
     return reply(
       replyOf('trade_bittensor_wallet_trades', {
         network: networkOf(ctx.tool, raw, ctx.arguments),
         found: null,
         through_block: null,
         not_read: [],
+        // The older trades of a cut page are a read of the same tool: never a cursor.
+        next:
+          nextPage === null
+            ? []
+            : [
+                {
+                  tool: 'trade_bittensor_wallet_trades',
+                  arguments: nextPage,
+                  why: 'The older trades of the window. It repeats the oldest block of this page: drop the trades already held (same block_height, extrinsic_index and event_index) and any trade before the start of the window first asked.',
+                },
+              ],
         // A page as long as the limit, or one the server cut, may hold fewer trades than the window.
         page: pageOf(rows.length, null, raw.cut === true),
         hint: text(raw.hint),

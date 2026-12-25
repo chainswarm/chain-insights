@@ -7,6 +7,7 @@ import {
   walletTradesResult,
 } from '../src/mcp/wallet-trades.js'
 import { checkReply } from '../src/mcp/result/tools.js'
+import { formatToolReply } from '../src/mcp/print-result.js'
 
 const now = Date.UTC(2026, 11, 25, 12)
 const coldkey = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
@@ -15,12 +16,15 @@ const proxy = '5HVc2cWbj3fZ2NRPaarv9eiHrF6nyDEDsRXkvAcZtZTuCrnK'
 const args = { network: 'bittensor', coldkey }
 const returned =
   'RETURN t.block_height AS block_height, t.block_timestamp AS block_timestamp, t.netuid AS netuid, ' +
-  't.registered_height AS registered_height, t.hotkey AS hotkey, t.side AS side, t.tao AS tao, t.alpha AS alpha, t.operator AS operator'
+  't.registered_height AS registered_height, t.extrinsic_index AS extrinsic_index, t.event_index AS event_index, ' +
+  't.hotkey AS hotkey, t.side AS side, t.tao AS tao, t.alpha AS alpha, t.operator AS operator'
 const trade = {
   block_height: 7_100_000,
   block_timestamp: now - 3_600_000,
   netuid: 90,
   registered_height: 6_500_000,
+  extrinsic_index: 8,
+  event_index: 492,
   hotkey,
   side: 'buy',
   tao: 12.5,
@@ -107,5 +111,76 @@ describe('trade_bittensor_wallet_trades', () => {
     expect(refused.isError).toBe(true)
     expect(refused.structuredContent).toMatchObject({ error_detail: { code: 'invalid_argument', rule: 'hours' } })
     expect(sent).toHaveLength(1)
+  })
+
+  it('puts the exact read of the older trades into next when the page is cut, and says so when the window is empty', async () => {
+    const end = now - 60_000
+    const start = end - 168 * 3_600_000
+    // Newest first; the oldest block (two trades at the same time) may go on past the page.
+    const oldest = end - 9 * 3_600_000 - 1_234
+    const rows = [
+      { ...trade, block_timestamp: end - 1_000 },
+      { ...trade, block_timestamp: oldest, event_index: 10 },
+      { ...trade, block_timestamp: oldest, event_index: 7 },
+    ]
+    const reader = (results: unknown[], truncated = false) => ({
+      graphQuery: async () => ({ structuredContent: { facts: { query: { results, truncated } } } }),
+      describeFailure: (err: unknown) => String(err),
+      now: () => new Date(now),
+    })
+    const cut = await handleWalletTrades({ ...args, subnet: 90, hours: 168, end_timestamp: end, limit: 3 }, reader(rows))
+    expect(checkReply('trade_bittensor_wallet_trades', cut.structuredContent)).toEqual({ ok: true })
+    expect(cut.structuredContent).toMatchObject({
+      page: { truncated: true },
+      body: { rows: [{ extrinsic_index: 8, event_index: 492 }, {}, {}] },
+      // The end repeats the oldest block; whole hours that still reach the asked start.
+      next: [{ tool: 'trade_bittensor_wallet_trades', arguments: { ...args, subnet: 90, hours: 159, end_timestamp: oldest + 1, limit: 3 } }],
+    })
+    expect(Math.ceil((oldest + 1 - start) / 3_600_000)).toBe(159)
+    expect(String(cut.structuredContent.hint)).toMatch(/page\.truncated/)
+    expect(String(cut.structuredContent.hint)).not.toMatch(/\bcut true\b/)
+    expect(formatToolReply(cut).text).toContain('Next reads:')
+    // A page that is one block only would repeat itself: next asks for the most rows instead.
+    const block = await handleWalletTrades({ ...args, end_timestamp: end, limit: 2 }, reader(rows.slice(1)))
+    expect(block.structuredContent).toMatchObject({ next: [{ arguments: { end_timestamp: oldest + 1, limit: 100 } }] })
+    const whole = await handleWalletTrades({ ...args, end_timestamp: end, limit: 100 }, reader(rows))
+    expect(whole.structuredContent).toMatchObject({ page: { truncated: false }, next: [] })
+    const empty = await handleWalletTrades({ ...args, end_timestamp: end }, reader([]))
+    expect(String(empty.structuredContent.hint)).toMatch(/^This window holds no trade of this coldkey\./)
+    expect(formatToolReply(empty).text).toContain('Rows: none in this window')
+  })
+
+  it('says to try again later only where waiting helps, and names a server that does not serve the read', async () => {
+    const answerOf = (structuredContent: unknown) => ({
+      graphQuery: async () => ({ isError: true, structuredContent }),
+      describeFailure: (err: unknown) => String(err),
+      now: () => new Date(now),
+    })
+    const failing = (error: Error) => ({
+      graphQuery: async () => {
+        throw error
+      },
+      describeFailure: (err: unknown) => (err as Error).message,
+      now: () => new Date(now),
+    })
+    const fixOf = async (reader: Parameters<typeof handleWalletTrades>[1]) => {
+      const reply = await handleWalletTrades(args, reader)
+      expect(reply.isError).toBe(true)
+      return reply.structuredContent.error_detail as { code: string; fix: string }
+    }
+    const refused = await fixOf(answerOf({ error_detail: { code: 'facts_window_too_wide', class: 'refused', fix: 'window too wide' } }))
+    expect(refused.code).toBe('facts_window_too_wide')
+    expect(refused.fix).toMatch(/not "no trades"\.$/)
+    const unknown = await fixOf(
+      answerOf({ error_detail: { code: 'facts_no_anchor', class: 'refused', fix: 'Read one relationship between two named addresses with one day.' } })
+    )
+    expect(unknown.fix).toMatch(/does not serve the subnet trades of a coldkey yet/)
+    expect(unknown.fix).not.toMatch(/relationship|try again/i)
+    const slow = await fixOf(failing(new Error('Request timed out')))
+    expect(slow.code).toBe('timeout')
+    const down = await fixOf(failing(new Error('fetch failed: ECONNREFUSED')))
+    expect(down.fix).toMatch(/try again later\.$/i)
+    const unpaid = await fixOf(failing(new Error('Payment required for graph_query.')))
+    expect(unpaid.fix).not.toMatch(/try again/i)
   })
 })

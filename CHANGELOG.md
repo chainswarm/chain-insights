@@ -8,7 +8,7 @@ All notable changes to Chain Insights are recorded here.
 
 ### Added
 
-- `trade_bittensor_wallet_trades` lists the subnet trades of one Bittensor coldkey, newest first: each stake and unstake with the subnet, the hotkey, the TAO, the alpha, the price as TAO per alpha, and the proxy that signed when another key signed for the coldkey. Give the 48-character coldkey as written, and optionally `subnet`, `hours` (1 to 168, default 24), `end_timestamp` and `limit` (1 to 100, default 50). The answer says when the page is cut. In the terminal: `cia workflow trade-wallet-trades --network bittensor --coldkey <key>`.
+- `trade_bittensor_wallet_trades` lists the subnet trades of one Bittensor coldkey, newest first: each stake and unstake with the subnet, the hotkey, the TAO, the alpha, the price as TAO per alpha, and the proxy that signed when another key signed for the coldkey. Give the 48-character coldkey as written, and optionally `subnet`, `hours` (1 to 168, default 24), `end_timestamp` and `limit` (1 to 100, default 50). Each trade carries its place in the block (`extrinsic_index`, `event_index`). A trade with no hotkey is a limit order filled in a batch, and its TAO includes the order fee. When a page is cut, `next` holds the read of the older trades: it repeats the oldest block of the page, so drop the trades you already hold and any trade before the start of your window, and go on until a page is not cut. An empty window says that it holds no trade of this coldkey. In the terminal: `cia workflow trade-wallet-trades --network bittensor --coldkey <key>`.
 
 ### Fixed
 

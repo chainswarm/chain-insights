@@ -45,8 +45,14 @@ who signed for it), call `trade_bittensor_wallet_trades`. Use network
 and `subnet` when the user names one. `hours` is 1 to 168 (default 24),
 `limit` 1 to 100 trades (default 50). Trades come newest first. The price of
 a trade is its TAO per alpha. `operator` is the proxy that signed for the
-coldkey: write it in full. When `cut` is true, say that older trades of the
-window are not on the page. State the trades with their numbers. Never call
+coldkey: write it in full. When `page.truncated` is true, older trades of the
+window are not on the page and its oldest block may be incomplete: send the
+read in `next`, which repeats that block. Drop the trades you already hold
+(same `block_height`, `extrinsic_index` and `event_index`) and any trade before
+the start of the window asked, until a page is not truncated. A coldkey with
+more trades in one block than the limit is read with `subnet`. A trade with no
+hotkey is a limit order filled in a batch: its TAO includes the order fee.
+State the trades with their numbers. Never call
 the coldkey skilled, lucky, a bot or a manipulator from this alone, and never
 advise.
 

@@ -82,3 +82,14 @@ export function metaTokenLookupArgs(args: Record<string, unknown>): {
     ...(args['offset'] === undefined ? {} : { offset: args['offset'] }),
   }
 }
+
+/**
+ * The arguments `cia mcp call trade_bittensor_wallet_trades` hands the tool. Its
+ * `subnet` is a number, so a digits-only value becomes one; any other value goes
+ * to the tool as typed and is refused there. `subnet` stays out of
+ * NUMERIC_ARG_KEYS: trade_bittensor_subnet_activity reads `subnet` as text.
+ */
+export function walletTradesArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const subnet = args['subnet']
+  return typeof subnet === 'string' && /^\d+$/.test(subnet.trim()) ? { ...args, subnet: Number(subnet.trim()) } : args
+}

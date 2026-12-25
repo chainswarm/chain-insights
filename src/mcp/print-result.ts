@@ -315,6 +315,10 @@ function bodyLines(family: unknown, body: JsonRecord): string[] {
       ...(sums.length > 0 ? [`Sums: ${sums.map(([key, value]) => `${key} ${displayValue(value)}`).join(', ')}`] : []),
       ...rowsBlock('Rows', body.rows),
       ...sections.flatMap((section) => rowsBlock(displayValue(section.name), section.rows)),
+      // An empty window says so in words, never only by a missing table.
+      ...(Array.isArray(body.rows) && body.rows.length === 0 && !sections.some((section) => Array.isArray(section.rows) && section.rows.length > 0)
+        ? ['', 'Rows: none in this window']
+        : []),
       ...jsonBlock('Detail', body.detail),
     ]
   }

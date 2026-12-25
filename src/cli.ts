@@ -1383,7 +1383,10 @@ mcpCommand.addCommand(
         ) return runScreenCli(tool, args, opts.json)
 
         if (tool === 'trade_bittensor_subnet_activity') return runSubnetCli(args, opts.json)
-        if (tool === 'trade_bittensor_wallet_trades') return runWalletTradesCli(args, opts.json)
+        if (tool === 'trade_bittensor_wallet_trades') {
+          const { walletTradesArgs } = await import('./mcp/call-args.js')
+          return runWalletTradesCli(walletTradesArgs(args), opts.json)
+        }
 
         if (tool === 'trade_evm_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.
