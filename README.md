@@ -42,9 +42,9 @@ Use `cia networks --json` and `cia workflows --json` in scripts.
 
 | Scope | Workflow names |
 | --- | --- |
-| Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets`, `trade-wallet-record` |
+| Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
 | EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
-| Bittensor | `trade-subnet-activity`, `trade-wallet-trades` |
+| Bittensor | `trade-subnet-activity`, `trade-wallet-trades`, `trade-wallet-record` |
 
 Generic screens can apply across network families. Availability depends on
 the data for the selected network. The screens run locally. Use
@@ -150,7 +150,7 @@ Never touches:
 
 Every tool is named `<type>_<chain family>_<what>`, and the type is the first word: `graph`, `meta`, `aml`, `dex`, `trade` or `account`.
 The chain family word (`evm` or `bittensor`) is there only when the thing exists on one family only, such as a token or a subnet; an address, a transaction, an exchange or a bridge takes none.
-The Networks column names the chain family a tool is made for, read from its name (EVM, Bittensor, or all); `meta_network_capabilities` tells what is live on a network today.
+The Networks column names the chain family a tool is made for, read from its name (EVM, Bittensor, or all), or, for a name with no family word, from the networks the tool takes; `meta_network_capabilities` tells what is live on a network today.
 
 #### Graph
 
@@ -197,7 +197,7 @@ The Networks column names the chain family a tool is made for, read from its nam
 | `trade_evm_volume_origin`         | See who made a token's last 30 days of trading volume and who is net buying it | EVM       |
 | `trade_bittensor_subnet_activity` | Read a subnet's prices, stake flows by coldkey and sandwich detections       | Bittensor |
 | `trade_bittensor_wallet_trades`   | List one coldkey's subnet trades, newest first, with the proxy that signed   | Bittensor |
-| `trade_wallet_record`             | Read one Bittensor coldkey's trading record: round trips, cost, proceeds and result in TAO with USD beside | all       |
+| `trade_wallet_record`             | Read one Bittensor coldkey's trading record: round trips, cost, proceeds and result in TAO with USD beside | Bittensor |
 
 #### Account
 

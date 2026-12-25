@@ -4,6 +4,8 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-25
+
 ### Added
 
 - `trade_wallet_record` gives the trading record of one Bittensor coldkey (network `bittensor`): its round trips in each subnet, their cost, proceeds and result, overall and per entry timing and speed. Give the 48-character coldkey as `wallet`, as written, and optionally `from_day`, `to_day` and `limit` (1 to 100, default 25). Every amount is in TAO in the `_native` fields, with USD beside at the day's TAO price. `income_native` is TAO from alpha the coldkey earned and never bought: it is no trade and never counts as won. A round trip with alpha handed in by another key (`handed_in_units`) or alpha that left without a sale (`spent_units`) is shown and not judged. Each round trip names its subnet and registration. `cia workflow trade-wallet-record` and `cia mcp call trade_wallet_record` run it from the terminal.

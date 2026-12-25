@@ -1,5 +1,5 @@
 import type { Command } from 'commander'
-import { toolChainFamily } from '../mcp/tool-names.js'
+import { toolFamily } from '../mcp/tool-networks.js'
 
 export interface CiaWorkflow {
   name: string
@@ -111,7 +111,7 @@ const summaries: Record<string, string> = {
 }
 
 export function workflowGroup(workflow: CiaWorkflow) {
-  const family = toolChainFamily(workflow.tool)
+  const family = toolFamily(workflow.tool)
   return family === 'all' ? 'Generic' : family
 }
 

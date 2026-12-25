@@ -24,6 +24,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { APP_ONLY_LOCAL_TOOL_NAMES, LOCAL_TOOL_NAMES } from '../src/mcp/proxy.js'
 import { toolChainFamily } from '../src/mcp/tool-names.js'
+import { toolFamily } from '../src/mcp/tool-networks.js'
 import { HIDDEN_REMOTE_TOOL_NAMES, PUBLIC_MCP_TOOL_REQUIRED_ARGS } from '../src/mcp/tool-visibility.js'
 import { DEFAULT_GRAPH_MCP_ENDPOINT } from '../src/config/mcp-endpoint.js'
 import { CONFIG_KEYS } from '../src/config/schema.js'
@@ -146,11 +147,17 @@ describe('README and docs match the CLI and the proxy', () => {
     expect(names.sort()).toEqual(servedTools)
   })
 
-  it('the Networks cell of every README tool row is the chain family its name names', () => {
+  it('the Networks cell of every README tool row is the chain family its name names, else the networks its input takes', () => {
     const section = readme.split('### What You Can Do Today')[1]?.split('\n## ')[0] ?? ''
     const rows = [...section.matchAll(/^\| `([a-z_]+)` *\|[^|\n]*\|([^|\n]*)\|$/gm)]
     expect(rows.map((row) => row[1]).sort()).toEqual(servedTools)
-    for (const row of rows) expect(row[2]?.trim(), row[1]).toBe(toolChainFamily(row[1] ?? ''))
+    for (const row of rows) expect(row[2]?.trim(), row[1]).toBe(toolFamily(row[1] ?? ''))
+    // The one rule: a family word in the name wins; a name with none takes its network enum.
+    expect(toolFamily('trade_wallet_record')).toBe('Bittensor')
+    expect(toolChainFamily('trade_wallet_record')).toBe('all')
+    expect(toolChainFamily('trade_evm_volume_origin', ['bittensor'])).toBe('EVM')
+    expect(toolChainFamily('aml_address_risk', ['robinhood', 'bittensor'])).toBe('all')
+    expect(toolChainFamily('aml_address_risk', ['robinhood'])).toBe('EVM')
   })
 
   it('every spelled-out count of the public tools equals the code', () => {

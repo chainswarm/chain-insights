@@ -9,8 +9,6 @@ const groups = {
     'aml-exchange-deposit-check': 'aml_exchange_deposit_check',
     'aml-top-counterparties': 'aml_top_counterparties',
     'aml-bridge-top-wallets': 'aml_bridge_top_wallets',
-    // Its name names no chain family; its one network today is bittensor.
-    'trade-wallet-record': 'trade_wallet_record',
   },
   EVM: {
     'aml-token-risk': 'aml_evm_token_risk',
@@ -21,6 +19,8 @@ const groups = {
   Bittensor: {
     'trade-subnet-activity': 'trade_bittensor_subnet_activity',
     'trade-wallet-trades': 'trade_bittensor_wallet_trades',
+    // Its name names no family: its input's network enum (bittensor) does.
+    'trade-wallet-record': 'trade_wallet_record',
   },
 }
 
@@ -31,7 +31,7 @@ describe('CIA workflow catalog', () => {
     for (const [name, tool] of Object.entries(expected)) {
       expect(CIA_WORKFLOWS).toContainEqual({
         name, tool, description: expect.any(String), command: `cia workflow ${name}`,
-        network: name in groups.Bittensor || name === 'trade-wallet-record' ? 'bittensor' : 'robinhood',
+        network: name in groups.Bittensor ? 'bittensor' : 'robinhood',
       })
     }
   })
