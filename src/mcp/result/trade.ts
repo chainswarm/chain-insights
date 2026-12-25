@@ -1,5 +1,5 @@
 /**
- * The replies of the eight trade tools: ranked or dated rows over a window,
+ * The replies of the nine trade tools: ranked or dated rows over a window,
  * their sums, and named sections, built from each tool's own answer.
  *
  *   tool                      window            rows             sums / sections
@@ -9,6 +9,7 @@
  *   trade_wallet_record       from_day, to_day  record           section round_trips
  *   trade_bittensor_subnet_activity     start, end        none             sections summary, wallets,
  *                                                                trades, sandwiches
+ *   trade_bittensor_wallet_trades       start, end        trades           none
  *   aml_top_counterparties    from_day, to_day  counterparties   candidates_read
  *   aml_bridge_top_wallets    from_day, to_day  wallets          rows_read
  *   dex_evm_decode_transaction    none              movements        section swaps
@@ -24,6 +25,7 @@ import type { SmartMoneyResult } from '../smart-money.js'
 import type { AmlTopCounterpartiesResult } from '../top-counterparties.js'
 import type { Totals, TradeVolumeOriginResult, Window } from '../volume-origin-rules.js'
 import type { WalletRecordResult } from '../wallet-record.js'
+import type { WalletTradesResult } from '../wallet-trades.js'
 import { readCount } from './core.js'
 import { SUBNET_SECTIONS } from './bodies.js'
 import {
@@ -59,6 +61,7 @@ export type TradeTool =
   | 'trade_token_smart_money'
   | 'trade_wallet_record'
   | 'trade_bittensor_subnet_activity'
+  | 'trade_bittensor_wallet_trades'
   | 'aml_top_counterparties'
   | 'aml_bridge_top_wallets'
   | 'dex_evm_decode_transaction'
@@ -345,6 +348,50 @@ const subnetActivity: ToolBuilder = {
 }
 
 // ---------------------------------------------------------------------------
+// trade_bittensor_wallet_trades
+
+/** The keys of the trades answer (wallet-trades.ts walletTradesResult). */
+export const WALLET_TRADES_PLACES = {
+  schema: 'dropped',
+  tool: 'dropped',
+  network: 'core',
+  coldkey: 'detail',
+  subnet: 'detail',
+  // The whole window (hours, not only days) stays in detail; its days make the body's window.
+  window: 'detail',
+  trades: 'body',
+  cut: 'core',
+  hint: 'core',
+} as const satisfies Placements<WalletTradesResult>
+
+const walletTrades: ToolBuilder = {
+  build: ({ structured }, ctx) => {
+    const raw = structured ?? {}
+    unnamedOf(ctx, '', raw, namedKeys(WALLET_TRADES_PLACES))
+    const rows = records(raw.trades)
+    const window = objectOf(raw.window) ?? {}
+    return reply(
+      replyOf('trade_bittensor_wallet_trades', {
+        network: networkOf(ctx.tool, raw, ctx.arguments),
+        found: null,
+        through_block: null,
+        not_read: [],
+        // A page as long as the limit, or one the server cut, may hold fewer trades than the window.
+        page: pageOf(rows.length, null, raw.cut === true),
+        hint: text(raw.hint),
+        body: {
+          window: windowOf(dayOf(window.start_timestamp_utc), dayOf(window.end_timestamp_utc)),
+          rows,
+          sums: {},
+          sections: [],
+          detail: detailIn(raw, WALLET_TRADES_PLACES),
+        },
+      })
+    )
+  },
+}
+
+// ---------------------------------------------------------------------------
 // aml_top_counterparties, aml_bridge_top_wallets
 
 export const TOP_COUNTERPARTIES_PLACES = {
@@ -482,6 +529,7 @@ export const TRADE_BUILDERS: Record<TradeTool, ToolBuilder> = {
   trade_token_smart_money: smartMoney,
   trade_wallet_record: walletRecord,
   trade_bittensor_subnet_activity: subnetActivity,
+  trade_bittensor_wallet_trades: walletTrades,
   aml_top_counterparties: topCounterparties,
   aml_bridge_top_wallets: bridgeTopWallets,
   dex_evm_decode_transaction: dexDecode,

@@ -395,6 +395,22 @@ async function runSubnetCli(args: Record<string, unknown>, json?: boolean): Prom
   }
 }
 
+/** The proxy's wallet trades tool, run with the CLI's own graph session. The input is checked before the session opens. */
+async function runWalletTradesCli(args: Record<string, unknown>, json?: boolean): Promise<void> {
+  const { handleWalletTrades } = await import('./mcp/wallet-trades.js')
+  const session = lazyGraphSession('chain-insights-cli-trade-wallet-trades')
+  try {
+    const result = await handleWalletTrades(args, {
+      graphQuery: async (queryArgs) =>
+        (await session.client()).callTool({ name: 'graph_query', arguments: queryArgs }) as Promise<GraphAnswer>,
+      describeFailure: (err) => String(err),
+    })
+    if (printToolReply(result, json)) process.exitCode = 1
+  } finally {
+    await session.close()
+  }
+}
+
 /** The proxy's volume origin tool, run with the CLI's own graph session. Every argument is checked before the session opens. */
 async function runVolumeOriginCli(args: {
   network: unknown
@@ -569,6 +585,21 @@ workflowCommand.addCommand(
     .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
     .action(({network, subnet, hours, endTimestamp, json}) =>
       runSubnetCli({network, subnet, hours, end_timestamp: endTimestamp}, json))
+)
+workflowCommand.addCommand(
+  createCliCommand('trade-wallet-trades')
+    .description('List the subnet trades of one Bittensor coldkey, newest first')
+    .requiredOption('--network <network>', 'Use bittensor')
+    .requiredOption('--coldkey <key>', 'The 48-character coldkey, its case as written')
+    .option('--subnet <number>', 'Keep the trades of one subnet, 1 to 65535', Number)
+    .option('--hours <hours>', 'Length of window, 1 to 168 hours (default 24)', Number)
+    .option('--end-timestamp <ms>', 'Exclusive end in epoch milliseconds', Number)
+    .option('--limit <limit>', 'Trades to return, 1 to 100 (default 50)', Number)
+    .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
+    .action(({network, coldkey, subnet, hours, endTimestamp, limit, json}) =>
+      runWalletTradesCli(Object.fromEntries(Object.entries({
+        network, coldkey, subnet, hours, end_timestamp: endTimestamp, limit,
+      }).filter(([, value]) => value !== undefined)), json))
 )
 
 for (const command of workflowCommand.commands) {
@@ -1352,6 +1383,7 @@ mcpCommand.addCommand(
         ) return runScreenCli(tool, args, opts.json)
 
         if (tool === 'trade_bittensor_subnet_activity') return runSubnetCli(args, opts.json)
+        if (tool === 'trade_bittensor_wallet_trades') return runWalletTradesCli(args, opts.json)
 
         if (tool === 'trade_evm_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.

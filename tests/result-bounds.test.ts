@@ -255,22 +255,22 @@ const ROWS: Record<string, Row> = {
  * out here: a list given one more word, or a pattern made wider, fails even
  * when the row's one value outside is still refused.
  */
-const TOOLS_23 = [
+const TOOLS_24 = [
   'graph_query', 'graph_query_batch', 'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities',
   'meta_session_context', 'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup', 'aml_address_risk',
   'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen', 'trade_evm_volume_origin',
-  'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'aml_top_counterparties',
-  'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
+  'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades',
+  'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
 ]
-/** The 20 tools a reply's next read may name: the 23 without the three not offered yet. */
-const TOOLS_OFFERED_20 = TOOLS_23.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'].includes(tool))
+/** The 21 tools a reply's next read may name: the 24 without the three not offered yet. */
+const TOOLS_OFFERED_21 = TOOLS_24.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'].includes(tool))
 const SET_BY_5 = ['rules', 'model', 'both', 'mark', 'none']
 const CODE_SOURCE = '^[a-z][a-z0-9_]*$'
 const PINS: Record<string, readonly string[] | string> = {
   'MeaningSchema#enum': ['address', 'amount_usd', 'amount_token', 'time', 'label', 'count', 'number', 'block', 'hash', 'text', 'unknown'],
   'ColumnSchema.source#enum': ['server', 'rows', 'cia'],
   'NotReadSchema.code#pattern': CODE_SOURCE,
-  'NextSchema.tool#enum': TOOLS_OFFERED_20,
+  'NextSchema.tool#enum': TOOLS_OFFERED_21,
   'PageSchema.cursor#pattern': '^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$',
   'PageSchema.handle#enum': ['local', 'resource', 'none'],
   'PageSchema.raw_sha256#pattern': '^[0-9a-f]{64}$',
@@ -307,9 +307,9 @@ for (const tool of INVESTIGATION_TOOLS) {
   ROWS[`result.${tool}#refine:refinement 1`] = refine(good, { ...good, body: null })
 }
 
-// A tool not offered yet keeps a next read of any of the 23 tools (its own
+// A tool not offered yet keeps a next read of any of the 24 tools (its own
 // paging included), so its reply schema holds its own next list: the rows of
-// NextSchema again, and the whole list of 23 pinned.
+// NextSchema again, and the whole list of 24 pinned.
 for (const tool of NOT_OFFERED_TOOLS) {
   const at = `result.${tool}.next`
   ROWS[`${at}#array`] = COMPOSITE
@@ -321,7 +321,7 @@ for (const tool of NOT_OFFERED_TOOLS) {
   ROWS[`${at}[].arguments{}#unknown`] = open(FREE)
   ROWS[`${at}[].why#string`] = TYPE
   ROWS[`${at}[].why#min_length`] = value('w', '')
-  PINS[`${at}[].tool#enum`] = TOOLS_23
+  PINS[`${at}[].tool#enum`] = TOOLS_24
 }
 
 /** One value of each type, and one of another type: the second must be refused. */
@@ -469,7 +469,7 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
 // path, then check each distinct rule once. The JSON contract independently
 // pins the paths, field names, patterns, required keys, limits and closed lists.
 const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
-const riskContract = '3afaf3888cd7c3e4c8ee9eee4e0ec7b05b5faecd9b084273ce208154ac965e81'
+const riskContract = '3f551c8e1f5957324fbcce4cf478508ac5863dc0a6b86b0a5da9b6e5af0d31d4'
 
 function minimal(node: z.ZodType): unknown {
   if (node instanceof z.ZodNullable) return null

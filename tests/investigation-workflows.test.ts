@@ -16,7 +16,10 @@ const groups = {
     'dex-decode-transaction': 'dex_evm_decode_transaction',
     'trade-volume-origin': 'trade_evm_volume_origin',
   },
-  Bittensor: { 'trade-subnet-activity': 'trade_bittensor_subnet_activity' },
+  Bittensor: {
+    'trade-subnet-activity': 'trade_bittensor_subnet_activity',
+    'trade-wallet-trades': 'trade_bittensor_wallet_trades',
+  },
 }
 
 describe('CIA workflow catalog', () => {
@@ -26,7 +29,7 @@ describe('CIA workflow catalog', () => {
     for (const [name, tool] of Object.entries(expected)) {
       expect(CIA_WORKFLOWS).toContainEqual({
         name, tool, description: expect.any(String), command: `cia workflow ${name}`,
-        network: name === 'trade-subnet-activity' ? 'bittensor' : 'robinhood',
+        network: name in groups.Bittensor ? 'bittensor' : 'robinhood',
       })
     }
   })

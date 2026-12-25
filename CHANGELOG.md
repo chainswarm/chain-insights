@@ -4,6 +4,10 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+### Added
+
+- `trade_bittensor_wallet_trades` lists the subnet trades of one Bittensor coldkey, newest first: each stake and unstake with the subnet, the hotkey, the TAO, the alpha, the price as TAO per alpha, and the proxy that signed when another key signed for the coldkey. Give the 48-character coldkey as written, and optionally `subnet`, `hours` (1 to 168, default 24), `end_timestamp` and `limit` (1 to 100, default 50). The answer says when the page is cut. In the terminal: `cia workflow trade-wallet-trades --network bittensor --coldkey <key>`.
+
 ### Fixed
 
 - After a restore, the first `cia credits status` already shows the credit of both addresses of the wallet. Before, credit bought in the web app with the Bittensor address appeared from the second command on.

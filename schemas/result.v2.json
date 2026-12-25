@@ -354,6 +354,7 @@
             "aml_evm_deployer_screen",
             "trade_evm_volume_origin",
             "trade_bittensor_subnet_activity",
+            "trade_bittensor_wallet_trades",
             "aml_top_counterparties",
             "aml_bridge_top_wallets",
             "dex_evm_decode_transaction"
@@ -3961,6 +3962,129 @@
         },
         "tool": {
           "const": "trade_bittensor_subnet_activity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object"
+    },
+    "trade_bittensor_wallet_trades": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TradeBody"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "trade_bittensor_wallet_trades",
           "type": "string"
         }
       },

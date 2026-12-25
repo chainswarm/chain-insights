@@ -86,7 +86,7 @@ afterEach(() => {
 })
 
 describe('record-result-fixtures: a reply counts only for the case its content is', () => {
-  it('names the same 23 tools as the result schemas, and the staging endpoint of a next build', () => {
+  it('names the same 24 tools as the result schemas, and the staging endpoint of a next build', () => {
     expect([...TOOLS].sort()).toEqual([...INVESTIGATION_TOOLS].sort())
     expect(Object.keys(plan).sort()).toEqual([...INVESTIGATION_TOOLS].sort())
     expect(STAGING_ENDPOINT).toBe(STAGING_GRAPH_MCP_ENDPOINT)
@@ -244,7 +244,7 @@ describe('record-result-fixtures: the coverage rule', () => {
 
   it('prints one line per tool and the total', () => {
     const { lines } = coverageOf(plannedRecordings(), declared)
-    expect(lines).toHaveLength(24)
+    expect(lines).toHaveLength(25)
     expect(lines.find((line) => line.startsWith('meta_evm_token_lookup '))).toBe(
       'meta_evm_token_lookup networks=1 found=1 not_found=1 empty=1 refusal=1 refusal_own=1 n_a=0'
     )

@@ -1,7 +1,7 @@
 {
   "schema": "eval-coverage.coverage.v2",
   "version": "0.124.0",
-  "eval_cases": 204,
+  "eval_cases": 206,
   "tools": [
     {
       "tool": "aml_address_risk",
@@ -313,6 +313,20 @@
       "door_of": [
         "chain-insights-subnet"
       ]
+    },
+    {
+      "tool": "trade_bittensor_wallet_trades",
+      "proof": 29,
+      "calls": 0,
+      "reads": 0,
+      "plans": 29,
+      "evm": 27,
+      "bittensor": 2,
+      "named_only": 16,
+      "skills": [
+        "chain-insights-subnet"
+      ],
+      "door_of": []
     },
     {
       "tool": "trade_evm_volume_origin",

@@ -1,0 +1,50 @@
+{
+  "tool": "trade_bittensor_wallet_trades",
+  "case": "refusal_own",
+  "network": "bittensor",
+  "recorded_on": "2026-12-25",
+  "arguments": {
+    "network": "bittensor",
+    "coldkey": "5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTE"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.result.v2\",\n  \"tool\": \"trade_bittensor_wallet_trades\",\n  \"family\": \"trade\",\n  \"network\": \"bittensor\",\n  \"found\": null,\n  \"through_block\": null,\n  \"not_read\": [],\n  \"next\": [],\n  \"page\": {\n    \"returned\": 0,\n    \"total\": null,\n    \"truncated\": false,\n    \"cursor\": null,\n    \"handle\": \"none\",\n    \"data_url\": null,\n    \"resource\": null,\n    \"stored\": false,\n    \"raw\": null,\n    \"raw_sha256\": null\n  },\n  \"hint\": null,\n  \"error_detail\": {\n    \"code\": \"invalid_argument\",\n    \"rule\": \"coldkey\",\n    \"class\": \"refused\",\n    \"fix\": \"coldkey is required: network bittensor takes the full Bittensor account key, 48 characters starting with 5, as written (the case counts).\",\n    \"example\": \"\"\n  },\n  \"body\": null\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.result.v2",
+      "tool": "trade_bittensor_wallet_trades",
+      "family": "trade",
+      "network": "bittensor",
+      "found": null,
+      "through_block": null,
+      "not_read": [],
+      "next": [],
+      "page": {
+        "returned": 0,
+        "total": null,
+        "truncated": false,
+        "cursor": null,
+        "handle": "none",
+        "data_url": null,
+        "resource": null,
+        "stored": false,
+        "raw": null,
+        "raw_sha256": null
+      },
+      "hint": null,
+      "error_detail": {
+        "code": "invalid_argument",
+        "rule": "coldkey",
+        "class": "refused",
+        "fix": "coldkey is required: network bittensor takes the full Bittensor account key, 48 characters starting with 5, as written (the case counts).",
+        "example": ""
+      },
+      "body": null
+    },
+    "isError": true
+  }
+}

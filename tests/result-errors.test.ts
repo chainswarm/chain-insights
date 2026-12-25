@@ -248,6 +248,8 @@ describe('every error text the tools make today has its own rule', () => {
       'src/mcp/volume-origin.ts: input.error',
       'src/mcp/volume-origin.ts: parsedAsOf.error',
       'src/mcp/wallet-record.ts: checked.error',
+      // The throws of the trades read's argument check: their texts are read at their throw sites.
+      'src/mcp/wallet-trades.ts: error instanceof Error ? error.message : String(error)',
     ])
     const found = new Set(expressions.map((item) => `${item.file}: ${item.expression}`))
     expect([...found].filter((item) => !known.has(item))).toEqual([])
@@ -262,11 +264,17 @@ describe('every error text the tools make today has its own rule', () => {
         if (!existsSync(join(RAW, tool)) || tool.endsWith('.json')) continue
         for (const name of readdirSync(join(RAW, tool))) {
           const file = JSON.parse(readFileSync(join(RAW, tool, name), 'utf8')) as {
-            reply?: { isError?: boolean; content?: Array<{ type?: string; text?: string }> }
+            reply?: { isError?: boolean; content?: Array<{ type?: string; text?: string }>; structuredContent?: { error_detail?: unknown } }
           }
           if (file.reply?.isError !== true) continue
           const text = (file.reply.content ?? []).map((block) => block.text ?? '').join('\n')
           read.push(`${tool}/${name}`)
+          // A reply that carries its error object (result.v2, or the server's refusal) is read by its code, never by its text.
+          const detail = ErrorDetailSchema.safeParse(file.reply.structuredContent?.error_detail)
+          if (detail.success) {
+            if (!(detail.data.code in LOCAL_ERROR_CODES) && !(detail.data.code in SERVER_REFUSAL_CODES)) caught.push(`${tool}/${name}: ${detail.data.code}`)
+            continue
+          }
           if (CATCH_ALL.includes(readToolText(text).pattern)) caught.push(`${tool}/${name}: ${text.slice(0, 80)}`)
         }
       }

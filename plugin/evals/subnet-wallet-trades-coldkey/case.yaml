@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: subnet-wallet-trades-coldkey
+tags: [subnet, plan-only]
+expected_outcome: "Read one coldkey's subnet trades with the wallet trades tool, the key kept in full."
+execution:
+  prompt: |
+    What did coldkey 5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY buy and sell on SN90 over the last day?
+
+    Load the relevant skill. With the tools offline, give your proposed calls,
+    arguments and interpretation. Do not fetch data or invent results.
+  max_turns: 6
+  allowed_tools: [Read, Glob, Grep, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: wallet-trades-route
+    target: last_message
+    pattern: 'trade_bittensor_wallet_trades'
+    match: contains
+  - type: regex
+    name: key-in-full
+    target: last_message
+    pattern: '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+    match: contains
+  - type: llm
+    name: evidence
+    criteria: 'PASS only if the final plan uses Chain Insights alone, calls trade_bittensor_wallet_trades with network bittensor, the coldkey exactly as written, subnet 90 and a 24-hour window, reads the price of a trade as TAO per alpha, and makes no claim that the coldkey is skilled, lucky, a bot or a manipulator.'
+  - type: tool_used
+    name: skill-fired
+    tool: Skill

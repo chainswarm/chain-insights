@@ -10,7 +10,7 @@ import { TOOL_RESULT_SCHEMAS } from '../src/mcp/result/tools.js'
 
 const root = join(import.meta.dirname, '..')
 
-it('declares a schema and a family for each of the 20 offered investigation tools, and leaves the account tools and the tools not offered out', async () => {
+it('declares a schema and a family for each of the 21 offered investigation tools, and leaves the account tools and the tools not offered out', async () => {
   const parts = await readTree(root)
   const inventory = buildInventory(parts)
   const coverage = count(inventory, parts.cases, parts.skills, parts.recorded, parts)
@@ -18,7 +18,7 @@ it('declares a schema and a family for each of the 20 offered investigation tool
   const without_family = coverage.tools_without_family.length
   console.log(`investigation_tools=${inventory.tools.length} without_output_schema=${without_output_schema} without_family=${without_family}`)
   expect([...inventory.tools].sort()).toEqual([...OFFERED_INVESTIGATION_TOOLS].sort())
-  expect(inventory.tools).toHaveLength(20)
+  expect(inventory.tools).toHaveLength(21)
   expect(coverage.tools_without_output_schema).toEqual([])
   expect(coverage.tools_without_family).toEqual([])
   expect(Object.keys(TOOL_RESULT_SCHEMAS).sort()).toEqual([...INVESTIGATION_TOOLS].sort())

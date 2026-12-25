@@ -1,0 +1,20 @@
+{
+  "tool": "trade_bittensor_wallet_trades",
+  "case": "refusal",
+  "network": "bittensor",
+  "recorded_on": "2026-12-25",
+  "arguments": {
+    "network": "bittensor",
+    "coldkey": "5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE",
+    "hours": 1000
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool trade_bittensor_wallet_trades: hours is 1 to 168. at hours"
+      }
+    ],
+    "isError": true
+  }
+}

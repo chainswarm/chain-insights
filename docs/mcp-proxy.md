@@ -7,7 +7,9 @@ adds local wallet behavior.
 For a Bittensor subnet, use the local tool `trade_bittensor_subnet_activity`. It
 resolves the active registration, then batches the owner and available
 event reads. Hosts that load skills can use `chain-insights-subnet`.
-See [subnet activity](graph-tools.md#bittensor-subnet-activity).
+See [subnet activity](graph-tools.md#bittensor-subnet-activity). For the
+trades of one coldkey, use `trade_bittensor_wallet_trades`
+([wallet trades](graph-tools.md#bittensor-wallet-trades)).
 
 ## Basic Configuration
 
@@ -289,6 +291,7 @@ test fails while the committed file differs from that count.
 | `aml_evm_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_bittensor_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
+| `trade_bittensor_wallet_trades` | List the subnet trades of one Bittensor coldkey, newest first, with the proxy that signed |
 | `trade_evm_volume_origin`          | Who made a token's last 30 days of trading volume, and who is net buying it          |
 | `aml_top_counterparties`     | The biggest receivers or senders of one address over the last N days, in one call   |
 | `aml_bridge_top_wallets`     | The wallets that bridged in or out the most over the last N days, in one call        |
@@ -1116,6 +1119,7 @@ different part of what this package ships:
 | token risk `aml_evm_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | transaction risk `aml_transaction_risk`                             | yes         | yes               | yes   | yes    | yes            | yes                      |
 | Bittensor `trade_bittensor_subnet_activity` | yes | yes | yes | yes | yes | yes |
+| Bittensor `trade_bittensor_wallet_trades` | yes | yes | yes | yes | yes | yes |
 | volume origin `trade_evm_volume_origin`                                   | yes         | yes               | yes   | yes    | yes            | yes                      |
 | top counterparties `aml_top_counterparties`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
 | bridge top wallets `aml_bridge_top_wallets`                         | yes         | yes               | yes   | yes    | yes            | yes                      |
