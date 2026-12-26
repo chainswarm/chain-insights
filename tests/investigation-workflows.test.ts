@@ -19,6 +19,8 @@ const groups = {
   Bittensor: {
     'trade-subnet-activity': 'trade_bittensor_subnet_activity',
     'trade-wallet-trades': 'trade_bittensor_wallet_trades',
+    // Its name names no family: its input's network enum (bittensor) does.
+    'trade-wallet-record': 'trade_wallet_record',
   },
 }
 

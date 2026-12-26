@@ -40,7 +40,7 @@ describe('aml_address_risk is a local tool of the proxy, and address_risk stays 
 })
 
 describe('the tools not offered yet are hidden everywhere a tool is listed or called', () => {
-  it.each(['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'])(
+  it.each(['trade_smart_flow', 'trade_token_smart_money'])(
     '%s: no remote listing passes it, and a call is refused as an unknown tool',
     (name) => {
       expect(isHiddenRemoteToolName(name)).toBe(true)
@@ -53,8 +53,8 @@ describe('the tools not offered yet are hidden everywhere a tool is listed or ca
     }
   )
 
-  it('keeps the two trade tools that are served', () => {
-    for (const name of ['trade_evm_volume_origin', 'trade_bittensor_subnet_activity']) {
+  it('keeps the trade tools that are served', () => {
+    for (const name of ['trade_evm_volume_origin', 'trade_bittensor_subnet_activity', 'trade_wallet_record']) {
       expect(isHiddenRemoteToolName(name)).toBe(false)
       expect(() => assertPublicMcpToolName(name)).not.toThrow()
     }

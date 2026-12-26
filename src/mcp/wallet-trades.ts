@@ -25,7 +25,7 @@ import * as z from 'zod'
 import { parseNetworkAddress } from './network-address.js'
 import { addressOrNull, isRecord, numberOrNull, textOrNull } from './row-values.js'
 import { addTimestampText, isEpochMs } from './timestamp-text.js'
-import { refusalOf, type GraphAnswer } from './token-lookup.js'
+import { refusalOf, serverCodeOf, type GraphAnswer } from './token-lookup.js'
 import { readToolText } from './result/errors.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
@@ -286,17 +286,6 @@ function rowsOfAnswer(answer: GraphAnswer): { rows: Array<Record<string, unknown
   const code = serverCodeOf(answer)
   // refusalOf names an error with no code not_served: such an error gets the plain ending, never the sentence of a server without the read.
   return { failure: code === null ? `The trades read failed: ${refusal.text} ${NOT_AN_ANSWER}` : failureText(refusal.text, code) }
-}
-
-/** The code the server sent with its error, in its error object or at the head of its text, or null. */
-function serverCodeOf(answer: GraphAnswer): string | null {
-  const detail = isRecord(answer.structuredContent) ? answer.structuredContent.error_detail : undefined
-  if (isRecord(detail) && typeof detail.code === 'string' && detail.code !== '') return detail.code
-  const text = (Array.isArray(answer.content) ? answer.content : [])
-    .map((block) => (isRecord(block) && typeof block.text === 'string' ? block.text : ''))
-    .join('\n')
-    .trim()
-  return /^([a-z][a-z0-9_]*):/.exec(text)?.[1] ?? null
 }
 
 async function readWalletTrades(args: unknown, reader: WalletTradesReader): Promise<ToolOutcome> {

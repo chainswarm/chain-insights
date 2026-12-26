@@ -117,14 +117,16 @@ const TRADED_DAY = '2026-12-05'
 const TRADED_DAY_END = 1_796_515_200_000
 // A token the smart wallets traded on TRADED_DAY (trade_smart_flow/found.robinhood.json).
 const SMART_TOKEN = '0x9be12387d3c532df81b7a710ff32dff8cb7a7777'
-// A wallet with a trader record (tests/wallet-record.test.ts).
-const TRADER_WALLET = '0x190c049439f4b3a7abe7c09891a9b6f0809477e0'
 const KNOWN_TRANSFER_TX = '0x350065e1a55d7272de562706fdea5f48ae83cf10e468e56b2209f8cfbaaf1901'
 const KNOWN_COLDKEY = '5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE'
 // A coldkey that traded on the subnets on 22 and 23 December 2026, and the end of the window in
 // epoch milliseconds: 23:00 UTC on 23 December (trade_bittensor_wallet_trades/found.bittensor.json).
 const TRADER_COLDKEY = '5EkS5kbiY3sq9vXzu9A96Nq1pLC7okA6eC17C3ajpLp6cRzo'
 const TRADER_DAYS_END = 1_798_066_800_000
+// A well-known development key (Bob): a valid coldkey with no trading record on the day of
+// recording. The first development key (Alice) has traded: it holds two round trips.
+// Check that this one's record is still empty before recording again.
+const QUIET_COLDKEY = '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty'
 // Made up, so that nothing on the chain holds them.
 const UNUSED_ADDRESS = `0x${'5eed'.repeat(10)}`
 const UNUSED_TX = `0x${'ab'.repeat(32)}`
@@ -316,13 +318,17 @@ export const RECORD_PLAN = {
       call('refusal', EVM, { network: EVM, token: BAD_ADDRESS }),
     ],
   },
+  // Offered on bittensor only: its record is read by coldkey, in TAO first.
   trade_wallet_record: {
-    networks: [EVM],
+    networks: [TAO],
     cases: [
-      call('found', EVM, { network: EVM, wallet: TRADER_WALLET }),
+      call('found', TAO, { network: TAO, wallet: TRADER_COLDKEY }),
       none('not_found', NO_FOUND_FLAG),
-      call('empty', EVM, { network: EVM, wallet: UNUSED_ADDRESS }),
-      call('refusal', EVM, { network: EVM, wallet: BAD_ADDRESS }),
+      call('empty', TAO, { network: TAO, wallet: QUIET_COLDKEY }),
+      // Another network: the schema's own input error, before any read.
+      call('refusal', TAO, { network: EVM, wallet: TRADER_COLDKEY }),
+      // A key one character short: refused by the tool before any read.
+      call(OWN_REFUSAL_KIND, TAO, { network: TAO, wallet: TRADER_COLDKEY.slice(0, 47) }),
     ],
   },
   trade_bittensor_subnet_activity: {

@@ -49,14 +49,19 @@ export function renamedTo(name: string): string | undefined {
 export type ToolChainFamily = 'EVM' | 'Bittensor' | 'all'
 
 /**
- * The chain family a tool is made for, read from its name: the family word
- * after the type (`evm` or `bittensor`), or `all` when the name has none. It
- * says what the tool is made for, never which chains are live today
+ * The chain family a tool is made for: the family word of its name after the
+ * type (`evm` or `bittensor`). A name with none takes the networks of its
+ * input's `network` enum when it has one (src/mcp/tool-networks.ts): only
+ * bittensor is Bittensor, only EVM networks is EVM. Else it is `all`. It says
+ * what the tool is made for, never which chains are live today
  * (meta_network_capabilities says that).
  */
-export function toolChainFamily(name: string): ToolChainFamily {
+export function toolChainFamily(name: string, networks?: readonly string[]): ToolChainFamily {
   const family = name.split('_')[1]
   if (family === 'evm') return 'EVM'
   if (family === 'bittensor') return 'Bittensor'
+  if (networks === undefined || networks.length === 0) return 'all'
+  if (networks.every((network) => network === 'bittensor')) return 'Bittensor'
+  if (networks.every((network) => network !== 'bittensor')) return 'EVM'
   return 'all'
 }

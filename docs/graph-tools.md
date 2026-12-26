@@ -190,6 +190,94 @@ time, with `subnet`.
 The answer states the trades with their numbers. It never calls the coldkey
 skilled, lucky, a bot or a manipulator from the trades alone.
 
+## Bittensor wallet record
+
+Ask how one coldkey has traded. The MCP tool `trade_wallet_record` gives its
+trading record: its round trips in each subnet (alpha bought, then sold),
+their cost, proceeds and result, overall and per entry timing and speed. It
+sends one `graph_query_batch` of two reads, `TraderRecord` and
+`TraderRoundTrip`. When one read fails, the answer keeps the other and names
+the failed one in `not_read`. Each page sends both reads again.
+
+```json
+{"network":"bittensor","wallet":"5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY","limit":25}
+```
+
+- `network` is `bittensor`.
+- `wallet` is the coldkey, the full key of 48 characters, its case as written.
+- `from_day` and `to_day` (YYYY-MM-DD, UTC) keep the round trips inside a day
+  range. Leave them out for the latest.
+- Round trips are listed for the last 400 days. A `to_day` before them is
+  refused before any read is sent. The record's totals count every day the
+  record holds.
+- `limit` is 1 to 100 round trips. The default is 25.
+
+### Reading the answer
+
+- Every amount is in TAO, in the `_native` fields. The USD at the day's TAO
+  price stands beside it, in the `_usd` fields. `detail.unit` is `TAO`.
+- `record` has one row per cell and one with cell `all`. A cell says when the
+  coldkey entered (launch, early, live) and how fast it sold (fast, steady).
+  Each row gives `round_trips_judged`, `round_trips_won`, `realized_native`
+  and `realized_usd`, `income_native`, `open_cost_native`,
+  `open_value_native`, `realized_native_90d` and `realized_usd_90d`, and
+  `through_day`.
+- `income_native` is TAO from alpha the coldkey earned and never bought. It
+  is no trade and never counts as won.
+- `realized_native` counts closed round trips only. Read two fields beside it
+  before calling a coldkey a winner:
+  - `open_realized_native`: the result so far of positions still open, in TAO.
+  - `withdrawn_cost_native`: the cost in TAO of units that left without a sale,
+    such as a transfer to another wallet or liquidity added. A record with a
+    large withdrawn cost holds part of its result outside this record: a
+    transfer to another key, or liquidity added.
+- `round_trips_on_bag` counts round trips that began on a bag held at cost 0.
+  `round_trips_won` never counts them. A round trip with `began_on_bag` true
+  counts neither as judged nor as won, whatever its `judged` field says.
+- `detail.note` says in one sentence what realized leaves out, when the row
+  with cell `all` holds a number other than 0 in either field, in TAO with 9
+  decimals. It then says the day the record counts through, whenever the
+  server gives that day. A field the server does not send is null, never 0,
+  and the note says nothing of it.
+- `round_trips` lists the round trips and later bag sales, latest day first.
+  `token` is the subnet's alpha as `alpha:<subnet>@<registered height>`, and
+  `subnet` and `registered_height` give its two numbers. Each row gives
+  `kind`, `position_kind` (long, short, buy_long or mixed), `ended`, `cost_native`,
+  `proceeds_native`, `realized_native` and their USD, and `judged`.
+  `mixed` is one row for positions of different kinds that one extrinsic
+  opened on the subnet and that ended on one day, such as a stake beside a
+  short: their TAO is summed.
+- A round trip with `handed_in_units` (alpha handed in by another key) or
+  `spent_units` (alpha that left without a sale) true is shown and not
+  judged. Each round trip also marks `withdrawn` (units left without a sale),
+  `sold_by_chain` (the chain sold the units itself), `began_on_bag` and
+  `unpriced` (a sale with no price, realizing 0): true, false or null.
+- When the record holds nothing for the coldkey, or no round trip falls in
+  the range, `hint` says so, with the day the record counts through when the
+  server names it. No round trip is no proof that the coldkey never traded: a
+  position still open and alpha never sold write no round trip. The single
+  trades of the coldkey are listed by `trade_bittensor_wallet_trades`.
+  `cia` prints the hint.
+- A failed read is never zero: there is no answer, which is not "no trades".
+
+### Reading every round trip
+
+1. A full page sets `next_to_day`, and `page.truncated` is true. `next` holds
+   the same call with `to_day` set to it. Rows of that day can repeat: tell
+   them apart by `day`, `token`, `tx_key`, `opened_tx_key` and `kind`.
+2. A full page of one day sets `day_cut` too. `next` then also holds the read
+   of that one day with `limit` 100.
+3. A day with 100 round trips in one read may hold more. It is named in
+   `hint`: the page holds its newest 100.
+4. Stop when `next_to_day` and `day_cut` are both null. Every listed round
+   trip is then read. Round trips are listed for the last 400 days only, and
+   `hint` names the first listed day; the record's totals count further back.
+   `page.returned` counts the round trips of the page.
+
+The answer states the record with its numbers. It never calls the coldkey
+skilled, lucky, a bot or a manipulator from the record alone, and never
+advises.
+
 ## Pick the layer first
 
 A graph query goes to one of three layers. Name the layer at the start of the

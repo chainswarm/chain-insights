@@ -71,6 +71,9 @@ const graph = {
   now: NOW,
 }
 
+/** A Bittensor coldkey: the record is offered on Bittensor. */
+const COLDKEY = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+
 const RUNS = [
   ['aml_address_risk', () => handleAmlAddressRisk({ network: 'robinhood', address: madeUpAddress(11) }, { ...graph, loadAddressCard: async () => card, loadExchangeRegistry: async () => exchanges })],
   ['aml_exchange_deposit_check', () => handleAmlExchangeDepositCheck({ network: 'robinhood', address: madeUpAddress(11) }, { ...graph, loadExchangeRegistry: async () => exchanges })],
@@ -78,7 +81,7 @@ const RUNS = [
   ['meta_evm_token_lookup', () => handleMetaTokenLookup({ network: 'robinhood', symbol: 'TCITY' }, graph)],
   ['trade_smart_flow', () => handleTradeSmartFlow({ network: 'robinhood', day: '2026-12-18' }, graph)],
   ['trade_token_smart_money', () => handleTradeTokenSmartMoney({ network: 'robinhood', token: madeUpAddress(11) }, graph)],
-  ['trade_wallet_record', () => handleTradeWalletRecord({ network: 'robinhood', wallet: madeUpAddress(11) }, graph)],
+  ['trade_wallet_record', () => handleTradeWalletRecord({ network: 'bittensor', wallet: COLDKEY }, graph)],
   ['aml_top_counterparties', () => handleAmlTopCounterparties({ network: 'robinhood', address: madeUpAddress(11) }, graph)],
   ['aml_bridge_top_wallets', () => handleAmlBridgeTopWallets({ network: 'robinhood' }, graph)],
   ['dex_evm_decode_transaction', () => handleDexDecodeTransaction({ network: 'robinhood', tx_hash: madeUpHash(11) }, async () => RAW_QUERY)],
@@ -100,7 +103,15 @@ describe('dedicated tools read the raw v1 reply', () => {
 
   it.each([
     ['trade_smart_flow', (answer: Json) => handleTradeSmartFlow({ network: 'robinhood', day: '2026-12-18' }, { ...graph, graphQuery: async () => answer })],
-    ['trade_wallet_record', (answer: Json) => handleTradeWalletRecord({ network: 'robinhood', wallet: madeUpAddress(11) }, { ...graph, graphQuery: async () => answer })],
+    // The record sends one batch: the raw reply is the recorded batch, the wrapped one the same rows wrapped.
+    [
+      'trade_wallet_record',
+      (answer: Json) =>
+        handleTradeWalletRecord(
+          { network: 'bittensor', wallet: COLDKEY },
+          { ...graph, graphQueryBatch: async (args: { queries: Array<{ id: string }> }) => (answer === RAW_QUERY ? rawBatchFor(args.queries) : answer) }
+        ),
+    ],
     ['trade_token_smart_money', (answer: Json) => handleTradeTokenSmartMoney({ network: 'robinhood', token: madeUpAddress(11) }, { ...graph, graphQuery: async () => answer })],
   ] as const)('%s reads rows only where the raw reply holds them: a wrapped reply is no input for it', async (_tool, run) => {
     const fromRaw = readV2(await run(RAW_QUERY))

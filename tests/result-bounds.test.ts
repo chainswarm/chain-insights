@@ -262,15 +262,15 @@ const TOOLS_24 = [
   'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades',
   'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
 ]
-/** The 21 tools a reply's next read may name: the 24 without the three not offered yet. */
-const TOOLS_OFFERED_21 = TOOLS_24.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'].includes(tool))
+/** The 22 tools a reply's next read may name: the 24 without the two not offered yet. */
+const TOOLS_OFFERED_22 = TOOLS_24.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money'].includes(tool))
 const SET_BY_5 = ['rules', 'model', 'both', 'mark', 'none']
 const CODE_SOURCE = '^[a-z][a-z0-9_]*$'
 const PINS: Record<string, readonly string[] | string> = {
   'MeaningSchema#enum': ['address', 'amount_usd', 'amount_token', 'time', 'label', 'count', 'number', 'block', 'hash', 'text', 'unknown'],
   'ColumnSchema.source#enum': ['server', 'rows', 'cia'],
   'NotReadSchema.code#pattern': CODE_SOURCE,
-  'NextSchema.tool#enum': TOOLS_OFFERED_21,
+  'NextSchema.tool#enum': TOOLS_OFFERED_22,
   'PageSchema.cursor#pattern': '^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$',
   'PageSchema.handle#enum': ['local', 'resource', 'none'],
   'PageSchema.raw_sha256#pattern': '^[0-9a-f]{64}$',
@@ -469,7 +469,7 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
 // path, then check each distinct rule once. The JSON contract independently
 // pins the paths, field names, patterns, required keys, limits and closed lists.
 const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
-const riskContract = '3f551c8e1f5957324fbcce4cf478508ac5863dc0a6b86b0a5da9b6e5af0d31d4'
+const riskContract = 'df91e05f5365127d9ea854c1a9fb83dd0f396c7d6fa3f0ce58f3d75fa000704b'
 
 function minimal(node: z.ZodType): unknown {
   if (node instanceof z.ZodNullable) return null

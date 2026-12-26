@@ -167,7 +167,7 @@ describe('result.v2: one core, one body per tool family', () => {
     expect(word({ value: 'severe' })).toBe(false)
   })
 
-  it('runs every error case through the schema: the 42 server codes and the error texts', () => {
+  it('runs every error case through the schema: the 43 server codes and the error texts', () => {
     const codes = (JSON.parse(readFileSync(join(root, 'tests/fixtures/server-refusal-codes.json'), 'utf8')) as {
       codes: Array<{ code: string; class: string }>
     }).codes

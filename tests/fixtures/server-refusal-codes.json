@@ -1,6 +1,6 @@
 {
   "source": "graph server refusal codes",
-  "server_commit": "21b76a9d8db9455a95ab29a9afe4e6672af98373",
+  "server_commit": "4b547dd15c0c22fc1559d67425244d995211ad27",
   "codes": [
     {
       "code": "invalid_scope",
@@ -129,6 +129,11 @@
     },
     {
       "code": "facts_plan_refused",
+      "layer": "facts",
+      "class": "refused"
+    },
+    {
+      "code": "facts_not_served",
       "layer": "facts",
       "class": "refused"
     },

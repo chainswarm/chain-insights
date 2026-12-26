@@ -411,6 +411,22 @@ async function runWalletTradesCli(args: Record<string, unknown>, json?: boolean)
   }
 }
 
+/** The proxy's wallet record tool, run with the CLI's own graph session. The input is checked before the session opens. */
+async function runWalletRecordCli(args: Record<string, unknown>, json?: boolean): Promise<void> {
+  const { handleTradeWalletRecord } = await import('./mcp/wallet-record.js')
+  const session = lazyGraphSession('chain-insights-cli-trade-wallet-record')
+  try {
+    const result = await handleTradeWalletRecord(args, {
+      graphQueryBatch: async (batchArgs) =>
+        (await session.client()).callTool({ name: 'graph_query_batch', arguments: batchArgs }) as Promise<GraphAnswer>,
+      describeFailure: (err) => String(err),
+    })
+    if (printToolReply(result, json)) process.exitCode = 1
+  } finally {
+    await session.close()
+  }
+}
+
 /** The proxy's volume origin tool, run with the CLI's own graph session. Every argument is checked before the session opens. */
 async function runVolumeOriginCli(args: {
   network: unknown
@@ -599,6 +615,20 @@ workflowCommand.addCommand(
     .action(({network, coldkey, subnet, hours, endTimestamp, limit, json}) =>
       runWalletTradesCli(Object.fromEntries(Object.entries({
         network, coldkey, subnet, hours, end_timestamp: endTimestamp, limit,
+      }).filter(([, value]) => value !== undefined)), json))
+)
+workflowCommand.addCommand(
+  createCliCommand('trade-wallet-record')
+    .description('Read the trading record of one Bittensor coldkey: round trips, cost, proceeds and result in TAO with USD beside')
+    .requiredOption('--network <network>', 'Use bittensor')
+    .requiredOption('--wallet <key>', 'The 48-character coldkey, its case as written')
+    .option('--from-day <day>', 'First UTC day of the round trips, YYYY-MM-DD')
+    .option('--to-day <day>', 'Last UTC day of the round trips, YYYY-MM-DD; for the next page, the next_to_day of the last answer')
+    .option('--limit <limit>', 'Round trips to return, 1 to 100 (default 25)', Number)
+    .option('--json', 'Print the whole reply as JSON (chain-insights.result.v2) instead of its facts for a person')
+    .action(({network, wallet, fromDay, toDay, limit, json}) =>
+      runWalletRecordCli(Object.fromEntries(Object.entries({
+        network, wallet, from_day: fromDay, to_day: toDay, limit,
       }).filter(([, value]) => value !== undefined)), json))
 )
 
@@ -1387,6 +1417,8 @@ mcpCommand.addCommand(
           const { walletTradesArgs } = await import('./mcp/call-args.js')
           return runWalletTradesCli(walletTradesArgs(args), opts.json)
         }
+        // Every argument as typed: limit is a number already (NUMERIC_ARG_KEYS), the days stay text.
+        if (tool === 'trade_wallet_record') return runWalletRecordCli(args, opts.json)
 
         if (tool === 'trade_evm_volume_origin') {
           // The proxy's local tool, run here with the CLI's own graph session.

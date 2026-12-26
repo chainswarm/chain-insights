@@ -1,7 +1,7 @@
 ---
 name: chain-insights-subnet
 door: trade_bittensor_subnet_activity
-description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading and the trades of one coldkey.
+description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading, and the trades and trading record of one coldkey.
 ---
 
 # Investigate a Bittensor subnet
@@ -56,6 +56,36 @@ hotkey is a limit order filled in a batch: its TAO includes the order fee.
 State the trades with their numbers. Never call
 the coldkey skilled, lucky, a bot or a manipulator from this alone, and never
 advise.
+
+## One coldkey's trading record
+
+When the question asks how a coldkey has traded (its round trips, what it
+won, what it realized), call `trade_wallet_record`. Use network `bittensor`
+and the coldkey as `wallet` (48 characters, its case as written).
+`from_day` and `to_day` (YYYY-MM-DD) keep the round trips inside a day range;
+`limit` is 1 to 100 round trips (default 25). Every amount is in TAO in the
+`_native` fields, with USD beside in the `_usd` fields: say "about N TAO
+(about M USD)". `income_native` is TAO from alpha the coldkey earned and never
+bought: it is no trade and never counts as won. `realized_native` counts
+closed round trips only: before you call a coldkey a winner, read
+`open_realized_native` (the result so far of positions still open) and
+`withdrawn_cost_native` (the cost of units that left without a sale) beside
+it. A record with a large withdrawn cost holds part of its result outside
+this record: a transfer to another key, or liquidity added.
+`round_trips_won` never counts the round trips on a bag (`round_trips_on_bag`).
+A round trip with `began_on_bag` true counts neither as judged nor as won,
+whatever its `judged` field says.
+A field that is null was not sent: never read it as 0. A round trip with
+`handed_in_units` or `spent_units` true is shown and not judged. When
+`next_to_day` or `day_cut` is set, the page is cut: send the reads in `next`,
+tell repeated rows apart by `day`, `token`, `tx_key`, `opened_tx_key` and
+`kind`, and stop when both are null: every listed round trip is then read.
+Round trips are listed for the last 400 days only; the record's totals count
+further back. An empty record, or a range with no round trip, says so in
+`hint` with the day the record counts through: no round trip is no proof
+that the coldkey never traded. A failed read is no answer, never "no trades". State the record with its
+numbers. Never call the coldkey skilled, lucky, a bot or a manipulator from
+this alone, and never advise.
 
 ## Price and capital flows
 

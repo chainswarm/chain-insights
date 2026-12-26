@@ -213,10 +213,10 @@ import {
   TRADE_WALLET_RECORD_DESCRIPTION,
   TRADE_WALLET_RECORD_TITLE,
   TRADE_WALLET_RECORD_TOOL,
-  LIMIT_DEFAULT as WALLET_RECORD_LIMIT_DEFAULT,
-  LIMIT_MAX as WALLET_RECORD_LIMIT_MAX,
   WALLET_RECORD_ANNOTATIONS,
+  WALLET_RECORD_ROUTE,
   handleTradeWalletRecord,
+  walletRecordInput,
   type WalletRecordDependencies,
 } from './wallet-record.js'
 
@@ -2111,33 +2111,21 @@ export async function createProxy(): Promise<void> {
     async (args) => handleTradeTokenSmartMoney(args, smartMoneyDependencies)
   )
 
-  // trade_wallet_record: one wallet's trading record, two USE facts reads
-  // (TraderRecord and TraderRoundTrip of the wallet), billed as any read.
-  // Registered only once offered (NOT_OFFERED_TOOLS).
+  // trade_wallet_record: one Bittensor coldkey's trading record, one graph_query_batch
+  // of two USE facts reads (TraderRecord and TraderRoundTrip of the coldkey), billed as
+  // any read. Its network enum holds the networks the record is offered on.
   const walletRecordDependencies: WalletRecordDependencies = {
-    graphQuery: tokenDependencies.graphQuery,
+    graphQueryBatch: tokenDependencies.graphQueryBatch,
     unavailable: tokenDependencies.unavailable,
     describeFailure: dexDependencies.describeFailure,
   }
-  if (isOfferedTool(TRADE_WALLET_RECORD_TOOL)) server.registerTool(
+  server.registerTool(
     TRADE_WALLET_RECORD_TOOL,
     {
       title: TRADE_WALLET_RECORD_TITLE,
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[TRADE_WALLET_RECORD_TOOL],
       outputSchema: TOOL_RESULT_SCHEMAS.trade_wallet_record,
-      inputSchema: {
-        network: NETWORK_SCHEMA,
-        wallet: z.string().describe('The wallet, 0x and 40 hex characters.'),
-        from_day: z.string().optional().describe('Optional: the first UTC day of the round trips, YYYY-MM-DD.'),
-        to_day: z
-          .string()
-          .optional()
-          .describe('Optional: the last UTC day of the round trips, YYYY-MM-DD. For the next page, the next_to_day of the last answer.'),
-        limit: z
-          .number()
-          .optional()
-          .describe(`How many round trips to return, 1 to ${WALLET_RECORD_LIMIT_MAX} (default ${WALLET_RECORD_LIMIT_DEFAULT}).`),
-      },
+      inputSchema: walletRecordInput,
       annotations: WALLET_RECORD_ANNOTATIONS,
     },
     async (args) => handleTradeWalletRecord(args, walletRecordDependencies)
@@ -2474,6 +2462,7 @@ export async function createProxy(): Promise<void> {
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- trade_bittensor_wallet_trades: ' + WALLET_TRADES_ROUTE,
+                '- trade_wallet_record: ' + WALLET_RECORD_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_evm_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
                 '- meta_evm_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',
@@ -2506,6 +2495,7 @@ export async function createProxy(): Promise<void> {
                 '- meta_network_capabilities: supported networks and available tools. Takes no arguments.',
                 '- trade_bittensor_subnet_activity: ' + SUBNET_ROUTE,
                 '- trade_bittensor_wallet_trades: ' + WALLET_TRADES_ROUTE,
+                '- trade_wallet_record: ' + WALLET_RECORD_ROUTE,
                 '- meta_schema: read the live graph schema of one network: labels, link types and field names. Cached for 24 hours.',
                 '- meta_evm_dex_lookup: turn an exchange name (Aero, Uniswap, Virtuals) into its factories, routers, pools and first reads. Call it first when a question names an exchange and gives no address.',
                 '- meta_evm_token_lookup: turn a ticker or a token name (TCITY, USDG) into the contracts that carry it, 15 a page, with the creator of the first 10. Call it first when a question names a token and gives no contract; tickers collide.',

@@ -2604,15 +2604,15 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.content[0].text).toContain('Restart the Chain Insights MCP proxy')
   })
 
-  it('does not offer the trading-record tools: tools/list holds none of them, and a call is answered as for a tool that does not exist', async () => {
+  it('does not offer the smart-money tools, and offers the record on Bittensor only: another network gets the input error and no read', async () => {
     const { NOT_OFFERED_TOOLS } = await import('../src/mcp/result/core.js')
-    expect([...NOT_OFFERED_TOOLS]).toEqual(['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'])
+    expect([...NOT_OFFERED_TOOLS]).toEqual(['trade_smart_flow', 'trade_token_smart_money'])
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     // A graph endpoint that lists them is not passed through either.
     vi.mocked(loadSchema).mockResolvedValueOnce([
       { name: 'graph_query', description: 'Federated graph query' },
       { name: 'graph_query_batch', description: 'Federated graph query batch' },
-      ...NOT_OFFERED_TOOLS.map((name) => ({ name, description: 'Remote trading record' })),
+      ...NOT_OFFERED_TOOLS.map((name) => ({ name, description: 'Remote smart money' })),
     ])
     const callTool = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'remote' }] })
     const remote = remoteDouble(callTool)
@@ -2668,7 +2668,10 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     for (const name of NOT_OFFERED_TOOLS) expect(names, name).not.toContain(name)
     // Nowhere in the answer either: no description, no input schema, no next-tool list of an output schema.
     for (const name of NOT_OFFERED_TOOLS) expect(JSON.stringify(tools), name).not.toContain(name)
-    expect(JSON.stringify(tools)).not.toMatch(/smart wallets|smart money|trading record/i)
+    expect(JSON.stringify(tools)).not.toMatch(/smart wallets|smart money/i)
+    // The record is offered with one network in its enum.
+    const record = tools.find((tool) => tool.name === 'trade_wallet_record') as { inputSchema?: { properties?: Record<string, unknown> } } | undefined
+    expect(record?.inputSchema?.properties?.['network']).toMatchObject({ enum: ['bittensor'] })
 
     // A tool that does not exist, and each tool not offered: the same answer, the name aside.
     const unknown = JSON.stringify(
@@ -2686,6 +2689,15 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       )
       expect(answer.replaceAll(name, 'no_such_tool')).toBe(unknown)
     }
+    // The schema's own input error names the value it takes, and says nothing of what it does not.
+    const robinhood = JSON.stringify(
+      await request(id++, 'tools/call', {
+        name: 'trade_wallet_record',
+        arguments: { network: 'robinhood', wallet: '0x190c049439f4b3a7abe7c09891a9b6f0809477e0' },
+      })
+    )
+    expect(robinhood).toContain('bittensor')
+    expect(robinhood).not.toMatch(/not supported|unsupported|not served/i)
     expect(callTool).not.toHaveBeenCalled()
   })
 
@@ -4198,14 +4210,14 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       expect(none.structuredContent.error_detail.fix).toContain('Restart the Chain Insights MCP proxy')
     })
 
-    it('registers each of the 21 offered investigation tools with its own result.v2 output schema, and none of the 3 not offered', async () => {
+    it('registers each of the 22 offered investigation tools with its own result.v2 output schema, and none of the 2 not offered', async () => {
       const { TOOL_RESULT_SCHEMAS } = await import('../src/mcp/result/tools.js')
       const { INVESTIGATION_TOOLS, NOT_OFFERED_TOOLS, OFFERED_INVESTIGATION_TOOLS } = await import('../src/mcp/result/core.js')
       const { server } = await startProxy(recordedCallTool())
       const missing = OFFERED_INVESTIGATION_TOOLS.filter((tool) => findToolConfig(server, tool)['outputSchema'] !== TOOL_RESULT_SCHEMAS[tool])
       console.log(`investigation_tools=${OFFERED_INVESTIGATION_TOOLS.length} without_output_schema=${missing.length}`)
       expect(INVESTIGATION_TOOLS).toHaveLength(24)
-      expect(OFFERED_INVESTIGATION_TOOLS).toHaveLength(21)
+      expect(OFFERED_INVESTIGATION_TOOLS).toHaveLength(22)
       expect(missing).toEqual([])
       const registered = server.registerTool.mock.calls.map((call) => call[0] as string)
       for (const tool of NOT_OFFERED_TOOLS) expect(registered, tool).not.toContain(tool)

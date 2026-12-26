@@ -4,6 +4,20 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-26
+
+### Added
+
+- `trade_wallet_record` gives the trading record of one Bittensor coldkey (network `bittensor`): its round trips in each subnet, their cost, proceeds and result, overall and per entry timing and speed. Give the 48-character coldkey as `wallet`, as written, and optionally `from_day`, `to_day` and `limit` (1 to 100, default 25). Every amount is in TAO in the `_native` fields, with USD beside at the day's TAO price. `income_native` is TAO from alpha the coldkey earned and never bought: it is no trade and never counts as won. A round trip with alpha handed in by another key (`handed_in_units`) or alpha that left without a sale (`spent_units`) is shown and not judged. Each round trip names its subnet and registration. `cia workflow trade-wallet-record` and `cia mcp call trade_wallet_record` run it from the terminal.
+- `trade_wallet_record` reads what realized leaves out. The row of a cell gives `open_realized_native` (the result so far of positions still open), `withdrawn_cost_native` (the cost of units that left without a sale) and `round_trips_on_bag` (round trips that began on a bag held at cost 0, which `round_trips_won` never counts). Each round trip marks `withdrawn`, `sold_by_chain`, `began_on_bag` and `unpriced`. `detail.note` says in one sentence what realized leaves out, and `cia` prints it. A field the server does not send stays null, never 0.
+- A full page of `trade_wallet_record` is marked cut (`page.truncated`) and names its next read; the paging rule says when to stop. A day with more than 100 round trips is named in the hint. An empty record says so in the hint, with the day the server names.
+- A failed `trade_wallet_record` read is never zero, and says to try again later only when waiting can help.
+- `trade_wallet_record` sends one `graph_query_batch` of its two reads. When one read fails, the answer keeps the other and names the failed one in `not_read`.
+- Round trips are listed for the last 400 days. A `to_day` before them is refused before any read is sent, and the last page says from which day the round trips are listed; the record's totals count every day. A range with no round trip says the day the record counts through, and that no round trip is no proof that the coldkey never traded. `detail.note` names that day too, and prints TAO with 9 decimals.
+- `cia workflow trade-wallet-record` prints the hint: an empty record, a day of 100 round trips that may hold more, and the first listed day. `page.returned` counts the round trips of the page.
+- `position_kind` has a fourth value, `mixed`: one row for positions of different kinds that one extrinsic opened on a subnet and that ended on one day, such as a stake beside a short. Their TAO is summed.
+- A round trip with `began_on_bag` true counts neither as judged nor as won, whatever its `judged` field says; the rule, the tool description and the skill say so.
+
 ## [0.125.0] - 2026-12-25
 
 ### Added

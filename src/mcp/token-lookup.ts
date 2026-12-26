@@ -222,6 +222,17 @@ export function refusalOf(answer: GraphAnswer): Refusal {
   return { code, text: text || `${code}: the graph endpoint refused the read`, transient }
 }
 
+/**
+ * The code the server sent with its error, in its error object or at the head
+ * of its text, or null. Unlike refusalOf, an error with no code stays null: it
+ * is never read as a server that lacks the read.
+ */
+export function serverCodeOf(answer: GraphAnswer): string | null {
+  const detail = isRecord(answer.structuredContent) ? answer.structuredContent.error_detail : undefined
+  if (isRecord(detail) && typeof detail.code === 'string' && detail.code !== '') return detail.code
+  return CODE_PREFIX.exec(answerText(answer))?.[1] ?? null
+}
+
 /** The result rows of a graph_query answer, or null when it holds none. */
 function rowsOf(answer: GraphAnswer): Array<Record<string, unknown>> | null {
   const facts = isRecord(answer.structuredContent) ? answer.structuredContent.facts : undefined

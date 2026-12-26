@@ -528,7 +528,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       'TRADED_ALPHA runs from coldkey to registered subnet for both sides. SWAPPED_STAKE_TO runs from source subnet to destination subnet. ' +
       'OWNS_SUBNET and OWNS_HOTKEY point from the owner to the subnet and hotkey. SANDWICHED points from actor to affected wallet across subnets. ' +
       'These are aggregate links. Never take lifetime totals as window totals. ' +
-      'For the trades of one coldkey in a window, use trade_bittensor_wallet_trades.'
+      'For the trades of one coldkey in a window, use trade_bittensor_wallet_trades; for its trading record, trade_wallet_record.'
     )
   }
   const words = [...topology.property_keys, ...Object.values(topology.samples).flat()]

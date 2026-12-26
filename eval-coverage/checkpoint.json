@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "d028465e392de6109e79009f02b757ef75f30d90c0766e2573a4322d5b530d35",
+  "digest": "d4283a5bc6263c6b3197f25e5d1d7f0389f1df344d82f2f53dc7c53812655604",
   "steps": {
     "inventory": {
       "state": "done"
@@ -24,9 +24,9 @@
     }
   },
   "counts": {
-    "cases": 206,
+    "cases": 208,
     "skills": 12,
-    "tools": 21,
+    "tools": 22,
     "account_tools_left_out": 5,
     "tools_without_proof": 5,
     "tools_without_skill": 3,

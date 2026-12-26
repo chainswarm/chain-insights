@@ -1,5 +1,5 @@
 import type { Command } from 'commander'
-import { toolChainFamily } from '../mcp/tool-names.js'
+import { toolFamily } from '../mcp/tool-networks.js'
 
 export interface CiaWorkflow {
   name: string
@@ -46,6 +46,13 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     network: 'bittensor',
     description: 'List the subnet trades of one Bittensor coldkey, newest first, with the proxy that signed each one.',
     command: 'cia workflow trade-wallet-trades',
+  },
+  {
+    name: 'trade-wallet-record',
+    tool: 'trade_wallet_record',
+    network: 'bittensor',
+    description: 'Read the trading record of one Bittensor coldkey: round trips in each subnet, cost, proceeds and result in TAO with USD beside.',
+    command: 'cia workflow trade-wallet-record',
   },
   {
     name: 'trade-volume-origin',
@@ -100,10 +107,11 @@ const summaries: Record<string, string> = {
   'trade-volume-origin': 'See who drove 30 days of trading.',
   'trade-subnet-activity': 'See prices, stake flows and sandwiches.',
   'trade-wallet-trades': "List one coldkey's subnet trades.",
+  'trade-wallet-record': "Read one coldkey's trading record.",
 }
 
 export function workflowGroup(workflow: CiaWorkflow) {
-  const family = toolChainFamily(workflow.tool)
+  const family = toolFamily(workflow.tool)
   return family === 'all' ? 'Generic' : family
 }
 

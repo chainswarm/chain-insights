@@ -824,6 +824,19 @@ describe('cia mcp call — real command passes the request timeout', () => {
     expect(options?.maxTotalTimeout).toBeGreaterThan(100_000)
   })
 
+  it('trade_wallet_record takes every argument it documents, the limit as text, and keeps the coldkey as written', async () => {
+    const coldkey = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY'
+    await runCia('mcp', 'call', 'trade_wallet_record', 'network=bittensor', `wallet=${coldkey}`, 'from_day=2026-07-01', 'to_day=2026-07-31', 'limit=40')
+
+    // One paid batch of two members, never two graph_query calls at once.
+    const sent = mockClientCallTool.mock.calls.map(([params]) => params as { name: string; arguments: { network: string; queries: Array<{ id: string; query: string }> } })
+    expect(sent.map((params) => [params.name, params.arguments.network])).toEqual([['graph_query_batch', 'bittensor']])
+    expect(sent[0]!.arguments.queries.map((query) => query.id)).toEqual(['record', 'round_trips'])
+    const trips = sent[0]!.arguments.queries.map((query) => query.query).find((query) => query.includes('TraderRoundTrip')) ?? ''
+    expect(trips).toContain(`{wallet_address: "${coldkey}", from_day: "2026-07-01", to_day: "2026-07-31"}`)
+    expect(trips).toMatch(/LIMIT 40$/)
+  })
+
   it('any other tool keeps the one-argument call', async () => {
     await runCia('mcp', 'call', 'wallet-risk', 'address=0x1234', 'chain=ethereum')
 
@@ -1035,7 +1048,7 @@ describe('cia mcp call - a tool error is the server answering', () => {
     })
   })
 
-  it.each(['trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record'])(
+  it.each(['trade_smart_flow', 'trade_token_smart_money'])(
     '%s is not offered: the command answers as for an unknown tool and sends nothing to the endpoint',
     async (tool) => {
       mockClientCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'remote' }] })
