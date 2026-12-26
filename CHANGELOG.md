@@ -4,6 +4,16 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-26
+
+### Added
+
+- The subnet and DEX guides show how to read a wallet’s trader role and
+  list distinct traders for one subnet registration or token contract.
+  The address card gives the rule, habits and realised result across all
+  markets on that network, with its unit and dates. Exchange and malicious
+  labels take priority over a trading role.
+
 ## [0.126.0] - 2026-12-26
 
 ### Added

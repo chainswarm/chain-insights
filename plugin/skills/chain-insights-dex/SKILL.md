@@ -1,7 +1,7 @@
 ---
 name: chain-insights-dex
 door: meta_evm_dex_lookup
-description: Use when a question names a decentralized exchange by name with no address — Aero, Aerodrome, Velodrome, up., Raphael, Topaz, Uniswap, Balancer, PancakeSwap, Trader Joe, Curve, Metric, Penguin — or asks who trades on, sold into, bought from or provides liquidity on an exchange or a DEX, which pools an exchange has, or how to trace money through a swap.
+description: Use when a question names a decentralized exchange by name with no address — Aero, Aerodrome, Velodrome, up., Raphael, Topaz, Uniswap, Balancer, PancakeSwap, Trader Joe, Curve, Metric, Penguin — or asks who trades on, sold into, bought from or provides liquidity on an exchange or a DEX, which pools an exchange has, how to trace money through a swap, or which wallets have a trader role in a token market.
 ---
 
 # Chain Insights: exchanges by name
@@ -18,8 +18,8 @@ four hold even when it cannot load:
 - No drawn graph in text.
 
 This skill turns an exchange's name into the addresses a query needs, finds
-the exchange's pools, and follows the plain trail. The first step is always
-the `meta_evm_dex_lookup` tool. Three trail-type skills
+the exchange's pools, and follows the plain trail. For an exchange name, start with
+the `meta_evm_dex_lookup` tool. For a trader role, use the reads below. Three trail-type skills
 add the step past the contract a swap names:
 
 | Trail | The contract past the swap | Load |
@@ -30,6 +30,72 @@ add the step past the contract a swap names:
 | launchpad | a bonding curve, then its first pool | `chain-insights-dex-launchpad`, or `chain-insights-virtuals` for Virtuals |
 
 The queries are in [reference.md](reference.md).
+
+## Is this wallet a trader? Who trades this token?
+
+Use one `graph_query` on the selected EVM network. If the network is unclear,
+ask which one. Never combine networks. On Bittensor, use the EVM address
+for `bittensor_evm` and the subnet guide for a native coldkey. Replace
+the sample address with
+a lowercase 20-byte hex address starting with `0x`. Keep field names and
+order. Use `trader` for a wallet. If it has no trader properties, say it
+has no card. Describe only trades you can verify.
+
+```cypher
+USE topology MATCH (a:Address {address:'0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'})
+RETURN a.address AS address, labels(a) AS marks,
+ a.trader_kind AS trader_kind, a.trader_status AS trader_status,
+ a.trader_habits AS trader_habits, a.trader_rule AS trader_rule,
+ a.trader_result_amount AS trader_result_amount,
+ a.trader_result_unit AS trader_result_unit,
+ a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to,
+ [] AS blocked LIMIT 1
+```
+
+Use `traders` for a token contract. A sale belongs to the payer and a buy
+to the final recipient. A purchase through three pools gives one buyer.
+Keep distinct recipients, including recognised smart accounts. Never
+count a signer by default, a router, a pool or a zero net change. Using
+a decentralised exchange alone does not make the wallet an exchange.
+
+```cypher
+USE topology MATCH (m:Token {address:'0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'})<-[:TRADED_TOKEN]-(a:Trader)
+RETURN DISTINCT m.address AS market, a.address AS address, labels(a) AS marks,
+ a.trader_kind AS trader_kind, a.trader_status AS trader_status,
+ a.trader_habits AS trader_habits, a.trader_rule AS trader_rule,
+ a.trader_result_amount AS trader_result_amount,
+ a.trader_result_unit AS trader_result_unit,
+ a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to,
+ [] AS blocked ORDER BY address LIMIT 1000
+```
+
+Read each row in this order.
+
+1. State `:Malicious` and `:Exchange` marks first. Check `blocked` even if the
+   marks look clear. Name `malicious` or `exchange` only when the matching
+   mark is visible. Say “role withheld” for `withheld`. Say “current role
+   unavailable” for `unavailable`. Neither tells you who owns the wallet
+   or why the role is missing. Any block overrides an old role. Keep
+   observed habits on a busy card, suppress a blocked `smart` card and omit
+   blocked wallets from market lists. A missing check also withholds the role.
+2. With neither mark and an empty `blocked` list, read `trader_kind`.
+   For `bot`, say “trades by a stated rule” and quote `trader_rule`. For
+   `smart`, say “earned over these days” with the result. List only these
+   two kinds for the requested market, once per address. Flag a full
+   1,000-row page as possibly incomplete.
+3. Give `trader_habits` as observations. `trader_status` alone grants no role.
+   A busy wallet can have `rule` without a role. For `no_rule`, say it trades
+   at a high rate and no rule was found. For `too_new`, say there was too
+   little history to test. Never infer a role from trades or a result.
+4. Report the exact decimal result in USD and both dates,
+   inclusive. This covers closed trades across the whole wallet on this
+   network, even in a list for one token. If any result field is missing,
+   say the result is unavailable. Do the same for missing rule or habit
+   details. Never invent a value or turn a failed read into an empty answer.
+
+`:Trader` is separate from `:SelfTrader`. It carries no risk judgement and
+makes no forecast. Never present an expired forecast as current. Never
+recommend copying a wallet or making a trade.
 
 ## Name the exchange: the tool, then the memo, never the user
 

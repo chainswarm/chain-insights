@@ -728,6 +728,22 @@
    "source": "skills/chain-insights-aml-exchange/SKILL.md"
   },
   {
+   "id": "skill-dex-1",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (a:Address {address:'0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}) RETURN a.address AS address, labels(a) AS marks, a.trader_kind AS trader_kind, a.trader_status AS trader_status, a.trader_habits AS trader_habits, a.trader_rule AS trader_rule, a.trader_result_amount AS trader_result_amount, a.trader_result_unit AS trader_result_unit, a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to, [] AS blocked LIMIT 1",
+   "source": "skills/chain-insights-dex/SKILL.md"
+  },
+  {
+   "id": "skill-dex-2",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (m:Token {address:'0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'})<-[:TRADED_TOKEN]-(a:Trader) RETURN DISTINCT m.address AS market, a.address AS address, labels(a) AS marks, a.trader_kind AS trader_kind, a.trader_status AS trader_status, a.trader_habits AS trader_habits, a.trader_rule AS trader_rule, a.trader_result_amount AS trader_result_amount, a.trader_result_unit AS trader_result_unit, a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to, [] AS blocked ORDER BY address LIMIT 1000",
+   "source": "skills/chain-insights-dex/SKILL.md"
+  },
+  {
    "id": "skill-dex-reference-1",
    "expect": "admit",
    "rule": null,
@@ -857,6 +873,22 @@
   },
   {
    "id": "skill-subnet-1",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (a:Address {address:'<coldkey>'}) RETURN a.address AS address, labels(a) AS marks, a.trader_kind AS trader_kind, a.trader_status AS trader_status, a.trader_habits AS trader_habits, a.trader_rule AS trader_rule, a.trader_result_amount AS trader_result_amount, a.trader_result_unit AS trader_result_unit, a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to, [] AS blocked LIMIT 1",
+   "source": "skills/chain-insights-subnet/SKILL.md"
+  },
+  {
+   "id": "skill-subnet-2",
+   "expect": "admit",
+   "rule": null,
+   "code": null,
+   "query": "USE topology MATCH (m:Subnet {address:'subnet:1@2'})<-[:TRADED_WITH_RESULT]-(a:Trader) RETURN DISTINCT m.address AS market, a.address AS address, labels(a) AS marks, a.trader_kind AS trader_kind, a.trader_status AS trader_status, a.trader_habits AS trader_habits, a.trader_rule AS trader_rule, a.trader_result_amount AS trader_result_amount, a.trader_result_unit AS trader_result_unit, a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to, [] AS blocked ORDER BY address LIMIT 1000",
+   "source": "skills/chain-insights-subnet/SKILL.md"
+  },
+  {
+   "id": "skill-subnet-3",
    "expect": "admit",
    "rule": null,
    "code": null,

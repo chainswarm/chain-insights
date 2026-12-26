@@ -81,7 +81,10 @@
         "paymaster",
         "entrypoint",
         "reputable_validator",
-        "reputable_subnet"
+        "reputable_subnet",
+        "trader_bot",
+        "trader_smart",
+        "trader"
       ]
     },
     {
@@ -96,9 +99,7 @@
         "WALLET_FARM_CONTROLLER",
         "FIXED_AMOUNT_DISTRIBUTOR",
         "MIXER_LOOP_HUB",
-        "PAYOUT_DESK",
-        "REPLAYABLE_AUTHORIZATION",
-        "REDELEGATION_STORAGE_CLASH"
+        "PAYOUT_DESK"
       ]
     },
     {
@@ -162,6 +163,68 @@
         "medium",
         "low"
       ]
+    },
+    {
+      "name": "trader_kind",
+      "type": "string",
+      "question": "role",
+      "means": "Current trading role on this network. An exchange or malicious label takes priority.",
+      "values": [
+        "bot",
+        "smart"
+      ]
+    },
+    {
+      "name": "trader_status",
+      "type": "string",
+      "question": "behaviour",
+      "means": "Outcome of the wallet review. A busy wallet can have a card without a role.",
+      "values": [
+        "rule",
+        "no_rule",
+        "too_new",
+        "smart"
+      ]
+    },
+    {
+      "name": "trader_habits",
+      "type": "list<string>",
+      "question": "behaviour",
+      "means": "Observed trading patterns. A name ending in _UNKNOWN means there was too little origin data."
+    },
+    {
+      "name": "trader_rule",
+      "type": "string",
+      "question": "behaviour",
+      "means": "The rule that predicted wallet actions in two later periods. It offers no trading advice."
+    },
+    {
+      "name": "trader_result_amount",
+      "type": "string",
+      "question": "behaviour",
+      "means": "Exact realised result for the whole wallet on this network over the stated days. Open positions are excluded."
+    },
+    {
+      "name": "trader_result_unit",
+      "type": "string",
+      "question": "behaviour",
+      "means": "Unit of the realised result.",
+      "values": [
+        "TAO",
+        "USD"
+      ]
+    },
+    {
+      "name": "trader_result_from",
+      "type": "string",
+      "question": "behaviour",
+      "means": "First day included in the realised result, YYYY-MM-DD."
+    },
+    {
+      "name": "trader_result_to",
+      "type": "string",
+      "question": "behaviour",
+      "means": "Last day included in the realised result, YYYY-MM-DD."
     },
     {
       "name": "names",
@@ -300,6 +363,15 @@
       "question": "identity",
       "words": [
         "token"
+      ]
+    },
+    {
+      "name": "Trader",
+      "question": "role",
+      "words": [
+        "trader",
+        "trader_bot",
+        "trader_smart"
       ]
     },
     {

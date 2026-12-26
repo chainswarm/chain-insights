@@ -757,8 +757,18 @@ describe('CLI mcp subcommand (MCP-02)', () => {
   })
 })
 
-// These tests run the real src/cli-main.ts command, not the mirror above. The mirror
-// cannot notice when cli.ts stops passing the request options.
+// The entry point starts an async command. Module loading can finish while
+// the CLI is still loading local tools. Await the actual command in each test.
+async function runMcpCommand(...args: string[]): Promise<void> {
+  process.argv = ['node', 'cia', ...args]
+  vi.resetModules()
+  const { program } = await import('../src/cli.js')
+  const parse = vi.spyOn(program, 'parseAsync')
+  await import('../src/cli-main.js')
+  expect(parse).toHaveBeenCalledOnce()
+  await parse.mock.results[0].value
+}
+
 describe('cia mcp call — real command passes the request timeout', () => {
   const savedArgv = process.argv
 
@@ -785,10 +795,8 @@ describe('cia mcp call — real command passes the request timeout', () => {
   })
 
   async function runCia(...args: string[]): Promise<void> {
-    process.argv = ['node', 'cia', ...args]
-    vi.resetModules()
-    await import('../src/cli-main.js')
-    await vi.waitFor(() => expect(mockClientClose).toHaveBeenCalledOnce())
+    await runMcpCommand(...args)
+    expect(mockClientClose).toHaveBeenCalledOnce()
   }
 
   it('graph_query_batch waits longer than the 100 s server batch budget', async () => {
@@ -880,10 +888,8 @@ describe('cia mcp call - a tool error is the server answering', () => {
   })
 
   async function runCiaToTheEnd(...args: string[]): Promise<string> {
-    process.argv = ['node', 'cia', ...args]
-    vi.resetModules()
-    await import('../src/cli-main.js')
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalled())
+    await runMcpCommand(...args)
+    expect(exitSpy).toHaveBeenCalled()
     return errorSpy.mock.calls.map((call) => call.join(' ')).join('\n')
   }
 
@@ -1108,13 +1114,11 @@ describe('cia mcp tools — the real command', () => {
       { name: 'graph_query', description: 'Federated graph query' },
       { name: 'graph_expand', description: 'app only', _meta: { ui: { visibility: ['app'] } } },
     ])
-    process.argv = ['node', 'cia', 'mcp', 'tools']
-    vi.resetModules()
-    await import('../src/cli-main.js')
-    await vi.waitFor(() => expect(mockFormatToolsTable).toHaveBeenCalledWith(
+    await runMcpCommand('mcp', 'tools')
+    expect(mockFormatToolsTable).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ name: 'meta_session_context' })]),
       'Local proxy tool'
-    ))
+    )
 
     expect(mockFormatToolsTable).toHaveBeenCalledWith([
       { name: 'graph_query', description: 'Federated graph query' },
