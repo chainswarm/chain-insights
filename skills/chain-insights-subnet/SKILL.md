@@ -1,13 +1,14 @@
 ---
 name: chain-insights-subnet
 door: trade_bittensor_subnet_activity
-description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading, and the trades and trading record of one coldkey.
+description: Use for Bittensor subnet price action, TAO and alpha flow, SN90 or any netuid, KubeTEE, whales, rotations, owners, manipulation, sandwich trading, traders in one subnet, and the role, trades and trading record of one coldkey.
 ---
 
 # Investigate a Bittensor subnet
 
 Load `chain-insights-cypher` first and follow its session context rule.
-Call `meta_session_context` once first. Start the investigation with `trade_bittensor_subnet_activity`. Use network `bittensor`,
+Call `meta_session_context` once first. For a trader question, see “Is this
+coldkey a trader” below. For subnet activity start with `trade_bittensor_subnet_activity`. Use network `bittensor`,
 the user's subnet name or number as `subnet`, and `hours` (default 24,
 one week 168, maximum 168). Use `end_timestamp` in epoch milliseconds
 for an exclusive historical end. For example, for KubeTEE over six hours:
@@ -86,6 +87,69 @@ further back. An empty record, or a range with no round trip, says so in
 that the coldkey never traded. A failed read is no answer, never "no trades". State the record with its
 numbers. Never call the coldkey skilled, lucky, a bot or a manipulator from
 this alone, and never advise.
+
+## Is this coldkey a trader?
+
+Use one `graph_query` on `bittensor`. Keep the field names and order.
+For `trader`, replace `<coldkey>` with the full case-sensitive 48-character
+SS58 key. If the address has no trader properties, say it has no card and
+use `trade_wallet_record` for the trading record.
+
+```cypher
+USE topology MATCH (a:Address {address:'<coldkey>'})
+RETURN a.address AS address, labels(a) AS marks,
+ a.trader_kind AS trader_kind, a.trader_status AS trader_status,
+ a.trader_habits AS trader_habits, a.trader_rule AS trader_rule,
+ a.trader_result_amount AS trader_result_amount,
+ a.trader_result_unit AS trader_result_unit,
+ a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to,
+ [] AS blocked LIMIT 1
+```
+
+For `traders`, replace `subnet:1@2` with the resolved generation address
+`subnet:<netuid>@<registered_height>`. Use `trade_bittensor_subnet_activity`
+to resolve a name or number first. `TRADED_WITH_RESULT` links the coldkey
+to that generation for closed trades. `SHORTED` and `LONGED` describe
+positions only. Neither link proves a trading role or a realised gain.
+
+```cypher
+USE topology MATCH (m:Subnet {address:'subnet:1@2'})<-[:TRADED_WITH_RESULT]-(a:Trader)
+RETURN DISTINCT m.address AS market, a.address AS address, labels(a) AS marks,
+ a.trader_kind AS trader_kind, a.trader_status AS trader_status,
+ a.trader_habits AS trader_habits, a.trader_rule AS trader_rule,
+ a.trader_result_amount AS trader_result_amount,
+ a.trader_result_unit AS trader_result_unit,
+ a.trader_result_from AS trader_result_from, a.trader_result_to AS trader_result_to,
+ [] AS blocked ORDER BY address LIMIT 1000
+```
+
+Read each row in this order.
+
+1. State `:Malicious` and `:Exchange` marks first. Check `blocked` even if the
+   marks look clear. The server fills it with live labels (`malicious`,
+   `exchange`), an accepted exchange claim (`accepted_exchange`), an exchange
+   model inference (`gnn_exchange`) or an unverified read (`unavailable`).
+   An inference proves no identity. Any block overrides an old role. Keep
+   observed habits on a busy card, suppress a blocked `smart` card and omit
+   blocked wallets from market lists. A missing check also withholds the role.
+2. With neither mark and an empty `blocked` list, read `trader_kind`.
+   For `bot`, say “trades by a stated rule” and quote `trader_rule`. For
+   `smart`, say “earned over these days” with the result. List only these
+   two kinds for the requested market, once per address. Flag a full
+   1,000-row page as possibly incomplete.
+3. Give `trader_habits` as observations. `trader_status` alone grants no role.
+   A busy wallet can have `rule` without a role. For `no_rule`, say it trades
+   at a high rate and no rule was found. For `too_new`, say there was too
+   little history to test. Never infer a role from trades or a result.
+4. Report the exact decimal result in TAO and both dates,
+   inclusive. This covers closed trades across the whole wallet on this
+   network, even in a list for one subnet. If any result field is missing,
+   say the result is unavailable. Do the same for missing rule or habit
+   details. Never invent a value or turn a failed read into an empty answer.
+
+`:Trader` is separate from `:SelfTrader`. It carries no risk judgement and
+makes no forecast. Never present an expired forecast as current. Never
+recommend copying a wallet or making a trade.
 
 ## Price and capital flows
 
