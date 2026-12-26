@@ -126,10 +126,10 @@ RETURN DISTINCT m.address AS market, a.address AS address, labels(a) AS marks,
 Read each row in this order.
 
 1. State `:Malicious` and `:Exchange` marks first. Check `blocked` even if the
-   marks look clear. The server fills it with live labels (`malicious`,
-   `exchange`), an accepted exchange claim (`accepted_exchange`), an exchange
-   model inference (`gnn_exchange`) or an unverified read (`unavailable`).
-   An inference proves no identity. Any block overrides an old role. Keep
+   marks look clear. Name `malicious` or `exchange` only when the matching
+   mark is visible. Say “role withheld” for `withheld`. Say “current role
+   unavailable” for `unavailable`. Neither tells you who owns the wallet
+   or why the role is missing. Any block overrides an old role. Keep
    observed habits on a busy card, suppress a blocked `smart` card and omit
    blocked wallets from market lists. A missing check also withholds the role.
 2. With neither mark and an empty `blocked` list, read `trader_kind`.
