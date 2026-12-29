@@ -352,10 +352,11 @@ read is sent:
 types, every property key, the indexes, the fields of an address and of each
 main link, the `USE facts` relationships with the `TRANSFER` columns and the
 properties of the `Contract` read, and the `USE chain` lookups. It takes `network` (required) and `refresh` (optional).
-The answer is cached on disk for 24 hours under `~/.chain-insights/cache/`, one
-file for each network and endpoint. A build reads through the one remote
-session of the proxy. A read that fails leaves its section empty and adds a
-note, and such a schema is kept for 10 minutes, not 24 hours. In the terminal,
+Ethereum mainnet reads the [selected network](graph-tools.md#choose-the-network)
+on every call. Other networks cache the schema under `~/.chain-insights/cache/`
+for 24 hours per network and endpoint. A build uses one remote session.
+A read that fails leaves its section empty and adds a note. Partial schemas
+expire after 10 minutes on networks that use the cache. In the terminal,
 `cia network robinhood --schema` prints the same schema, with `--json` for the
 structured form and `--refresh` to rebuild it.
 `cia mcp call meta_schema network=robinhood` does the same.

@@ -185,8 +185,11 @@ property names for the active network.
 
 The address-grain graph schema:
 
-- Pass \`network=robinhood\` for Robinhood Chain and \`network=bittensor\` for Bittensor. CIA does not pick a default network. \`meta_network_capabilities\`
-  takes no arguments; call it only to check which tools and layers are live.
+- Pass \`network=robinhood\` for Robinhood Chain, \`network=bittensor\` for Bittensor
+  or \`network=ethereum\` for Ethereum mainnet. CIA does not pick a default network.
+  Call \`meta_network_capabilities\` with no arguments to check tools, layers and coverage.
+  Require \`state=ready\` for Ethereum. A 0x address alone cannot identify a chain.
+  Keep the chosen network for follow-ups. A refused read cannot prove zero activity.
   Address format follows that network. Every topology node is
   \`(:Address {address})\`, keyed by the raw chain-native
   \`address\`. There is no separate identity key and no member-address

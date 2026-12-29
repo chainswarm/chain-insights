@@ -1,6 +1,6 @@
 /**
  * meta_schema: the live graph schema of one network, read from the graph
- * endpoint and kept on disk for 24 hours.
+ * endpoint. Ethereum bypasses the 24-hour disk cache.
  *
  * The graph serves four read-only catalog statements on `USE topology` through
  * the ordinary graph_query tool: `CALL db.labels()`, `CALL db.relationshipTypes()`,
@@ -17,7 +17,12 @@
  */
 
 import { withColumnsMeta } from './columns-meta.js'
-import { findNetworkCapability, mirrorGraphNetworkCapabilities } from './capabilities.js'
+import {
+  findNetworkCapability,
+  mirrorGraphNetworkCapabilities,
+  networkReady,
+  networksFromReply,
+} from './capabilities.js'
 import type { NetworkCapability } from './capabilities.js'
 import {
   ADDRESS_CARD_RULE,
@@ -33,15 +38,16 @@ import { CONTRACT_READ_PROPERTIES } from './contract-read.js'
 import { refusalText, type GraphQueryAnswer } from './flows.js'
 import { loadGraphSchemaCache, saveGraphSchemaCache } from './graph-schema-cache.js'
 import { levelLines, swapLinkShape } from './layer-routing.js'
+import { graphSubjectMatches } from './result/core.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const GRAPH_SCHEMA_ID = 'chain-insights.graph-schema.v1' as const
 export const GRAPH_SCHEMA_SOURCE = 'live catalog' as const
 export const META_SCHEMA_TITLE = 'Graph schema'
 export const META_SCHEMA_DESCRIPTION =
-  'Return the live graph schema of one network: the labels, the link types, the field names of an address and of each main link, the indexes, the USE facts relationships with the TRANSFER columns and the properties of the Contract read, and the USE chain lookups. ' +
-  'For Bittensor, see the subnet reads and the directions of the main links. Call it first when you need field names. It is cached for 24 hours; pass refresh=true to rebuild it. ' +
-  `It also lists the address card on every address, each property with its question and its values. ${ADDRESS_CARD_RULE}`
+  'Read the live graph schema before querying field names. Get labels, link types, fields, indexes, USE facts relationships, TRANSFER columns, Contract properties and USE chain lookups. ' +
+  'For Bittensor, see subnet reads and link directions. Ethereum reads live. Other networks are cached for 24 hours. Pass refresh=true to rebuild. ' +
+  `Includes each address card property, question and values. ${ADDRESS_CARD_RULE}`
 
 /** Fields of an address come from this many sampled nodes, and of a link from this many sampled links. */
 export const ADDRESS_SAMPLE_LIMIT = 20
@@ -371,6 +377,9 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     if (answer?.isError === true) {
       return fail(label, refusalText(answer), haltOfAnswer(answer))
     }
+    if (!graphSubjectMatches(network, answer?.structuredContent)) {
+      return fail(label, 'the reply does not verify the requested network')
+    }
     if (!block || !Array.isArray(block.results)) {
       return fail(label, 'the reply holds no rows')
     }
@@ -389,12 +398,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     if (answer?.isError === true) {
       fail('network capabilities', refusalText(answer), haltOfAnswer(answer))
     } else {
-      const facts = isRecord(answer?.structuredContent) ? answer.structuredContent.facts : undefined
-      const capabilities = isRecord(facts) ? facts.capabilities : undefined
-      const networks =
-        isRecord(capabilities) && Array.isArray(capabilities.networks)
-          ? capabilities.networks
-          : null
+      const networks = networksFromReply(answer)
       if (!networks) {
         fail('network capabilities', 'the reply lists no networks')
       } else {
@@ -415,6 +419,13 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     fail('network capabilities', err instanceof Error ? err.message : String(err), haltOfError(err))
   }
 
+  if (network === 'ethereum' && (!capability || capability.tools.graph_query !== 'available')) {
+    throw new GraphSchemaError('Network capabilities failed: cannot verify the Ethereum route.')
+  }
+  if (capability && !networkReady(capability)) {
+    throw new GraphSchemaError(`invalid_network: Check the live networks with meta_network_capabilities before reading the schema for ${network}.`)
+  }
+
   // ── Topology: the catalog, then a sample of the main kinds.
   const topology: GraphSchemaDocument['layers']['topology'] = {
     labels: [],
@@ -423,7 +434,10 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
     indexes: [],
     samples: {},
   }
-  const topologyOff = capability?.layers?.topology?.enabled === false
+  // The original catalogues predate layer flags. Ethereum is opt-in per layer.
+  const topologyOff = network === 'ethereum'
+    ? capability?.layers?.topology?.enabled !== true
+    : capability?.layers?.topology?.enabled === false
   if (topologyOff) {
     remarks.push('The topology layer is off on this network.')
   } else {
@@ -493,7 +507,7 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
   const facts: GraphSchemaDocument['layers']['facts'] = { relationships: [], transfer_columns: [] }
   const chain: GraphSchemaDocument['layers']['chain'] = { lookups: [] }
   if (capability) {
-    if (capability.layers?.facts?.enabled === false) {
+    if (network === 'ethereum' ? capability.layers?.facts?.enabled !== true : capability.layers?.facts?.enabled === false) {
       remarks.push('The facts layer is off on this network.')
     } else {
       facts.relationships = stringList(capability.layers?.facts?.relationships)
@@ -515,8 +529,10 @@ export async function buildGraphSchema(options: BuildOptions): Promise<BuildResu
       }
     }
     const admission = capability.chain_admission
-    if (admission?.enabled === false) {
-      remarks.push(`The chain layer is off (status ${admission.status ?? 'unknown'}).`)
+    if (network === 'ethereum'
+      ? capability.layers?.chain?.enabled !== true || admission?.enabled !== true
+      : admission?.enabled === false) {
+      remarks.push(`The chain layer is off (status ${admission?.status ?? 'unknown'}).`)
     } else {
       chain.lookups = stringList(admission?.lookups)
     }
@@ -582,7 +598,7 @@ export interface GetGraphSchemaOptions {
   endpoint: string
   /**
    * Runs `fn` with one connected client. It is called once for a build and not at
-   * all when the cache answers, so a cache hit opens no session.
+   * all on legacy cache hits. Ethereum always reads live layer permissions.
    */
   withClient: <T>(fn: (client: GraphSchemaClient) => Promise<T>) => Promise<T>
   now?: () => Date
@@ -597,9 +613,10 @@ const building = new Map<string, Promise<GraphSchemaDocument>>()
 export async function getGraphSchema(options: GetGraphSchemaOptions): Promise<GraphSchemaDocument> {
   const network = normalizeSchemaNetwork(options.network)
   const now = options.now ?? (() => new Date())
-  if (options.refresh !== true) {
+  // The endpoint may withdraw a layer while keeping its transaction lookup live.
+  if (network !== 'ethereum' && options.refresh !== true) {
     const cached = await loadGraphSchemaCache(network, options.endpoint, now())
-    if (cached) return cached
+    if (cached && cached.network === network) return cached
   }
   const key = `${options.endpoint}\n${network}`
   const running = building.get(key)
@@ -614,6 +631,7 @@ export async function getGraphSchema(options: GetGraphSchemaOptions): Promise<Gr
         ...(options.sleep ? { sleep: options.sleep } : {}),
       })
     )
+    if (network === 'ethereum') return document
     try {
       await saveGraphSchemaCache(network, document, options.endpoint, complete, now())
     } catch (err) {
@@ -642,7 +660,7 @@ export function formatGraphSchemaText(document: GraphSchemaDocument): string {
   const { topology, facts, chain } = document.layers
   const origin = document.cached
     ? 'from the cache, kept 24 hours; refresh=true rebuilds it'
-    : `read now for ${document.billed_units} billed units and cached for 24 hours`
+    : `read now for ${document.billed_units} billed units${document.network === 'ethereum' ? '' : ' and cached for 24 hours'}`
   const lines = [
     `Graph schema, network ${document.network}`,
     `Source: ${document.source}, built ${document.built_at} (${origin})`,

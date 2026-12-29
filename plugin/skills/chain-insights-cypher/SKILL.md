@@ -66,7 +66,11 @@ payments separately from traced connections.
    `bittensor` and chain-insights-subnet. Start with `trade_bittensor_subnet_activity`
    and use only Chain Insights for on-chain facts. Use `robinhood` for
    Robinhood Chain. `meta_network_capabilities` takes no arguments:
-   send `{}`, never `network`.
+   send `{}`, never `network`. For Ethereum mainnet, use `network=ethereum`
+   only when its entry is live with `state=ready`. Check the requested tool,
+   layer and coverage. Never infer the network from a 0x address. Keep the
+   network for every query, batch and follow-up. A refusal cannot prove
+   zero activity. Never retry on another network.
 2. Timestamps on every layer are integer milliseconds since the epoch, UTC,
    and `USE chain` is no exception. Compute them from the current date: a day
    is 86,400,000 ms. Write the number as a literal: the server has no `now()`,
@@ -813,7 +817,7 @@ hops. Never send the walk again without the guard.
 
 ## Find the fields
 
-Call `meta_schema {network}` first when you need field names; it is cached for 24 hours. From a shell, run `cia network robinhood --schema`. It adds `--json` for the structured form and `--refresh` to rebuild. It lists the labels, the link types, the fields of an address and of each main link, the indexes, the `TRANSFER` columns and the `USE chain` lookups, read from the live graph. Fields come from a sample, so a rare field may be missing.
+Call `meta_schema {network}` first when you need field names. Ethereum reads live. Other networks are cached for 24 hours. From a shell, run `cia network robinhood --schema`. It adds `--json` for the structured form and `--refresh` to rebuild. It lists the labels, the link types, the fields of an address and of each main link, the indexes, the `TRANSFER` columns and the `USE chain` lookups, read from the live graph. Fields come from a sample, so a rare field may be missing.
 
 The graph holds more fields than this skill names. When `meta_schema` is not available, or the field you need is not in it, read the keys of a sample. A contract carries more keys than a plain address. Read `degree_in` and `degree_out` of an address before you walk from it: a hub ends in `query_timeout`.
 

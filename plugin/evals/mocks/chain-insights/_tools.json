@@ -10,7 +10,7 @@
           "network": {
             "type": "string",
             "minLength": 1,
-            "description": "Network to query. Use bittensor for Bittensor and robinhood for Robinhood Chain. CIA does not pick a default network, so always pass it. meta_network_capabilities (no arguments) lists the live networks."
+            "description": "Network to query. Use the identifier from meta_network_capabilities. Use ethereum for Ethereum mainnet, robinhood for Robinhood Chain or bittensor for Bittensor. Never infer the network from the address."
           },
           "address": {
             "type": "string",

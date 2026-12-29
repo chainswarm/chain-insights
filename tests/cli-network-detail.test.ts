@@ -412,6 +412,16 @@ describe('cia network <name>: names', () => {
 })
 
 describe('cia network <name>: the built CLI', () => {
+  const ethereum = {
+    network: 'ethereum',
+    display_name: 'Ethereum',
+    status: 'live',
+    state: 'ready',
+    tools: { graph_query: 'available', graph_query_batch: 'available' },
+    layers: { chain: { enabled: true }, topology: { enabled: false } },
+    chain_admission: { enabled: true, lookups: ['Transaction'] },
+  }
+  const networks = [JSON.parse(fixtureText), { network: 'bittensor', display_name: 'Bittensor', status: 'live', tools: {} }, ethereum]
   let server: Server
   let endpoint: string
   let home: string
@@ -420,7 +430,7 @@ describe('cia network <name>: the built CLI', () => {
     home = mkdtempSync(join(tmpdir(), 'ci-cli-network-detail-'))
     const reply = JSON.stringify({
       schema: 'chain-insights.network-capabilities.v1',
-      networks: [JSON.parse(fixtureText)],
+      networks,
     })
     server = createServer((request, response) => {
       if (request.url?.startsWith('/metadata/networks')) {
@@ -453,14 +463,21 @@ describe('cia network <name>: the built CLI', () => {
   it('keeps identifiers first and preserves the complete networks JSON document', async () => {
     const list = await run(['networks'])
     expect(list.stdout).toMatch(/^robinhood +Robinhood Chain/m)
+    expect(list.stdout).toMatch(/^ethereum +Ethereum +live/m)
     expect(list.stdout.match(/cia network <name>/g)).toHaveLength(1)
     expect(list.stderr).toBe('')
     const json = await run(['networks', '--json'])
     expect(json.stderr).toBe('')
     expect(JSON.parse(json.stdout)).toEqual({
       schema: 'chain-insights.network-capabilities.v1',
-      networks: [JSON.parse(fixtureText)],
+      networks,
     })
+  })
+
+  it('returns only the advertised Ethereum layers and readiness when selected', async () => {
+    const { stdout, stderr } = await run(['network', 'ethereum', '--json'])
+    expect(stderr).toBe('')
+    expect(JSON.parse(stdout)).toEqual(ethereum)
   })
 
   it('prints the progress screen', async () => {

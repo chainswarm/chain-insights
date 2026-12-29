@@ -617,6 +617,41 @@ describe('the schema cache on disk', () => {
     }
   }
 
+  it('uses only advertised Ethereum layers and requires positive readiness', async () => {
+    const ethereum = {
+      network: 'ethereum',
+      status: 'live',
+      layers: { chain: { enabled: true } },
+      chain_admission: { enabled: true, lookups: ['Transaction'] },
+      tools: { graph_query: 'available' },
+    }
+    const previous = session(() => ({ structuredContent: { facts: { capabilities: { networks: [
+      { ...ethereum, state: 'ready', layers: { ...ethereum.layers, facts: { enabled: true, relationships: ['TRANSFER'] } } },
+    ] } } } }))
+    const old = await getGraphSchema({ ...previous.options, network: 'ethereum' })
+    expect(old.layers.facts.relationships).toEqual(['TRANSFER'])
+    await saveGraphSchemaCache('ethereum', old, endpoint, true, T0)
+    for (const state of ['ready', 'not_ready', undefined]) {
+      const networks = [
+        { network: 'robinhood', display_name: 'Ethereum', layers: { topology: { enabled: true } } },
+        { ...ethereum, state },
+      ]
+      const { calls, options } = session((key) => key === CAPABILITIES
+        ? { structuredContent: { facts: { capabilities: { networks } } } }
+        : undefined)
+      const build = getGraphSchema({ ...options, network: 'ethereum' })
+      if (state === 'ready') {
+        const document = await build
+        expect(document.network).toBe('ethereum')
+        expect(document.layers.chain.lookups).toEqual(['Transaction'])
+        expect(document.layers.facts).toEqual({ relationships: [], transfer_columns: [] })
+      } else {
+        await expect(build).rejects.toThrow('invalid_network')
+      }
+      expect(calls).toEqual([CAPABILITIES])
+    }
+  })
+
   it('lives under the data dir as cache/schema-<network>-<endpoint hash>.json, owner only', async () => {
     const run = session()
     await getGraphSchema({ ...run.options, network: 'robinhood' })

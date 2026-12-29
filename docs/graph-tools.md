@@ -23,7 +23,21 @@ exposed by name.
 the short network overview, `cia network <name>` for how far one network is
 indexed, and `cia mcp networks` for the full network capability matrix with
 each network's remote tools.
-Use `cia mcp call` for low-level GraphRAG calls and custom read-only queries.
+
+### Choose the network
+
+Call `meta_network_capabilities` with `{}`. For Ethereum mainnet, look for
+`network: "ethereum"`, `status: "live"` and `state: "ready"`. Check the
+requested layer, tool and block range. A transaction lookup proves only that
+transaction. It cannot establish a full payment history.
+
+Use `network=ethereum` for both `graph_query` and `graph_query_batch` on
+Ethereum. Every query in one batch uses the same network. For Robinhood
+Chain use `network=robinhood`. For Bittensor use `network=bittensor`.
+If the server refuses a read, report the gap. Never retry on another network
+or describe missing data as zero activity.
+
+Use `cia mcp call` for custom read-only queries.
 
 The Chain Insights MCP proxy adds the local tools `meta_network_capabilities`,
 `meta_schema`, `meta_evm_dex_lookup`, `meta_evm_token_lookup`, `aml_evm_deployer_screen`,
@@ -1161,10 +1175,10 @@ queries. The `meta_schema` tool does it in one call, and
 `cia network robinhood --schema` prints the same schema. It reads the catalog
 statements of the graph (`CALL db.labels()`, `CALL db.relationshipTypes()`,
 `CALL db.propertyKeys()` and `SHOW INDEXES`) and a sample of an address and of
-each main link, through one session, and keeps the answer for 24 hours. Fields
-come from a sample, so a rare field may be missing. The probes below are the
-fallback. The current public Chain Insights Graph network is
-the single robinhood network; the network argument selects the graph.
+each main link in one session when the network offers topology. Fields
+come from a sample, so a rare field may be missing. Ethereum reads live.
+Other networks cache the answer for 24 hours. Use the probes below only
+when the [selected network](#choose-the-network) offers that layer.
 `network` is the query's network on every node and relationship, never stored,
 except on `:Chain`. Do not infer support for unadvertised networks from
 internal database names or historical examples.
