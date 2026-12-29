@@ -562,6 +562,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(instructions).not.toContain('(:Neuron)-[:MINES|:VALIDATES]->(:Subnet')
     expect(instructions).not.toContain('(:Address)-[:HOTKEY_OF|:COLDKEY_OF]->(:Neuron)')
     expect(instructions).toContain('network=bittensor')
+    expect(instructions).toContain('network=ethereum')
     expect(instructions).toContain('trade_bittensor_subnet_activity')
     expect(instructions).toContain('Never fetch external market data')
     expect(instructions).toContain('Pool trace rule, for every trace')
@@ -863,6 +864,69 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
     expect(result.content).toEqual([{ type: 'text', text: 'result' }])
   })
 
+  it('forwards Ethereum queries only when that endpoint offers the requested tool on a ready route', async () => {
+    const { loadSchema } = await import('../src/mcp/schema-cache.js')
+    vi.mocked(loadSchema).mockResolvedValueOnce([
+      { name: 'network_capabilities', description: 'Network capabilities' },
+      { name: 'graph_query', description: 'Graph query' },
+      { name: 'graph_query_batch', description: 'Graph batch' },
+    ])
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { createProxy } = await import('../src/mcp/proxy.js')
+    const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+    await createProxy()
+    const client = vi.mocked(Client).mock.results.at(-1)?.value as { callTool: ReturnType<typeof vi.fn> }
+    const server = vi.mocked(McpServer).mock.results.at(-1)?.value as { registerTool: ReturnType<typeof vi.fn> }
+    const tx = '0x' + 'ab'.repeat(32)
+    const query = `USE chain MATCH (t:Transaction {tx_id: "${tx}"}) RETURN t.tx_id, t.status, t.block_hash, t.to_address, t.value LIMIT 1`
+    const rows = { results: [{ tx_id: tx, status: 1, block_hash: '0x' + '56'.repeat(32), to_address: '0x' + 'ac'.repeat(20), value: '9007199254740993' }] }
+    const ready = {
+      network: 'ethereum', state: 'ready', status: 'live',
+      tools: { graph_query: 'available', graph_query_batch: 'available' },
+    }
+    const other = { ...ready, network: 'robinhood', display_name: 'Ethereum' }
+    for (const name of ['graph_query', 'graph_query_batch']) {
+      const args = { network: 'ethereum', ...(name === 'graph_query' ? { query } : { queries: [{ id: 'a', query }, { id: 'b', query }] }) }
+      const handler = findToolHandler(server, name)
+      const cases = [
+        { networks: [other] },
+        { networks: [{ ...ready, state: 'not_ready' }] },
+        { networks: [{ ...ready, tools: {} }] },
+        { networks: [other, ready], subject: { network: 'ethereum' } },
+        { networks: [other, ready] },
+        { networks: [other, ready], subject: { network: 'robinhood' } },
+        { networks: [other, ready], subject: { network: 'ethereum' }, mixed: true },
+      ]
+      for (const { networks, subject, mixed } of cases) {
+        client.callTool.mockClear()
+        client.callTool.mockResolvedValueOnce({ structuredContent: { facts: { capabilities: { networks } } } })
+        const member = mixed ? { ...rows, subject: { network: 'bittensor' } } : rows
+        const facts = name === 'graph_query'
+          ? { subject, query: member }
+          : { subject, queries: [{ id: 'a', ok: true, ...rows }, { id: 'b', ok: true, ...member }] }
+        client.callTool.mockResolvedValue({
+          structuredContent: { schema: 'chain-insights.result.v1', tool: name, facts },
+        })
+        const reply = await handler(args)
+        expect(client.callTool.mock.calls[0]?.[0]).toEqual({ name: 'network_capabilities', arguments: {} })
+        if (networks.includes(ready)) {
+          expect(client.callTool).toHaveBeenCalledTimes(2)
+          expect(client.callTool.mock.calls[1]?.[0]).toMatchObject({ name, arguments: args })
+        } else {
+          expect(client.callTool).toHaveBeenCalledTimes(1)
+        }
+        if (subject?.network === 'ethereum' && !mixed) {
+          expect(reply.isError).toBe(false)
+          expect(reply.structuredContent.network).toBe('ethereum')
+          expect(JSON.stringify(reply.structuredContent.body)).toContain('9007199254740993')
+        } else {
+          expect(reply.isError).toBe(true)
+          expect(JSON.stringify(reply)).not.toContain('9007199254740993')
+        }
+      }
+    }
+  })
+
   it('uses extended request timeout for proxied graph_query_batch calls', async () => {
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce(null)
@@ -957,6 +1021,9 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
         clientInstance.callTool.mockClear()
         const next = await handler({ network: 'robinhood', cursor: answers[0].structuredContent.page.cursor })
         expect(next.structuredContent.body.rows).toHaveLength(100)
+        const wrong = await handler({ network: 'ethereum', cursor: answers[0].structuredContent.page.cursor })
+        expect(wrong.isError).toBe(true)
+        expect(wrong.structuredContent.body?.rows).toBeUndefined()
         expect(clientInstance.callTool).not.toHaveBeenCalled()
       }
     } finally {
@@ -3193,6 +3260,8 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       const description = findToolConfig(serverInstance, name).description as string
       expect(description, name).toMatch(/^Rules first: /)
       expect(description, name).toContain('call meta_rules once before this tool')
+      expect(description, name).toContain('network=ethereum')
+      expect(description, name).toContain('state=ready')
       expect(description, name).toContain('from_address and to_address')
     }
   })
@@ -4055,7 +4124,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
 
       // The instructions send the model to it for field names, and meta_help lists it.
       expect(String(initialized.instructions)).toContain(
-        'Call meta_schema {network} first when you need field names; it is cached for 24 hours.'
+        'Call meta_schema {network} first when you need field names. Ethereum reads live. Other networks are cached for 24 hours.'
       )
       const prompts = (await request(3, 'prompts/list', {})).prompts as Array<{ name: string }>
       expect(prompts.map((prompt) => prompt.name)).toContain('meta-schema')

@@ -148,7 +148,7 @@ async function printNetworkCapability(name: string, opts: { json?: boolean }): P
     const available = document.networks.map((candidate) => candidate.network).join(', ')
     const suffix = available ? ` Available networks: ${available}.` : ''
     throw new Error(
-      `Network "${name}" is not supported.${suffix} Run \`cia networks\` to list supported networks.`
+      `Check the network name "${name}".${suffix} Run \`cia networks\` for current identifiers.`
     )
   }
   if (opts.json) {
@@ -160,7 +160,7 @@ async function printNetworkCapability(name: string, opts: { json?: boolean }): P
 
 /**
  * The live graph schema of one network (meta_schema). A fresh cache answers with
- * no request; a build opens one session and reads through it.
+ * no catalog queries. Ethereum still checks the current network list.
  */
 async function printNetworkSchema(
   name: string,
@@ -507,11 +507,11 @@ program
 program
   .command('network')
   .description('Show details for one supported graph network')
-  .argument('<name>', 'Network identifier or display name (for example: robinhood)')
+  .argument('<name>', 'Network identifier or display name from cia networks (for example, ethereum)')
   .option('--json', 'Print raw capability JSON for this network (with --schema: the schema JSON)')
   .option(
     '--schema',
-    'Show the live graph schema: labels, link types, fields and indexes (cached for 24 hours)'
+    'Show the live graph schema: labels, link types, fields and indexes (cached for 24 hours except on Ethereum)'
   )
   .option('--refresh', 'With --schema: rebuild the schema now instead of reading the cache')
   .action(async (name: string, opts: { json?: boolean; schema?: boolean; refresh?: boolean }) => {
@@ -1540,6 +1540,11 @@ mcpCommand.addCommand(
             }
             return
           }
+          // A Gamma receipt lookup checks an earlier charge without executing a new query.
+          if (!opts.gammaRequestId && (tool === 'graph_query' || tool === 'graph_query_batch')) {
+            const { checkGraphNetwork } = await import('./mcp/capabilities.js')
+            await checkGraphNetwork(client, tool, args.network)
+          }
           // graph_query and graph_query_batch can run past the SDK's 60 s default
           // while the server is still answering. Other tools keep that default.
           const { graphToolRequestOptions } = await import('./mcp/request-timeout.js')
@@ -1551,6 +1556,12 @@ mcpCommand.addCommand(
           const result = requestOptions
             ? await client.callTool({ name: tool, arguments: args }, undefined, requestOptions)
             : await client.callTool({ name: tool, arguments: args })
+          if (!opts.gammaRequestId && (tool === 'graph_query' || tool === 'graph_query_batch') && !result.isError) {
+            const { graphSubjectMatches } = await import('./mcp/result/core.js')
+            if (!graphSubjectMatches(args.network, result.structuredContent)) {
+              throw new Error('The reply does not verify the requested network. Check facts.subject.network.')
+            }
+          }
           printMcpTextContent(
             result as { content?: Array<{ type: string; text?: string }>; isError?: boolean },
             { tool, json: opts.json }

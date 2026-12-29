@@ -389,6 +389,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** One subject covers the whole batch. A retry may replace rows only from that same network. */
+export function graphSubjectMatches(network: unknown, structured: unknown): boolean {
+  const facts = isRecord(structured) && isRecord(structured.facts) ? structured.facts : undefined
+  const subject = facts && isRecord(facts.subject) ? facts.subject.network : undefined
+  if (network !== 'ethereum') return subject !== 'ethereum'
+  if (subject !== network || !facts) return false
+  const members = Array.isArray(facts.queries) ? facts.queries : [facts.query]
+  return members.every((member) => isRecord(member)
+    && (member.network === undefined || member.network === network)
+    && (member.subject === undefined || (isRecord(member.subject) && member.subject.network === network)))
+}
+
 /** One query of a raw graph reply: the keys cia reads, every other key kept. */
 export interface RawGraphQuery {
   readonly results?: Record<string, unknown>[]

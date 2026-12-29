@@ -79,6 +79,8 @@ export interface NetworkCapability {
   network: string
   display_name?: string
   status: string
+  /** Readiness of the named route. Older endpoints may omit this. */
+  state?: 'ready' | 'not_ready'
   default?: boolean
   /** The layers as the server sent them. Absent when the server sent none. */
   layers?: Record<string, NetworkLayerCapability>
@@ -257,13 +259,17 @@ function advertisedNetwork(raw: unknown): NetworkCapability | null {
     return null
   }
   const network = raw.network.trim()
+  if (network.toLowerCase() === 'ethereum' && raw.network !== 'ethereum') return null
   const capability: NetworkCapability = {
     network,
     display_name:
       typeof raw.display_name === 'string' && raw.display_name.trim() !== ''
         ? raw.display_name
         : network,
-    status: typeof raw.status === 'string' && raw.status.trim() !== '' ? raw.status : 'live',
+    status: typeof raw.status === 'string' && raw.status.trim() !== ''
+      ? raw.status
+      : network === 'ethereum' ? 'unknown' : 'live',
+    ...(raw.state === 'ready' || raw.state === 'not_ready' ? { state: raw.state } : {}),
     tools: advertisedTools(raw.tools),
   }
   // The layer blocks are the server's own words about its limits. They pass
@@ -363,7 +369,16 @@ export async function fetchNetworkCapabilities(
   return publicNetworkCapabilities(parsed)
 }
 
+// A route can be listed as live while its stores are warming up. Ethereum
+// requires explicit readiness. Existing networks also work on older endpoints.
+export function networkReady(network: NetworkCapability): boolean {
+  return network.network === 'ethereum'
+    ? network.state === 'ready' && network.status === 'live'
+    : network.state !== 'not_ready'
+}
+
 function availableTools(network: NetworkCapability): string[] {
+  if (!networkReady(network)) return []
   const tools = Object.entries(network.tools ?? {})
     .filter(([name, status]) => status === 'available' && isOfferedTool(name))
     .map(([name]) => name)
@@ -407,6 +422,7 @@ function displayName(network: NetworkCapability): string {
 }
 
 function statusLabel(network: NetworkCapability): string {
+  if (!networkReady(network)) return 'not_ready'
   return network.default ? `${network.status} (default)` : network.status
 }
 
@@ -456,11 +472,38 @@ export function findNetworkCapability(
 ): NetworkCapability | undefined {
   const normalizedName = name.trim().toLowerCase()
   if (!normalizedName) return undefined
-  return document.networks.find((network) =>
-    [network.network, network.display_name].some(
-      (candidate) => candidate?.trim().toLowerCase() === normalizedName
-    )
-  )
+  // A display name must never redirect an explicit network identifier.
+  const exact = document.networks.filter((entry) => entry.network.toLowerCase() === normalizedName)
+  if (exact.length > 0) return exact.length === 1 ? exact[0] : undefined
+  if (['ethereum', 'robinhood', 'bittensor'].includes(normalizedName)) return undefined
+  return document.networks.find((entry) => entry.display_name?.trim().toLowerCase() === normalizedName)
+}
+
+export function networksFromReply(value: unknown): unknown[] | undefined {
+  if (!isRecord(value) || value.isError === true) return undefined
+  const structured = value.structuredContent
+  const facts = isRecord(structured) ? structured.facts : undefined
+  const capabilities = isRecord(facts) ? facts.capabilities : undefined
+  return isRecord(capabilities) && Array.isArray(capabilities.networks)
+    ? capabilities.networks
+    : undefined
+}
+
+/** Check the selected endpoint before sending a billable Ethereum read.
+ * The server checks the query's actual source and range on every execution. */
+export async function checkGraphNetwork(
+  client: { callTool(request: { name: string; arguments: Record<string, unknown> }): Promise<unknown> },
+  tool: 'graph_query' | 'graph_query_batch',
+  network: unknown
+): Promise<void> {
+  if (typeof network !== 'string' || network.trim().toLowerCase() !== 'ethereum') return
+  const answer = await client.callTool({ name: 'network_capabilities', arguments: {} })
+  const networks = networksFromReply(answer)
+  if (!networks) throw new Error('Network capabilities failed: cannot verify the Ethereum route.')
+  const route = findNetworkCapability(mirrorGraphNetworkCapabilities({ networks }), 'ethereum')
+  if (network !== 'ethereum' || route?.network !== 'ethereum' || !networkReady(route) || route.tools[tool] !== 'available') {
+    throw new Error(`invalid_network: Check the live networks with meta_network_capabilities before using ${tool} with network=ethereum.`)
+  }
 }
 
 /** Only writers present in the reply appear, in this order. */
@@ -679,11 +722,7 @@ export async function readSwapLinkShape(
 ): Promise<SwapLinkShape | undefined> {
   try {
     const answer = await client.callTool({ name: 'network_capabilities', arguments: {} })
-    const structured = isRecord(answer) ? answer.structuredContent : undefined
-    const facts = isRecord(structured) ? structured.facts : undefined
-    const capabilities = isRecord(facts) ? facts.capabilities : undefined
-    const networks =
-      isRecord(capabilities) && Array.isArray(capabilities.networks) ? capabilities.networks : []
+    const networks = networksFromReply(answer) ?? []
     const capability = findNetworkCapability(mirrorGraphNetworkCapabilities({ networks }), network)
     if (!capability) return undefined
     return swapLinkShape(capability.graph_progress?.families)

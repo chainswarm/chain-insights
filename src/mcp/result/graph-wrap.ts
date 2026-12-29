@@ -22,7 +22,7 @@ import { answerHintFor, withAnswerHint } from '../answer-hint.js'
 import { addBalanceText } from '../balance-text.js'
 import { addTimestampText } from '../timestamp-text.js'
 import { errorReply, replyOf, settleReply, type Json, type ReplyDecision } from './build.js'
-import { readAmount, readCount, readServerColumn, readGraphFacts, type Column, type ErrorDetail, type RawGraphQuery } from './core.js'
+import { graphSubjectMatches, readAmount, readCount, readServerColumn, readGraphFacts, type Column, type ErrorDetail, type RawGraphQuery } from './core.js'
 import { errorFromServer, outputInvalid, readToolText } from './errors.js'
 import { CURSOR_FIX, CURSOR_RULE, CURSOR_WITH_QUERY_FIX, makeCursor, readCursor, sliceRows } from './page.js'
 import { replyStructured } from './raw-outcome.js'
@@ -208,8 +208,9 @@ export function readGraphReply(tool: GraphTool, args: Json, reply: unknown): Gra
     const inside = memberError(structured.facts.query)
     if (inside !== null) return failed(inside)
   }
-  const facts = readGraphFacts(structured.facts)
   const network = text(args.network)
+  if (!graphSubjectMatches(network, structured)) return failed(outputInvalid(tool, ['facts.subject.network']))
+  const facts = readGraphFacts(structured.facts)
   const hinted = withAnswerHint(structured)
   const hint = isJson(hinted) ? text(hinted.hint) : null
   const raw = textBlocks(reply)
@@ -388,7 +389,7 @@ export function settleGraphReply(draft: GraphDraft, kept: KeptDraft, paging: Gra
 /** The reply of a cursor: the next page of a kept result, read from the store with no server call. Pure. */
 export function readOnReply(args: Json, entry: KeptEntry | undefined, offset: number, paging: GraphPaging): ReplyDecision {
   const rows = entry?.rows
-  if (!entry || !rows || offset > rows.rows.length) {
+  if (!entry || !rows || rows.network !== text(args.network) || offset > rows.rows.length) {
     return settleReply('graph_query', args, errorReply('graph_query', args, { code: 'invalid_argument', rule: CURSOR_RULE, class: 'refused', fix: CURSOR_FIX, example: '' }), [])
   }
   const result = { rows: rows.rows, total: rows.cut_by_server ? null : rows.rows.length, cut_by_server: rows.cut_by_server }

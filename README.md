@@ -40,6 +40,13 @@ cia mcp tools                      # list remote graph tools
 Use `cia network` or `cia workflow` to see the accepted arguments.
 Use `cia networks --json` and `cia workflows --json` in scripts.
 
+For **Ethereum mainnet**, look for `ethereum` in `cia networks`.
+Run `cia network ethereum --json` to check readiness and coverage.
+Use `network=ethereum` on graph reads when the entry says `"state": "ready"`
+and lists the tool and layer you need. The same 0x address can exist on
+several chains. Keep the network explicit on every read.
+Choosing a network for an investigation leaves your payment settings unchanged.
+
 | Scope | Workflow names |
 | --- | --- |
 | Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |

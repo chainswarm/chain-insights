@@ -4,6 +4,13 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-29
+
+### Added
+
+- Choose Ethereum mainnet with `network=ethereum` when `cia networks` lists it as ready. The CLI and MCP proxy check the selected endpoint before sending an Ethereum graph query or batch. The network catalogue now preserves the server's readiness state.
+- Ethereum schema reads use only advertised layers and fetch the current schema on every call. The same address can exist on several chains. Always name the network.
+
 ## [0.126.0] - 2026-12-26
 
 ### Added

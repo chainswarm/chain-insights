@@ -11,7 +11,7 @@
     {
       "name": "chain-insights",
       "source": "./plugin",
-      "description": "AML investigation on the robinhood chain through the local Chain Insights MCP proxy, with the graph query skills."
+      "description": "Investigate addresses and money flows on the networks listed by Chain Insights Graph with the local MCP proxy and its skills."
     }
   ]
 }

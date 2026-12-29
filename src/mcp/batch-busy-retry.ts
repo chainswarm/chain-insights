@@ -10,6 +10,7 @@
  * the server stays busy for every round.
  */
 
+import { graphSubjectMatches } from './result/core.js'
 import { mayResubmitGraphCall } from '../gamma/transport.js'
 
 const BUSY_CODE = 'chain_busy'
@@ -100,6 +101,7 @@ export async function withBusyMemberRetry(
 ): Promise<BatchResult> {
   let result = await call(args)
   if (!mayResubmitGraphCall()) return result
+  if (!graphSubjectMatches(args.network, result.structuredContent)) return result
   const queries = Array.isArray(args.queries) ? (args.queries as Query[]) : []
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const busy = new Set(busyMemberIds(result))
@@ -108,6 +110,7 @@ export async function withBusyMemberRetry(
     if (resend.length === 0) break
     await sleep(BUSY_WAIT_MS)
     const again = await call({ ...args, queries: resend })
+    if (!graphSubjectMatches(args.network, again.structuredContent)) break
     result = mergeBatchAnswers(result, again)
   }
   return result

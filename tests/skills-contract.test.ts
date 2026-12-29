@@ -1180,7 +1180,7 @@ describe('the cypher skill: graph searches, units and the field sampling reads',
     const flatSection = squash(section)
     // The one line of the skill and of the server instructions is the same.
     expect(flatSection).toContain(
-      'Call `meta_schema {network}` first when you need field names; it is cached for 24 hours.'
+      'Call `meta_schema {network}` first when you need field names. Ethereum reads live. Other networks are cached for 24 hours.'
     )
     expect(flatSection).toContain('`cia network robinhood --schema`')
     expect(flatSection).toContain('`--json`')
@@ -1222,7 +1222,7 @@ describe('the cypher skill: graph searches, units and the field sampling reads',
 
   it('gives the server instructions the same one line about meta_schema', () => {
     expect(squash(servedGraphHints())).toContain(
-      'Call meta_schema {network} first when you need field names; it is cached for 24 hours.'
+      'Call meta_schema {network} first when you need field names. Ethereum reads live. Other networks are cached for 24 hours.'
     )
   })
 })

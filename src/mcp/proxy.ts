@@ -51,8 +51,10 @@ import {
 } from './subscription-status.js'
 import { META_SUBSCRIPTION_STATUS_DESCRIPTION, SUBSCRIPTION_TOPUP_TOOL } from '../subscription/rules.js'
 import {
+  checkGraphNetwork,
   keptSwapLinkShape,
   mirrorGraphNetworkCapabilities,
+  networksFromReply,
   readSwapLinkShape,
   withAuthKinds,
 } from './capabilities.js'
@@ -345,9 +347,15 @@ export const GRAPH_QUERY_TOKEN_DOOR_SENTENCE =
 export const GRAPH_QUERY_ROLE_MARKS_SENTENCE =
   'A sanctions listing is :Malicious with a case_judgements entry that starts malicious|sanctioned|, and its malicious_claims holds the name of the listed entity. :IssuerFrozen (is_issuer_frozen) means an issuer froze this wallet; the token in labels says which. The freeze alone never makes an address :Malicious.'
 
+const NETWORK_GUIDANCE =
+  'Pass network=robinhood for Robinhood Chain, network=bittensor for Bittensor or network=ethereum for Ethereum mainnet. ' +
+  'CIA does not pick a default network. Never infer one from a 0x address. ' +
+  'meta_network_capabilities takes no arguments (send {}). Check the chosen network, tools, layers and coverage. ' +
+  'For Ethereum require state=ready. A refused read is no evidence of zero activity. Never retry on another network.'
+
 export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   meta_network_capabilities:
-    'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}. ' +
+    'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}. For Ethereum mainnet use the ethereum entry only when state is ready. ' +
     'auth_kinds, on a network, lists how its accounts prove they own their address: the auth_kind values aml_address_risk answers there. A kind is a fact, never a risk.',
   meta_schema: META_SCHEMA_DESCRIPTION,
   [DEX_TRANSACTION_TOOL]: DEX_TRANSACTION_DESCRIPTION,
@@ -375,8 +383,8 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
     'Return the Chain Insights rules: how to write graph_query and graph_query_batch reads that are served, how to name columns so the answer is drawn as a graph, a time series or a table, and how to write the answer. Call it once per chat, before the first graph query, when the chain-insights-cypher skill is not loaded. Takes no arguments: send {}.',
   account_wallet_balance:
     'Show the local Chain Insights payment wallet address, payment network, token, and amount.',
-  graph_query: `${TOOL_RULES_FIRST} ${SUBNET_ROUTE} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${FLOW_GAP_TOOL_GUIDANCE} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 EVM or 48 case-sensitive Bittensor characters, in your answer: never shorten one with ... or ….`,
-  graph_query_batch: `${TOOL_RULES_FIRST} ${SUBNET_ROUTE} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. ${FLOW_GAP_TOOL_GUIDANCE} For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 EVM or 48 case-sensitive Bittensor characters.`,
+  graph_query: `${TOOL_RULES_FIRST} ${NETWORK_GUIDANCE} ${SUBNET_ROUTE} Run a read-only GQL/Cypher query through the Chain Insights graph endpoint. ${GRAPH_LAYERS_TEXT} ${FLOW_GAP_TOOL_GUIDANCE} ${GRAPH_QUERY_DEX_DOOR_SENTENCE} ${GRAPH_QUERY_CEX_DOOR_SENTENCE} ${GRAPH_QUERY_TOKEN_DOOR_SENTENCE} ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} ${GRAPH_QUERY_ROLE_MARKS_SENTENCE} ${GRAPH_QUERY_JUDGEMENT_MARKS_SENTENCE} ${GRAPH_QUERY_BEHAVIOUR_SENTENCE} ${levelLines().join(' ')} ${ROUTING_NOT_SERVED} Preserve full addresses exactly, and write every address in full, all 42 EVM or 48 case-sensitive Bittensor characters, in your answer: never shorten one with ... or ….`,
+  graph_query_batch: `${TOOL_RULES_FIRST} ${NETWORK_GUIDANCE} ${SUBNET_ROUTE} Run multiple read-only GQL/Cypher queries through the Chain Insights graph endpoint in one paid batch. Prefer this for related topology/facts reads. ${FLOW_GAP_TOOL_GUIDANCE} For a time series across days, send one USE facts total per day with the query id set to the day, "YYYY-MM-DD": the view joins them into one series. ${GRAPH_QUERY_CONTRACT_READ_SENTENCE} Write every address in full in your answer, all 42 EVM or 48 case-sensitive Bittensor characters.`,
 }
 // Titles for proxied tools whose graph endpoint definition carries none.
 const KNOWN_PUBLIC_TOOL_TITLES: Record<string, string> = {
@@ -396,7 +404,7 @@ type RemoteToolCaller = {
   callTool: Client['callTool']
 }
 const NETWORK_DESCRIPTION =
-  'Network to query. Use bittensor for Bittensor and robinhood for Robinhood Chain. CIA does not pick a default network, so always pass it. meta_network_capabilities (no arguments) lists the live networks.'
+  'Network to query. Use the identifier from meta_network_capabilities. Use ethereum for Ethereum mainnet, robinhood for Robinhood Chain or bittensor for Bittensor. Never infer the network from the address.'
 const NETWORK_SCHEMA = z.string().min(1).describe(NETWORK_DESCRIPTION)
 
 const EMPTY_INPUT_SCHEMA = z.strictObject({})
@@ -449,7 +457,6 @@ const CHAIN_INSIGHTS_WORKFLOW = [
 
 const GRAPH_SCHEMA_HINTS = [
   'Graph query hints:',
-  '- Pass network=robinhood for Robinhood Chain and network=bittensor for Bittensor. CIA does not pick a default network. meta_network_capabilities takes no arguments (send {}); call it only to check which tools and layers are live.',
   '- Use meta_schema on bittensor for active subnet generations, TRADED_ALPHA, SWAPPED_STAKE_TO and SANDWICHED. Subnet reads have their own time limits. The following EVM recipes apply to Robinhood Chain.',
   ...routingHintLines(),
   '- Coverage is per kind of data. coverage.complete_through_block is the floor of USE facts: below it every raw relationship is indexed. graph_progress.complete_through_block is the floor of USE topology, and graph_progress.layers gives each link kind its own height. An empty answer above the floor may mean not indexed yet, not absent on chain. An absent chain_tip_block means the indexers are catching up: read freshness.max_data_age_seconds for the lag.',
@@ -476,7 +483,7 @@ const GRAPH_SCHEMA_HINTS = [
   '- A USE facts SWAP row carries no route: it has no pools and no families column. A read that names one of them, to return it, to filter on it or to order by it, is refused. The route of a swap stays a topology question. For the pools of the swaps of an address, read SWAPPED.pools and SWAPPED.families on USE topology, anchored on the payer or the recipient. SWAPPED has one link per payer, recipient, sold asset and bought asset, so its pools cover every route on the link, not one route.',
   '- Traversal rule: for BFS, fixed-hop fallback, shortest-path, or manual FLOWED_TO traversal, exchange hot wallets are terminal endpoints only, and so are exchange deposits: every Exchange address (is_exchange set; exchange_role says deposit, hot_wallet, cold_wallet or withdrawal) ends a walk. Do not expand from or through exchange nodes, or count them as suspect or intermediate candidates; filter every non-terminal node with is_exchange IS NULL, and in a quantified walk add NOT via:Exchange to every address in its middle. When a walk ends at a deposit, its SWEPT link names the hot wallet it was swept into: call aml_exchange_deposit_check with the deposit and name the exchange. is_exchange is absent unless true, so a labelled node with no is_exchange is walked through, and is_malicious and is_victim do not end a walk. At a Pool, follow the pool trace rule above.',
   '- Pool guard: a trace walks FLOWED_TO and SWAPPED, so it crosses a swap from payer to recipient without passing through the pool. A walk may end at a Pool, but never starts at one or passes through one: its start and every address in its middle stay off a Pool. A walk of two or more hops also never starts at or passes through a Protocol contract or a System address. System is the kind of the mint and burn addresses 0x0000000000000000000000000000000000000000 and 0x000000000000000000000000000000000000dead; Protocol is shared infrastructure such as a PoolManager, a router or a bridge (the PoolManager 0x8366a39cc670b4001a1121b8f6a443a643e40951 is one, and it is no Pool). Each links millions of unrelated wallets, so a route through one connects nothing. Its start and every address in its middle carry NOT x:Pool AND NOT x:Protocol AND NOT x:System AND NOT x.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"], each its own AND term, never inside an OR. The graph does not write the System kind yet, so keep the address test too; it becomes redundant once System is written. A one-hop read of such an address needs no guard. A fixed-hop walk adds these terms for src and mid in its WHERE. A quantified or shortest-path walk puts the guards inside the path pattern, on the start and on up to 4 guarded hops before one last hop: MATCH p = SHORTEST 1 (a:Address {address: $from} WHERE NOT a:Pool AND NOT a:Protocol AND NOT a:System AND NOT a.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]) (()-[:FLOWED_TO|SWAPPED]-(via:Address) WHERE NOT via:Pool AND NOT via:Protocol AND NOT via:System AND NOT via.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"] AND NOT via:Exchange){0,4} ()-[:FLOWED_TO|SWAPPED]-(b:Address {address: $to}) RETURN [n IN nodes(p) | n.address] AS route LIMIT 5. ANY SHORTEST takes the same pattern. A route search asks for one path. An open target from one address: MATCH SHORTEST 1 (a:Address {address: $addr} WHERE NOT a:Pool AND NOT a:Protocol AND NOT a:System AND NOT a.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"]) (()-[:FLOWED_TO|SWAPPED]-(via:Address) WHERE NOT via:Pool AND NOT via:Protocol AND NOT via:System AND NOT via.address IN ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead"] AND NOT via:Exchange){0,4} ()-[:FLOWED_TO|SWAPPED]-(b:Address) RETURN b.address LIMIT 50. Use these shapes as written, changing only the addresses and the RETURN. A WHERE placed after a SHORTEST pattern runs after the shortest route is chosen, so it drops a route that crosses a pool or a system address instead of finding the route that avoids it.',
-  '- Call meta_schema {network} first when you need field names; it is cached for 24 hours. The two discovery reads below are the fallback.',
+  '- Call meta_schema {network} first when you need field names. Ethereum reads live. Other networks are cached for 24 hours. The two discovery reads below are the fallback.',
   '- Start schema discovery with endpoint-safe property reads: MATCH (n:Address) RETURN n.address AS address, n.network AS network, n.labels AS labels, n.last_activity_timestamp AS last_activity_timestamp LIMIT 20',
   '- Relationship discovery: MATCH (:Address)-[r:FLOWED_TO]->(:Address) RETURN r.amount_usd_sum AS amount_usd_sum, r.tx_count AS tx_count LIMIT 20',
   "- Anchor every topology read that filters on a link property: put an address in its pattern. Without one, a read starts from every link of the type it names, and you should not count on the filter to narrow that: WHERE x.strength = 'swap' on SWAPPED checks every SWAPPED link, LIMIT stops the read only after enough rows match, and a filter that matches few or none can run to the 60 s topology limit and fail with query_timeout. Example: MATCH (a:Address {address: $addr})-[x:SWAPPED]->(b:Address) WHERE x.swap_count >= 2 RETURN b.address, x.swap_count LIMIT 25. Pick an address with few links: degree_out and degree_in are a rough guide, because they count neighbours, not links, and an address with hundreds of thousands of neighbours can fail the same way. Discovery probes with LIMIT and no filter stay valid. The queries of one batch share a 100 s budget; USE facts queries stop at 30 s.",
@@ -497,6 +504,7 @@ const SERVER_INSTRUCTIONS = [
   SUBNET_ROUTE,
   ROUTING_HEAD,
   PICTURE_RULES,
+  NETWORK_GUIDANCE,
   GRAPH_SCHEMA_HINTS,
   'Presentation rules: preserve tool summaries as returned; never truncate blockchain addresses or identity_resolution audit mappings.',
 ].join('\n\n')
@@ -505,11 +513,12 @@ const STATELESS_SERVER_INSTRUCTIONS = [
   'Chain Insights is running as a stateless AML proxy for a host application.',
   RULES_FIRST,
   ANSWER_RULES,
-  'Call graph_query or graph_query_batch with network=bittensor for Bittensor and network=robinhood for Robinhood Chain. meta_network_capabilities takes no arguments (send {}); call it only to check which tools and layers are live.',
+  'Use graph_query for a single read and graph_query_batch for related reads on one network.',
   SUBNET_ROUTE,
   ROUTING_HEAD,
   PICTURE_RULES,
   'Use account_wallet_balance to inspect the local payment wallet when payment setup is needed.',
+  NETWORK_GUIDANCE,
   GRAPH_SCHEMA_HINTS,
   'Presentation rules: preserve tool summaries as returned; never truncate blockchain addresses or identity_resolution audit mappings.',
 ].join('\n\n')
@@ -1187,11 +1196,7 @@ function normalizeRemoteToolResult(toolName: string, received: RemoteToolResult)
 }
 
 function cleanNetworkCapabilities(value: unknown) {
-  const structuredContent = isRecord(value) ? value.structuredContent : undefined
-  const facts = isRecord(structuredContent) ? structuredContent.facts : undefined
-  const capabilities = isRecord(facts) ? facts.capabilities : undefined
-  const networks =
-    isRecord(capabilities) && Array.isArray(capabilities.networks) ? capabilities.networks : []
+  const networks = networksFromReply(value) ?? []
 
   return {
     schema: 'chain-insights.result.v1' as const,
@@ -1541,7 +1546,7 @@ export async function createProxy(): Promise<void> {
 
   // meta_schema: the live graph schema of one network, built from the catalog
   // statements of the graph endpoint and kept on disk for 24 hours. A build reads
-  // through the proxy's one remote session; a cache hit reads nothing.
+  // through the proxy's one remote session; Ethereum reads the current schema every time.
   // The card dictionary, for meta_schema and for the risk word of aml_address_risk.
   const loadCard = () =>
     loadAddressCard({
@@ -2556,6 +2561,7 @@ export async function createProxy(): Promise<void> {
                   `${remoteUnavailableMessage ?? `Chain Insights Graph is not connected at ${graphMcpEndpoint}`}. Restart the Chain Insights MCP proxy after the endpoint is reachable.`
                 )
               }
+              await checkGraphNetwork(remoteClient, graphTool, serverArgs.network)
               const requestOptions = remoteToolRequestOptions(graphTool)
               const callRemote = (requestArgs: Record<string, unknown>) =>
                 withRateLimitRetry(() =>
