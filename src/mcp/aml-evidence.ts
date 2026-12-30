@@ -113,6 +113,13 @@ const columns =
   't.block_timestamp AS block_timestamp, t.tx_id AS tx_id, t.event_index AS event_index, ' +
   't.edge_index AS edge_index, t.raw_amount AS raw_amount, t.asset_symbol AS asset_symbol, ' +
   't.asset_contract AS asset_contract, t.decimals AS decimals'
+// A transaction or a pair plus the day selects a bounded read. Filtering
+// on the asset here prevents that lookup. Keep all asset fields so
+// checkedPayments can verify native TAO after checking the full page size.
+function transferDay(day: string, limit: number) {
+  return `t.block_date = "${day}" RETURN ${columns} LIMIT ${limit}`
+}
+
 async function locate(cmd: Locator, reader: EvidenceReader) {
   if (await reader.unavailable?.()) return
   const tx = cmd.tx_hash
@@ -130,8 +137,8 @@ async function locate(cmd: Locator, reader: EvidenceReader) {
       {
         id: 'payment',
         query:
-          `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "${tx}" AND t.block_date = "${block.day}" ` +
-          `AND t.asset_contract = "native" RETURN ${columns} LIMIT ${selectionLimit}`,
+          `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "${tx}" AND ` +
+          transferDay(block.day, selectionLimit),
       },
     ])
   ).get('payment')
@@ -156,7 +163,7 @@ function candidates(address: string, block: Block): string {
 function pairQuery({ from, to }: Pair, day: string): string {
   return (
     `USE facts MATCH (a:Address {address:"${from}"})-[t:TRANSFER]->(b:Address {address:"${to}"}) ` +
-    `WHERE t.block_date = "${day}" AND t.asset_contract = "native" RETURN ${columns} LIMIT ${pairLimit}`
+    `WHERE ${transferDay(day, pairLimit)}`
   )
 }
 async function follow(selected: Payment, later: Payment[], block: Block, reader: EvidenceReader) {

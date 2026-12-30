@@ -95,13 +95,25 @@ describe('payment tools', () => {
         ],
       },
     })
-    expect(
-      calls.some((q) => q.includes('t.tx_id = "12-1"') && q.includes('t.block_date = "2025-01-01"'))
-    ).toBe(true)
-    expect(
-      calls.some((q) => q.includes(':TRANSFER') && q.includes(wallet) && q.includes(next))
-    ).toBe(true)
+    const transfers = calls.filter((query) => query.includes(':TRANSFER'))
+    expect(transfers).toHaveLength(2)
+    expect(transfers[0]).toContain('WHERE t.tx_id = "12-1" AND t.block_date = "2025-01-01" RETURN ')
+    expect(transfers[1]).toContain(
+      `(a:Address {address:"${wallet}"})-[t:TRANSFER]->(b:Address {address:"${next}"}) WHERE t.block_date = "2025-01-01" RETURN `
+    )
     expect(checkReply('aml_evidence', result.structuredContent).ok).toBe(true)
+  })
+  it('withholds uncertain asset identities on the selected receipt and later pairs', async () => {
+    for (const mismatch of [{ asset_contract: 'unknown' }, { asset_symbol: 'OTHER' }, { decimals: 18 }]) {
+      const bad = await handleAmlEvidence(args, reader([{ ...seed, ...mismatch }]).source)
+      expect(bad.structuredContent).toMatchObject({ body: { detail: { state: 'unavailable' }, rows: [] } })
+      const later = { ...row(13, wallet, next), ...mismatch }
+      const partial = await handleAmlEvidence(args, reader([seed], [later]).source)
+      expect(partial.structuredContent).toMatchObject({
+        body: { detail: { state: 'waiting' }, rows: [{ part: 'selected' }] },
+        not_read: expect.arrayContaining([expect.objectContaining({ part: 'transfers' })]),
+      })
+    }
   })
   it('never infers uniqueness from clipped or contradictory facts', async () => {
     const tie = [seed, { ...seed, edge_index: 1 }]
