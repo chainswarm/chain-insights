@@ -79,27 +79,18 @@ names the source file it was verified against.
 
 ### Public MCP Tool Surface
 
-- The canonical public tool surface is the prefixed set `graph_*` /
-  `meta_*` / `account_*`, plus the local AML tools `aml_evm_deployer_screen`,
-  `aml_exchange_deposit_check`, `aml_address_risk`, `aml_evm_token_risk`,
-  `aml_transaction_risk`, `trade_evm_volume_origin`, `aml_top_counterparties` and
-  `aml_bridge_top_wallets`.
+- See the [public tools by network](../README.md#what-you-can-do-today).
+  The Bittensor workflows `aml-evidence` and `aml-exposure` use the local
+  tools `aml_evidence` and `aml_exposure`.
 - `visibleRemoteTools()` in `src/mcp/tool-visibility.ts` hides unprefixed
   backend names (`address_risk`, `trace_victim_funds`, `trace_suspect_funds`,
   `trace_deposit_sources`, `trace_funds`, `track_funds`,
   `network_capabilities`, `usage_status`, `balance`, `topup`, `help`,
   `address_connection_risk` and the retired exchange-flows tool) via
   `HIDDEN_REMOTE_TOOL_NAMES`. They never surface publicly.
-- Local tools live in `src/mcp/proxy.ts` (`LOCAL_TOOL_NAMES`):
-  `meta_network_capabilities`, `meta_schema`, `meta_evm_dex_lookup`,
-  `meta_evm_token_lookup`, `aml_evm_deployer_screen`, `meta_exchange_lookup`,
-  `aml_exchange_deposit_check`, `aml_address_risk`, `aml_evm_token_risk`,
-  `aml_transaction_risk`, `trade_evm_volume_origin`, `aml_top_counterparties`,
-  `aml_bridge_top_wallets`,
-  `meta_rules`, `meta_help`,
-  `account_usage_status`, `account_subscription_status`, `account_wallet_balance`,
-  `account_wallet_topup`, `account_subscription_topup`, and `graph_expand`, which only the view calls
-  (`APP_ONLY_LOCAL_TOOL_NAMES`).
+- `LOCAL_TOOL_NAMES` in `src/mcp/proxy.ts` registers the
+  [local tools](mcp-proxy.md#local-tools). Only the view calls
+  `graph_expand` (`APP_ONLY_LOCAL_TOOL_NAMES`).
 - `meta_schema` (`src/mcp/graph-schema.ts`) builds the live graph schema of one
   network from the catalog statements of the graph endpoint (`CALL db.labels()`,
   `CALL db.relationshipTypes()`, `CALL db.propertyKeys()`, `SHOW INDEXES`), a

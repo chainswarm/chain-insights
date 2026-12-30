@@ -356,6 +356,8 @@
             "trade_wallet_record",
             "trade_bittensor_subnet_activity",
             "trade_bittensor_wallet_trades",
+            "aml_evidence",
+            "aml_exposure",
             "aml_top_counterparties",
             "aml_bridge_top_wallets",
             "dex_evm_decode_transaction"
@@ -1353,6 +1355,372 @@
       ],
       "type": "object"
     },
+    "aml_evidence": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "continuation": {
+                      "anyOf": [
+                        {
+                          "pattern": "^v1\\.[1-9][0-9]{0,3}\\.[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "day": {
+                      "anyOf": [
+                        {
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "edge_index": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "event_index": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scope": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "state": {
+                      "enum": [
+                        "unavailable",
+                        "choose",
+                        "continue",
+                        "waiting"
+                      ],
+                      "type": "string"
+                    },
+                    "transactions": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "tx_hash": {
+                      "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tx_hash",
+                    "event_index",
+                    "edge_index",
+                    "state",
+                    "day",
+                    "continuation",
+                    "transactions",
+                    "scope"
+                  ],
+                  "type": "object"
+                },
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "after": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "edge_index": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "event_index": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "tx_id": {
+                                "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "tx_id",
+                              "event_index",
+                              "edge_index"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "amount": {
+                        "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,9})?$",
+                        "type": "string"
+                      },
+                      "asset": {
+                        "const": "TAO",
+                        "type": "string"
+                      },
+                      "block_height": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "block_timestamp": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "edge_index": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "event_index": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "from_address": {
+                        "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                        "type": "string"
+                      },
+                      "hops": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "part": {
+                        "enum": [
+                          "selected",
+                          "observed",
+                          "choice"
+                        ],
+                        "type": "string"
+                      },
+                      "proof": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "raw_amount": {
+                        "pattern": "^[1-9][0-9]{0,19}$",
+                        "type": "string"
+                      },
+                      "share_raw": {
+                        "anyOf": [
+                          {
+                            "pattern": "^[1-9][0-9]{0,19}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "to_address": {
+                        "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                        "type": "string"
+                      },
+                      "tx_id": {
+                        "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tx_id",
+                      "event_index",
+                      "edge_index",
+                      "part",
+                      "from_address",
+                      "to_address",
+                      "block_height",
+                      "block_timestamp",
+                      "asset",
+                      "raw_amount",
+                      "amount",
+                      "share_raw",
+                      "proof",
+                      "after",
+                      "hops"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "sections": {
+                  "items": {
+                    "$ref": "#/$defs/Section"
+                  },
+                  "type": "array"
+                },
+                "sums": {
+                  "$ref": "#/$defs/Sums"
+                },
+                "window": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TradeWindow"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "window",
+                "rows",
+                "sums",
+                "sections",
+                "detail"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object"
+    },
     "aml_evm_deployer_screen": {
       "additionalProperties": false,
       "allOf": [
@@ -1942,6 +2310,292 @@
         },
         "tool": {
           "const": "aml_exchange_deposit_check",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "network",
+        "found",
+        "through_block",
+        "not_read",
+        "next",
+        "page",
+        "hint",
+        "error_detail",
+        "tool",
+        "family",
+        "body"
+      ],
+      "type": "object"
+    },
+    "aml_exposure": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "error_detail": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "body": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error_detail": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                      "type": "string"
+                    },
+                    "contacts_checked": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "contacts_omitted": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "evidence_revision": {
+                      "anyOf": [
+                        {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "profile": {
+                      "anyOf": [
+                        {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "ready",
+                        "updating",
+                        "unavailable"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "state",
+                    "profile",
+                    "evidence_revision",
+                    "contacts_checked",
+                    "contacts_omitted"
+                  ],
+                  "type": "object"
+                },
+                "rows": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "band": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "link_payments": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "link_two_way": {
+                        "type": "boolean"
+                      },
+                      "path_address": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "possible_victim": {
+                        "type": "boolean"
+                      },
+                      "scam_kind": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "score": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "steps": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "trail_id": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "way": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "scam_kind",
+                      "band",
+                      "score",
+                      "steps",
+                      "trail_id",
+                      "path_address",
+                      "way",
+                      "link_payments",
+                      "link_two_way",
+                      "possible_victim"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "sections": {
+                  "items": {
+                    "$ref": "#/$defs/Section"
+                  },
+                  "type": "array"
+                },
+                "sums": {
+                  "$ref": "#/$defs/Sums"
+                },
+                "window": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TradeWindow"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "window",
+                "rows",
+                "sums",
+                "sections",
+                "detail"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_detail": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorDetail"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "family": {
+          "const": "trade",
+          "type": "string"
+        },
+        "found": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Next"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "not_read": {
+          "items": {
+            "$ref": "#/$defs/NotRead"
+          },
+          "type": "array"
+        },
+        "page": {
+          "$ref": "#/$defs/Page"
+        },
+        "schema": {
+          "const": "chain-insights.result.v2",
+          "type": "string"
+        },
+        "through_block": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "const": "aml_exposure",
           "type": "string"
         }
       },

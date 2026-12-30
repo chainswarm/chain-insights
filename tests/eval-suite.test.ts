@@ -34,7 +34,7 @@ import { META_SESSION_CONTEXT_DESCRIPTION } from '../src/mcp/session-context.js'
 const root = process.cwd()
 const evals = join(root, 'plugin', 'evals')
 
-const SKILL_TAGS = ['subnet', 'address-risk', 'aml-exchange', 'cypher', 'dex', 'token-risk', 'transaction-risk', 'virtuals', 'volume-origin']
+const SKILL_TAGS = ['aml-evidence','aml-exposure','subnet', 'address-risk', 'aml-exchange', 'cypher', 'dex', 'token-risk', 'transaction-risk', 'virtuals', 'volume-origin']
 /** plan-only: writes the calls it would send. pasted-answer: the answer is in the prompt. tool-call: calls the tool. */
 const STYLE_TAGS = ['plan-only', 'pasted-answer', 'tool-call']
 

@@ -1,5 +1,5 @@
 /**
- * The replies of the nine trade tools: ranked or dated rows over a window,
+ * The replies of the eleven trade tools: ranked or dated rows over a window,
  * their sums, and named sections, built from each tool's own answer.
  *
  *   tool                      window            rows             sums / sections
@@ -10,6 +10,8 @@
  *   trade_bittensor_subnet_activity     start, end        none             sections summary, wallets,
  *                                                                trades, sandwiches
  *   trade_bittensor_wallet_trades       start, end        trades           none
+ *   aml_evidence              payment           observed transfers
+ *   aml_exposure              address           paths and direct contacts
  *   aml_top_counterparties    from_day, to_day  counterparties   candidates_read
  *   aml_bridge_top_wallets    from_day, to_day  wallets          rows_read
  *   dex_evm_decode_transaction    none              movements        section swaps
@@ -62,6 +64,8 @@ export type TradeTool =
   | 'trade_wallet_record'
   | 'trade_bittensor_subnet_activity'
   | 'trade_bittensor_wallet_trades'
+  | 'aml_evidence'
+  | 'aml_exposure'
   | 'aml_top_counterparties'
   | 'aml_bridge_top_wallets'
   | 'dex_evm_decode_transaction'
@@ -430,6 +434,33 @@ export const TOP_COUNTERPARTIES_PLACES = {
   hint: 'core',
 } as const satisfies Placements<AmlTopCounterpartiesResult>
 
+function paymentReport(tool: 'aml_evidence' | 'aml_exposure'): ToolBuilder {
+  return {
+    build: ({ structured }, ctx) => {
+      const raw = structured ?? {}
+      const rows = records(raw.rows)
+      return reply(
+        replyOf(tool, {
+          network: networkOf(ctx.tool, raw, ctx.arguments),
+          found: typeof raw.found === 'boolean' ? raw.found : null,
+          through_block: readCount(raw.through_block),
+          not_read: notReadOf(ctx, raw.not_read),
+          next: records(raw.next),
+          page: pageOf(rows.length, null, raw.truncated === true),
+          hint: text(raw.hint),
+          body: {
+            window: null,
+            rows,
+            sums: {},
+            sections: records(raw.sections),
+            detail: objectOf(raw.detail) ?? {},
+          },
+        })
+      )
+    },
+  }
+}
+
 const topCounterparties: ToolBuilder = {
   build: ({ structured }, ctx) => {
     const raw = structured ?? {}
@@ -552,6 +583,8 @@ export const TRADE_BUILDERS: Record<TradeTool, ToolBuilder> = {
   trade_wallet_record: walletRecord,
   trade_bittensor_subnet_activity: subnetActivity,
   trade_bittensor_wallet_trades: walletTrades,
+  aml_evidence: paymentReport('aml_evidence'),
+  aml_exposure: paymentReport('aml_exposure'),
   aml_top_counterparties: topCounterparties,
   aml_bridge_top_wallets: bridgeTopWallets,
   dex_evm_decode_transaction: dexDecode,

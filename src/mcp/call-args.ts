@@ -3,6 +3,8 @@
 // numeric zod schema. Every tunable search bound must therefore appear here,
 // or passing it from the CLI fails with a confusing type error.
 const NUMERIC_ARG_KEYS = new Set([
+  'event_index',
+  'edge_index',
   'in_offset',
   'out_offset',
   'limit',

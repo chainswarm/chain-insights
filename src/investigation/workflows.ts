@@ -26,6 +26,20 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow aml-token-risk',
   },
   {
+    name: 'aml-evidence',
+    tool: 'aml_evidence',
+    network: 'bittensor',
+    description: 'Trace a native Bittensor TAO payment and show observed transfers separately.',
+    command: 'cia workflow aml-evidence',
+  },
+  {
+    name: 'aml-exposure',
+    tool: 'aml_exposure',
+    network: 'bittensor',
+    description: 'Check exposure paths and direct contacts for one Bittensor address.',
+    command: 'cia workflow aml-exposure',
+  },
+  {
     name: 'aml-transaction-risk',
     tool: 'aml_transaction_risk',
     network: 'robinhood',

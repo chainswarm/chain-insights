@@ -33,13 +33,13 @@ function withBody(tool: InvestigationTool, change: (body: Json) => Json): Json {
 }
 
 describe('result.v2: one core, one body per tool family', () => {
-  it('names 24 tools in four families: query 2, meta 8, judgement 5, trade 9', () => {
+  it('names 26 tools in four families: query 2, meta 8, judgement 5, trade 11', () => {
     const counts = Object.fromEntries(
       TOOL_FAMILIES.map((family) => [family, INVESTIGATION_TOOLS.filter((tool) => TOOL_FAMILY[tool] === family).length])
     )
-    expect(INVESTIGATION_TOOLS).toHaveLength(24)
+    expect(INVESTIGATION_TOOLS).toHaveLength(26)
     expect(Object.keys(TOOL_FAMILY).sort()).toEqual([...INVESTIGATION_TOOLS].sort())
-    expect(counts).toEqual({ query: 2, meta: 8, judgement: 5, trade: 9 })
+    expect(counts).toEqual({ query: 2, meta: 8, judgement: 5, trade: 11 })
     expect(Object.keys(TOOL_RESULT_SCHEMAS).sort()).toEqual([...INVESTIGATION_TOOLS].sort())
   })
 

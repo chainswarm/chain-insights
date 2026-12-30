@@ -255,22 +255,22 @@ const ROWS: Record<string, Row> = {
  * out here: a list given one more word, or a pattern made wider, fails even
  * when the row's one value outside is still refused.
  */
-const TOOLS_24 = [
+const TOOLS_26 = [
   'graph_query', 'graph_query_batch', 'meta_schema', 'meta_rules', 'meta_help', 'meta_network_capabilities',
   'meta_session_context', 'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup', 'aml_address_risk',
   'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen', 'trade_evm_volume_origin',
   'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades',
-  'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
+  'aml_evidence', 'aml_exposure', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
 ]
-/** The 22 tools a reply's next read may name: the 24 without the two not offered yet. */
-const TOOLS_OFFERED_22 = TOOLS_24.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money'].includes(tool))
+/** The 24 tools a reply's next read may name: the 26 without the two not offered yet. */
+const TOOLS_OFFERED_24 = TOOLS_26.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money'].includes(tool))
 const SET_BY_5 = ['rules', 'model', 'both', 'mark', 'none']
 const CODE_SOURCE = '^[a-z][a-z0-9_]*$'
 const PINS: Record<string, readonly string[] | string> = {
   'MeaningSchema#enum': ['address', 'amount_usd', 'amount_token', 'time', 'label', 'count', 'number', 'block', 'hash', 'text', 'unknown'],
   'ColumnSchema.source#enum': ['server', 'rows', 'cia'],
   'NotReadSchema.code#pattern': CODE_SOURCE,
-  'NextSchema.tool#enum': TOOLS_OFFERED_22,
+  'NextSchema.tool#enum': TOOLS_OFFERED_24,
   'PageSchema.cursor#pattern': '^c1\\.[A-Za-z0-9_-]{16}\\.\\d+\\.[0-9a-f]{16}$',
   'PageSchema.handle#enum': ['local', 'resource', 'none'],
   'PageSchema.raw_sha256#pattern': '^[0-9a-f]{64}$',
@@ -307,9 +307,9 @@ for (const tool of INVESTIGATION_TOOLS) {
   ROWS[`result.${tool}#refine:refinement 1`] = refine(good, { ...good, body: null })
 }
 
-// A tool not offered yet keeps a next read of any of the 24 tools (its own
+// A tool not offered yet keeps a next read of any of the 26 tools (its own
 // paging included), so its reply schema holds its own next list: the rows of
-// NextSchema again, and the whole list of 24 pinned.
+// NextSchema again, and the whole list of 26 pinned.
 for (const tool of NOT_OFFERED_TOOLS) {
   const at = `result.${tool}.next`
   ROWS[`${at}#array`] = COMPOSITE
@@ -321,7 +321,68 @@ for (const tool of NOT_OFFERED_TOOLS) {
   ROWS[`${at}[].arguments{}#unknown`] = open(FREE)
   ROWS[`${at}[].why#string`] = TYPE
   ROWS[`${at}[].why#min_length`] = value('w', '')
-  PINS[`${at}[].tool#enum`] = TOOLS_24
+  PINS[`${at}[].tool#enum`] = TOOLS_26
+}
+
+// Pin both payment contracts independently from the schema declarations.
+for (const name of ['aml_evidence','aml_exposure']) {
+  const b = 'result.'+name+'.body'
+  const r = b+'.rows[]'
+  const d = b+'.detail'
+  for(const path of [b,r,d]) ROWS[path+'#strict']=STRICT
+  for(const path of ['.window#nullable','.rows#array','.sections#array']) ROWS[b+path]=COMPOSITE
+  function matching(path:string,pattern:RegExp,good:string,bad:string) {
+    PINS[path+'#pattern']=pattern.source
+    ROWS[path+'#string']=TYPE
+    ROWS[path+'#pattern']=value(good,bad)
+  }
+  function options(path:string,values:string[]) {
+    PINS[path+'#enum']=values
+    ROWS[path+'#enum']=value(values[0],'other')
+  }
+  const wallet = (path:string) => matching(path,/^5[1-9A-HJ-NP-Za-km-z]{47}$/,'5'+'a'.repeat(47),'5'+'a'.repeat(46))
+  const count = (path:string) => {
+    ROWS[path+'#number']=value(1,0.5)
+    ROWS[path+'#min']=value(0,-1)
+  }
+  const text = (path:string) => {
+    ROWS[path+'#string']=TYPE
+    ROWS[path+'#min_length']=value('a','')
+  }
+  if(name==='aml_evidence') {
+    for(const path of [r+'.after',r+'.share_raw',d+'.event_index',d+'.edge_index',d+'.day',d+'.continuation'])
+      ROWS[path+'#nullable']=COMPOSITE
+    ROWS[r+'.after#strict']=STRICT
+    for(const path of [r,r+'.after',d]) {
+      count(path+'.event_index')
+      count(path+'.edge_index')
+      matching(path+(path===d?'.tx_hash':'.tx_id'),/^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/,'23-0','23-00')
+    }
+    for (const path of ['block_height','block_timestamp','hops']) count(r+'.'+path)
+    count(d+'.transactions')
+    wallet(r+'.from_address')
+    wallet(r+'.to_address')
+    text(r+'.proof')
+    text(d+'.scope')
+    options(r+'.part',['selected','observed','choice'])
+    options(d+'.state',['unavailable','choose','continue','waiting'])
+    ROWS[r+'.asset#literal']=value('TAO','ETH')
+    for(const path of [r+'.raw_amount',r+'.share_raw']) matching(path,/^[1-9][0-9]{0,19}$/,'1000000000','1.0')
+    matching(r+'.amount',/^(0|[1-9][0-9]*)(\.[0-9]{1,9})?$/,'0.000000001','0.0000000001')
+    matching(d+'.day',/^\d{4}-\d{2}-\d{2}$/,'2025-01-01','2025-1-1')
+    matching(d+'.continuation',/^v1\.[1-9][0-9]{0,3}\.[a-f0-9]{64}$/,'v1.32.'+SHA,'v1.0.'+SHA)
+  } else {
+    wallet(d+'.address')
+    options(d+'.state',['ready','updating','unavailable'])
+    for(const path of ['scam_kind','band','trail_id','path_address','way']) text(r+'.'+path)
+    for(const path of ['link_two_way','possible_victim']) ROWS[r+'.'+path+'#boolean']=TYPE
+    for(const path of [r+'.steps',r+'.link_payments',d+'.contacts_checked',d+'.contacts_omitted']) count(path)
+    for(const path of ['profile','evidence_revision','contacts_checked','contacts_omitted']) ROWS[d+'.'+path+'#nullable']=COMPOSITE
+    for(const path of ['profile','evidence_revision']) matching(d+'.'+path,/^[a-f0-9]{64}$/,SHA,'A'.repeat(64))
+    ROWS[r+'.score#number']=TYPE
+    ROWS[r+'.score#min']=value(0,-0.01)
+    ROWS[r+'.score#max']=value(1,1.01)
+  }
 }
 
 /** One value of each type, and one of another type: the second must be refused. */
@@ -469,7 +530,8 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
 // path, then check each distinct rule once. The JSON contract independently
 // pins the paths, field names, patterns, required keys, limits and closed lists.
 const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
-const riskContract = 'df91e05f5365127d9ea854c1a9fb83dd0f396c7d6fa3f0ce58f3d75fa000704b'
+// The next-tool enum also includes the two Bittensor payment tools.
+const riskContract = '1a1f6e668531d6ede6c205ee6fc2f8cc0fcfcdc7d7dcee0277e3b8f9594fa878'
 
 function minimal(node: z.ZodType): unknown {
   if (node instanceof z.ZodNullable) return null

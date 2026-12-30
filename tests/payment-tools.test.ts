@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest'
+import { encodeAddress } from '@polkadot/util-crypto'
+import { handleAmlEvidence, type EvidenceReader } from '../src/mcp/aml-evidence.js'
+import { handleAmlExposure } from '../src/mcp/aml-exposure.js'
+import { checkReply } from '../src/mcp/result/tools.js'
+
+const network = 'bittensor'
+const address = (n: number) => encodeAddress(new Uint8Array(32).fill(n), 42)
+const payer = address(1),
+  wallet = address(2),
+  next = address(3)
+const time = Date.UTC(2025, 0, 1)
+const args = { network, tx_hash: '12-1' }
+const block = { block_date: '2025-01-01', block_height: 12, block_timestamp: time }
+function row(block: number, from: string, to: string, raw = '1000000000') {
+  return {
+    tx_id: block + '-1',
+    block_height: block,
+    block_timestamp: time + (block - 12) * 12000,
+    event_index: 3,
+    edge_index: 0,
+    from_address: from,
+    to_address: to,
+    asset_symbol: 'TAO',
+    asset_contract: 'native',
+    decimals: 9,
+    raw_amount: raw,
+  }
+}
+const seed = row(12, payer, wallet, '9007199254740993')
+function reader(roots = [seed], later = [row(13, wallet, next)]) {
+  const calls: string[] = []
+  const source: EvidenceReader = {
+    graphQueryBatch: async ({ queries }) => ({
+      structuredContent: {
+        facts: {
+          network,
+          queries: queries.map(({ id, query }) => {
+            calls.push(query)
+            const results = query.includes(':Block')
+              ? [block]
+              : query.includes(':FLOWED_TO')
+                ? query.includes(wallet)
+                  ? [
+                      {
+                        from_address: wallet,
+                        to_address: next,
+                        first_seen_timestamp: time + 12000,
+                        last_seen_timestamp: time + 12000,
+                      },
+                    ]
+                  : []
+                : query.includes('t.tx_id =')
+                  ? roots
+                  : later
+            return { id, ok: true, results, truncated: false }
+          }),
+        },
+      },
+    }),
+  }
+  return { source, calls }
+}
+describe('payment tools', () => {
+  it('refuses incomplete selection and unsolicited proof before any read', async () => {
+    const { source, calls } = reader()
+    for (const flags of [
+      { network: 'other' },
+      { tx_hash: 'wrong' },
+      { edge_index: 0 },
+      { event_index: 0 },
+      { raw_amount: '1' },
+      { continuation: 'bad' },
+    ]) {
+      expect((await handleAmlEvidence({ ...args, ...flags }, source)).isError).toBe(true)
+    }
+    expect(calls).toEqual([])
+  })
+  it('preserves selected raw units, separates later transfers and withholds an unproved share', async () => {
+    const { source, calls } = reader()
+    const result = await handleAmlEvidence(args, source)
+    expect(result.isError).toBe(false)
+    expect(result.structuredContent).toMatchObject({
+      tool: 'aml_evidence',
+      network,
+      body: {
+        detail: { state: 'waiting' },
+        rows: [
+          {
+            part: 'selected',
+            raw_amount: seed.raw_amount,
+            share_raw: seed.raw_amount,
+            amount: '9007199.254740993',
+          },
+          { part: 'observed', share_raw: null },
+        ],
+      },
+    })
+    expect(
+      calls.some((q) => q.includes('t.tx_id = "12-1"') && q.includes('t.block_date = "2025-01-01"'))
+    ).toBe(true)
+    expect(
+      calls.some((q) => q.includes(':TRANSFER') && q.includes(wallet) && q.includes(next))
+    ).toBe(true)
+    expect(checkReply('aml_evidence', result.structuredContent).ok).toBe(true)
+  })
+  it('never infers uniqueness from clipped or contradictory facts', async () => {
+    const tie = [seed, { ...seed, edge_index: 1 }]
+    const choice = await handleAmlEvidence(args, reader(tie).source)
+    expect(choice.structuredContent).toMatchObject({
+      body: {
+        detail: { state: 'choose' },
+        rows: [
+          { part: 'choice', share_raw: null },
+          { part: 'choice', share_raw: null },
+        ],
+      },
+    })
+    const exact = await handleAmlEvidence(
+      { ...args, event_index: 3, edge_index: 1 },
+      reader(tie).source
+    )
+    expect(exact.structuredContent).toMatchObject({
+      body: {
+        rows: expect.arrayContaining([
+          expect.objectContaining({ part: 'selected', edge_index: 1 }),
+        ]),
+      },
+    })
+    for (const roots of [
+      [seed, { ...seed, raw_amount: '2' }],
+      [{ ...seed, raw_amount: '1.2' }],
+      [{ ...seed, tx_id: '12-2' }],
+      [],
+      Array.from({ length: 200 }, (_, i) => ({ ...seed, event_index: i })),
+    ]) {
+      const bad = await handleAmlEvidence(args, reader(roots).source)
+      expect(JSON.stringify(bad.structuredContent)).not.toContain('"part":"selected"')
+    }
+  })
+  it('binds continuation to the selection and observed prefix without trusting a client balance', async () => {
+    const later = Array.from({ length: 35 }, (_, i) => row(13 + i, wallet, next))
+    const first = await handleAmlEvidence(args, reader([seed], later).source)
+    const detail = (first.structuredContent.body as { detail: { continuation: string } }).detail
+    expect(typeof detail.continuation).toBe('string')
+    const more = { ...args, event_index: 3, edge_index: 0, continuation: detail.continuation }
+    const result = await handleAmlEvidence(more, reader([seed], later).source)
+    const rows = (result.structuredContent.body as { rows: unknown[] }).rows
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toMatchObject({ block_height: 44, part: 'observed' })
+    const changed = reader([seed], [{ ...later[0], raw_amount: '5' }, ...later.slice(1)])
+    expect((await handleAmlEvidence(more, changed.source)).isError).toBe(true)
+  })
+  it('does not convert an old counterparty answer into a verified exposure path', async () => {
+    const reply = await handleAmlExposure(
+      { network, address: wallet },
+      {
+        addressRisk: async () => ({
+          structuredContent: {
+            schema: 'chain-insights.result.v2',
+            body: { detail: { exposure: [] } },
+          },
+        }),
+      }
+    )
+    expect(reply.structuredContent).toMatchObject({
+      tool: 'aml_exposure',
+      network,
+      body: { detail: { state: 'unavailable' }, rows: [] },
+    })
+    expect(reply.structuredContent.not_read).not.toEqual([])
+  })
+})

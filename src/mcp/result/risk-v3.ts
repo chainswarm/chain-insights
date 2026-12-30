@@ -44,7 +44,7 @@ const twin = z.strictObject({
   set_by_side: z.enum(['bittensor', 'bittensor_evm']),
   receipts: z.array(digest).length(2),
 })
-const connection = z.strictObject({
+export const exposurePath = z.strictObject({
   scam_kind: text,
   band: text,
   score: number,
@@ -62,7 +62,7 @@ const exposure = z.discriminatedUnion('state', [
     state: z.literal('ready'),
     evidence_revision: digest,
     profile: digest,
-    paths: z.array(connection),
+    paths: z.array(exposurePath),
   }),
 ])
 const inputScore = score.extend({ level: text.toLowerCase().pipe(model) })
