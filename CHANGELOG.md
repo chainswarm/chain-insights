@@ -10,6 +10,10 @@ All notable changes to Chain Insights are recorded here.
 
 - Trace a Bittensor payment across dates with `--tx` or start from a reported `--victim` or `--scammer`. The command and `aml_evidence` show exchange destinations, distinguish transfer-based FIFO estimates from receipts and check the selected history again on continuation.
 
+## [0.129.1] - 2026-12-31
+
+- Open transfer links on the explorer for the selected network.
+
 ## [0.129.0] - 2026-12-31
 
 - Expand Ethereum money graphs and inspect daily transfers without switching networks.
