@@ -36,7 +36,7 @@ function graph(receipts: ReturnType<typeof payment>[], stakes: object[] = []): E
     const [address, to] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
     if (query.includes(':SubnetTrade')) return query.includes(recipient) ? stakes : []
     if (query.includes(':Head'))
-      return [{ block_height: 1200, block_timestamp: start + 1100 * 12000 }]
+      return [{ block_height: 1200000, block_timestamp: start + 1199900 * 12000 }]
     if (query.includes(':Block'))
       return [{ block_height: 100, block_timestamp: start, block_date: day(start) }]
     if (query.includes(':FLOWED_TO')) {
@@ -51,6 +51,7 @@ function graph(receipts: ReturnType<typeof payment>[], stakes: object[] = []): E
       return [...pairs].map(([peer, times]) => ({
         ...profile(peer),
         anchor: address,
+        tx_count: times.length,
         peer,
         first_seen_timestamp: Math.min(...times),
         last_seen_timestamp: Math.max(...times),
@@ -173,4 +174,29 @@ it('checks Root changes before estimating a payment larger than the original cre
   )
   const result = await handleAmlEvidence({ network, tx_hash }, reader)
   expect(evidenceBody.parse(result.structuredContent.body).rows[1].share_raw).toBe('9')
+})
+
+it('keeps the intervening payments of a sparse pair across 77 days and resumes whole pages', async () => {
+  const transfers = Array.from({ length: 154 }, (_, i) =>
+    payment(101 + i * 3600, recipient, deposit, '1')
+  )
+  const reader = graph([seed, ...transfers])
+  let continuation: string | null = null
+  let total = 0n
+  do {
+    const result = await handleAmlEvidence(
+      {
+        network,
+        tx_hash,
+        event_index: 0,
+        edge_index: 0,
+        ...(continuation ? { continuation } : {}),
+      },
+      reader
+    )
+    const page = evidenceBody.parse(result.structuredContent.body)
+    for (const r of page.rows) if (r.part === 'observed') total += BigInt(r.share_raw!)
+    continuation = page.detail.continuation
+  } while (continuation)
+  expect(total).toBe(154n)
 })

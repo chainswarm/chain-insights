@@ -23,13 +23,23 @@ import type { PaymentRow } from './result/payments.js'
 // executed native transfer on that pair and UTC date before it can count.
 type Fact = Record<string, unknown>
 type Direction = 'in' | 'out'
-type Slot = { from: string; to: string; day: string }
-type Link = { from: string; to: string; first: number; last: number; peer: NativeWallet }
+type Slot = { from: string; to: string; day: string; requiredTime?: number }
+type Link = {
+  from: string
+  to: string
+  first: number
+  last: number
+  two: boolean
+  peer: NativeWallet
+}
 const dayMs = 86_400_000
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const maxLinks = 60
 const batchSize = 10
-const maxReads = 480
+// Bound counterparties and calendar days separately. A sparse pair
+// can have a long history while the wallet has very few neighbours.
+const maxWalletDays = 720
+export const maxReads = 1000
 const validTime = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n < 253402300800000
 function links(address: string, direction: Direction, day?: string) {
@@ -50,7 +60,7 @@ function links(address: string, direction: Direction, day?: string) {
     pattern +
     filter +
     ' RETURN a.address AS anchor, b.address AS peer, f.first_seen_timestamp AS first_seen_timestamp, ' +
-    'f.last_seen_timestamp AS last_seen_timestamp, b.identity AS identity, b.identity_name AS name, ' +
+    'f.last_seen_timestamp AS last_seen_timestamp, f.tx_count AS tx_count, b.identity AS identity, b.identity_name AS name, ' +
     'b.address_roles AS roles, b.is_exchange AS is_exchange, ' +
     exchangeRoleRead('b') +
     ' AS exchange_role, ' +
@@ -80,12 +90,17 @@ function link(row: Fact, address: string, direction: Direction): Link | undefine
   if (anchor !== address || !account(peer) || !validTime(first) || !validTime(last) || first > last)
     return
   const [from, to] = direction === 'out' ? [address, peer] : [peer, address]
-  return { from, to, first, last, peer: wallet(row) }
+  return { from, to, first, last, two: row.tx_count === 2, peer: wallet(row) }
 }
 const slotKey = (s: Slot) => JSON.stringify([s.from, s.to, s.day])
 function slots(pair: Link, day?: string): Slot[] {
   const { from, to, first, last } = pair
   if (day) return [{ from, to, day }]
+  if (pair.two && dayOf(first) !== dayOf(last))
+    return [
+      { from, to, day: dayOf(first), requiredTime: first },
+      { from, to, day: dayOf(last), requiredTime: last },
+    ]
   const list: Slot[] = []
   for (
     let at = Math.floor(first / dayMs) * dayMs;
@@ -143,13 +158,15 @@ export async function participantPayments(subject: Participant, reader: Evidence
     if (!pair) return
     if (subject.scammer && pair.to !== subject.scammer) continue
     requests.push(...slots(pair, subject.day))
-    if (requests.length > maxLinks) return
+    if (requests.length > maxWalletDays) return
   }
   const cache = new Map<string, Payment[] | undefined>()
   await loadPairs(reader, requests, cache)
   const payments: Payment[] = []
-  for (const group of cache.values()) {
-    if (!group) return
+  for (const request of requests) {
+    const group = cache.get(slotKey(request))
+    if (!group || (request.requiredTime && !group.some((p) => p.time === request.requiredTime)))
+      return
     payments.push(...group.filter((p) => fits(p, subject)))
   }
   if (payments.length > 200) return
@@ -290,6 +307,15 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
         wallets.set(address, wallet(profile[0]))
       else clipped.add(address)
       const requests: Slot[] = []
+      // Never spend a branch's remaining reads on a clipped exchange.
+      // Its incoming receipt is already verified from the sending wallet.
+      if (
+        service(wallets.get(address)) &&
+        ['in', 'out'].some((side) => (results.get(side + i)?.length ?? Infinity) > maxLinks)
+      ) {
+        partial = true
+        continue
+      }
       for (const direction of ['out', 'in'] as const) {
         const rows = results.get(direction + i)
         if (!rows || rows.length > maxLinks) clipped.add(address)
@@ -301,14 +327,14 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
           }
           const peer = direction === 'out' ? pair.to : pair.from
           if (!wallets.has(peer)) wallets.set(peer, pair.peer)
-          if (requests.length > maxLinks) {
+          if (requests.length > maxWalletDays) {
             clipped.add(address)
             break
           }
           const days = slots(pair)
           // Reserve capacity for other branches. Keep both dated endpoints
           // as observations when the full interval will not fit.
-          if (days.length + requests.length > maxLinks) {
+          if (days.length + requests.length > maxWalletDays) {
             clipped.add(address)
             requests.push(days[0], { from: pair.from, to: pair.to, day: dayOf(pair.last) })
           } else requests.push(...days)
@@ -324,7 +350,7 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
       let firstFunded: number | undefined
       for (const request of requests) {
         const rows = cache.get(slotKey(request))
-        if (!rows) {
+        if (!rows || (request.requiredTime && !rows.some((p) => p.time === request.requiredTime))) {
           clipped.add(address)
           continue
         }

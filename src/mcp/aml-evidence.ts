@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { pairLimit, pairQuery, read, transferDay, type EvidenceReader } from './payment-graph.js'
 export type { EvidenceReader } from './payment-graph.js'
-import { fits, participantPayments, readTrail } from './native-discovery.js'
+import { fits, maxReads, participantPayments, readTrail } from './native-discovery.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
 import { EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
 import {
@@ -308,7 +308,9 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
         continuation: more,
         state: more ? 'continue' : 'waiting',
         scope:
-          'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. Up to 80 wallets and 480 pair-day reads.',
+          'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. Up to 80 wallets and ' +
+          maxReads +
+          ' pair-day reads.',
         ...(!more ? { cluster: trail.cluster, candidates: trail.candidates } : {}),
       },
       next: more
