@@ -463,7 +463,7 @@ const CHAIN_INSIGHTS_WORKFLOW = [
 
 const GRAPH_SCHEMA_HINTS = [
   'Graph query hints:',
-  '- Use meta_schema on bittensor for active subnet generations, TRADED_ALPHA, SWAPPED_STAKE_TO and SANDWICHED. Subnet reads have their own time limits. The following EVM recipes apply to Robinhood Chain.',
+  '- Use meta_schema on bittensor for active subnet generations, TRADED_ALPHA, SWAPPED_STAKE_TO and SANDWICHED. Subnet reads have their own time limits. Use the following EVM recipes on Robinhood Chain or Ethereum when the selected layer is ready.',
   ...routingHintLines(),
   '- Coverage is per kind of data. coverage.complete_through_block is the floor of USE facts: below it every raw relationship is indexed. graph_progress.complete_through_block is the floor of USE topology, and graph_progress.layers gives each link kind its own height. An empty answer above the floor may mean not indexed yet, not absent on chain. An absent chain_tip_block means the indexers are catching up: read freshness.max_data_age_seconds for the lag.',
   "- The graph is address-grain. The only topology money node label is Address, keyed by the raw chain-native H160 address on EVM networks, for example 0x1874a43d7c6d888f9eda3d22a3a49704e3cadb24. There is no separate identity key. network is the query's network on every node and relationship, never stored, except on :Chain, where it names the remote chain.",
@@ -2368,7 +2368,18 @@ export async function createProxy(): Promise<void> {
   }
   // One function answers a click, from the host's view and from the browser
   // page alike.
-  const runGraphExpand = (args: unknown) => handleGraphExpand(args, flowsDependencies)
+  const runGraphExpand = (args: unknown) => {
+    // Check once per click, after argument validation and before the first billable read.
+    let ready: Promise<void> | undefined
+    return handleGraphExpand(args, {
+      ...flowsDependencies,
+      async graphQuery(read) {
+        ready ??= checkGraphNetwork(remoteClient, 'graph_query', read.network)
+        await ready
+        return flowsDependencies.graphQuery(read)
+      },
+    })
+  }
 
   // The browser window of a drawn answer (src/mcp/view-server.ts). Started on
   // the first drawn answer, once per process. The deferred copy above returns

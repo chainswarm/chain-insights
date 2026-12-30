@@ -717,6 +717,7 @@
       "type": "string",
       "enum": [
         "robinhood",
+        "ethereum",
         "bittensor",
         "bittensor_evm"
       ]

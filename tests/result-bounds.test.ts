@@ -534,7 +534,7 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
 // pins the paths, field names, patterns, required keys, limits and closed lists.
 const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
 // The next-tool enum also includes the two Bittensor payment tools.
-const riskContract = '1a1f6e668531d6ede6c205ee6fc2f8cc0fcfcdc7d7dcee0277e3b8f9594fa878'
+const riskContract = 'cb3e7c161fcb468efb62d0a3930a4c693d7aea9e13a3d33c97ebf1179fd89b7d'
 
 function minimal(node: z.ZodType): unknown {
   if (node instanceof z.ZodNullable) return null
