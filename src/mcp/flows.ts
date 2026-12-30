@@ -41,11 +41,12 @@
 
 import { cardMarkColumns, cardMarksOf } from './card-marks.js'
 import { withoutHeldRoleWord } from './held-role-word.js'
+import { graphReadFailed, graphSubjectMatches } from './result/core.js'
 import type { SwapLinkShape } from './layer-routing.js'
 
 export const FLOWS_SCHEMA = 'chain-insights.flows.v1'
 export const GRAPH_EXPAND_TOOL = 'graph_expand'
-export const FLOWS_NETWORK = 'robinhood'
+type FlowsNetwork = 'robinhood' | 'ethereum'
 
 /** How many senders and how many receivers one page shows, at most. */
 export const FLOWS_PER_SIDE = 250
@@ -871,7 +872,9 @@ function cutByEndpoint(answer: GraphQueryAnswer): boolean {
   return isRecord(query) && query.truncated === true
 }
 
-function rowsOf(answer: GraphQueryAnswer): Row[] | null {
+function rowsOf(network: string, answer: GraphQueryAnswer): Row[] | null {
+  if (!graphSubjectMatches(network, answer.structuredContent)
+    || (answer.structuredContent && graphReadFailed(answer.structuredContent))) return null
   const facts = isRecord(answer.structuredContent) ? answer.structuredContent.facts : undefined
   const query = isRecord(facts) ? facts.query : undefined
   const results = isRecord(query) ? query.results : undefined
@@ -880,15 +883,11 @@ function rowsOf(answer: GraphQueryAnswer): Row[] | null {
 
 type Checked<T> = T | { error: string }
 
-function checkNetwork(args: Record<string, unknown>): Checked<string> {
-  const rawNetwork = typeof args.network === 'string' ? args.network.trim().toLowerCase() : ''
-  if (!rawNetwork) return { error: 'invalid_network: network is required; pass robinhood' }
-  if (rawNetwork !== FLOWS_NETWORK) {
-    return {
-      error: `invalid_network: graph_expand reads the robinhood graph only; got "${String(args.network).trim()}"`,
-    }
-  }
-  return FLOWS_NETWORK
+function checkNetwork(args: Record<string, unknown>): Checked<FlowsNetwork> {
+  const network = typeof args.network === 'string' ? args.network.trim().toLowerCase() : ''
+  if (!network) return { error: 'invalid_network: network is required' }
+  if (network === 'robinhood' || network === 'ethereum') return network
+  return { error: 'invalid_network: graph_expand requires robinhood or ethereum' }
 }
 
 /** The address of a node or of one end of a link; `name` says which end in a link refusal. */
@@ -973,7 +972,7 @@ async function runNode(
       return failedRead(deps, err)
     }
     if (answer.isError === true) return errorResult(refusalText(answer))
-    const found = rowsOf(answer)
+    const found = rowsOf(network, answer)
     if (!found) {
       return errorResult(
         'graph_query_failed: the graph endpoint answered without chain-insights.result.v1 rows'
@@ -1018,7 +1017,7 @@ async function runLink(
     return failedRead(deps, err)
   }
   if (answer.isError === true) return errorResult(refusalText(answer))
-  const rows = rowsOf(answer)
+  const rows = rowsOf(network, answer)
   if (!rows) {
     return errorResult(
       'graph_query_failed: the graph endpoint answered without chain-insights.result.v1 rows'
@@ -1047,7 +1046,7 @@ async function readDay(
     return { error: deps.describeFailure(err) }
   }
   if (answer.isError === true) return { error: refusalText(answer) }
-  const rows = rowsOf(answer)
+  const rows = rowsOf(network, answer)
   if (!rows) {
     return { error: 'graph_query_failed: the graph endpoint answered without chain-insights.result.v1 rows' }
   }
@@ -1143,7 +1142,7 @@ async function runDetails(
     return failedRead(deps, err)
   }
   if (answer.isError === true) return errorResult(refusalText(answer))
-  const rows = rowsOf(answer)
+  const rows = rowsOf(network, answer)
   if (!rows) {
     return errorResult(
       'graph_query_failed: the graph endpoint answered without chain-insights.result.v1 rows'
@@ -1219,7 +1218,7 @@ export async function handleGraphExpand(
 export const GRAPH_EXPAND_TITLE = 'Expand a node or a link in the picture'
 
 export const GRAPH_EXPAND_DESCRIPTION =
-  'Expand an open Chain Insights picture. Called by the view when the investigator clicks, never by the model. ' +
+  'Expand an open Chain Insights picture on its original network (robinhood or ethereum). Called by the view when the investigator clicks, never by the model. ' +
   'A node, {network, address, in_offset?, out_offset?}, loads the newest senders and receivers of one address ' +
   '(up to 250 a side, from the offsets); on a lane whose money family lists ROUTED_TO a side holds its swap routes too, ' +
   'each one step that changes the asset with link_kind ROUTED_TO, never a router or a pool as a holder; ' +

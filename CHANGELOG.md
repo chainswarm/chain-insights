@@ -4,6 +4,11 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-12-31
+
+- Expand Ethereum money graphs and inspect daily transfers without switching networks.
+- Accept Ethereum in version 3 risk reports for addresses, tokens and transactions.
+
 ## [0.128.1] - 2026-12-30
 
 ### Fixed
