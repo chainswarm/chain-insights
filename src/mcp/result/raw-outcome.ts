@@ -174,6 +174,15 @@ function decoded(structured: Json): RawOutcome {
 }
 
 /** How the content of a success reply says found, not found or empty, per tool. */
+function paymentOutcome(structured: Json, kind: 'payments' | 'paths'): RawOutcome {
+  const body = isRecord(structured.body) ? structured.body : structured
+  const state = isRecord(body.detail) ? body.detail.state : null
+  const rows = list(body.rows)
+  if (!rows || (kind === 'paths' ? state !== 'ready' : !['continue','waiting'].includes(String(state)) || !rows.length))
+    return failed('incomplete', 'the source did not establish the requested result')
+  return byCount(rows.length, kind)
+}
+
 const CONTENT: Record<InvestigationTool, Content> = {
   graph_query: graphQuery,
   graph_query_batch: graphQueryBatch,
@@ -201,6 +210,8 @@ const CONTENT: Record<InvestigationTool, Content> = {
   trade_wallet_record: (structured) => byCount(size(structured.record) + size(structured.round_trips), 'record rows'),
   trade_bittensor_subnet_activity: subnetActivity,
   trade_bittensor_wallet_trades: (structured) => byCount(size(structured.trades), 'trades'),
+  aml_evidence: (structured) => paymentOutcome(structured, 'payments'),
+  aml_exposure: (structured) => paymentOutcome(structured, 'paths'),
   aml_top_counterparties: (structured) => byCount(size(structured.counterparties), 'counterparties'),
   aml_bridge_top_wallets: (structured) => byCount(size(structured.wallets), 'wallets'),
   dex_evm_decode_transaction: decoded,

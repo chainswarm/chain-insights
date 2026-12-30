@@ -51,12 +51,24 @@ Choosing a network for an investigation leaves your payment settings unchanged.
 | --- | --- |
 | Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
 | EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
-| Bittensor | `trade-subnet-activity`, `trade-wallet-trades`, `trade-wallet-record` |
+| Bittensor | `aml-evidence`, `aml-exposure`, `trade-subnet-activity`, `trade-wallet-trades`, `trade-wallet-record` |
 
 Generic screens can apply across network families. Availability depends on
 the data for the selected network. The screens run locally. Use
 `cia mcp networks` to check the remote tools available to them.
 The workflow catalog's JSON `network` field gives an example network.
+
+To [trace a Bittensor payment](docs/graph-tools.md#bittensor-payments-and-exposure),
+set `TX` to the block and extrinsic number joined by a hyphen. To check
+exposure instead, set `ADDRESS` to the full Bittensor account key.
+
+```bash
+cia workflow aml-evidence --network bittensor --tx-hash "$TX"
+cia workflow aml-exposure --network bittensor --address "$ADDRESS"
+```
+
+The first command shows observed TAO transfers. The second separates
+exposure paths from ordinary payments. Neither establishes wrongdoing.
 
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 
@@ -185,6 +197,8 @@ The Networks column names the chain family a tool is made for, read from its nam
 | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- |
 | `aml_address_risk`           | Screen an address: who it is, its risk word with reasons, its highest score and risky partners | all      |
 | `aml_transaction_risk`       | Check every party of one mined transaction, its word and who raised it                       | all      |
+| `aml_evidence`               | Trace one native TAO payment and see which later transfers were observed                     | Bittensor |
+| `aml_exposure`               | Check exposure paths for an address separately from direct counterparties                    | Bittensor |
 | `aml_exchange_deposit_check` | Check whether an address is an exchange deposit, of which exchange, swept into which wallet  | all      |
 | `aml_top_counterparties`     | Rank the biggest receivers or senders of one address over the last N days                    | all      |
 | `aml_bridge_top_wallets`     | Rank the wallets that bridged in or out the most over the last N days                        | all      |

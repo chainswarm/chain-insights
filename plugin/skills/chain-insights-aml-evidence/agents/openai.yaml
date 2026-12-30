@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Chain Insights Payment Evidence'
+  short_description: 'Trace a selected native TAO payment on Bittensor'
+  default_prompt: 'Load chain-insights-cypher first. Call aml_evidence for the Bittensor transaction. Select the event and edge together. Report only observed transfers when opening balances or history are unknown.'

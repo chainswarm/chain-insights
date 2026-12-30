@@ -95,7 +95,7 @@ The proxy:
 
 ## The reply of every investigation tool
 
-Every one of the 20 investigation tools (the `graph_*`, `meta_*`, `aml_*`,
+Each investigation tool (the `graph_*`, `meta_*`, `aml_*`,
 `trade_*` and `dex_*` tools; not the wallet and account tools) replies in
 `chain-insights.result.v2` by default. The reply is the tool's
 `structuredContent`; its text block is the same reply as JSON, except for
@@ -188,7 +188,7 @@ Every reply holds these keys, and its body:
 | `query` | `graph_query`, `graph_query_batch` | `columns` (each with its `meaning` from the server, or `unknown`), `columns_source`, `rows`, `usage`; a batch holds `members`, each with its own columns, rows, page and error |
 | `meta` | the 8 `meta_*` tools | a catalogue (`matched`, `candidates`, `source`, `detail`), a text, or the session `state` |
 | `judgement` | `aml_address_risk`, `aml_evm_token_risk`, `aml_transaction_risk`, `aml_exchange_deposit_check`, `aml_evm_deployer_screen` | `subject`, `word` (a risk word, an exchange role, or none) and who set it, `reasons`, `exposure`, `detail` |
-| `trade` | `trade_*`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `dex_evm_decode_transaction` | `window`, `rows`, `sums`, named `sections`, `detail` |
+| `trade` | `trade_*`, `aml_evidence`, `aml_exposure`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `dex_evm_decode_transaction` | `window`, `rows`, `sums`, named `sections`, `detail` |
 
 ### Pages, the cursor and the kept result
 
@@ -290,6 +290,8 @@ test fails while the committed file differs from that count.
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, highest model score ever seen with its day, partners |
 | `aml_evm_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
+| `aml_evidence`               | Trace one native TAO payment on Bittensor and check subsequent transfers |
+| `aml_exposure`               | Read exposure paths and direct counterparties separately for a Bittensor address |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_bittensor_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
 | `trade_bittensor_wallet_trades` | List the subnet trades of one Bittensor coldkey, newest first, with the proxy that signed |
@@ -305,6 +307,28 @@ test fails while the committed file differs from that count.
 | `account_wallet_topup`               | Show the local payment wallet address and its QR code, with a Claude view            |
 | `account_subscription_topup`         | Show the same wallet and its QR code for $CIA and ETH on Robinhood Chain, read-only  |
 | `graph_expand`               | Expand a node or list a link's transfers in an open picture; called by the view only |
+
+### Bittensor payment tools
+
+Both tools require `network: "bittensor"`. See the
+[CLI examples](graph-tools.md#bittensor-payments-and-exposure) for how
+to select a payment or check an address.
+
+| Tool | Required input besides network | Optional input |
+| --- | --- | --- |
+| `aml_evidence` | `tx_hash` as a string in `block-extrinsic` form | `event_index` and `edge_index` together as integers, plus `continuation` when resuming |
+| `aml_exposure` | `address` as a full Bittensor key with its original case | None |
+
+For a continuation, send the token unchanged with the same network,
+transaction and selection. A link is a lead to check. Opening a saved
+view makes no payment. A new graph read can consume your allowance.
+
+Both replies use `chain-insights.result.v2`, family `trade`. Use `--json`
+on the CLI or read the complete `structuredContent` over MCP. Start with
+`body.detail.state` and check `not_read` for gaps. Read the observations
+in `body.rows` alongside the groups in `body.sections`. Keep `body.detail`
+for context. The exposure tool uses version 3 path facts internally.
+Its own reply stays at version 2.
 
 ### Sharing task context
 
@@ -1120,6 +1144,8 @@ different part of what this package ships:
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_evm_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
+| TAO payment `aml_evidence`                                          | yes         | yes               | yes   | yes    | yes            | yes                      |
+| address exposure `aml_exposure`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | transaction risk `aml_transaction_risk`                             | yes         | yes               | yes   | yes    | yes            | yes                      |
 | Bittensor `trade_bittensor_subnet_activity` | yes | yes | yes | yes | yes | yes |
 | Bittensor `trade_bittensor_wallet_trades` | yes | yes | yes | yes | yes | yes |
@@ -1147,6 +1173,8 @@ The rule:
    `door: <tool>, <tool>` for a skill with two doors.
    `chain-insights-aml-exchange` has two: `meta_exchange_lookup` for an
    exchange by name and `aml_exchange_deposit_check` for one address.
+   For Bittensor, `chain-insights-aml-evidence` opens on `aml_evidence`
+   and `chain-insights-aml-exposure` opens on `aml_exposure`.
    The risk skills `chain-insights-address-risk`,
    `chain-insights-token-risk`, `chain-insights-transaction-risk` and
    `chain-insights-volume-origin` open on `aml_address_risk`,

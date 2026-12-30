@@ -62,6 +62,8 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   // A local tool of the proxy (src/mcp/exchange-deposit-check.ts): is this address an exchange deposit.
   aml_exchange_deposit_check: ['network', 'address'],
   // A local tool of the proxy (src/mcp/address-risk.ts): who an address is and how risky.
+  aml_evidence: ['network', 'tx_hash', 'event_index', 'edge_index', 'continuation'],
+  aml_exposure: ['network', 'address'],
   aml_address_risk: ['network', 'address', 'surroundings', 'result_version'],
   // A local tool of the proxy (src/mcp/token-risk.ts): a token or a pool, its founder, factory and pools.
   aml_evm_token_risk: ['network', 'address', 'surroundings', 'result_version'],

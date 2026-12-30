@@ -4279,14 +4279,14 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
       expect(none.structuredContent.error_detail.fix).toContain('Restart the Chain Insights MCP proxy')
     })
 
-    it('registers each of the 22 offered investigation tools with its own result.v2 output schema, and none of the 2 not offered', async () => {
+    it('registers each of the 24 offered investigation tools with its own result.v2 output schema, and none of the 2 not offered', async () => {
       const { TOOL_RESULT_SCHEMAS } = await import('../src/mcp/result/tools.js')
       const { INVESTIGATION_TOOLS, NOT_OFFERED_TOOLS, OFFERED_INVESTIGATION_TOOLS } = await import('../src/mcp/result/core.js')
       const { server } = await startProxy(recordedCallTool())
       const missing = OFFERED_INVESTIGATION_TOOLS.filter((tool) => findToolConfig(server, tool)['outputSchema'] !== TOOL_RESULT_SCHEMAS[tool])
       console.log(`investigation_tools=${OFFERED_INVESTIGATION_TOOLS.length} without_output_schema=${missing.length}`)
-      expect(INVESTIGATION_TOOLS).toHaveLength(24)
-      expect(OFFERED_INVESTIGATION_TOOLS).toHaveLength(22)
+      expect(INVESTIGATION_TOOLS).toHaveLength(26)
+      expect(OFFERED_INVESTIGATION_TOOLS).toHaveLength(24)
       expect(missing).toEqual([])
       const registered = server.registerTool.mock.calls.map((call) => call[0] as string)
       for (const tool of NOT_OFFERED_TOOLS) expect(registered, tool).not.toContain(tool)

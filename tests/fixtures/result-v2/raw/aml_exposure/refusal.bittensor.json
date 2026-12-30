@@ -1,0 +1,50 @@
+{
+  "tool": "aml_exposure",
+  "case": "refusal",
+  "network": "bittensor",
+  "recorded_on": "2026-12-30",
+  "arguments": {
+    "network": "bittensor",
+    "address": "555555555555555555555555555555555555555555555555"
+  },
+  "reply": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"schema\": \"chain-insights.result.v2\",\n  \"tool\": \"aml_exposure\",\n  \"family\": \"trade\",\n  \"network\": \"bittensor\",\n  \"found\": null,\n  \"through_block\": null,\n  \"not_read\": [],\n  \"next\": [],\n  \"page\": {\n    \"returned\": 0,\n    \"total\": null,\n    \"truncated\": false,\n    \"cursor\": null,\n    \"handle\": \"none\",\n    \"data_url\": null,\n    \"resource\": null,\n    \"stored\": false,\n    \"raw\": null,\n    \"raw_sha256\": null\n  },\n  \"hint\": null,\n  \"error_detail\": {\n    \"code\": \"invalid_argument\",\n    \"rule\": \"address\",\n    \"class\": \"refused\",\n    \"fix\": \"Use network bittensor and one full Bittensor account key.\",\n    \"example\": \"\"\n  },\n  \"body\": null\n}"
+      }
+    ],
+    "structuredContent": {
+      "schema": "chain-insights.result.v2",
+      "tool": "aml_exposure",
+      "family": "trade",
+      "network": "bittensor",
+      "found": null,
+      "through_block": null,
+      "not_read": [],
+      "next": [],
+      "page": {
+        "returned": 0,
+        "total": null,
+        "truncated": false,
+        "cursor": null,
+        "handle": "none",
+        "data_url": null,
+        "resource": null,
+        "stored": false,
+        "raw": null,
+        "raw_sha256": null
+      },
+      "hint": null,
+      "error_detail": {
+        "code": "invalid_argument",
+        "rule": "address",
+        "class": "refused",
+        "fix": "Use network bittensor and one full Bittensor account key.",
+        "example": ""
+      },
+      "body": null
+    },
+    "isError": true
+  }
+}

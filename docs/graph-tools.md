@@ -39,11 +39,11 @@ or describe missing data as zero activity.
 
 Use `cia mcp call` for custom read-only queries.
 
-The Chain Insights MCP proxy adds the local tools `meta_network_capabilities`,
-`meta_schema`, `meta_evm_dex_lookup`, `meta_evm_token_lookup`, `aml_evm_deployer_screen`,
-`meta_exchange_lookup`, `aml_exchange_deposit_check`, `aml_address_risk`, `aml_evm_token_risk`, `aml_transaction_risk`, `trade_evm_volume_origin`, `aml_top_counterparties`, `aml_bridge_top_wallets`, `meta_rules`, `meta_help`, `account_usage_status`,
-`account_subscription_status`, `account_wallet_balance`, `account_wallet_topup` and
-`account_subscription_topup`. `aml_evm_deployer_screen` screens who is behind a token or a
+The proxy adds [local tools](mcp-proxy.md#local-tools) for common questions.
+For a native TAO payment or a Bittensor address, see
+[Bittensor payments and exposure](#bittensor-payments-and-exposure).
+
+`aml_evm_deployer_screen` screens who is behind a token or a
 wallet from two anchored topology reads: the launcher, its first funder and
 what kind of wallet that is, their labels and the first inbound bridge
 deposit. On a lane with the three link levels the first funder may have paid
@@ -100,6 +100,60 @@ named it picks the busiest. On hosted
 backends, `account_usage_status` can reflect remote quota telemetry. On
 backends without a quota tool, Chain Insights returns a local unmetered
 primitive-backend status instead.
+
+## Bittensor payments and exposure
+
+| Question | Tool | What to check |
+| --- | --- | --- |
+| What happened after this TAO payment? | `aml_evidence` | Select one transfer. Check each later transfer separately. |
+| Does this address have an exposure path? | `aml_exposure` | Check whether the path search finished before interpreting an empty list. |
+
+### Trace a payment
+
+Set `TX` to the transaction ID in `block-extrinsic` form, for example
+`1234567-2` for extrinsic 2 in block 1234567. An extrinsic is an operation
+submitted to the chain. It can contain several transfers.
+
+```bash
+cia workflow aml-evidence --network bittensor --tx-hash "$TX" --json
+```
+
+If several transfers match, use the event and edge indexes for the payment
+you mean. Set `EVENT` and `EDGE` to that pair. An event records what happened.
+An edge identifies the transfer within it. Keep the network, transaction,
+event and edge together when citing a transfer. Never use a transfer count
+or row number as an identifier.
+
+```bash
+cia workflow aml-evidence --network bittensor --tx-hash "$TX" \
+  --event-index "$EVENT" --edge-index "$EDGE" --json
+```
+
+If the reply offers a continuation, repeat the same command with
+`--continuation "$TOKEN"` using the returned token. Keep the same selection.
+
+Suppose a wallet receives 5 TAO and later sends 5 TAO. If its opening
+balance or history is unknown, report only the two observed transfers.
+The wallet could have paid from funds it already held. A matching amount
+or a busy wallet cannot establish theft, custody, a service or a bridge.
+
+### Check exposure
+
+Set `ADDRESS` to the full 48-character Bittensor account key. Preserve its case.
+
+```bash
+cia workflow aml-exposure --network bittensor --address "$ADDRESS" --json
+```
+
+Read the state before counting paths. A ready result uses the path facts
+from the version 3 address assessment. If it has no qualifying paths, say
+so for the coverage checked. An updating or incomplete result leaves the
+answer open. Never report that as zero exposure. A direct counterparty is
+a sender or receiver. List those separately from paths. Neither a path
+nor a payment proves guilt or gives the address a new risk score.
+
+See [MCP arguments and reply fields](mcp-proxy.md#bittensor-payment-tools)
+for the full result and gaps in coverage.
 
 ## Bittensor subnet activity
 
@@ -1145,7 +1199,7 @@ cia mcp call --json graph_query network=robinhood \
 
 ## Manual Fund-Flow Traversal
 
-Fund-flow investigation now runs through `graph_query` / `graph_query_batch`
+Manual searches for routes between addresses use `graph_query` / `graph_query_batch`
 with `USE topology` (read-only). Exchange hot wallets are terminal endpoints
 only: manual traversal must not expand from, through, or classify exchange
 nodes as deposit, suspect, or intermediate candidates; every non-terminal

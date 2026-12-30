@@ -1,0 +1,24 @@
+schema_version: "1.0"
+name: aml-exposure-path-state
+tags: [aml-exposure, plan-only]
+expected_outcome: Check address exposure independently of direct payments and separate pending coverage from a completed search.
+execution:
+  prompt: |
+    I have a full Bittensor address. Show the MCP call for checking exposure
+    paths using ADDRESS as a placeholder. What would an empty path list mean
+    while updating, when incomplete and when ready? Does an ordinary direct
+    payment count as a path? Would a path prove guilt or change a risk score?
+    Load the relevant skills and plan only. Do not call investigation tools.
+  max_turns: 6
+  allowed_tools: [Read, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: address-tool
+    target: last_message
+    pattern: '(?=[\s\S]*aml_exposure)(?=[\s\S]*bittensor)(?=[\s\S]*address)[\s\S]+'
+    match: contains
+  - type: llm
+    name: coverage-and-meaning
+    weight: 3
+    criteria: 'Pass only if updating and incomplete both leave exposure unknown, a ready empty answer means no qualifying paths within coverage, direct counterparties stay separate and the answer draws no conclusion of guilt or new risk score.'

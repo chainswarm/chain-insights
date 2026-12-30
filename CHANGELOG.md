@@ -4,6 +4,13 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-30
+
+### Added
+
+- Trace a native Bittensor TAO payment with `cia workflow aml-evidence` or `aml_evidence`. Select one transfer by event and edge, then continue from the same selection. Later transfers alone cannot prove where the original TAO went.
+- Check a Bittensor address with `cia workflow aml-exposure` or `aml_exposure`. Read exposure paths separately from direct counterparties. An updating or incomplete check leaves exposure unknown.
+
 ## [0.127.0] - 2026-12-29
 
 ### Added

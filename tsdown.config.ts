@@ -4,6 +4,8 @@ export default defineConfig({
   entry: {
     cli: 'src/cli-main.ts',
     index: 'src/index.ts',
+    'payment-tools': 'src/mcp/payment-tools.ts',
+    payments: 'src/investigation/payments/index.ts',
     'mcp-proxy': 'src/mcp/proxy.ts',
   },
   format: ['esm', 'cjs'],

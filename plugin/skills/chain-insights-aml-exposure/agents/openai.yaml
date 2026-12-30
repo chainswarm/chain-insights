@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Chain Insights Address Exposure'
+  short_description: 'Check Bittensor exposure paths separately from direct payments'
+  default_prompt: 'Load chain-insights-cypher first. Call aml_exposure for the Bittensor address. Keep paths separate from direct counterparties. Updating or incomplete results never mean zero exposure.'

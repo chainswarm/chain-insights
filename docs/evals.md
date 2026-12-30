@@ -49,7 +49,7 @@ Every case carries one style tag.
 | `tool-call` | Calls the tool and reads the recorded answer | The tool description, the result hint and the skill work together, as in a real host |
 
 A new case for a tool with a stand-in is a `tool-call` case. The first tag of a
-case is its skill: `cypher`, `dex`, `virtuals`, `aml-exchange` `volume-origin` or `subnet`.
+case names its skill, for example `aml-evidence` or `aml-exposure`.
 `tests/eval-suite.test.ts` holds every case to both tags.
 
 ## The exchange deposit cases

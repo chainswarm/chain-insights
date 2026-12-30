@@ -153,6 +153,13 @@ export function sampleBody(tool: InvestigationTool): Json {
       return trade({ window: null, sums: {}, sections: [{ name: 'swaps', rows: [], sums: {} }] })
     case 'trade_wallet_record':
       return trade({ sections: [{ name: 'round_trips', rows: [], sums: {} }] })
+    case 'aml_evidence':
+      return trade({window:null,rows:[],detail:{tx_hash:'12-1',event_index:null,edge_index:null,
+        state:'unavailable',day:null,continuation:null,transactions:0,scope:'Native TAO'}})
+    case 'aml_exposure':
+      return trade({window:null,rows:[],detail:{address:'5C9y6fnLPSzBeh1Np7f4DnGen42xV29nL9qZTDuwpVC4iTEE',
+        state:'updating',profile:null,evidence_revision:null,contacts_checked:null,contacts_omitted:null,
+        contacts_flagged:null,contacts_undated:null,senders_read:null,contact_limits:[]}})
     case 'trade_evm_volume_origin':
     case 'trade_smart_flow':
     case 'trade_token_smart_money':

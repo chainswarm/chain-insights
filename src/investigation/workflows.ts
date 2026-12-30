@@ -26,6 +26,20 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow aml-token-risk',
   },
   {
+    name: 'aml-evidence',
+    tool: 'aml_evidence',
+    network: 'bittensor',
+    description: 'Trace a native Bittensor TAO payment and show observed transfers separately.',
+    command: 'cia workflow aml-evidence',
+  },
+  {
+    name: 'aml-exposure',
+    tool: 'aml_exposure',
+    network: 'bittensor',
+    description: 'Check exposure paths and direct contacts for one Bittensor address.',
+    command: 'cia workflow aml-exposure',
+  },
+  {
     name: 'aml-transaction-risk',
     tool: 'aml_transaction_risk',
     network: 'robinhood',
@@ -101,6 +115,8 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
 
 // Keep the full descriptions in JSON. A terminal row has room for one short action.
 const summaries: Record<string, string> = {
+  'aml-evidence': 'Trace one native TAO payment.',
+  'aml-exposure': 'Check paths and direct contacts.',
   'aml-address-risk': 'Check address risk and exchange ties.',
   'aml-transaction-risk': 'Check risk for each transaction party.',
   'aml-token-risk': 'Check a token, its founder and pools.',

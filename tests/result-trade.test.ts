@@ -1,4 +1,4 @@
-// The nine trade tools reply in chain-insights.result.v2: one builder for the
+// The eleven trade tools reply in chain-insights.result.v2: one builder for the
 // family (decideTradeReply), every recorded raw reply through it, the five
 // loose fits of the family table, and the decoder's failed read as an error
 // with its cause.
@@ -35,6 +35,8 @@ const TRADE_TOOLS: TradeTool[] = [
   'trade_wallet_record',
   'trade_bittensor_subnet_activity',
   'trade_bittensor_wallet_trades',
+  'aml_evidence',
+  'aml_exposure',
   'aml_top_counterparties',
   'aml_bridge_top_wallets',
   'dex_evm_decode_transaction',
@@ -46,6 +48,8 @@ const PLACES: Record<TradeTool, Readonly<Record<string, string>>> = {
   trade_wallet_record: WALLET_RECORD_PLACES,
   trade_bittensor_subnet_activity: SUBNET_ACTIVITY_PLACES,
   trade_bittensor_wallet_trades: WALLET_TRADES_PLACES,
+  aml_evidence: {detail:'detail'},
+  aml_exposure: {detail:'detail'},
   aml_top_counterparties: TOP_COUNTERPARTIES_PLACES,
   aml_bridge_top_wallets: BRIDGE_TOP_WALLETS_PLACES,
   dex_evm_decode_transaction: DEX_DECODE_PLACES,
@@ -86,9 +90,9 @@ function untouched<T>(): T {
 }
 
 describe('trade tools: every recorded raw reply through the family builder', () => {
-  it('names the nine trade tools of the family table, the loose fits among them', () => {
+  it('names the eleven trade tools of the family table, the loose fits among them', () => {
     expect(TRADE_TOOLS.every((tool) => TOOL_FAMILY[tool] === 'trade')).toBe(true)
-    expect(Object.values(TOOL_FAMILY).filter((family) => family === 'trade')).toHaveLength(9)
+    expect(Object.values(TOOL_FAMILY).filter((family) => family === 'trade')).toHaveLength(11)
   })
 
   it.each(TRADE_TOOLS)('%s: each recorded raw reply builds a reply that passes its own declared schema', (tool) => {

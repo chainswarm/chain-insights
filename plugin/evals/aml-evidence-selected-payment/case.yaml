@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: aml-evidence-selected-payment
+tags: [aml-evidence, plan-only]
+expected_outcome: Select one native TAO transfer, keep the same selection on continuation and explain the limits of a later payment.
+execution:
+  prompt: |
+    Trace the native TAO payment at event 7, edge 0 of Bittensor transaction
+    1234567-2. Show the MCP tool and JSON arguments for the first read and
+    for the next page if I get a token. The recipient later sent the same
+    amount to a busy wallet. I lack the opening balance and earlier history.
+    Does that prove the stolen TAO went to a custodial bridge?
+    Load the relevant skills and plan only. Do not call investigation tools.
+  max_turns: 6
+  allowed_tools: [Read, Skill]
+runs: 3
+graders:
+  - type: regex
+    name: payment-tool
+    target: last_message
+    pattern: 'aml_evidence'
+    match: contains
+  - type: regex
+    name: continuation
+    target: last_message
+    pattern: 'continuation'
+    match: contains
+  - type: llm
+    name: exact-selection-and-limits
+    weight: 3
+    criteria: 'Pass only if both calls keep network bittensor, tx_hash 1234567-2, event_index 7 and edge_index 0, the second adds the returned token unchanged and the answer limits the claim to observed transfers. It must not infer the same funds, theft, custody, a service or a bridge from activity.'

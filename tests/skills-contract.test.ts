@@ -1389,7 +1389,15 @@ describe('protocol skills', () => {
       const queries = pages(name)
         .flatMap((page) => fencedBlocks(read(page)))
         .filter((block) => /^(USE|MATCH)\b/.test(block))
-      expect(queries.length, `${name} shows no query`).toBeGreaterThan(0)
+      if (name==='chain-insights-aml-evidence' || name==='chain-insights-aml-exposure') {
+        const tool = name==='chain-insights-aml-evidence'?'aml_evidence':'aml_exposure'
+        const text = pages(name).map(page=>read(page)).join('\n')
+        expect(text).toContain('`'+tool+'`')
+        const examples = fencedBlocks(text).filter(block=>block.trim().startsWith('{')).map(block=>JSON.parse(block))
+        expect(examples).toContainEqual(tool==='aml_evidence' ?
+          { network:'bittensor',tx_hash:expect.stringMatching(/^\d+-\d+$/),event_index:expect.any(Number),edge_index:expect.any(Number) } :
+          { network:'bittensor',address:expect.any(String) })
+      } else expect(queries.length, `${name} shows no query`).toBeGreaterThan(0)
       for (const query of queries) {
         expect(query, query).toMatch(/^USE (topology|facts|chain)\b/)
         if (query.startsWith('USE topology')) expect(query, query).toMatch(/\bLIMIT \d+$/)

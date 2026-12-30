@@ -85,6 +85,7 @@ import {
 } from './row-values.js'
 import { membersOf, refusalOf, type GraphAnswer, type Member } from './token-lookup.js'
 import { ADDRESS_LIST_LIMIT, BATCH_MEMBER_LIMIT } from './volume-origin.js'
+import { EXTRINSIC_INPUT } from './result/payments.js'
 import { answered, failedWith, respond, type ToolOutcome, type ToolReply } from './result/decide.js'
 
 export const AML_TRANSACTION_RISK_TOOL = 'aml_transaction_risk' as const
@@ -146,8 +147,6 @@ export const CHAIN_READS_PER_BATCH = 1
 export const CHAIN_BATCH_SPACING_MS = 1000
 /** A transaction hash as a caller may type it: 0x plus 64 hex characters, any case. */
 export const TX_HASH_INPUT = /^0x[0-9a-fA-F]{64}$/
-/** A Bittensor extrinsic as its transfers name it: the block, a dash, and its index in the block. */
-const EXTRINSIC_INPUT = /^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/
 /** The one text for what names a transaction. */
 export const TRANSACTION_ID_TEXT =
   '0x plus 64 hex characters, or on Bittensor the block and the extrinsic number, such as 5913583-11'

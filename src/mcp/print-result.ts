@@ -284,6 +284,37 @@ function rowsBlock(label: string, rows: unknown): string[] {
   return list.length === 0 ? [] : ['', `${label}:`, ...formatTable(list)]
 }
 
+function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,through:unknown):string[] {
+  const d = isRecord(body.detail) ? body.detail : {}
+  const rows = Array.isArray(body.rows) ? body.rows.filter(isRecord) : []
+  const state = displayValue(d.state)
+  if (tool==='aml_exposure') return [
+    `Exposure · ${state}`, displayValue(d.address),
+    ...(typeof through==='number' ? [`Checked through block ${through}`]:[]),
+    ...(state==='ready' && !rows.length ? ['No qualifying paths in the checked view.'] : []),
+    ...rows.flatMap(r=>[`${displayValue(r.scam_kind)} · ${displayValue(r.band)} · ${displayValue(r.steps)} steps`,
+      `  ${displayValue(r.path_address)} · ${displayValue(r.way)} · ${displayValue(r.trail_id)}`]),
+    ...(typeof d.contacts_checked==='number' ? [
+      `Direct sample · ${d.contacts_checked} checked, ${displayValue(d.contacts_flagged)} flagged, ${displayValue(d.contacts_omitted)} outside the sample`,
+      'Examples require medium or higher risk and both dates.',
+      ...(d.contacts_undated ? [`Missing dates · ${displayValue(d.contacts_undated)} examples withheld`] : []),
+      ...(d.senders_read===false ? ['Incoming counterparties were not checked.'] : []),
+      ...(Array.isArray(d.contact_limits)?d.contact_limits.map(displayValue):[]),
+    ] : []),
+    ...(Array.isArray(body.sections) ? body.sections.filter(isRecord).flatMap(s=>rowsBlock('Dated flagged counterparties',s.rows)):[]),
+    'A path is a lead. It does not show guilt or ownership.',
+  ]
+  return [`Payment ${displayValue(d.tx_hash)} · ${state}`,displayValue(d.scope),
+    ...(state==='choose'?['Choose the event and edge to trace.']:[]),
+    ...rows.flatMap(r=>[
+      `${displayValue(r.part)} · ${displayValue(r.amount)} TAO · ${displayValue(r.proof)}`,
+      `  ${displayValue(r.from_address)}`,`  → ${displayValue(r.to_address)}`,
+      `  Block ${displayValue(r.block_height)} · event ${displayValue(r.event_index)} · edge ${displayValue(r.edge_index)}`,
+      ...(r.part==='observed'?['  Attributed amount unknown.']:[]),
+    ]),
+  ]
+}
+
 /** The body of a reply, by its tool family, as lines for a person. */
 function bodyLines(family: unknown, body: JsonRecord): string[] {
   if (family === 'judgement') {
@@ -372,7 +403,8 @@ export function formatToolReply(result: McpTextResult, options: Pick<McpPrintOpt
     ...(reply.network === null ? [] : [`Network: ${displayValue(reply.network)}`]),
     ...(reply.found === null ? [] : [`Found: ${displayValue(reply.found)}`]),
     ...(page.truncated === true ? [`Rows: ${displayValue(page.returned)} of ${page.total === null ? 'more' : displayValue(page.total)}`] : []),
-    ...bodyLines(reply.family, body),
+    ...(reply.tool==='aml_evidence' || reply.tool==='aml_exposure' ?
+        paymentLines(reply.tool,body,reply.through_block) : bodyLines(reply.family, body)),
     // trade_wallet_record's hint is a sentence for a person: an empty record, a full day, the days listed.
     ...(reply.tool === 'trade_wallet_record' && typeof reply.hint === 'string' ? ['', `Hint: ${reply.hint}`] : []),
     ...(notRead.length > 0 ? ['', 'Not read:', ...notRead.map((entry) => `- ${displayValue(entry.part)} (${displayValue(entry.code)}): ${displayValue(entry.reason)}`)] : []),

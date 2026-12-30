@@ -4,6 +4,13 @@ One row per recorded run of the plugin eval suite. `node scripts/eval-kpis.mjs
 <run.json> --record "<note>"` adds a row; docs/evals.md says what each number
 means.
 
+### Bittensor payment plans
+
+| Plugin | Case | Model | Result |
+|---|---|---|---|
+| 0.128.0 | aml-evidence-selected-payment | None | Unrun. Check that the selected event and edge survive continuation. |
+| 0.128.0 | aml-exposure-path-state | None | Unrun. Check that missing coverage stays distinct from a ready empty result. |
+
 ### Interrupted Gamma purchase
 
 | Plugin | Case | Requested model | Result |

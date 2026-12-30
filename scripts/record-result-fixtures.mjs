@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Records the raw replies of the 24 investigation tools, the proof set of the
+// Records the raw replies of the 26 investigation tools, the proof set of the
 // result.v2 schemas.
 //
 //   npm run build
@@ -31,7 +31,7 @@
 // check verifies against those declared arguments (N_A_REASONS).
 //
 // `--check` reads every file, judges its content, and prints one line per
-// tool and `tools=24 incomplete=<n>`; it exits 1 while any tool is incomplete.
+// tool and `tools=26 incomplete=<n>`; it exits 1 while any tool is incomplete.
 // The run spends units of the Chain Insights Graph access it runs with: run
 // it with a home folder that holds no wallet and no access key, so only the
 // free allowance is used.
@@ -62,7 +62,7 @@ export const TOOLS = [
   'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup',
   'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen',
   'trade_evm_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record',
-  'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades', 'aml_top_counterparties', 'aml_bridge_top_wallets',
+  'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades', 'aml_evidence', 'aml_exposure', 'aml_top_counterparties', 'aml_bridge_top_wallets',
   'dex_evm_decode_transaction',
 ]
 
@@ -352,6 +352,24 @@ export const RECORD_PLAN = {
       call('refusal', TAO, { network: TAO, coldkey: KNOWN_COLDKEY, hours: 1000 }),
       // A key one character short: refused before any read.
       call(OWN_REFUSAL_KIND, TAO, { network: TAO, coldkey: KNOWN_COLDKEY.slice(0, 47) }),
+    ],
+  },
+  aml_evidence: {
+    networks: [TAO],
+    cases: [
+      call('found', TAO, {network:TAO,tx_hash:'5913583-11'}),
+      none('not_found', 'A missing payment is an unavailable selection. No negative claim is returned.'),
+      none('empty', 'A trace needs a selected receipt. Missing proof is a gap and cannot count as zero.'),
+      call('refusal', TAO, {network:TAO,tx_hash:'12-1',event_index:1}),
+    ],
+  },
+  aml_exposure: {
+    networks: [TAO],
+    cases: [
+      none('found', 'A recorded path needs a public example from a version 3 path view.'),
+      none('not_found', 'An unknown wallet does not establish an absence of paths.'),
+      call('empty', TAO, {network:TAO,address:KNOWN_COLDKEY}),
+      call('refusal', TAO, {network:TAO,address:'5'.repeat(48)}),
     ],
   },
   aml_top_counterparties: {

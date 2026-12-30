@@ -50,13 +50,16 @@ lists the commands. Use `cia workflow <name> --help` for per-screen flags.
 
 ## Adding AML Tools
 
-Seven AML tools live in the Chain Insights layer today, all local tools of
-the MCP proxy. Each returns facts, never a verdict:
+The MCP proxy has nine local AML tools. Some report a risk word. Others
+report observations only.
 
 - `aml_address_risk`: one address's risk word with every reason, the risk
   model's score and its risky partners.
 - `aml_transaction_risk`: every party of one mined transaction with its word,
   and the party that raised the transaction's word.
+- `aml_evidence` traces a selected native TAO payment on Bittensor.
+- `aml_exposure` separates exposure paths from direct payments for one
+  Bittensor address.
 - `aml_exchange_deposit_check`: whether an address is an exchange deposit, and
   into which hot wallet it was swept.
 - `aml_top_counterparties`: the biggest receivers or senders of one address
