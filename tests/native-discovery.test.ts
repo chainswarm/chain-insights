@@ -22,7 +22,11 @@ const payment = (block: number, from: string, to: string, raw: string) => ({
   raw_amount: raw,
 })
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-function graph(receipts: ReturnType<typeof payment>[], stakes: object[] = []): EvidenceReader {
+function graph(
+  receipts: ReturnType<typeof payment>[],
+  stakes: object[] = [],
+  topology = receipts
+): EvidenceReader {
   function profile(address: string) {
     const role =
       address === deposit
@@ -42,7 +46,7 @@ function graph(receipts: ReturnType<typeof payment>[], stakes: object[] = []): E
     if (query.includes(':FLOWED_TO')) {
       const outgoing = query.includes(']->(b:')
       const pairs = new Map<string, number[]>()
-      for (const row of receipts) {
+      for (const row of topology) {
         const { from_address: f, to_address: t, block_timestamp: at } = row
         if (address !== (outgoing ? f : t)) continue
         const peer = outgoing ? t : f
@@ -150,6 +154,12 @@ it('offers both observed receipts and narrows by role and day without choosing a
   expect(choices.rows.map((r) => r.tx_id)).toEqual(['100-2', '101-2'])
   const chosen = await ask({ scammer: recipient, day: day(start) })
   expect(evidenceBody.parse(chosen.structuredContent.body).detail.tx_hash).toBe(tx_hash)
+  const sameDay = payment(99, sender, recipient, '2')
+  for (const only of [seed, sameDay]) {
+    const incomplete = graph([only], [], [sameDay, seed])
+    expect((await ask({ day: day(start) }, incomplete)).isError).toBe(true)
+    expect((await ask({}, incomplete)).isError).toBe(true)
+  }
   const clipped = graph([
     seed,
     ...Array.from({ length: 100 }, (_, i) => payment(101 + i, sender, other, '2')),

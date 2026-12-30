@@ -23,7 +23,7 @@ import type { PaymentRow } from './result/payments.js'
 // executed native transfer on that pair and UTC date before it can count.
 type Fact = Record<string, unknown>
 type Direction = 'in' | 'out'
-type Slot = { from: string; to: string; day: string; requiredTime?: number }
+type Slot = { from: string; to: string; day: string; requiredTimes: number[] }
 type Link = {
   from: string
   to: string
@@ -95,20 +95,25 @@ function link(row: Fact, address: string, direction: Direction): Link | undefine
 const slotKey = (s: Slot) => JSON.stringify([s.from, s.to, s.day])
 function slots(pair: Link, day?: string): Slot[] {
   const { from, to, first, last } = pair
-  if (day) return [{ from, to, day }]
-  if (pair.two && dayOf(first) !== dayOf(last))
-    return [
-      { from, to, day: dayOf(first), requiredTime: first },
-      { from, to, day: dayOf(last), requiredTime: last },
-    ]
+  const slot = (date: string): Slot => ({
+    from,
+    to,
+    day: date,
+    requiredTimes: [first, last].filter((time) => dayOf(time) === date),
+  })
+  if (day) return [slot(day)]
+  if (pair.two && dayOf(first) !== dayOf(last)) return [slot(dayOf(first)), slot(dayOf(last))]
   const list: Slot[] = []
   for (
     let at = Math.floor(first / dayMs) * dayMs;
     at <= last && list.length <= maxReads;
     at += dayMs
   )
-    list.push({ from, to, day: dayOf(at) })
+    list.push(slot(dayOf(at)))
   return list
+}
+function coversEndpoints(request: Slot, rows?: Payment[]): rows is Payment[] {
+  return !!rows && request.requiredTimes.every((time) => rows.some((p) => p.time === time))
 }
 async function loadPairs(
   reader: EvidenceReader,
@@ -165,8 +170,7 @@ export async function participantPayments(subject: Participant, reader: Evidence
   const payments: Payment[] = []
   for (const request of requests) {
     const group = cache.get(slotKey(request))
-    if (!group || (request.requiredTime && !group.some((p) => p.time === request.requiredTime)))
-      return
+    if (!coversEndpoints(request, group)) return
     payments.push(...group.filter((p) => fits(p, subject)))
   }
   if (payments.length > 200) return
@@ -336,7 +340,7 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
           // as observations when the full interval will not fit.
           if (days.length + requests.length > maxWalletDays) {
             clipped.add(address)
-            requests.push(days[0], { from: pair.from, to: pair.to, day: dayOf(pair.last) })
+            requests.push(days[0], ...slots(pair, dayOf(pair.last)))
           } else requests.push(...days)
         }
       }
@@ -350,7 +354,7 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
       let firstFunded: number | undefined
       for (const request of requests) {
         const rows = cache.get(slotKey(request))
-        if (!rows || (request.requiredTime && !rows.some((p) => p.time === request.requiredTime))) {
+        if (!coversEndpoints(request, rows)) {
           clipped.add(address)
           continue
         }
