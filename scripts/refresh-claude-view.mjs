@@ -49,7 +49,7 @@ try {
   const built = join(ui, 'dist', 'claude-view.html')
   const size = statSync(built).size
   if (size >= BUDGET_BYTES) {
-    process.stderr.write(`refused: ${built} is ${size} bytes, over the 400 KB budget\n`)
+    process.stderr.write(`refused: ${built} is ${size} bytes, over the 600 KiB budget\n`)
     process.exit(1)
   }
   const header = `<!-- Chain Insights UI ${commit} (npm run build:claude-view); refresh with scripts/refresh-claude-view.mjs, never edit by hand -->\n`
