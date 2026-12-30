@@ -178,7 +178,7 @@ function paymentOutcome(structured: Json, kind: 'payments' | 'paths'): RawOutcom
   const body = isRecord(structured.body) ? structured.body : structured
   const state = isRecord(body.detail) ? body.detail.state : null
   const rows = list(body.rows)
-  if (!rows || (kind === 'paths' ? state !== 'ready' : !['continue','waiting'].includes(String(state)) || !rows.length))
+  if (!rows || (kind === 'paths' ? state !== 'ready' : !['continue','waiting','caught-up','ended'].includes(String(state)) || !rows.length))
     return failed('incomplete', 'the source did not establish the requested result')
   return byCount(rows.length, kind)
 }

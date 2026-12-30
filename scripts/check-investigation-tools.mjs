@@ -94,7 +94,33 @@ function payment(block, from, to) {
   }
 }
 let later = [payment(13, 2, 3)]
+let native = false
 function rows(query) {
+  if (native) {
+    const [a, b] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
+    if (query.includes(':SubnetTrade')) return []
+    if (query.includes(':Head')) return [{ block_height: 500, block_timestamp: at + 6000000 }]
+    if (query.includes(':FLOWED_TO')) {
+      const out = query.includes(']->(b:')
+      const pairs = [
+        [address(1), address(2), at, at],
+        [address(2), address(3), at + 12000, later.at(-1).block_timestamp],
+      ]
+      return pairs
+        .filter(([f, t]) => a === (out ? f : t))
+        .map(([f, t, first, last]) => ({
+          anchor: a,
+          peer: out ? t : f,
+          first_seen_timestamp: first,
+          last_seen_timestamp: last,
+        }))
+    }
+    if (query.includes('USE topology')) return [{ address: a }]
+    if (a && b && query.includes(':TRANSFER'))
+      return [payment(12, 1, 2), ...later].filter((p) => p.from_address === a && p.to_address === b)
+  }
+  // The legacy day-only example has no indexed head.
+  if (query.includes(':Head')) return []
   if (query.includes(':Block'))
     return [{ block_date: '2025-01-01', block_height: 12, block_timestamp: at }]
   if (query.includes('t.tx_id = "12-1"') && query.includes('t.block_date = "2025-01-01"'))
@@ -329,6 +355,27 @@ try {
     (e) => e.code === 1 && /continuation no longer matches/i.test(e.stdout + e.stderr)
   )
   console.log('resume=32+4 changed_receipt=refused both_hosts=pass')
+  native = true
+  const start = ['workflow', 'aml-evidence', '--network', network, '--json']
+  const trace = JSON.parse(await cli(...start, '--tx', '12-1')).body
+  assert.equal(trace.detail.mode, 'native-trail')
+  assert.equal(trace.detail.state, 'continue')
+  for (const [role, wallet] of [
+    ['victim', address(1)],
+    ['scammer', address(2)],
+  ]) {
+    const args = { network, [role]: wallet, day: '2025-01-01' }
+    const viaTool = (await client.callTool({ name, arguments: args })).structuredContent.body
+    const viaCli = JSON.parse(await cli(...start, '--' + role, wallet, '--day', args.day)).body
+    assert.deepEqual(viaTool, trace)
+    assert.deepEqual(viaCli, trace)
+  }
+  await assert.rejects(cli(...start, '--tx', '12-1', '--tx-hash', '13-1'))
+  assert.equal(
+    (await byTool({ continuation: trace.detail.continuation })).structuredContent.body.rows.length,
+    4
+  )
+  console.log('native=32+4 tx=pass victim=pass scammer=pass day=pass')
   hasViews = false
   const checked = requests.length
   for (const flags of [

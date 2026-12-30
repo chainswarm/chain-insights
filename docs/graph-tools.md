@@ -115,8 +115,13 @@ Set `TX` to the transaction ID in `block-extrinsic` form, for example
 submitted to the chain. It can contain several transfers.
 
 ```bash
-cia workflow aml-evidence --network bittensor --tx-hash "$TX" --json
+cia workflow aml-evidence --network bittensor --tx "$TX" --json
 ```
+
+You can also start from a reported sender with `--victim` or recipient
+with `--scammer`. Use a full Bittensor address. Add `--day YYYY-MM-DD` to
+limit the search to one UTC day. Each role describes the report only.
+The original `--tx-hash` spelling still works.
 
 If several transfers match, use the event and edge indexes for the payment
 you mean. Set `EVENT` and `EDGE` to that pair. An event records what happened.
@@ -136,6 +141,13 @@ Suppose a wallet receives 5 TAO and later sends 5 TAO. If its opening
 balance or history is unknown, report only the two observed transfers.
 The wallet could have paid from funds it already held. A matching amount
 or a busy wallet cannot establish theft, custody, a service or a bridge.
+
+In a multi-day trace, first-in, first-out (FIFO) spends older receipts
+first. A row marked `estimate` shows the share in rao under that model.
+One TAO is 1,000,000,000 rao. The model cannot verify earlier balances,
+stake or fees. Check the exchange name and receipt at each deposit and
+sweep. Adding both amounts would double count funds. A withdrawal
+candidate is a lead. It cannot identify an exchange customer.
 
 ### Check exposure
 

@@ -1,7 +1,7 @@
 // A provider supplies verified rows, never the caller or a language model.
 // Coordinates are independent of what a row claims. Keep amounts as decimal
 // integers across the storage boundary. The decision uses bigint internally.
-export type LedgerNetwork = 'bittensor' | 'ethereum' | 'robinhood' | 'base'
+export type LedgerNetwork = 'bittensor' | 'bittensor_evm' | 'ethereum' | 'robinhood' | 'base'
 export type PaymentKey = readonly [network: LedgerNetwork, tx: string, event: number, edge: number]
 export type TraceAsset = {
   network: LedgerNetwork

@@ -583,13 +583,19 @@ function paymentIndex(value:string):number {
 workflowCommand.command('aml-evidence')
   .description('Trace one native Bittensor TAO payment and separate observed transfers')
   .requiredOption('--network <network>', 'Network (bittensor)')
-  .requiredOption('--tx-hash <transaction>', 'Block and extrinsic number, for example 1234567-2')
+  .option('--tx <transaction>', 'Block and extrinsic number, for example 1234567-2')
+  .option('--tx-hash <transaction>', 'Alias for --tx')
+  .option('--victim <address>', 'Reported sender of the native payment')
+  .option('--scammer <address>', 'Reported recipient of the native payment')
+  .option('--day <YYYY-MM-DD>', 'Narrow a wallet search to one UTC day')
   .option('--event-index <index>', 'Event number. Use both indexes together.', paymentIndex)
   .option('--edge-index <index>', 'Transfer edge within the event', paymentIndex)
   .option('--continuation <token>', 'Continue the same payment with both indexes')
   .option('--json', 'Print structured results')
-  .action(({network,txHash,eventIndex,edgeIndex,continuation,json})=>
-    runPaymentCli('aml_evidence',{network,tx_hash:txHash,event_index:eventIndex,edge_index:edgeIndex,continuation},json))
+  .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,json})=>{
+    if (tx && txHash && tx !== txHash) throw new InvalidArgumentError('Choose one transaction.')
+    return runPaymentCli('aml_evidence',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation},json)
+  })
 
 workflowCommand.command('aml-exposure')
   .description('Check Bittensor exposure paths and direct contacts')

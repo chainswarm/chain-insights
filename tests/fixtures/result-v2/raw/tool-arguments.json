@@ -31,13 +31,15 @@
       "properties": [
         "network",
         "tx_hash",
+        "victim",
+        "scammer",
+        "day",
         "event_index",
         "edge_index",
         "continuation"
       ],
       "required": [
-        "network",
-        "tx_hash"
+        "network"
       ],
       "additional_properties": false
     },

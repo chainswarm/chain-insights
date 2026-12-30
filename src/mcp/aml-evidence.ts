@@ -1,7 +1,7 @@
 import * as z from 'zod'
-import type { TokenToolDependencies } from './token-lookup.js'
-import { isRecord } from './row-values.js'
-import { graphReadFailed, readCount } from './result/core.js'
+import { pairLimit, pairQuery, read, transferDay, type EvidenceReader } from './payment-graph.js'
+export type { EvidenceReader } from './payment-graph.js'
+import { fits, participantPayments, readTrail } from './native-discovery.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
 import { EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
 import {
@@ -21,13 +21,17 @@ import {
 
 export const AML_EVIDENCE_TOOL = 'aml_evidence'
 export const AML_EVIDENCE_DESCRIPTION =
-  'Trace a native Bittensor TAO payment. Give the block-extrinsic ID. If several transfers match, ask for event_index and edge_index. Continue with the same payment and token. Distinguish observed transfers from attributed amounts. A link alone proves no transfer or ownership. In any answer, never call an address safe.'
+  'Trace a native Bittensor TAO payment. Give the block-extrinsic ID or a reported victim or scammer wallet. Narrow wallet searches with day. FIFO estimates are separate from receipts. Withdrawal candidates do not prove ownership. If several transfers match, ask for event_index and edge_index. Continue with the same payment and token. Distinguish observed transfers from attributed amounts. A link alone proves no transfer or ownership. In any answer, never call an address safe.'
 export const evidenceRequest = z.strictObject({
   network: z.literal(network),
   tx_hash: z
     .string()
     .regex(EXTRINSIC_INPUT)
+    .optional()
     .describe('Bittensor block and extrinsic number, for example 1234567-2.'),
+  victim: z.string().optional().describe('Reported sender, full Bittensor account.'),
+  scammer: z.string().optional().describe('Reported recipient, full Bittensor account.'),
+  day: z.iso.date().optional().describe('UTC day to narrow a participant search.'),
   event_index: z
     .int()
     .nonnegative()
@@ -41,13 +45,10 @@ export const evidenceRequest = z.strictObject({
     .describe('Token from this exact selection. Send both indexes.'),
 })
 
-export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'>
 const selectionLimit = 200
-const pairLimit = 100
 const maxPairs = 8
 const scope =
   'Native TAO on the UTC day of the selected transaction. Up to 3 onward hops and 8 address pairs. Each page covers up to 32 transaction positions.'
-type Query = { id: string; query: string }
 type Gap = { part: string; code: string; reason: string }
 const missing = (part: string, reason: string): Gap => ({ part, code: 'incomplete', reason })
 const selectedGap = missing(
@@ -58,70 +59,6 @@ const historyGap = missing(
   'allocation',
   'The opening balance and full history are unknown. Later observed payments have no attributed amount.'
 )
-
-// A clipped, repeated or misaddressed member cannot establish uniqueness.
-// Keep a missing read distinct from a successful read of zero rows.
-function matchesNetwork(fact: Record<string, unknown>) {
-  const subject = fact.subject
-  return (
-    (fact.network === undefined || fact.network === network) &&
-    (subject === undefined || (isRecord(subject) && subject.network === network))
-  )
-}
-async function read(reader: EvidenceReader, queries: Query[]) {
-  const members = new Map<string, Record<string, unknown>[]>()
-  if (!queries.length) return members
-  try {
-    const answer = await reader.graphQueryBatch({ network, queries })
-    const content = answer.structuredContent
-    if (answer.isError || !isRecord(content) || typeof content.code === 'string') return members
-    const facts = content.facts
-    if (
-      !isRecord(facts) ||
-      !Array.isArray(facts.queries) ||
-      facts.queries.length !== queries.length ||
-      [content, facts].some(
-        (v) =>
-          !matchesNetwork(v) || graphReadFailed(v) || v.truncated === true || v.complete === false
-      )
-    )
-      return members
-    for (const q of queries) {
-      const byId = facts.queries.filter((r) => isRecord(r) && r.id === q.id)
-      const m = byId[0]
-      if (
-        byId.length !== 1 ||
-        !isRecord(m) ||
-        m.ok !== true ||
-        graphReadFailed(m) ||
-        m.complete === false ||
-        (m.truncated !== undefined && m.truncated !== false) ||
-        !matchesNetwork(m) ||
-        !Array.isArray(m.results) ||
-        (m.count !== undefined && readCount(m.count) !== m.results.length) ||
-        !m.results.every((r) => isRecord(r) && matchesNetwork(r))
-      )
-        continue
-      members.set(q.id, m.results)
-    }
-  } catch {
-    // A provider exception can contain private transport data.
-    return new Map<string, Record<string, unknown>[]>()
-  }
-  return members
-}
-
-const columns =
-  'a.address AS from_address, b.address AS to_address, t.block_height AS block_height, ' +
-  't.block_timestamp AS block_timestamp, t.tx_id AS tx_id, t.event_index AS event_index, ' +
-  't.edge_index AS edge_index, t.raw_amount AS raw_amount, t.asset_symbol AS asset_symbol, ' +
-  't.asset_contract AS asset_contract, t.decimals AS decimals'
-// A transaction or a pair plus the day selects a bounded read. Filtering
-// on the asset here prevents that lookup. Keep all asset fields so
-// checkedPayments can verify native TAO after checking the full page size.
-function transferDay(day: string, limit: number) {
-  return `t.block_date = "${day}" RETURN ${columns} LIMIT ${limit}`
-}
 
 async function locate(cmd: Locator, reader: EvidenceReader) {
   if (await reader.unavailable?.()) return
@@ -161,12 +98,6 @@ function candidates(address: string, block: Block): string {
     `WHERE f.first_seen_timestamp <= ${block.end} AND f.last_seen_timestamp >= ${block.time} ` +
     'RETURN a.address AS from_address, b.address AS to_address, f.first_seen_timestamp AS first_seen_timestamp, ' +
     `f.last_seen_timestamp AS last_seen_timestamp ORDER BY first_seen_timestamp, to_address LIMIT ${maxPairs + 1}`
-  )
-}
-function pairQuery({ from, to }: Pair, day: string): string {
-  return (
-    `USE facts MATCH (a:Address {address:"${from}"})-[t:TRANSFER]->(b:Address {address:"${to}"}) ` +
-    `WHERE ${transferDay(day, pairLimit)}`
   )
 }
 async function follow(selected: Payment, later: Payment[], block: Block, reader: EvidenceReader) {
@@ -247,7 +178,58 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
       )
     )
   if (!parsed.success) return refuse()
-  const { tx_hash, event_index, edge_index, continuation } = parsed.data
+  const { victim, scammer, day, continuation } = parsed.data
+  let participant: Payment | undefined
+  let { tx_hash, event_index, edge_index } = parsed.data
+  if (
+    (victim !== undefined && !account(victim)) ||
+    (scammer !== undefined && !account(scammer)) ||
+    (victim && victim === scammer) ||
+    (day && !victim && !scammer) ||
+    (continuation && (victim || scammer))
+  )
+    return refuse()
+  if (!tx_hash) {
+    if (
+      (!victim && !scammer) ||
+      continuation ||
+      event_index !== undefined ||
+      edge_index !== undefined
+    )
+      return refuse()
+    const matches = await participantPayments(parsed.data, reader).catch(() => undefined)
+    if (!matches?.length)
+      return respond(
+        AML_EVIDENCE_TOOL,
+        args,
+        failedWith(
+          'invalid_tx_hash: No unique checked payment. Narrow the wallet search with a UTC day or supply the transaction ID.'
+        )
+      )
+    if (matches.length > 1)
+      return respond(
+        AML_EVIDENCE_TOOL,
+        args,
+        answered({
+          network,
+          rows: matches.map((p) => displayedPayment('choice', p, p.block, p.time)),
+          detail: {
+            state: 'choose',
+            tx_hash: null,
+            event_index: null,
+            edge_index: null,
+            day: day ?? null,
+            transactions: 0,
+            scope: 'Native TAO receipts matching the reported participants.',
+            continuation: null,
+          },
+          hint: 'Choose a transaction ID, event and edge. A matching receipt alone does not establish theft.',
+        })
+      )
+    const [match] = matches
+    participant = match
+    ;[, tx_hash, event_index, edge_index] = match.key
+  }
   if (
     (event_index === undefined) !== (edge_index === undefined) ||
     (continuation && event_index === undefined)
@@ -273,13 +255,74 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
     report({ rows: [], detail: { ...base, state: 'unavailable' }, not_read: [selectedGap] })
   if (!source || source.selection.kind === 'missing') return unavailable()
   const { selection, block } = source
+  if (selection.kind === 'selected' && !fits(selection.selected, parsed.data)) return refuse()
+  if (selection.kind === 'choose' && (victim || scammer)) {
+    const matches = selection.candidates.filter((p) => fits(p, parsed.data))
+    if (!matches.length) return unavailable()
+    if (matches.length === 1)
+      return handleAmlEvidence(
+        { ...parsed.data, tx_hash, event_index: matches[0].key[2], edge_index: matches[0].key[3] },
+        reader
+      )
+  }
   if (selection.kind === 'choose')
     return report({
-      rows: selection.candidates.map((p) => displayedPayment('choice', p, p.block, p.time)),
+      rows: selection.candidates
+        .filter((p) => fits(p, parsed.data))
+        .map((p) => displayedPayment('choice', p, p.block, p.time)),
       detail: { ...base, state: 'choose' },
       hint: 'Choose one payment by event and edge before tracing.',
     })
   const { selected, later } = selection
+  if (
+    participant &&
+    (selected.raw !== participant.raw ||
+      selected.time !== participant.time ||
+      selected.from !== participant.from ||
+      selected.to !== participant.to)
+  )
+    return unavailable()
+  const indexes = { event_index: selected.key[2], edge_index: selected.key[3] }
+  const trail = await readTrail(selected, later, reader, continuation)
+  if (trail?.kind === 'invalid') return continuation ? refuse() : unavailable()
+  if (trail) {
+    const more = trail.continuation
+    const gaps = [
+      missing(
+        'allocation',
+        'FIFO shares estimate the selected payment from native transfers and available Root stake changes. Opening balances, fees and complete stake history are not verified.'
+      ),
+    ]
+    if (trail.limited)
+      gaps.push(missing('transfers', 'Some branches have incomplete history or ambiguous payouts.'))
+    return report({
+      found: true,
+      rows: trail.rows,
+      truncated: Boolean(more),
+      not_read: gaps,
+      detail: {
+        ...base,
+        ...indexes,
+        mode: 'native-trail',
+        transactions: trail.transactions,
+        continuation: more,
+        state: more ? 'continue' : 'waiting',
+        scope:
+          'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. Up to 80 wallets and 480 pair-day reads.',
+        ...(!more ? { cluster: trail.cluster, candidates: trail.candidates } : {}),
+      },
+      next: more
+        ? [
+            {
+              tool: AML_EVIDENCE_TOOL,
+              arguments: { network, tx_hash, ...indexes, continuation: more },
+              why: 'Continue this payment on the same receipts.',
+            },
+          ]
+        : [],
+      hint: 'Report receipts and FIFO estimates separately. Do not sum intermediate transfers. A cluster or a possible withdrawal does not prove common ownership.',
+    })
+  }
   const { movements, partial } = await follow(selected, later, block, reader)
   const input = observedInput(selected, movements)
   if (!input) return unavailable()
@@ -294,7 +337,6 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
           )
         )
       : unavailable()
-  const indexes = { event_index: selected.key[2], edge_index: selected.key[3] }
   const more = page.continuation
   const not_read = [historyGap]
   if (partial || page.limited)
