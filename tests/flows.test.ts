@@ -258,8 +258,8 @@ describe('graph_expand, node form', () => {
     ],
     [
       'another network',
-      { address: SCAM, network: 'ethereum' },
-      'invalid_network: graph_expand reads the robinhood graph only; got "ethereum"',
+      { address: SCAM, network: 'other' },
+      'invalid_network: graph_expand requires robinhood or ethereum',
     ],
     ['no network', { address: SCAM }, 'invalid_network: network is required'],
     ['no arguments at all', undefined, 'invalid_network: network is required'],
@@ -516,6 +516,18 @@ const transferRow = (n: number, extra: Record<string, unknown> = {}) => ({
 describe('graph_expand, link form', () => {
   const link = { network: 'robinhood', from: SCAM, to: RECEIVER, day: DAY }
 
+  it('keeps Ethereum on the transfer read and refuses a reply from another network', async () => {
+    const { reads, deps } = endpoint(({ network }) => ({
+      structuredContent: { facts: { subject: { network }, query: { results: [transferRow(1)] } } },
+    }))
+    const request = { ...link, network: 'ethereum' }
+    const result = await handleGraphExpand(request, deps)
+    expect(reads.map(read => read.network)).toEqual(['ethereum'])
+    expect(result.structuredContent?.network).toBe('ethereum')
+    const wrong = endpoint(() => factsAnswer([transferRow(1)]))
+    expect((await handleGraphExpand(request, wrong.deps)).isError).toBe(true)
+  })
+
   it('reads the pair and the day with one facts read and answers transfers.v1, newest first', async () => {
     // The lane answers in its own order: the middle one first.
     const rows = [
@@ -700,8 +712,8 @@ describe('graph_expand, link form', () => {
   it.each([
     [
       'another network',
-      { network: 'ethereum' },
-      'invalid_network: graph_expand reads the robinhood graph only',
+      { network: 'other' },
+      'invalid_network: graph_expand requires robinhood or ethereum',
     ],
     ['no network', { network: undefined }, 'invalid_network: network is required'],
     ['the node and the link arguments together', { address: SCAM }, 'invalid_arguments'],
