@@ -9,8 +9,8 @@ import { MEANINGS, RESULT_SCHEMA } from '../src/mcp/result/core.js'
 import { VIEW_URL_META_KEY } from '../src/mcp/view-switch.js'
 
 /** The Chain Insights UI commit the shipped view is built from, and its size in bytes. */
-const VIEW_COMMIT = '98970a3d58210f50cb291a29c82aaa76b7ffc8a0'
-const VIEW_BYTES = 596_845
+const VIEW_COMMIT = 'd820b64bf67256b645f254db9a29240227dc64cd'
+const VIEW_BYTES = 597216
 
 const view = readFileSync(join(import.meta.dirname, '..', 'src', 'mcp', 'apps', 'claude-view.html'), 'utf8')
 
