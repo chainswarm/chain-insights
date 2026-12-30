@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { TokenToolDependencies } from './token-lookup.js'
 import { isRecord } from './row-values.js'
+import { graphReadFailed, readCount } from './result/core.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
 import { EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
 import {
@@ -73,14 +74,15 @@ async function read(reader: EvidenceReader, queries: Query[]) {
   try {
     const answer = await reader.graphQueryBatch({ network, queries })
     const content = answer.structuredContent
-    if (answer.isError || !isRecord(content)) return members
+    if (answer.isError || !isRecord(content) || typeof content.code === 'string') return members
     const facts = content.facts
     if (
       !isRecord(facts) ||
       !Array.isArray(facts.queries) ||
       facts.queries.length !== queries.length ||
       [content, facts].some(
-        (v) => !matchesNetwork(v) || v.truncated === true || v.complete === false
+        (v) =>
+          !matchesNetwork(v) || graphReadFailed(v) || v.truncated === true || v.complete === false
       )
     )
       return members
@@ -91,11 +93,12 @@ async function read(reader: EvidenceReader, queries: Query[]) {
         byId.length !== 1 ||
         !isRecord(m) ||
         m.ok !== true ||
-        m.error ||
+        graphReadFailed(m) ||
         m.complete === false ||
         (m.truncated !== undefined && m.truncated !== false) ||
         !matchesNetwork(m) ||
         !Array.isArray(m.results) ||
+        (m.count !== undefined && readCount(m.count) !== m.results.length) ||
         !m.results.every((r) => isRecord(r) && matchesNetwork(r))
       )
         continue

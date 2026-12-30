@@ -28,12 +28,18 @@ function row(block: number, from: string, to: string, raw = '1000000000') {
   }
 }
 const seed = row(12, payer, wallet, '9007199254740993')
-function reader(roots = [seed], later = [row(13, wallet, next)]) {
+function reader(
+  roots = [seed],
+  later = [row(13, wallet, next)],
+  flags: Record<string, Record<string, unknown>> = {}
+) {
   const calls: string[] = []
   const source: EvidenceReader = {
     graphQueryBatch: async ({ queries }) => ({
       structuredContent: {
+        ...flags.reply,
         facts: {
+          ...flags.facts,
           network,
           queries: queries.map(({ id, query }) => {
             calls.push(query)
@@ -52,7 +58,7 @@ function reader(roots = [seed], later = [row(13, wallet, next)]) {
                 : query.includes('t.tx_id =')
                   ? roots
                   : outgoing.filter((p) => query.includes(`b:Address {address:"${p.to_address}"}`))
-            return { id, ok: true, results, truncated: false }
+            return { id, ok: true, results, truncated: false, ...flags[id] }
           }),
         },
       },
@@ -104,9 +110,15 @@ describe('payment tools', () => {
     expect(checkReply('aml_evidence', result.structuredContent).ok).toBe(true)
   })
   it('withholds uncertain asset identities on the selected receipt and later pairs', async () => {
-    for (const mismatch of [{ asset_contract: 'unknown' }, { asset_symbol: 'OTHER' }, { decimals: 18 }]) {
+    for (const mismatch of [
+      { asset_contract: 'unknown' },
+      { asset_symbol: 'OTHER' },
+      { decimals: 18 },
+    ]) {
       const bad = await handleAmlEvidence(args, reader([{ ...seed, ...mismatch }]).source)
-      expect(bad.structuredContent).toMatchObject({ body: { detail: { state: 'unavailable' }, rows: [] } })
+      expect(bad.structuredContent).toMatchObject({
+        body: { detail: { state: 'unavailable' }, rows: [] },
+      })
       const later = { ...row(13, wallet, next), ...mismatch }
       const partial = await handleAmlEvidence(args, reader([seed], [later]).source)
       expect(partial.structuredContent).toMatchObject({
@@ -147,6 +159,38 @@ describe('payment tools', () => {
     ]) {
       const bad = await handleAmlEvidence(args, reader(roots).source)
       expect(JSON.stringify(bad.structuredContent)).not.toContain('"part":"selected"')
+    }
+  })
+  it('keeps contradictory batch and row counts out of receipts and later transfers', async () => {
+    const read = (flags: Record<string, Record<string, unknown>>) =>
+      handleAmlEvidence(args, reader(undefined, undefined, flags).source)
+    const valid = await read({ payment: { count: '1' }, pair0: { count: 1 } })
+    expect(valid.structuredContent).toMatchObject({
+      body: { rows: [{ part: 'selected' }, { part: 'observed' }] },
+    })
+    for (const flags of [
+      { ok: false },
+      { error: 'unsupported' },
+      { error_detail: { code: 'unavailable' } },
+      { _meta: { query: { refused: true } } },
+    ]) {
+      for (const where of ['reply', 'facts', 'payment']) {
+        const denied = await read({ [where]: flags })
+        expect(denied.structuredContent).toMatchObject({
+          body: { detail: { state: 'unavailable' }, rows: [] },
+        })
+      }
+    }
+    for (const count of [2, '0', 'unreadable', null]) {
+      const bad = await read({ payment: { count } })
+      expect(bad.structuredContent).toMatchObject({
+        body: { detail: { state: 'unavailable' }, rows: [] },
+      })
+      const partial = await read({ pair0: { count } })
+      expect(partial.structuredContent).toMatchObject({
+        body: { rows: [{ part: 'selected' }] },
+        not_read: expect.arrayContaining([expect.objectContaining({ part: 'transfers' })]),
+      })
     }
   })
   it('binds continuation to the selection and observed prefix without trusting a client balance', async () => {

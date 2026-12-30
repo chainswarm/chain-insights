@@ -22,7 +22,7 @@ import { answerHintFor, withAnswerHint } from '../answer-hint.js'
 import { addBalanceText } from '../balance-text.js'
 import { addTimestampText } from '../timestamp-text.js'
 import { errorReply, replyOf, settleReply, type Json, type ReplyDecision } from './build.js'
-import { graphSubjectMatches, readAmount, readCount, readServerColumn, readGraphFacts, type Column, type ErrorDetail, type RawGraphQuery } from './core.js'
+import { graphReadFailed, graphSubjectMatches, readAmount, readCount, readServerColumn, readGraphFacts, type Column, type ErrorDetail, type RawGraphQuery } from './core.js'
 import { errorFromServer, outputInvalid, readToolText } from './errors.js'
 import { CURSOR_FIX, CURSOR_RULE, CURSOR_WITH_QUERY_FIX, makeCursor, readCursor, sliceRows } from './page.js'
 import { replyStructured } from './raw-outcome.js'
@@ -147,9 +147,9 @@ function errorOf(reply: unknown): ErrorDetail {
  * query of graph_query. Null for a query the server answered.
  */
 function memberError(member: Json): ErrorDetail | null {
+  if (!graphReadFailed(member)) return null
   const meta = isJson(member._meta) && isJson(member._meta.query) ? member._meta.query : null
   const refused = meta !== null && meta.refused === true
-  if (member.ok !== false && member.error == null && member.error_detail == null && !refused) return null
   const fromServer = errorFromServer(member.error_detail)
   if (fromServer !== null) return fromServer
   const words = text(member.error_detail) ?? text(member.error) ?? ''

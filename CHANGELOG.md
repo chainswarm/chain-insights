@@ -8,7 +8,7 @@ All notable changes to Chain Insights are recorded here.
 
 ### Fixed
 
-- `aml_evidence` and `cia workflow aml-evidence` now look up Bittensor payments and later transfers one day at a time. This fixes missing receipts when the graph declined a wider read. The tool still checks every payment for native TAO.
+- `aml_evidence` and `cia workflow aml-evidence` now look up Bittensor payments and later transfers one day at a time. This fixes missing receipts when the graph declined a wider read. The tool still checks every payment for native TAO. It withholds results when the graph reports a refusal or a row count that disagrees with the page.
 
 ## [0.128.0] - 2026-12-30
 
