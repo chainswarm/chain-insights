@@ -46,8 +46,7 @@ Use `network=ethereum` on graph reads when the entry says `"state": "ready"`
 and lists the tool and layer you need. The same 0x address can exist on
 several chains. Keep the network explicit on every read.
 On Ethereum, expand an address to see its senders and recipients.
-Select a link to see transfers for that pair and day. Use
-`cia workflow aml-address-risk --network ethereum --address <address> --result-version 3`
+Select a link to see transfers for that pair and day. Use the version 3 address risk report
 to separate personal risk, exposure and direct contacts.
 Choosing a network for an investigation leaves your payment settings unchanged.
 
