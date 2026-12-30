@@ -662,6 +662,10 @@ describe('aml_address_risk', () => {
       )
     const two = await ask()
     const three = await ask(3)
+    const strict = await handleAmlAddressRisk({ network:'robinhood',address:SUBJECT,result_version:3 },
+      { ...deps(fullMembers()), riskView,graphQueryBatch:async()=>{read.push('legacy');throw Error('unexpected legacy read')} },'require-view')
+    expect(strict.structuredContent.body).toBeNull()
+    expect(read).not.toContain('legacy')
     expect(three.isError).toBe(false)
     expect(three.structuredContent).toEqual({
       ...two.structuredContent,

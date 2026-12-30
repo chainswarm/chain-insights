@@ -202,6 +202,7 @@ describe('checked wallet snapshots', () => {
       { profile: '' },
       { paths: [first, { ...first, band: 'low' }] },
       { paths: [{ ...first, score: 9 }] },
+      { paths: [{ ...first, path_address: 'not-an-account' }] },
       { paths: [{ ...first, band: '\n' }] },
     ])
       expect(checkedExposureSnapshot({ ...sample, ...change })).toBeNull()
@@ -222,4 +223,61 @@ it('counts only checked results when recording examples', async () => {
       structuredContent: { body: { rows: [], detail: { state: 'ready' } } },
     }).case
   ).toBe('empty')
+})
+
+it('separates a checked first transfer from a subsequent debit in one extrinsic', async () => {
+  const debit = { ...row(12, wallet, next), event_index: 4 }
+  const { source } = reader([seed, debit], [debit])
+  const answer = await handleAmlEvidence({ ...args, event_index: 3, edge_index: 0 }, source)
+  expect(answer.structuredContent).toMatchObject({
+    body: {
+      detail: { state: 'waiting', transactions: 1 },
+      rows: [
+        { part: 'selected', event_index: 3, share_raw: seed.raw_amount },
+        { part: 'observed', event_index: 4, share_raw: null, hops: 1 },
+      ],
+    },
+  })
+})
+
+it('rejects a conflicting batch or member subject even with matching transfer columns', async () => {
+  for (const member of [false, true]) {
+    const { source } = reader()
+    const result = await handleAmlEvidence(args, {
+      graphQueryBatch: async (q) => {
+        const data = await source.graphQueryBatch(q)
+        const { facts } = data.structuredContent as {
+          facts: { queries: Array<Record<string, unknown>> }
+        }
+        Object.assign(member ? facts.queries[0] : facts, { subject: { network: 'ethereum' } })
+        return data
+      },
+    })
+    expect(result.structuredContent).toMatchObject({
+      body: { detail: { state: 'unavailable' }, rows: [] },
+    })
+  }
+})
+
+it('keeps the chronological witness within three hops even if later links reach a wallet earlier in discovery', async () => {
+  const { checkedPayments, observedInput, evidencePage } =
+    await import('../src/mcp/payment-evidence.js')
+  const mid = address(4),
+    end = address(5),
+    far = address(6)
+  const [origin, ...rest] = checkedPayments(
+    [
+      seed,
+      row(13, wallet, next),
+      row(14, next, mid),
+      row(15, mid, end),
+      row(16, end, far),
+      row(17, wallet, end),
+    ],
+    block.block_date,
+    () => true
+  )!
+  const page = evidencePage(observedInput(origin, rest)!)!
+  expect(page.rows.map((r) => r.hops)).toEqual([0, 1, 2, 3, 1])
+  expect(page).toMatchObject({ limited: true })
 })

@@ -7,7 +7,7 @@ import { riskSchema } from './result/risk-v3.js'
 
 export const AML_EXPOSURE_TOOL = 'aml_exposure'
 export const AML_EXPOSURE_DESCRIPTION =
-  'Check one Bittensor address for exposure paths. Direct counterparties are separate. Report the checked block and any gaps. When the path view is updating, omit old paths. A path alone cannot establish guilt or victim status. In any answer, never call an address safe.'
+  'Check one Bittensor address for exposure paths. The separate examples are dated direct counterparties flagged medium or higher. Preserve the limits. Report the checked block and any gaps. When the path view is updating, omit old paths. A path alone cannot establish guilt or victim status. In any answer, never call an address safe.'
 export const exposureRequest = z.strictObject({
   network: z.literal('bittensor'),
   address: z.string().length(48).describe('Full Bittensor account key, with the original case.'),
@@ -18,6 +18,17 @@ export interface ExposureReader {
   ): Promise<GraphAnswer>
 }
 
+// The risk view screens a bounded sample. Only dated, flagged examples
+// can be displayed. An empty example list cannot establish no contacts.
+function utcStamp(value: string | null) {
+  if (!value || !/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d{1,3})?(?: UTC|Z)$/.test(value))
+    return NaN
+  const iso = value.replace(' UTC', 'Z').replace(' ', 'T')
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 19) === iso.slice(0, 19)
+    ? ms
+    : NaN
+}
 const pinnedAnswer = riskSchema('aml_address_risk')
 
 // Only the path view can establish a path. Version 2 has direct contacts
@@ -36,6 +47,13 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
     subject.subject.id === address &&
     result.through_block !== null &&
     result.through_block > 0 &&
+    subject.counterparties.flagged === subject.counterparties.partners.length &&
+    subject.counterparties.flagged <= subject.counterparties.checked &&
+    subject.counterparties.partners.every(
+      (p) =>
+        parseNetworkAddress('bittensor', p.address).ok &&
+        (subject.senders_read || p.direction !== 'sent_to_subject')
+    ) &&
     !result.page.truncated &&
     result.not_read.length === 0
   const body = matches ? subject : null
@@ -54,13 +72,15 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
   const contacts = body?.counterparties
   const rows = ready?.paths ?? []
   const partners =
-    contacts?.partners.map(({ address, direction, tx_count, first_seen_utc, last_seen_utc }) => ({
-      address,
-      direction,
-      tx_count,
-      first_seen_utc,
-      last_seen_utc,
-    })) ?? []
+    contacts?.partners
+      .filter((p) => utcStamp(p.first_seen_utc) <= utcStamp(p.last_seen_utc))
+      .map(({ address, direction, tx_count, first_seen_utc, last_seen_utc }) => ({
+        address,
+        direction,
+        tx_count,
+        first_seen_utc,
+        last_seen_utc,
+      })) ?? []
   return {
     network,
     found: body ? true : null,
@@ -74,6 +94,10 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
       evidence_revision: ready?.evidence_revision ?? null,
       contacts_checked: contacts?.checked ?? null,
       contacts_omitted: contacts?.left_out ?? null,
+      contacts_flagged: contacts?.flagged ?? null,
+      contacts_undated: contacts ? contacts.partners.length - partners.length : null,
+      senders_read: body?.senders_read ?? null,
+      contact_limits: contacts?.limits ?? [],
     },
     not_read: ready
       ? []
@@ -87,7 +111,7 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
                 : 'A matching version 3 path view at a checked block was unavailable. The path count is unknown.',
           },
         ],
-    hint: 'Paths are leads. Direct contacts are separate and do not change the personal risk assessment. Never call an address safe.',
+    hint: 'Paths are leads. Only flagged direct contacts rated medium or higher with both dates are shown. Report the sample limits. Contacts do not change personal risk. Never call an address safe.',
   }
 }
 

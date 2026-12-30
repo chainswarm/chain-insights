@@ -13,7 +13,7 @@ const path = exposurePath.extend({
   scam_kind: text,
   band: text,
   trail_id: text,
-  path_address: text,
+  path_address: text.refine((s) => parseNetworkAddress('bittensor', s).ok),
   way: text,
 })
 const snapshot = z.strictObject({

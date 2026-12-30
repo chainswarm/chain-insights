@@ -64,7 +64,13 @@ const values = {
   registry: { name: null },
   delegation: { delegate: null },
   authorization: [],
-  payment: { exchange_ends: [], senders_read: true, partners: [], left_out: 0, limits: [] },
+  payment: {
+    exchange_ends: [],
+    senders_read: false,
+    partners: [],
+    left_out: 3,
+    limits: ['Newest 25'],
+  },
   dictionary: Object.fromEntries(
     ['address-card', 'address-card-next', 'address-card-v5'].map((file, i) => [
       ['frozen', 'next', 'severity'][i],
@@ -259,7 +265,12 @@ try {
     if (name === 'aml_evidence') {
       assert.equal(direct.body.rows[0].raw_amount, '9007199254740993')
       assert.equal(direct.body.rows[1].share_raw, null)
-    } else assert.deepEqual(direct.body.rows, [path])
+    } else {
+      assert.deepEqual(direct.body.rows, [path])
+      assert.equal(direct.body.detail.contacts_omitted, 3)
+      assert.equal(direct.body.detail.senders_read, false)
+      assert.deepEqual(direct.body.detail.contact_limits, ['Newest 25'])
+    }
     const terminal = JSON.parse(await cli('workflow', workflow, ...flags, '--json'))
     const call = JSON.parse(
       await cli('mcp', 'call', name, ...Object.entries(args).map(([k, v]) => k + '=' + v), '--json')

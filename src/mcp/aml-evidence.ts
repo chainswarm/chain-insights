@@ -10,6 +10,7 @@ import {
   displayedPayment,
   evidencePage,
   network,
+  maxDepth,
   observedInput,
   selectPayment,
   type Block,
@@ -43,7 +44,6 @@ export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'un
 const selectionLimit = 200
 const pairLimit = 100
 const maxPairs = 8
-const maxDepth = 3
 const scope =
   'Native TAO on the UTC day of the selected transaction. Up to 3 onward hops and 8 address pairs. Each page covers up to 32 transaction positions.'
 type Query = { id: string; query: string }
@@ -60,6 +60,13 @@ const historyGap = missing(
 
 // A clipped, repeated or misaddressed member cannot establish uniqueness.
 // Keep a missing read distinct from a successful read of zero rows.
+function matchesNetwork(fact: Record<string, unknown>) {
+  const subject = fact.subject
+  return (
+    (fact.network === undefined || fact.network === network) &&
+    (subject === undefined || (isRecord(subject) && subject.network === network))
+  )
+}
 async function read(reader: EvidenceReader, queries: Query[]) {
   const members = new Map<string, Record<string, unknown>[]>()
   if (!queries.length) return members
@@ -73,10 +80,7 @@ async function read(reader: EvidenceReader, queries: Query[]) {
       !Array.isArray(facts.queries) ||
       facts.queries.length !== queries.length ||
       [content, facts].some(
-        (v) =>
-          (v.network !== undefined && v.network !== network) ||
-          v.truncated === true ||
-          v.complete === false
+        (v) => !matchesNetwork(v) || v.truncated === true || v.complete === false
       )
     )
       return members
@@ -90,9 +94,9 @@ async function read(reader: EvidenceReader, queries: Query[]) {
         m.error ||
         m.complete === false ||
         (m.truncated !== undefined && m.truncated !== false) ||
-        (m.network !== undefined && m.network !== network) ||
+        !matchesNetwork(m) ||
         !Array.isArray(m.results) ||
-        !m.results.every(isRecord)
+        !m.results.every((r) => isRecord(r) && matchesNetwork(r))
       )
         continue
       members.set(q.id, m.results)
@@ -279,7 +283,7 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
   const indexes = { event_index: selected.key[2], edge_index: selected.key[3] }
   const more = page.continuation
   const not_read = [historyGap]
-  if (partial)
+  if (partial || page.limited)
     not_read.push(missing('transfers', 'The onward reads were incomplete or reached their limit.'))
   return report({
     found: true,

@@ -294,8 +294,14 @@ function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,throug
     ...(state==='ready' && !rows.length ? ['No qualifying paths in the checked view.'] : []),
     ...rows.flatMap(r=>[`${displayValue(r.scam_kind)} · ${displayValue(r.band)} · ${displayValue(r.steps)} steps`,
       `  ${displayValue(r.path_address)} · ${displayValue(r.way)} · ${displayValue(r.trail_id)}`]),
-    ...(typeof d.contacts_checked==='number' ? [`Direct contacts · ${d.contacts_checked} checked, ${displayValue(d.contacts_omitted)} omitted`] : []),
-    ...(Array.isArray(body.sections) ? body.sections.filter(isRecord).flatMap(s=>rowsBlock('Direct counterparties',s.rows)):[]),
+    ...(typeof d.contacts_checked==='number' ? [
+      `Direct sample · ${d.contacts_checked} checked, ${displayValue(d.contacts_flagged)} flagged, ${displayValue(d.contacts_omitted)} outside the sample`,
+      'Examples require medium or higher risk and both dates.',
+      ...(d.contacts_undated ? [`Missing dates · ${displayValue(d.contacts_undated)} examples withheld`] : []),
+      ...(d.senders_read===false ? ['Incoming counterparties were not checked.'] : []),
+      ...(Array.isArray(d.contact_limits)?d.contact_limits.map(displayValue):[]),
+    ] : []),
+    ...(Array.isArray(body.sections) ? body.sections.filter(isRecord).flatMap(s=>rowsBlock('Dated flagged counterparties',s.rows)):[]),
     'A path is a lead. It does not show guilt or ownership.',
   ]
   return [`Payment ${displayValue(d.tx_hash)} · ${state}`,displayValue(d.scope),

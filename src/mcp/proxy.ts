@@ -1873,7 +1873,7 @@ export async function createProxy(): Promise<void> {
       annotations: paymentAnnotations,
     },
     async (args) => handleAmlExposure(args, {
-      addressRisk: (request) => handleAmlAddressRisk(request, addressRiskDependencies),
+      addressRisk: (request) => handleAmlAddressRisk(request, addressRiskDependencies, 'require-view'),
     })
   )
 

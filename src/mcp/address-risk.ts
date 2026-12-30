@@ -1176,9 +1176,9 @@ async function readAmlAddressRisk(
 }
 
 /** aml_address_risk: version 2 by default, version 3 on request. */
-export async function handleAmlAddressRisk(args: unknown, deps: AddressRiskDependencies): Promise<ToolReply> {
+export async function handleAmlAddressRisk(args: unknown, deps: AddressRiskDependencies, policy: 'compatible' | 'require-view' = 'compatible'): Promise<ToolReply> {
   const { handleRiskVersion } = await import('./versioned-risk.js')
   return handleRiskVersion('aml_address_risk', args, deps.riskView, async () =>
-    respond('aml_address_risk', args, await readAmlAddressRisk(args, deps))
+    respond('aml_address_risk', args, await readAmlAddressRisk(args, deps)), policy
   )
 }

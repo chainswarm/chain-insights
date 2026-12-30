@@ -23,7 +23,10 @@ is `chain-insights.result.v2`, family `trade`.
 | Updating | The path check is still in progress. Exposure is unknown. |
 | Incomplete | Name the gap and what was checked. Missing paths cannot be counted as zero. |
 
-Keep ordinary direct counterparties separate. A payment alone does
+Report how many direct contacts were checked, flagged and outside the
+sample. Only flagged examples rated medium or higher with both dates are
+shown. Name missing dates, unread senders and the source limits. No examples
+can mean the contacts fell below that threshold. A payment alone does
 not establish an exposure path. Treat links as leads. A path supplies
 neither proof of guilt nor a new risk score. Never call an address safe.
 To follow a particular native TAO payment, use `chain-insights-aml-evidence`.

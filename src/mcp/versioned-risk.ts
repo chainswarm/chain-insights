@@ -736,7 +736,8 @@ export async function handleRiskVersion(
   tool: RiskTool,
   args: unknown,
   call: RiskViewCall | undefined,
-  legacy: () => Promise<ToolReply>
+  legacy: () => Promise<ToolReply>,
+  policy: 'compatible' | 'require-view' = 'compatible'
 ): Promise<ToolReply> {
   const request = z.record(z.string(), z.unknown()).safeParse(args).data ?? {}
   const version = request.result_version === undefined ? 2 : request.result_version
@@ -777,6 +778,8 @@ export async function handleRiskVersion(
         if (version === 2 && serverState(error)) return false
         throw error
       }))
+    // A caller that needs paths cannot use or justify a second legacy read.
+    if (policy === 'require-view') requireView(offered)
     if (!offered)
       return version === 2 ? legacy() : withVersionTwoNote(await legacy())
     const reader = await openRiskView(call, version)

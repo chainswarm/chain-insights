@@ -50,5 +50,9 @@ export const exposureBody = TradeBodySchema.extend({
     evidence_revision: digest.nullable(),
     contacts_checked: index.nullable(),
     contacts_omitted: index.nullable(),
+    contacts_flagged: index.nullable(),
+    contacts_undated: index.nullable(),
+    senders_read: z.boolean().nullable(),
+    contact_limits: z.array(z.string()),
   }),
 })

@@ -2369,6 +2369,12 @@
                       "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
                       "type": "string"
                     },
+                    "contact_limits": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "contacts_checked": {
                       "anyOf": [
                         {
@@ -2381,7 +2387,31 @@
                         }
                       ]
                     },
+                    "contacts_flagged": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "contacts_omitted": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "contacts_undated": {
                       "anyOf": [
                         {
                           "maximum": 9007199254740991,
@@ -2415,6 +2445,12 @@
                         }
                       ]
                     },
+                    "senders_read": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
                     "state": {
                       "enum": [
                         "ready",
@@ -2430,7 +2466,11 @@
                     "profile",
                     "evidence_revision",
                     "contacts_checked",
-                    "contacts_omitted"
+                    "contacts_omitted",
+                    "contacts_flagged",
+                    "contacts_undated",
+                    "senders_read",
+                    "contact_limits"
                   ],
                   "type": "object"
                 },

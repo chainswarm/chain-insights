@@ -4,7 +4,6 @@ import {
   compareNativePayments,
   observedMovements,
   paymentIdentity,
-  traceSelectedPayments,
   type PaymentKey,
   type TraceInput,
   type TracePayment,
@@ -18,6 +17,7 @@ const native = { network, contract: 'native', symbol: 'TAO', decimals: 9 } as co
 const dayMs = 86_400_000
 export const units = 1_000_000_000n
 const limit = 32
+export const maxDepth = 3
 export type Block = { day: string; height: number; time: number; end: number }
 export type Locator = { tx_hash: string; network: typeof network } & (
   | { event_index: number; edge_index: number; continuation?: string }
@@ -219,31 +219,32 @@ function token(input: TraceInput, offset: number) {
   return `v1.${offset}.${digest}`
 }
 export function evidencePage(input: TraceInput, continuation?: string) {
+  // A verified payment remains a fact when an onward debit in the same
+  // transaction cannot be allocated. Apply the hop limit to the chronological
+  // witness too. A later shortcut can make a deeper wallet discoverable early.
+  const first = input.receipts[0]
+  if (!first || input.selected.length !== 1) return
+  const root = paymentIdentity(input.selected[0])
+  const selected = first.movements.find((p) => paymentIdentity(p.key) === root)
+  if (!selected) return
+  const observed = observedMovements(input)
+  const within = observed.filter((item) => item.hops <= maxDepth)
+  const ids = new Set([root, ...within.map((item) => paymentIdentity(item.payment.key))])
+  const receipts = input.receipts
+    .map((r) => ({ ...r, movements: r.movements.filter((p) => ids.has(paymentIdentity(p.key))) }))
+    .filter((r) => r.movements.length)
+  const bounded = { ...input, receipts }
   const offset = continuation ? Number(continuation.split('.')[1]) : 0
   if (
     continuation &&
-    (offset % limit !== 0 ||
-      offset >= input.receipts.length ||
-      token(input, offset) !== continuation)
+    (offset % limit !== 0 || offset >= receipts.length || token(bounded, offset) !== continuation)
   )
     return
-  const end = Math.min(input.receipts.length, offset + limit)
-  const visible = new Set(input.receipts.slice(offset, end).map((r) => r.tx))
+  const end = Math.min(receipts.length, offset + limit)
+  const visible = new Set(receipts.slice(offset, end).map((r) => r.tx))
   const rows: PaymentRow[] = []
-  if (offset === 0) {
-    const result = traceSelectedPayments({ input, limit: 1 })
-    const selected = result.legs.find((l) => l.basis === 'selected')
-    if (!selected || selected.share !== selected.raw) return
-    rows.push(
-      displayedPayment(
-        'selected',
-        { ...selected, destination: { kind: 'wallet' } },
-        selected.block,
-        selected.time
-      )
-    )
-  }
-  for (const item of observedMovements(input)) {
+  if (offset === 0) rows.push(displayedPayment('selected', selected, first.block, first.time))
+  for (const item of within) {
     if (visible.has(item.payment.key[1]))
       rows.push(
         displayedPayment('observed', item.payment, item.block, item.time, item.after, item.hops)
@@ -251,7 +252,8 @@ export function evidencePage(input: TraceInput, continuation?: string) {
   }
   return {
     rows,
+    limited: observed.length !== within.length,
     transactions: end,
-    continuation: end < input.receipts.length ? token(input, end) : null,
+    continuation: end < receipts.length ? token(bounded, end) : null,
   }
 }
