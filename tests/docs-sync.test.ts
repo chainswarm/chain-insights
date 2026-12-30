@@ -1,7 +1,5 @@
 /**
- * The README and the docs move with the code (aphex5 ruling, 2026-10-13, after
- * `cia buy` sold a USDC subscription that no longer existed). This file fails a
- * push when they drift:
+ * Check the published CLI and documentation together.
  *   - every `cia <command>` the README or any docs/** Markdown names exists (its
  *     --help opens with "Usage: cia <command>"), and every top-level public
  *     command is named at least once in the README or docs;
@@ -14,9 +12,7 @@
  *   - every `scripts/...` path a doc names exists;
  *   - every CHAIN_INSIGHTS_* environment variable a doc names is read by src/;
  *   - the README names the default endpoint the CLI uses;
- *   - no doc says "free demo" (the free door is the free tier, ruling 2026-10-13).
- * Judgement (tone, missing explanations, stale pricing prose) stays with the
- * docs audit prompt in the AP1000 skill chain-insights-developer-experience.
+ *   - the docs use the current name for the free tier.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -31,8 +27,7 @@ import { CONFIG_KEYS } from '../src/config/schema.js'
 import { RESULT_SETTING_ENV } from '../src/mcp/result/settings.js'
 
 const root = process.cwd()
-const srcCli = join(root, 'src', 'cli-main.ts')
-const tsxLoader = join(root, 'node_modules', 'tsx', 'dist', 'loader.mjs')
+const cli = join(root, 'bin', 'cli.js')
 const readme = readFileSync(join(root, 'README.md'), 'utf8')
 
 function markdownFilesUnder(dir: string): string[] {
@@ -57,7 +52,7 @@ const servedTools = [
 ].sort()
 
 function help(args: string[]): string {
-  return execFileSync('node', ['--import', tsxLoader, srcCli, ...args, '--help'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  return execFileSync(process.execPath, [cli, ...args, '--help'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
 /** Top-level commands and their subcommands from commander's help, as "a" and "a b". */
@@ -119,7 +114,7 @@ describe('README and docs match the CLI and the proxy', () => {
   }, 60_000) // one CLI spawn per command; a loaded runner needs more than 5 s
 
   it('every public top-level command is named in the README or the docs', () => {
-    // workspace commands are not public (CLAUDE.md); they may stay unnamed
+    // The public guide can omit workspace commands.
     const notPublic = new Set(['workflow', 'workflows', 'status'])
     const missing = [...commandTree()].filter((c) => !c.includes(' ') && !notPublic.has(c) && !new RegExp(`\\bcia ${c}\\b`).test(allText))
     expect(missing, `commands the CLI ships but no doc names: ${missing.join(', ')}`).toEqual([])
@@ -260,7 +255,7 @@ describe('README and docs match the CLI and the proxy', () => {
 
   it('no doc calls the free tier a free demo', () => {
     const hits = docs.filter((d) => /free[- ]demo/i.test(d.text)).map((d) => d.file)
-    expect(hits, 'the free door is the free tier (aphex5, 2026-10-13)').toEqual([])
+    expect(hits, 'Use the term free tier').toEqual([])
   })
 })
 
