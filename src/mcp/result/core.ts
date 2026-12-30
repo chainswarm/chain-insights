@@ -395,6 +395,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** A refusal wins even when the response also supplies rows. */
+export function graphReadFailed(reply: Record<string, unknown>): boolean {
+  const meta = isRecord(reply._meta) && isRecord(reply._meta.query) ? reply._meta.query : null
+  return reply.ok === false || reply.error != null || reply.error_detail != null || meta?.refused === true
+}
+
 /** One subject covers the whole batch. A retry may replace rows only from that same network. */
 export function graphSubjectMatches(network: unknown, structured: unknown): boolean {
   const facts = isRecord(structured) && isRecord(structured.facts) ? structured.facts : undefined
