@@ -139,7 +139,13 @@ export function selectPayment(command: Locator, candidates: Payment[] | undefine
     command.event_index === undefined
       ? candidates[0]
       : candidates.find((p) => p.key[2] === command.event_index && p.key[3] === command.edge_index)
-  return selected ? ({ kind: 'selected', selected } as const) : ({ kind: 'missing' } as const)
+  return selected
+    ? ({
+        kind: 'selected',
+        selected,
+        later: candidates.slice(candidates.indexOf(selected) + 1),
+      } as const)
+    : ({ kind: 'missing' } as const)
 }
 
 export function observedInput(selected: Payment, movements: Payment[]): TraceInput | undefined {

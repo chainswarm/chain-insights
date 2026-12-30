@@ -159,15 +159,19 @@ function pairQuery({ from, to }: Pair, day: string): string {
     `WHERE t.block_date = "${day}" AND t.asset_contract = "native" RETURN ${columns} LIMIT ${pairLimit}`
   )
 }
-async function follow(selected: Payment, block: Block, reader: EvidenceReader) {
-  const movements: Payment[] = []
+async function follow(selected: Payment, later: Payment[], block: Block, reader: EvidenceReader) {
+  // A transaction can contain the next transfer before the topology
+  // index knows the link. Retain the checked rows even on a partial read.
+  const movements = [...later]
   const seen = new Set([selected.from])
   const pairs = new Set<string>()
   let frontier = [selected.to]
   let partial = false
   for (let depth = 0; depth < maxDepth && frontier.length && pairs.size < maxPairs; depth++) {
-    const wallets = [...new Set(frontier)].filter((a) => !seen.has(a)).sort()
-    frontier = []
+    const unvisited = [...new Set(frontier)].filter((a) => !seen.has(a)).sort()
+    if (unvisited.length > maxPairs) partial = true
+    const wallets = unvisited.slice(0, maxPairs)
+    frontier = later.filter((p) => wallets.includes(p.from)).map((p) => p.to)
     const links = await read(
       reader,
       wallets.map((a, i) => ({ id: 'links' + i, query: candidates(a, block) }))
@@ -265,8 +269,8 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
       detail: { ...base, state: 'choose' },
       hint: 'Choose one payment by event and edge before tracing.',
     })
-  const { selected } = selection
-  const { movements, partial } = await follow(selected, block, reader)
+  const { selected, later } = selection
+  const { movements, partial } = await follow(selected, later, block, reader)
   const input = observedInput(selected, movements)
   if (!input) return unavailable()
   const page = evidencePage(input, continuation)

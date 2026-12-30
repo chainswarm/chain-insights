@@ -113,6 +113,7 @@ function rows(query) {
     return [payment(13, 2, 3)]
   throw Error('Read outside the example')
 }
+let hasViews = true
 const remoteNames = ['graph_query_batch', 'risk_view_pin', 'risk_view_read']
 const requests = []
 function handle(message) {
@@ -125,7 +126,9 @@ function handle(message) {
     }
   if (method === 'tools/list')
     return {
-      tools: remoteNames.map((name) => ({ name, inputSchema: { type: 'object', properties: {} } })),
+      tools: remoteNames
+        .filter((name) => hasViews || !name.startsWith('risk_view_'))
+        .map((name) => ({ name, inputSchema: { type: 'object', properties: {} } })),
     }
   if (method === 'resources/list') return { resources: [] }
   if (method === 'prompts/list') return { prompts: [] }
@@ -286,6 +289,17 @@ try {
   }
   if (failures.length) throw failures[0]
   assert.deepEqual(new Set(requests), new Set(remoteNames))
+  hasViews = false
+  const checked = requests.length
+  for (const flags of [
+    ['workflow', 'aml-exposure', '--network', network, '--address', address(2)],
+    ['mcp', 'call', 'aml_exposure', 'network=' + network, 'address=' + address(2)],
+  ]) {
+    const noView = JSON.parse(await cli(...flags, '--json'))
+    assert.equal(noView.body.detail.state, 'unavailable')
+    assert.deepEqual(requests.slice(checked), [], 'No legacy query when the path view is missing')
+  }
+  if (failures.length) throw failures[0]
   console.log('workflows=2 tools=2 divergent=0')
 } finally {
   await client.close()

@@ -37,22 +37,21 @@ function reader(roots = [seed], later = [row(13, wallet, next)]) {
           network,
           queries: queries.map(({ id, query }) => {
             calls.push(query)
+            const outgoing = later.filter((p) =>
+              query.includes(`a:Address {address:"${p.from_address}"}`)
+            )
             const results = query.includes(':Block')
               ? [block]
               : query.includes(':FLOWED_TO')
-                ? query.includes(wallet)
-                  ? [
-                      {
-                        from_address: wallet,
-                        to_address: next,
-                        first_seen_timestamp: time + 12000,
-                        last_seen_timestamp: time + 12000,
-                      },
-                    ]
-                  : []
+                ? [...new Set(outgoing.map((p) => p.to_address))].map((to) => ({
+                    from_address: outgoing[0].from_address,
+                    to_address: to,
+                    first_seen_timestamp: time,
+                    last_seen_timestamp: time + 3600000,
+                  }))
                 : query.includes('t.tx_id =')
                   ? roots
-                  : later
+                  : outgoing.filter((p) => query.includes(`b:Address {address:"${p.to_address}"}`))
             return { id, ok: true, results, truncated: false }
           }),
         },
@@ -227,7 +226,7 @@ it('counts only checked results when recording examples', async () => {
 
 it('separates a checked first transfer from a subsequent debit in one extrinsic', async () => {
   const debit = { ...row(12, wallet, next), event_index: 4 }
-  const { source } = reader([seed, debit], [debit])
+  const { source } = reader([seed, debit], [])
   const answer = await handleAmlEvidence({ ...args, event_index: 3, edge_index: 0 }, source)
   expect(answer.structuredContent).toMatchObject({
     body: {
@@ -260,24 +259,21 @@ it('rejects a conflicting batch or member subject even with matching transfer co
 })
 
 it('keeps the chronological witness within three hops even if later links reach a wallet earlier in discovery', async () => {
-  const { checkedPayments, observedInput, evidencePage } =
-    await import('../src/mcp/payment-evidence.js')
   const mid = address(4),
     end = address(5),
     far = address(6)
-  const [origin, ...rest] = checkedPayments(
+  const { source } = reader(
+    [seed],
     [
-      seed,
       row(13, wallet, next),
       row(14, next, mid),
       row(15, mid, end),
       row(16, end, far),
       row(17, wallet, end),
-    ],
-    block.block_date,
-    () => true
-  )!
-  const page = evidencePage(observedInput(origin, rest)!)!
-  expect(page.rows.map((r) => r.hops)).toEqual([0, 1, 2, 3, 1])
-  expect(page).toMatchObject({ limited: true })
+    ]
+  )
+  const { structuredContent } = await handleAmlEvidence(args, source)
+  const body = structuredContent.body as { rows: { hops: number }[] }
+  expect(body.rows.map((r) => r.hops)).toEqual([0, 1, 2, 3, 1])
+  expect(structuredContent.not_read).toContainEqual(expect.objectContaining({ part: 'transfers' }))
 })

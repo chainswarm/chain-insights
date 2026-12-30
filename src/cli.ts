@@ -225,7 +225,8 @@ function riskViewFor(session: ReturnType<typeof lazyGraphSession>): import('./mc
  */
 async function runRiskToolCli(
   tool: 'aml_address_risk' | 'aml_evm_token_risk',
-  args: { result_version?: unknown; network: unknown; address: unknown; surroundings?: unknown }
+  args: { result_version?: unknown; network: unknown; address: unknown; surroundings?: unknown },
+  policy: 'compatible' | 'require-view' = 'compatible'
 ): Promise<McpTextResult> {
   const { loadAddressCard, loadAddressCardNext, loadAddressCardV5 } = await import('./mcp/address-card.js')
   const { loadExchangeRegistry } = await import('./mcp/exchange-registry.js')
@@ -250,7 +251,7 @@ async function runRiskToolCli(
   try {
     if (tool === 'aml_address_risk') {
       const { handleAmlAddressRisk } = await import('./mcp/address-risk.js')
-      const result = await handleAmlAddressRisk(input, shared)
+      const result = await handleAmlAddressRisk(input, shared, policy)
       return result
     }
     const { handleAmlTokenRisk } = await import('./mcp/token-risk.js')
@@ -548,9 +549,11 @@ const workflowCommand = program.command('workflow').description('Run an investig
 async function runPaymentCli(tool:'aml_evidence'|'aml_exposure', args:unknown, json?:boolean) {
   try {
     let result: McpTextResult
-    if (tool==='aml_exposure') {
+    if (tool === 'aml_exposure') {
       const { handleAmlExposure } = await import('./mcp/aml-exposure.js')
-      result = await handleAmlExposure(args,{ addressRisk:request=>runRiskToolCli('aml_address_risk',request) })
+      result = await handleAmlExposure(args, {
+        addressRisk: (request) => runRiskToolCli('aml_address_risk', request, 'require-view'),
+      })
     } else {
       const { handleAmlEvidence } = await import('./mcp/aml-evidence.js')
       const session = lazyGraphSession('chain-insights-cli-aml-evidence')
