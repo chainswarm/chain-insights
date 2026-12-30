@@ -93,6 +93,7 @@ function payment(block, from, to) {
     edge_index: 0,
   }
 }
+let later = [payment(13, 2, 3)]
 function rows(query) {
   if (query.includes(':Block'))
     return [{ block_date: '2025-01-01', block_height: 12, block_timestamp: at }]
@@ -105,12 +106,12 @@ function rows(query) {
             from_address: address(2),
             to_address: address(3),
             first_seen_timestamp: at + 12000,
-            last_seen_timestamp: at + 12000,
+            last_seen_timestamp: later.at(-1).block_timestamp,
           },
         ]
       : []
   if (query.includes(':TRANSFER') && query.includes(address(2)) && query.includes(address(3)))
-    return [payment(13, 2, 3)]
+    return later
   throw Error('Read outside the example')
 }
 let hasViews = true
@@ -289,6 +290,45 @@ try {
   }
   if (failures.length) throw failures[0]
   assert.deepEqual(new Set(requests), new Set(remoteNames))
+  // Use one terminal's token on the actual tool server and vice versa.
+  // Position 32 ends at block 43 and a changed prefix invalidates both.
+  later = Array.from({ length: 35 }, (_, i) => payment(i + 13, 2, 3))
+  const [name, selection] = cases[0]
+  const workflow = [
+    'workflow',
+    'aml-evidence',
+    '--network',
+    network,
+    '--tx-hash',
+    '12-1',
+    '--event-index',
+    '3',
+    '--edge-index',
+    '0',
+    '--json',
+  ]
+  const first = JSON.parse(await cli(...workflow))
+  assert.equal(first.body.detail.state, 'continue')
+  assert.equal(first.body.rows.length, 32)
+  const token = first.body.detail.continuation
+  const byTool = (extra = {}) => client.callTool({ name, arguments: { ...selection, ...extra } })
+  const remote = (await byTool()).structuredContent.body
+  assert.deepEqual(remote, first.body)
+  const rest = (await byTool({ continuation: token })).structuredContent.body
+  const resume = [...workflow, '--continuation', remote.detail.continuation]
+  assert.deepEqual(JSON.parse(await cli(...resume)).body, rest)
+  assert.deepEqual(
+    rest.rows.map((r) => r.tx_id),
+    ['44-1', '45-1', '46-1', '47-1']
+  )
+  assert.equal(rest.detail.continuation, null)
+  later[0].raw_amount = '2'
+  assert((await byTool({ continuation: token })).isError)
+  await assert.rejects(
+    cli(...resume),
+    (e) => e.code === 1 && /continuation no longer matches/i.test(e.stdout + e.stderr)
+  )
+  console.log('resume=32+4 changed_receipt=refused both_hosts=pass')
   hasViews = false
   const checked = requests.length
   for (const flags of [
