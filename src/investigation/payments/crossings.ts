@@ -66,6 +66,9 @@ function route(send: CrossingSend, input: TracePayment, output: TracePayment) {
     destination = b.network
   if (send.kind === 'bridge') {
     return (
+      (origin === 'bittensor_evm' &&
+        (destination === 'base' || destination === 'robinhood') &&
+        send.protocol === 'ccip') ||
       (origin === 'ethereum' && (destination === 'robinhood' || destination === 'bittensor_evm')) ||
       (destination === 'ethereum' && (origin === 'robinhood' || origin === 'bittensor_evm'))
     )

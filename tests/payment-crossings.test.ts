@@ -137,6 +137,40 @@ describe('conversion evidence', () => {
     expect(page.edges).toHaveLength(2)
     expect(traceCrossings({ ...step, previous: page })).toEqual(done)
   })
+  it.each(['base', 'robinhood'] as const)('checks a direct CCIP payment to %s', (network) => {
+    const step = fixture()
+    const asset = { ...side, network }
+    const delivered = payment(asset, 'direct', 'pool', 'bob', '101')
+    const send = { ...step.sends[2], protocol: 'ccip', outputAsset: asset }
+    const delivery = { ...step.deliveries[2], protocol: 'ccip', output: delivered.key }
+    const route = {
+      ...step,
+      input: {
+        ...step.input,
+        receipts: [...step.input.receipts.slice(0, 5), receipt(5, delivered)],
+        openings: [
+          ...step.input.openings.slice(0, 3),
+          { asset, account: 'bob', raw: '0', proof: 'before' },
+        ],
+        coverage: [
+          ...step.input.coverage.slice(0, 2),
+          { network, kind: 'complete' as const, block: 5, version: 'v' },
+        ],
+      },
+      sends: [...step.sends.slice(0, 2), send],
+      deliveries: step.deliveries.slice(0, 2),
+    }
+    const pending = traceCrossings(route)
+    expect(pending.result.status).toBe('waiting')
+    const done = traceCrossings({
+      ...route,
+      previous: pending,
+      deliveries: [...route.deliveries, delivery],
+    })
+    expect(done.result.status).toBe('caught-up')
+    expect(done.edges.map((e) => e.output[0])).toEqual(['bittensor_evm', 'bittensor_evm', network])
+    expect(done.edges.at(-1)).toMatchObject({ outputShare: '71', feeShare: '5' })
+  })
   it('holds an unresolved send and resumes once after a repeated delivery', () => {
     const step = fixture()
     const delivery = step.deliveries[2]
