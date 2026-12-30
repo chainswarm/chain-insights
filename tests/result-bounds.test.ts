@@ -376,10 +376,13 @@ for (const name of ['aml_evidence','aml_exposure']) {
     options(d+'.state',['ready','updating','unavailable'])
     for(const path of ['scam_kind','band','trail_id','path_address','way']) text(r+'.'+path)
     for(const path of ['link_two_way','possible_victim']) ROWS[r+'.'+path+'#boolean']=TYPE
-    for(const path of [r+'.steps',r+'.link_payments',d+'.contacts_checked',d+'.contacts_omitted']) count(path)
-    for(const path of ['profile','evidence_revision','contacts_checked','contacts_omitted']) ROWS[d+'.'+path+'#nullable']=COMPOSITE
+    for(const path of [r+'.steps',r+'.link_payments',d+'.contacts_checked',d+'.contacts_omitted',d+'.contacts_flagged',d+'.contacts_undated']) count(path)
+    for(const path of ['profile','evidence_revision','contacts_checked','contacts_omitted','contacts_flagged','contacts_undated','senders_read']) ROWS[d+'.'+path+'#nullable']=COMPOSITE
     for(const path of ['profile','evidence_revision']) matching(d+'.'+path,/^[a-f0-9]{64}$/,SHA,'A'.repeat(64))
     ROWS[r+'.score#number']=TYPE
+    ROWS[d+'.senders_read#boolean']=TYPE
+    ROWS[d+'.contact_limits#array']=COMPOSITE
+    ROWS[d+'.contact_limits[]#string']=TYPE
     ROWS[r+'.score#min']=value(0,-0.01)
     ROWS[r+'.score#max']=value(1,1.01)
   }
