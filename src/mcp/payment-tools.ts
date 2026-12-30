@@ -2,3 +2,4 @@
 export { handleAmlEvidence, type EvidenceReader } from './aml-evidence.js'
 export { handleAmlExposure, type ExposureReader } from './aml-exposure.js'
 export { evidenceBody, exposureBody, type PaymentRow } from './result/payments.js'
+export { checkedExposureSnapshot, exposurePathKey } from './payment-paths.js'

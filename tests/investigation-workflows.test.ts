@@ -17,6 +17,8 @@ const groups = {
     'trade-volume-origin': 'trade_evm_volume_origin',
   },
   Bittensor: {
+    'aml-evidence': 'aml_evidence',
+    'aml-exposure': 'aml_exposure',
     'trade-subnet-activity': 'trade_bittensor_subnet_activity',
     'trade-wallet-trades': 'trade_bittensor_wallet_trades',
     // Its name names no family: its input's network enum (bittensor) does.

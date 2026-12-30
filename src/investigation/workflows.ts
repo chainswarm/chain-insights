@@ -115,6 +115,8 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
 
 // Keep the full descriptions in JSON. A terminal row has room for one short action.
 const summaries: Record<string, string> = {
+  'aml-evidence': 'Trace one native TAO payment.',
+  'aml-exposure': 'Check paths and direct contacts.',
   'aml-address-risk': 'Check address risk and exchange ties.',
   'aml-transaction-risk': 'Check risk for each transaction party.',
   'aml-token-risk': 'Check a token, its founder and pools.',

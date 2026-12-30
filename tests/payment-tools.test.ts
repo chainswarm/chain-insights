@@ -171,3 +171,55 @@ describe('payment tools', () => {
     expect(reply.structuredContent.not_read).not.toEqual([])
   })
 })
+
+describe('checked wallet snapshots', () => {
+  it('orders equivalent proofs once, rejects conflicts, and distinguishes no paths from missing evidence', async () => {
+    const { checkedExposureSnapshot } = await import('../src/mcp/payment-tools.js')
+    const first = {
+      scam_kind: 'scam',
+      band: 'high',
+      score: 0.72,
+      steps: 2,
+      trail_id: 'one',
+      path_address: next,
+      way: 'in',
+      link_payments: 1,
+      link_two_way: false,
+      possible_victim: true,
+    }
+    const second = { ...first, trail_id: 'two' }
+    const sample = {
+      address: wallet,
+      block: 25,
+      evidence_revision: 'c'.repeat(64),
+      profile: 'a'.repeat(64),
+      paths: [second, first, first],
+    }
+    expect(checkedExposureSnapshot(sample)?.paths).toEqual([first, second])
+    expect(checkedExposureSnapshot({ ...sample, paths: [] })).toEqual({ ...sample, paths: [] })
+    for (const change of [
+      { block: 0 },
+      { profile: '' },
+      { paths: [first, { ...first, band: 'low' }] },
+      { paths: [{ ...first, score: 9 }] },
+      { paths: [{ ...first, band: '\n' }] },
+    ])
+      expect(checkedExposureSnapshot({ ...sample, ...change })).toBeNull()
+  })
+})
+
+it('counts only checked results when recording examples', async () => {
+  const { rawOutcome } = await import('../src/mcp/result/raw-outcome.js')
+  const found = await handleAmlEvidence(args, reader().source)
+  expect(rawOutcome('aml_evidence', found).case).toBe('found')
+  const pending = await handleAmlExposure(
+    { network, address: wallet },
+    { addressRisk: async () => ({ structuredContent: {} }) }
+  )
+  expect(rawOutcome('aml_exposure', pending).case).toBe('failed')
+  expect(
+    rawOutcome('aml_exposure', {
+      structuredContent: { body: { rows: [], detail: { state: 'ready' } } },
+    }).case
+  ).toBe('empty')
+})

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { GraphAnswer } from './token-lookup.js'
+import { checkedExposureSnapshot } from './payment-paths.js'
 import { parseNetworkAddress } from './network-address.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
 import { riskSchema } from './result/risk-v3.js'
@@ -39,10 +40,19 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
     result.not_read.length === 0
   const body = matches ? subject : null
   const paths = body?.exposure
-  const ready = paths?.state === 'ready' && paths.evidence_revision === body?.evidence_revision
+  const ready =
+    paths?.state === 'ready' && paths.evidence_revision === body?.evidence_revision
+      ? checkedExposureSnapshot({
+          address,
+          block: result?.through_block,
+          profile: paths.profile,
+          evidence_revision: paths.evidence_revision,
+          paths: paths.paths,
+        })
+      : null
   const state = ready ? 'ready' : paths?.state === 'updating' ? 'updating' : 'unavailable'
   const contacts = body?.counterparties
-  const rows = ready ? paths.paths : []
+  const rows = ready?.paths ?? []
   const partners =
     contacts?.partners.map(({ address, direction, tx_count, first_seen_utc, last_seen_utc }) => ({
       address,
@@ -60,8 +70,8 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
     detail: {
       address,
       state,
-      profile: ready ? paths.profile : null,
-      evidence_revision: ready ? paths.evidence_revision : null,
+      profile: ready?.profile ?? null,
+      evidence_revision: ready?.evidence_revision ?? null,
       contacts_checked: contacts?.checked ?? null,
       contacts_omitted: contacts?.left_out ?? null,
     },

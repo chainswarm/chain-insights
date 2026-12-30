@@ -1,7 +1,7 @@
 {
   "schema": "eval-coverage.coverage.v2",
-  "version": "0.127.0",
-  "eval_cases": 208,
+  "version": "0.128.0",
+  "eval_cases": 210,
   "tools": [
     {
       "tool": "aml_address_risk",
@@ -35,6 +35,23 @@
         "chain-insights-cypher"
       ],
       "door_of": []
+    },
+    {
+      "tool": "aml_evidence",
+      "proof": 40,
+      "calls": 0,
+      "reads": 0,
+      "plans": 40,
+      "evm": 38,
+      "bittensor": 2,
+      "named_only": 16,
+      "skills": [
+        "chain-insights-aml-evidence",
+        "chain-insights-cypher"
+      ],
+      "door_of": [
+        "chain-insights-aml-evidence"
+      ]
     },
     {
       "tool": "aml_evm_deployer_screen",
@@ -85,6 +102,23 @@
       ],
       "door_of": [
         "chain-insights-aml-exchange"
+      ]
+    },
+    {
+      "tool": "aml_exposure",
+      "proof": 40,
+      "calls": 0,
+      "reads": 0,
+      "plans": 40,
+      "evm": 38,
+      "bittensor": 2,
+      "named_only": 16,
+      "skills": [
+        "chain-insights-aml-exposure",
+        "chain-insights-cypher"
+      ],
+      "door_of": [
+        "chain-insights-aml-exposure"
       ]
     },
     {
