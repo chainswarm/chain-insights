@@ -3,7 +3,8 @@ import type { GraphAnswer } from './token-lookup.js'
 import { checkedExposureSnapshot } from './payment-paths.js'
 import { parseNetworkAddress } from './network-address.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
-import { riskSchema } from './result/risk-v3.js'
+import { payment, riskSchema } from './result/risk-v3.js'
+import { riskWordRank } from './risk-word.js'
 
 export const AML_EXPOSURE_TOOL = 'aml_exposure'
 export const AML_EXPOSURE_DESCRIPTION =
@@ -29,6 +30,14 @@ function utcStamp(value: string | null) {
     ? ms
     : NaN
 }
+export const exposureContact = payment
+  .omit({ tokens_worth_usd: true })
+  .extend({
+    address: z.string().refine((value) => parseNetworkAddress('bittensor', value).ok),
+    first_seen_utc: z.string(),
+    last_seen_utc: z.string(),
+  })
+  .refine((p) => utcStamp(p.first_seen_utc) <= utcStamp(p.last_seen_utc))
 const pinnedAnswer = riskSchema('aml_address_risk')
 
 // Only the path view can establish a path. Version 2 has direct contacts
@@ -52,6 +61,7 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
     subject.counterparties.partners.every(
       (p) =>
         parseNetworkAddress('bittensor', p.address).ok &&
+        riskWordRank(p.risk_word) >= riskWordRank('medium') &&
         (subject.senders_read || p.direction !== 'sent_to_subject')
     ) &&
     !result.page.truncated &&
@@ -73,14 +83,14 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
   const rows = ready?.paths ?? []
   const partners =
     contacts?.partners
-      .filter((p) => utcStamp(p.first_seen_utc) <= utcStamp(p.last_seen_utc))
       .map(({ address, direction, tx_count, first_seen_utc, last_seen_utc }) => ({
         address,
         direction,
         tx_count,
         first_seen_utc,
         last_seen_utc,
-      })) ?? []
+      }))
+      .filter((p) => exposureContact.safeParse(p).success) ?? []
   return {
     network,
     found: body ? true : null,
