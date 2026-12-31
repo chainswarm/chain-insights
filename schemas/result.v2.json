@@ -1701,6 +1701,10 @@
                         "minimum": 0,
                         "type": "integer"
                       },
+                      "evm_tx_hash": {
+                        "pattern": "^0x[0-9a-fA-F]{64}$",
+                        "type": "string"
+                      },
                       "exchange": {
                         "maxLength": 100,
                         "minLength": 1,

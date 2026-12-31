@@ -369,12 +369,13 @@ for (const name of ['aml_evidence','aml_exposure']) {
     }
     ROWS[d+'.direction#optional']=COMPOSITE
     ROWS[d+'.direction#literal']=value('forward','backward')
-    for(const field of ['network','tx_position','block_hash','movement_kind','asset_contract','decimals','raw_units'])
+    for(const field of ['network','tx_position','block_hash','evm_tx_hash','movement_kind','asset_contract','decimals','raw_units'])
       ROWS[r+'.'+field+'#optional']=COMPOSITE
     options(r+'.network',['robinhood','ethereum','bittensor','bittensor_evm'])
     options(r+'.movement_kind',['native','internal','erc20'])
     count(r+'.tx_position')
     matching(r+'.block_hash',/^0x[0-9a-f]{64}$/,'0x'+SHA,'0x'+SHA.slice(1))
+    matching(r+'.evm_tx_hash',/^0x[0-9a-fA-F]{64}$/,'0x'+SHA.toUpperCase(),'0x'+SHA.slice(1))
     matching(r+'.asset_contract',/^(?:native|0x[0-9a-f]{40})$/,'native','Native')
     count(r+'.decimals')
     ROWS[r+'.decimals#max']=value(255,256)
