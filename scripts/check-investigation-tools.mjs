@@ -298,7 +298,7 @@ const cli = async (...args) =>
 const client = new Client({ name: 'payment-examples', version: '1' })
 const cases = [
   [
-    'aml_evidence',
+    'aml_money_trail',
     { network, tx_hash: '12-1', event_index: 3, edge_index: 0 },
     /9007199\.254740993 TAO/,
   ],
@@ -351,7 +351,7 @@ try {
   assert.deepEqual(firstAccess[0].ledgers, ['bittensor', 'bittensor_evm'])
   assert.deepEqual(firstAccess[0].bridge_lookup_peers, ['robinhood'])
   assert.deepEqual(firstAccess[1].bridge_lookup_peers, ['bittensor'])
-  assert.equal(firstAccess[2].aml_evidence, 'unavailable')
+  assert.equal(firstAccess[2].aml_money_trail, 'unavailable')
   assert.equal(firstAccess[0].risk_layer, false)
   assert.equal(firstAccess[0].aml_exposure, 'wallet_snapshot_required')
   offer.networks[2].layers.facts.enabled = true
@@ -378,7 +378,7 @@ try {
     if (process.argv.includes('--record-refusals')) record(tool, bad, refused)
   }
   for (const [name, args, words] of cases) {
-    const workflow = name.replace('_', '-')
+    const workflow = name.replaceAll('_', '-')
     const flags = Object.entries(args).flatMap(([k, v]) => [
       '--' + k.replaceAll('_', '-'),
       String(v),
@@ -388,10 +388,10 @@ try {
     if (failures.length) throw failures[0]
     assert.equal(
       direct.body?.detail.state,
-      name === 'aml_evidence' ? 'waiting' : 'ready',
+      name === 'aml_money_trail' ? 'waiting' : 'ready',
       name + ' state ' + JSON.stringify(direct.not_read)
     )
-    if (name === 'aml_evidence') {
+    if (name === 'aml_money_trail') {
       assert.equal(direct.body.rows[0].raw_amount, '9007199254740993')
       assert.equal(direct.body.rows[1].share_raw, null)
     } else {
@@ -405,6 +405,11 @@ try {
       await cli('mcp', 'call', name, ...Object.entries(args).map(([k, v]) => k + '=' + v), '--json')
     )
     assert.deepEqual(call, terminal)
+    if (name === 'aml_money_trail') {
+      const earlier = JSON.parse(await cli('workflow', 'aml-evidence', ...flags, '--json'))
+      assert.deepEqual(earlier, terminal)
+      assert.equal(earlier.tool, name)
+    }
     // Only the stdio agent gets display instructions after the shared safety hint.
     assert.equal(
       direct.hint.startsWith(terminal.hint + ' Answer under exactly these headings'),
@@ -421,7 +426,7 @@ try {
   const [name, selection] = cases[0]
   const workflow = [
     'workflow',
-    'aml-evidence',
+    'aml-money-trail',
     '--network',
     network,
     '--tx-hash',
@@ -461,7 +466,7 @@ try {
   })
   console.log('resume=32+4 changed_receipt=refused both_hosts=pass')
   native = true
-  const start = ['workflow', 'aml-evidence', '--network', network, '--json']
+  const start = ['workflow', 'aml-money-trail', '--network', network, '--json']
   const trace = JSON.parse(await cli(...start, '--tx', '12-1')).body
   assert.equal(trace.detail.mode, 'native-trail')
   assert.equal(trace.detail.state, 'continue')
@@ -488,9 +493,9 @@ try {
   for (const ledger of evmLedgers) {
     activeLedger = ledger
     for (const [tool, args, flags] of [
-      ['aml_evidence', { tx_hash: tx }, ['--tx', tx]],
+      ['aml_money_trail', { tx_hash: tx }, ['--tx', tx]],
       [
-        'aml_evidence',
+        'aml_money_trail',
         { tx_hash: tx, victim: from, scammer: to },
         ['--tx', tx, '--victim', from, '--scammer', to],
       ],
@@ -500,12 +505,12 @@ try {
       if (failures.length) throw failures[0]
       assert(!agent.isError, tool + ' ' + ledger)
       const terminal = JSON.parse(
-        await cli('workflow', tool.replace('_', '-'), '--network', ledger, ...flags, '--json')
+        await cli('workflow', tool.replaceAll('_', '-'), '--network', ledger, ...flags, '--json')
       )
       assert.equal(terminal.network, ledger)
       assert.deepEqual({ ...agent.structuredContent, hint: terminal.hint }, terminal)
       const { detail, rows } = terminal.body
-      if (tool === 'aml_evidence') {
+      if (tool === 'aml_money_trail') {
         assert.equal(detail.state, 'waiting')
         assert.deepEqual([detail.direction, detail.sender, detail.recipient], ['forward', from, to])
         assert.deepEqual(

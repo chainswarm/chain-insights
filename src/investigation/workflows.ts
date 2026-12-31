@@ -26,11 +26,11 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     command: 'cia workflow aml-token-risk',
   },
   {
-    name: 'aml-evidence',
-    tool: 'aml_evidence',
+    name: 'aml-money-trail',
+    tool: 'aml_money_trail',
     network: 'robinhood',
     description: 'Trace one payment forward from the recipient on the selected network.',
-    command: 'cia workflow aml-evidence',
+    command: 'cia workflow aml-money-trail',
   },
   {
     name: 'aml-exposure',
@@ -115,7 +115,7 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
 
 // Keep the full descriptions in JSON. A terminal row has room for one short action.
 const summaries: Record<string, string> = {
-  'aml-evidence': 'Follow one payment forward.',
+  'aml-money-trail': 'Follow one payment forward.',
   'aml-exposure': 'Check paths and direct contacts.',
   'aml-address-risk': 'Check address risk and exchange ties.',
   'aml-transaction-risk': 'Check risk for each transaction party.',

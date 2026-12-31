@@ -52,7 +52,7 @@ Choosing a network for an investigation leaves your payment settings unchanged.
 
 | Scope | Workflow names |
 | --- | --- |
-| Generic | `aml-evidence`, `aml-exposure`, `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
+| Generic | `aml-money-trail`, `aml-exposure`, `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
 | EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
 | Bittensor | `trade-subnet-activity`, `trade-wallet-trades`, `trade-wallet-record` |
 
@@ -70,10 +70,10 @@ Use a block-extrinsic ID on `bittensor`. On `ethereum`, `robinhood` or
 not identify a network.
 
 ```bash
-cia workflow aml-evidence --network ethereum --tx "$TX"
-cia workflow aml-evidence --network robinhood --victim "$SENDER" --day "$DAY"
-cia workflow aml-evidence --network bittensor_evm --scammer "$RECIPIENT" --day "$DAY"
-cia workflow aml-evidence --network bittensor --tx "$EXTRINSIC"
+cia workflow aml-money-trail --network ethereum --tx "$TX"
+cia workflow aml-money-trail --network robinhood --victim "$SENDER" --day "$DAY"
+cia workflow aml-money-trail --network bittensor_evm --scammer "$RECIPIENT" --day "$DAY"
+cia workflow aml-money-trail --network bittensor --tx "$EXTRINSIC"
 cia workflow aml-exposure --network ethereum --address "$ADDRESS"
 ```
 
@@ -213,7 +213,7 @@ The Networks column names the chain family a tool is made for, read from its nam
 | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- |
 | `aml_address_risk`           | Screen an address: who it is, its risk word with reasons, its highest score and risky partners | all      |
 | `aml_transaction_risk`       | Check every party of one mined transaction, its word and who raised it                       | all      |
-| `aml_evidence`               | Follow one payment forward and distinguish observed transfers from estimates                  | all       |
+| `aml_money_trail`               | Follow one payment forward and distinguish observed transfers from estimates                  | all       |
 | `aml_exposure`               | Check exposure paths for an address separately from direct counterparties                    | all       |
 | `aml_exchange_deposit_check` | Check whether an address is an exchange deposit, of which exchange, swept into which wallet  | all      |
 | `aml_top_counterparties`     | Rank the biggest receivers or senders of one address over the last N days                    | all      |

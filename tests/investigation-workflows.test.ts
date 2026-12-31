@@ -4,7 +4,7 @@ import { CIA_WORKFLOWS, formatCiaWorkflows } from '../src/investigation/workflow
 
 const groups = {
   Generic: {
-    'aml-evidence': 'aml_evidence',
+    'aml-money-trail': 'aml_money_trail',
     'aml-exposure': 'aml_exposure',
     'aml-address-risk': 'aml_address_risk',
     'aml-transaction-risk': 'aml_transaction_risk',

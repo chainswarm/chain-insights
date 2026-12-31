@@ -260,7 +260,7 @@ const TOOLS_26 = [
   'meta_session_context', 'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup', 'aml_address_risk',
   'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen', 'trade_evm_volume_origin',
   'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record', 'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades',
-  'aml_evidence', 'aml_exposure', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
+  'aml_money_trail', 'aml_exposure', 'aml_top_counterparties', 'aml_bridge_top_wallets', 'dex_evm_decode_transaction',
 ]
 /** The 24 tools a reply's next read may name: the 26 without the two not offered yet. */
 const TOOLS_OFFERED_24 = TOOLS_26.filter((tool) => !['trade_smart_flow', 'trade_token_smart_money'].includes(tool))
@@ -325,7 +325,7 @@ for (const tool of NOT_OFFERED_TOOLS) {
 }
 
 // Pin both payment contracts independently from the schema declarations.
-for (const name of ['aml_evidence','aml_exposure']) {
+for (const name of ['aml_money_trail','aml_exposure']) {
   const b = 'result.'+name+'.body'
   const r = b+'.rows[]'
   const d = b+'.detail'
@@ -350,7 +350,7 @@ for (const name of ['aml_evidence','aml_exposure']) {
     ROWS[path+'#string']=TYPE
     ROWS[path+'#min_length']=value('a','')
   }
-  if(name==='aml_evidence') {
+  if(name==='aml_money_trail') {
     for(const path of [r+'.after',r+'.share_raw',d+'.tx_hash',d+'.event_index',d+'.edge_index',d+'.day',d+'.continuation'])
       ROWS[path+'#nullable']=COMPOSITE
     ROWS[r+'.after#strict']=STRICT
@@ -574,7 +574,7 @@ describe('each judgement tool judges its own subjects on its own scale, and refu
 // pins the paths, field names, patterns, required keys, limits and closed lists.
 const riskTools = ['aml_address_risk', 'aml_transaction_risk', 'aml_evm_token_risk'] as const
 // The next-tool enum also includes the two Bittensor payment tools.
-const riskContract = 'cb3e7c161fcb468efb62d0a3930a4c693d7aea9e13a3d33c97ebf1179fd89b7d'
+const riskContract = '688777fdcac216d8c6bfbcad601c7cad5eb906ba01bf6f45138395752cb7e35a'
 
 function minimal(node: z.ZodType): unknown {
   if (node instanceof z.ZodNullable) return null

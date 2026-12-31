@@ -37,7 +37,7 @@
       "door_of": []
     },
     {
-      "tool": "aml_evidence",
+      "tool": "aml_money_trail",
       "proof": 40,
       "calls": 0,
       "reads": 0,
@@ -46,11 +46,11 @@
       "bittensor": 2,
       "named_only": 16,
       "skills": [
-        "chain-insights-aml-evidence",
+        "chain-insights-aml-money-trail",
         "chain-insights-cypher"
       ],
       "door_of": [
-        "chain-insights-aml-evidence"
+        "chain-insights-aml-money-trail"
       ]
     },
     {
@@ -282,7 +282,7 @@
       "bittensor": 0,
       "named_only": 0,
       "skills": [
-        "chain-insights-aml-evidence",
+        "chain-insights-aml-money-trail",
         "chain-insights-aml-exposure",
         "chain-insights-cypher",
         "chain-insights-subnet"

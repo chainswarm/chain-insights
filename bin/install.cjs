@@ -9,6 +9,7 @@
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
+const { retirePreviousGuide } = require('./payment-guides.cjs')
 
 // ANSI colors — no chalk
 const cyan = '\x1b[36m'
@@ -138,6 +139,7 @@ function copyCommandsAsClaudeSkills(srcDir, targetDir) {
     // The proxy refreshes a copy whose stamp is older than itself (src/skill-refresh.ts).
     fs.writeFileSync(path.join(skillDest, SKILL_VERSION_FILE), `${packageVersion()}\n`, 'utf8')
   }
+  retirePreviousGuide(targetDir, srcDir)
 }
 
 for (const target of skillsTargets) {

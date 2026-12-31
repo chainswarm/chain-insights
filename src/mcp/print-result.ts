@@ -284,7 +284,7 @@ function rowsBlock(label: string, rows: unknown): string[] {
   return list.length === 0 ? [] : ['', `${label}:`, ...formatTable(list)]
 }
 
-function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,through:unknown):string[] {
+function paymentLines(tool: 'aml_money_trail'|'aml_exposure',body:JsonRecord,through:unknown):string[] {
   const d = isRecord(body.detail) ? body.detail : {}
   const rows = Array.isArray(body.rows) ? body.rows.filter(isRecord) : []
   const state = displayValue(d.state)
@@ -417,7 +417,7 @@ export function formatToolReply(result: McpTextResult, options: Pick<McpPrintOpt
     ...(reply.network === null ? [] : [`Network: ${displayValue(reply.network)}`]),
     ...(reply.found === null ? [] : [`Found: ${displayValue(reply.found)}`]),
     ...(page.truncated === true ? [`Rows: ${displayValue(page.returned)} of ${page.total === null ? 'more' : displayValue(page.total)}`] : []),
-    ...(reply.tool==='aml_evidence' || reply.tool==='aml_exposure' ?
+    ...(reply.tool==='aml_money_trail' || reply.tool==='aml_exposure' ?
         paymentLines(reply.tool,body,reply.through_block) : bodyLines(reply.family, body)),
     // trade_wallet_record's hint is a sentence for a person: an empty record, a full day, the days listed.
     ...(reply.tool === 'trade_wallet_record' && typeof reply.hint === 'string' ? ['', `Hint: ${reply.hint}`] : []),

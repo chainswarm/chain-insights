@@ -21,11 +21,12 @@ export function isAccountTool(name: string): boolean {
 }
 
 /**
- * The tools renamed in 0.115.0, old name to new name. An old name is an
+ * Retired tool names, old name to new name. An old name is an
  * unknown tool: no alias serves it. The unknown-tool message names the new
  * one. CHANGELOG.md prints the same table.
  */
 export const RENAMED_TOOLS: Readonly<Record<string, string>> = {
+  aml_evidence: 'aml_money_trail',
   meta_token_lookup: 'meta_evm_token_lookup',
   meta_dex_lookup: 'meta_evm_dex_lookup',
   aml_deployer_screen: 'aml_evm_deployer_screen',

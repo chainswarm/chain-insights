@@ -40,7 +40,7 @@ export function withPaymentAccess(document: NetworkCapabilitiesDocument) {
       from_timestamp: graph.coverage?.from_timestamp ?? null,
       to_timestamp: graph.coverage?.to_timestamp ?? null,
       complete_through_block: graph.coverage?.complete_through_block ?? null,
-      aml_evidence: evidence ? 'receipt_lookup' : 'unavailable',
+      aml_money_trail: evidence ? 'receipt_lookup' : 'unavailable',
       aml_exposure: exposure ? 'wallet_snapshot_required' : 'unavailable',
       risk_layer: graph.layers?.risk?.enabled === true,
       // Other eligible graph endpoints only. Never infer a route from a
@@ -61,7 +61,7 @@ export function formatPaymentAccess(document: NetworkCapabilitiesDocument) {
     ...payment_access.map((row) =>
       [
         row.ledgers.join(', '),
-        row.aml_evidence === 'receipt_lookup' ? 'Evidence lookup' : 'Evidence unavailable',
+        row.aml_money_trail === 'receipt_lookup' ? 'Money trail lookup' : 'Money trail unavailable',
         row.aml_exposure === 'wallet_snapshot_required'
           ? 'Exposure needs a wallet snapshot'
           : 'Exposure unavailable',

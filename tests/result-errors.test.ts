@@ -212,7 +212,7 @@ describe('every error text the tools make today has its own rule', () => {
     // (`Chain Insights Graph is not connected at ...`). A new expression is a
     // new source of text: read it, give its texts a rule, then list it here.
     const known = new Set([
-      "src/mcp/aml-evidence.ts: 'invalid_tx_hash: ' + why",
+      "src/mcp/aml-money-trail.ts: 'invalid_tx_hash: ' + why",
       'src/mcp/address-risk.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',
       'src/mcp/bridge-top-wallets.ts: parsed.error',
       'src/mcp/deployer-screen.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',

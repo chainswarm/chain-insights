@@ -35,4 +35,4 @@ shown. Name missing dates, unread senders and the source limits. No examples
 can mean the contacts fell below that threshold. A payment alone does
 not establish an exposure path. Treat links as leads. A path supplies
 neither proof of guilt nor a new risk score. Never call an address safe.
-To follow a particular payment, use `chain-insights-aml-evidence`.
+To follow a particular payment, use `chain-insights-aml-money-trail`.

@@ -1389,12 +1389,12 @@ describe('protocol skills', () => {
       const queries = pages(name)
         .flatMap((page) => fencedBlocks(read(page)))
         .filter((block) => /^(USE|MATCH)\b/.test(block))
-      if (name==='chain-insights-aml-evidence' || name==='chain-insights-aml-exposure') {
-        const tool = name==='chain-insights-aml-evidence'?'aml_evidence':'aml_exposure'
+      if (name==='chain-insights-aml-money-trail' || name==='chain-insights-aml-exposure') {
+        const tool = name==='chain-insights-aml-money-trail'?'aml_money_trail':'aml_exposure'
         const text = pages(name).map(page=>read(page)).join('\n')
         expect(text).toContain('`'+tool+'`')
         const examples = fencedBlocks(text).filter(block=>block.trim().startsWith('{')).map(block=>JSON.parse(block))
-        expect(examples).toContainEqual(tool==='aml_evidence' ?
+        expect(examples).toContainEqual(tool==='aml_money_trail' ?
           { network:'bittensor',tx_hash:expect.stringMatching(/^\d+-\d+$/),event_index:expect.any(Number),edge_index:expect.any(Number) } :
           { network:'bittensor',address:expect.any(String) })
       } else expect(queries.length, `${name} shows no query`).toBeGreaterThan(0)

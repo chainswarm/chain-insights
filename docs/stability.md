@@ -35,7 +35,7 @@ The proxy exposes the following public MCP tools.
 - `aml_address_risk`
 - `aml_evm_token_risk`
 - `aml_transaction_risk`
-- `aml_evidence`
+- `aml_money_trail`
 - `aml_exposure`
 - `trade_bittensor_subnet_activity`
 - `trade_bittensor_wallet_trades`
@@ -83,6 +83,9 @@ Before 1.0 a tool may be renamed in one minor release with no alias:
    call to it answers with its new name ("renamed to `<new>`"), from the MCP
    server and from `cia mcp call` alike.
 2. The CHANGELOG entry of that release carries the old to new table.
+
+0.131.0 renamed `aml_evidence` to `aml_money_trail`. The previous CLI command
+`cia workflow aml-evidence` is deprecated and runs `cia workflow aml-money-trail`.
 
 0.115.0 renamed twelve tools this way, to the convention
 `<type>_<chain family>_<what>`.

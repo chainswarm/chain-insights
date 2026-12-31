@@ -57,7 +57,7 @@ report observations only.
   model's score and its risky partners.
 - `aml_transaction_risk`: every party of one mined transaction with its word,
   and the party that raised the transaction's word.
-- `aml_evidence` follows a selected Substrate or EVM payment forward.
+- `aml_money_trail` follows a selected Substrate or EVM payment forward.
 - `aml_exposure` separates exposure paths from direct payments for one
   address on its selected network.
 - `aml_exchange_deposit_check`: whether an address is an exchange deposit, and

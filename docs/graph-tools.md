@@ -34,7 +34,7 @@ both native accounts and Bittensor EVM addresses.
 
 | Field | How to use it |
 |---|---|
-| `aml_evidence` | `receipt_lookup` means the graph offers the reads to check a transaction. Compare the transaction time with the reported interval. Missing dates leave coverage unknown. |
+| `aml_money_trail` | `receipt_lookup` means the graph offers the reads to check a transaction. Compare the transaction time with the reported interval. Missing dates leave coverage unknown. |
 | `aml_exposure` | `wallet_snapshot_required` means the wallet still needs a versioned path read. The separate `risk_layer` flag describes score data. Neither establishes a path count. |
 | `bridge_lookup_peers` | Both graphs offer bridge lookups. Verify the protocol message, source payment and successful delivery before following value. An external receipt can confirm a delivery even when that destination has no graph. Stop the graph walk there. |
 
@@ -122,7 +122,7 @@ primitive-backend status instead.
 
 | Question | Tool | What to check |
 | --- | --- | --- |
-| What happened after this payment? | `aml_evidence` | Select one transfer. Check each later transfer separately. |
+| What happened after this payment? | `aml_money_trail` | Select one transfer. Check each later transfer separately. |
 | Does this address have an exposure path? | `aml_exposure` | Check whether the path search finished before interpreting an empty list. |
 
 ### Trace a payment
@@ -135,9 +135,9 @@ On Ethereum, Robinhood or Bittensor EVM, set `TX` to the full 0x transaction has
 Check the same network on every page.
 
 ```bash
-cia workflow aml-evidence --network ethereum --tx "$TX" --json
-cia workflow aml-evidence --network robinhood --tx "$TX" --victim "$SENDER" --scammer "$RECIPIENT"
-cia workflow aml-evidence --network bittensor_evm --tx "$TX" --event-index "$EVENT" --edge-index "$EDGE"
+cia workflow aml-money-trail --network ethereum --tx "$TX" --json
+cia workflow aml-money-trail --network robinhood --tx "$TX" --victim "$SENDER" --scammer "$RECIPIENT"
+cia workflow aml-money-trail --network bittensor_evm --tx "$TX" --event-index "$EVENT" --edge-index "$EDGE"
 ```
 
 | EVM payment | Event index | Edge index |
@@ -156,7 +156,7 @@ On Bittensor native, set `TX` to the transaction ID in `block-extrinsic` form, f
 submitted to the chain. It can contain several transfers.
 
 ```bash
-cia workflow aml-evidence --network bittensor --tx "$TX" --json
+cia workflow aml-money-trail --network bittensor --tx "$TX" --json
 ```
 
 You can also start from a reported sender with `--victim` or recipient
@@ -174,7 +174,7 @@ event and edge together when citing a transfer. Never use a transfer count
 or row number as an identifier.
 
 ```bash
-cia workflow aml-evidence --network bittensor --tx-hash "$TX" \
+cia workflow aml-money-trail --network bittensor --tx-hash "$TX" \
   --event-index "$EVENT" --edge-index "$EDGE" --json
 ```
 

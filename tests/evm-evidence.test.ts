@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { toEventSelector } from 'viem'
-import { handleAmlEvidence, type EvidenceReader } from '../src/mcp/aml-evidence.js'
+import { handleAmlMoneyTrail, type EvidenceReader } from '../src/mcp/aml-money-trail.js'
 import { evidenceBody } from '../src/mcp/result/payments.js'
 
 const networks = ['ethereum', 'robinhood', 'bittensor_evm'] as const
@@ -171,7 +171,7 @@ function graph(network: string, data: Receipt[], receiptOnly = false): EvidenceR
   }
 }
 async function body(reader: EvidenceReader, args: object) {
-  const result = await handleAmlEvidence(args, reader)
+  const result = await handleAmlMoneyTrail(args, reader)
   expect(result.isError).not.toBe(true)
   return evidenceBody.parse(result.structuredContent.body)
 }
@@ -284,7 +284,7 @@ it('follows the recipient forward and requires a unique successful movement for 
       { day: '2025-01-02' },
       { event_index: 2, edge_index: 0, scammer: recipient },
     ]) {
-      expect((await handleAmlEvidence({ network, tx_hash, ...conflict }, mixed)).isError).toBe(true)
+      expect((await handleAmlMoneyTrail({ network, tx_hash, ...conflict }, mixed)).isError).toBe(true)
     }
     const failed = receipt(100, [sender, recipient, 12])
     failed.source.receipt.status = '0x0'
@@ -384,11 +384,11 @@ it('pins the report, ledger and block hashes and never splits a transaction acro
     const fresh = await body(replaced, selection)
     expect(fresh.rows[1].block_hash).toBe(newHash)
     expect(fresh.detail.continuation).not.toBe(first.detail.continuation)
-    expect((await handleAmlEvidence(next, replaced)).isError).toBe(true)
-    expect((await handleAmlEvidence({ ...next, victim: sender }, reader)).isError).toBe(true)
+    expect((await handleAmlMoneyTrail(next, replaced)).isError).toBe(true)
+    expect((await handleAmlMoneyTrail({ ...next, victim: sender }, reader)).isError).toBe(true)
     const alternate = network === 'ethereum' ? 'robinhood' : 'ethereum'
     expect(
-      (await handleAmlEvidence({ ...next, network: alternate }, graph(alternate, data))).isError
+      (await handleAmlMoneyTrail({ ...next, network: alternate }, graph(alternate, data))).isError
     ).toBe(true)
   }
 })

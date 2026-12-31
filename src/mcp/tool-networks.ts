@@ -11,7 +11,7 @@ import { TRADE_WALLET_RECORD_TOOL, WALLET_RECORD_NETWORKS } from './wallet-recor
 
 /** The network enum of each tool whose name names no family and whose input has one. */
 export const TOOL_NETWORK_ENUMS: Readonly<Record<string, readonly string[]>> = {
-  aml_evidence: paymentNetworkNames,
+  aml_money_trail: paymentNetworkNames,
   aml_exposure: paymentNetworkNames,
   [TRADE_WALLET_RECORD_TOOL]: WALLET_RECORD_NETWORKS,
 }

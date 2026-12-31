@@ -46,7 +46,7 @@ const CORE_SKILL = 'chain-insights-cypher'
 /** The skills of one screened subject, whose door is a risk tool: no exchange names to trigger on. */
 export const SCREEN_SKILLS = [
   'chain-insights-address-risk',
-  'chain-insights-aml-evidence',
+  'chain-insights-aml-money-trail',
   'chain-insights-aml-exposure',
   'chain-insights-token-risk',
   'chain-insights-transaction-risk',
@@ -249,9 +249,9 @@ describe('host parity', () => {
   it('every protocol skill names a local tool door that carries its trigger words', () => {
     expect(protocolSkills(repoRoot)).toEqual([
       'chain-insights-address-risk',
-      'chain-insights-aml-evidence',
       'chain-insights-aml-exchange',
       'chain-insights-aml-exposure',
+      'chain-insights-aml-money-trail',
       'chain-insights-dex',
       'chain-insights-dex-gauge',
       'chain-insights-dex-launchpad',
@@ -268,7 +268,7 @@ describe('host parity', () => {
   it('each risk skill opens on its one risk tool, and the tool carries the judgement rule', () => {
     const doors: Record<(typeof SCREEN_SKILLS)[number], string> = {
       'chain-insights-address-risk': 'aml_address_risk',
-      'chain-insights-aml-evidence': 'aml_evidence',
+      'chain-insights-aml-money-trail': 'aml_money_trail',
       'chain-insights-aml-exposure': 'aml_exposure',
       'chain-insights-token-risk': 'aml_evm_token_risk',
       'chain-insights-transaction-risk': 'aml_transaction_risk',
@@ -277,7 +277,7 @@ describe('host parity', () => {
     for (const name of SCREEN_SKILLS) {
       const text = readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8')
       const door = doors[name]
-      const triggers = door==='aml_evidence'? ['bittensor','tao','evm','payment','trace','observed transfers'] :
+      const triggers = door==='aml_money_trail'? ['bittensor','tao','evm','payment','trace','observed transfers'] :
         door==='aml_exposure'? ['bittensor','evm','address','exposure','paths','counterparties'] : []
       for (const word of triggers) {
         expect(frontMatter(text).description.toLowerCase(),name).toContain(word)

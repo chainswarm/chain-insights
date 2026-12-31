@@ -27,7 +27,7 @@
       ],
       "additional_properties": null
     },
-    "aml_evidence": {
+    "aml_money_trail": {
       "properties": [
         "network",
         "tx_hash",

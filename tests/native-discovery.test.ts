@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { encodeAddress } from '@polkadot/util-crypto'
-import { handleAmlEvidence, type EvidenceReader } from '../src/mcp/aml-evidence.js'
+import { handleAmlMoneyTrail, type EvidenceReader } from '../src/mcp/aml-money-trail.js'
 import { evidenceBody } from '../src/mcp/result/payments.js'
 
 const network = 'bittensor'
@@ -98,7 +98,7 @@ it('resolves either role, checks earlier credits across midnight and keeps depos
     payment(102, deposit, collector, '18'),
   ])
   for (const selection of [{ tx_hash }, { victim: sender }, { scammer: recipient }]) {
-    const result = await handleAmlEvidence({ network, ...selection }, reader)
+    const result = await handleAmlMoneyTrail({ network, ...selection }, reader)
     const body = evidenceBody.parse(result.structuredContent.body)
     expect(body.detail).toMatchObject({ tx_hash, mode: 'native-trail', state: 'waiting' })
     expect(body.rows.map((r) => [r.share_raw, r.reason, r.exchange])).toEqual([
@@ -108,7 +108,7 @@ it('resolves either role, checks earlier credits across midnight and keeps depos
     ])
     expect(result.structuredContent.through_block).toBeNull()
   }
-  expect((await handleAmlEvidence({ network, tx_hash, victim: recipient }, reader)).isError).toBe(
+  expect((await handleAmlMoneyTrail({ network, tx_hash, victim: recipient }, reader)).isError).toBe(
     true
   )
   const embedded = { ...seed, tx_id: '0x' + 'a'.repeat(64) }
@@ -120,7 +120,7 @@ it('resolves either role, checks earlier credits across midnight and keeps depos
     { ...embedded, tx_id: '0x' + 'b'.repeat(64) },
   ]) {
     const replies = graph([pair, send], undefined, { [tx_hash]: [embedded] })
-    const result = await handleAmlEvidence({ network, tx_hash }, replies)
+    const result = await handleAmlMoneyTrail({ network, tx_hash }, replies)
     const rows = evidenceBody.parse(result.structuredContent.body).rows
     expect(rows[0]).toMatchObject({ tx_id: tx_hash, evm_tx_hash: embedded.tx_id })
     expect(rows[1].share_raw).toBe(pair === embedded ? '15' : null)
@@ -143,7 +143,7 @@ it('resumes whole transactions and rejects a changed history, including a change
     })
     return reader
   }
-  const reply = await handleAmlEvidence({ network, tx_hash }, archive('one'))
+  const reply = await handleAmlMoneyTrail({ network, tx_hash }, archive('one'))
   const first = evidenceBody.parse(reply.structuredContent.body)
   expect(first.rows.length).toBe(32)
   const next = {
@@ -153,8 +153,8 @@ it('resumes whole transactions and rejects a changed history, including a change
     edge_index: 0,
     continuation: first.detail.continuation,
   }
-  expect((await handleAmlEvidence(next, archive('two'))).isError).toBe(true)
-  const offline = await handleAmlEvidence(next, {
+  expect((await handleAmlMoneyTrail(next, archive('two'))).isError).toBe(true)
+  const offline = await handleAmlMoneyTrail(next, {
     async graphQueryBatch() {
       throw new Error('offline')
     },
@@ -162,10 +162,10 @@ it('resumes whole transactions and rejects a changed history, including a change
   expect(offline.structuredContent).toMatchObject({
     body: { detail: { state: 'unavailable' }, rows: [] },
   })
-  const last = await handleAmlEvidence(next, archive('one'))
+  const last = await handleAmlMoneyTrail(next, archive('one'))
   expect(evidenceBody.parse(last.structuredContent.body).rows.length).toBe(3)
   facts[34].raw_amount = '5'
-  expect((await handleAmlEvidence(next, archive('one'))).isError).toBe(true)
+  expect((await handleAmlMoneyTrail(next, archive('one'))).isError).toBe(true)
 })
 
 it('links the spent lots to their own receipts across a merge and a second payment', async () => {
@@ -177,7 +177,7 @@ it('links the spent lots to their own receipts across a merge and a second payme
     payment(104, deposit, collector, '6'),
     payment(105, deposit, collector, '6'),
   ])
-  const result = await handleAmlEvidence({ network, tx_hash }, reader)
+  const result = await handleAmlMoneyTrail({ network, tx_hash }, reader)
   const { rows } = evidenceBody.parse(result.structuredContent.body)
   expect(rows[4].sources?.map((s) => [s.tx_id, s.share_raw])).toEqual([
     ['101-2', '5'],
@@ -189,7 +189,7 @@ it('links the spent lots to their own receipts across a merge and a second payme
 it('offers both observed receipts and narrows by role and day without choosing a clipped search', async () => {
   const next = payment(101, sender, other, '9')
   const ask = (data: object, reader = graph([seed, next])) =>
-    handleAmlEvidence({ network, victim: sender, ...data }, reader)
+    handleAmlMoneyTrail({ network, victim: sender, ...data }, reader)
   const choices = evidenceBody.parse((await ask({})).structuredContent.body)
   expect(choices.detail.state).toBe('choose')
   expect(choices.rows.map((r) => r.tx_id)).toEqual(['100-2', '101-2'])
@@ -226,7 +226,7 @@ it('uses verified Root principal only from a matching archive and never from poo
     payment(100, sender, recipient, '9'),
     payment(103, recipient, collector, '11'),
   ])
-  const read = async () => (await handleAmlEvidence({ network, tx_hash }, reader)).structuredContent
+  const read = async () => (await handleAmlMoneyTrail({ network, tx_hash }, reader)).structuredContent
   const plain = await read()
   expect(evidenceBody.parse(plain.body).rows[1].share_raw).toBeNull()
   expect(plain.not_read).toContainEqual(
@@ -291,7 +291,7 @@ it('keeps the intervening payments of a sparse pair across 77 days and resumes w
   let continuation: string | null = null
   let total = 0n
   do {
-    const result = await handleAmlEvidence(
+    const result = await handleAmlMoneyTrail(
       {
         network,
         tx_hash,

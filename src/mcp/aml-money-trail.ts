@@ -22,10 +22,10 @@ import {
   type Payment,
 } from './payment-evidence.js'
 
-export const AML_EVIDENCE_TOOL = 'aml_evidence'
-export const AML_EVIDENCE_DESCRIPTION =
+export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
+export const AML_MONEY_TRAIL_DESCRIPTION =
   'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Continue with the same selection and token. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
-export const evidenceRequest = z.strictObject({
+export const moneyTrailRequest = z.strictObject({
   network: z.enum(paymentNetworkNames),
   tx_hash: z
     .union([z.string().regex(EXTRINSIC_INPUT), z.string().regex(EVM_TX_INPUT)])
@@ -152,11 +152,11 @@ async function follow(selected: Payment, later: Payment[], block: Block, provide
   return { movements, partial: partial || frontier.some((a) => !seen.has(a)) }
 }
 
-export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): Promise<ToolReply> {
-  const parsed = evidenceRequest.safeParse(args)
+export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader): Promise<ToolReply> {
+  const parsed = moneyTrailRequest.safeParse(args)
   const refuse = (
     why = 'Check the network, transaction and reported addresses. Use event and edge together. Continue with the same selection and matching receipts.'
-  ) => respond(AML_EVIDENCE_TOOL, args, failedWith('invalid_tx_hash: ' + why))
+  ) => respond(AML_MONEY_TRAIL_TOOL, args, failedWith('invalid_tx_hash: ' + why))
   if (!parsed.success) return refuse()
   const { network, day, continuation, victim, scammer } = parsed.data
   const evm = isEvmNetwork(network)
@@ -184,7 +184,7 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
   }
   const source = paymentSource(network, reader)
   const report = (values: object) =>
-    respond(AML_EVIDENCE_TOOL, args, answered({ network, ...values }))
+    respond(AML_MONEY_TRAIL_TOOL, args, answered({ network, ...values }))
   const choice = (payments: Payment[], selectedDay?: string) =>
     report({
       rows: payments.map((p) => displayedPayment('choice', p, p.block, p.time)),
@@ -291,7 +291,7 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
     token
       ? [
           {
-            tool: AML_EVIDENCE_TOOL,
+            tool: AML_MONEY_TRAIL_TOOL,
             arguments: { network, tx_hash, ...indexes, ...subject, continuation: token },
             why: 'Continue this payment on the same receipts.',
           },
