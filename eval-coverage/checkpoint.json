@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "c9f9898ba33bfdc7f45a7e1e016ea00b439b732a8bb91f5b9392d4c6c258b32f",
+  "digest": "189d56b6d2c198ea03749415450598d6f99f20fd997a42bfdd81c83c9eb4aea9",
   "steps": {
     "inventory": {
       "state": "done"
@@ -10,11 +10,11 @@
     },
     "judge": {
       "state": "not_run",
-      "reason": "judge_unavailable"
+      "reason": "hotfix"
     },
     "close_gaps": {
       "state": "not_run",
-      "reason": "drafter_unavailable"
+      "reason": "hotfix"
     },
     "dependents": {
       "state": "done"

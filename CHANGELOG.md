@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.133.0] - 2026-12-31
+
+### Added
+
+- MCP clients can request progress on every tool. A tool and its internal graph reads share one stream. Interactive commands report waits on standard error.
+
 ## [0.132.1] - 2026-12-31
 
 ### Fixed

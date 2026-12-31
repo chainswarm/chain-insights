@@ -82,6 +82,17 @@ put endpoint configuration in MCP client JSON.
 
 ## Behavior
 
+### Tool progress
+
+Send `_meta.progressToken` with `tools/call` to receive MCP `notifications/progress`.
+Each call starts one sequence. Internal graph reads and retries share it.
+The messages are `Started`, `Waiting for rate limit`, `Resuming` and `Progress saved`.
+The number counts changes of stage. Only the normal reply gives the outcome.
+A long wait can still end in a pause. Keep the continuation from the reply.
+Without a token the proxy sends no updates. Interactive workflows and
+`cia mcp call` write updates to standard error. Use `--json` for silent progress.
+
+
 The proxy:
 
 - Connects to `graphMcpEndpoint`.

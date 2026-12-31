@@ -11,6 +11,7 @@
  */
 
 import { graphSubjectMatches } from './result/core.js'
+import { waitForRateLimit } from './tool-progress.js'
 import { mayResubmitGraphCall } from '../gamma/transport.js'
 
 const BUSY_CODE = 'chain_busy'
@@ -108,7 +109,7 @@ export async function withBusyMemberRetry(
     if (busy.size === 0) break
     const resend = queries.filter((q, index) => busy.has(String(q.id ?? `q${index + 1}`)))
     if (resend.length === 0) break
-    await sleep(BUSY_WAIT_MS)
+    await waitForRateLimit(() => sleep(BUSY_WAIT_MS))
     const again = await call({ ...args, queries: resend })
     if (!graphSubjectMatches(args.network, again.structuredContent)) break
     result = mergeBatchAnswers(result, again)
@@ -137,7 +138,7 @@ export async function withBusyRetry(
   let result = await call(args)
   if (!mayResubmitGraphCall()) return result
   for (let round = 0; round < MAX_ROUNDS && isBusyResult(result); round += 1) {
-    await sleep(BUSY_WAIT_MS)
+    await waitForRateLimit(() => sleep(BUSY_WAIT_MS))
     result = await call(args)
   }
   return result

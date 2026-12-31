@@ -9,6 +9,7 @@ import { transactionPage } from './payment-discovery.js'
 import { NotReadSchema } from './result/core.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
 import { evidenceBody, localCursor, type PaymentRow } from './result/payments.js'
+import { progressSaved } from './tool-progress.js'
 import { checkpointReader, fingerprint, workSchema, type Pause } from './trail-batches.js'
 import { withTrailStore } from './trail-store.js'
 import { createTrailTransport } from './trail-transport.js'
@@ -196,6 +197,7 @@ export async function runMoneyTrail(
         const pause = checkpoint.paused()
         if (pause) {
           await save()
+          progressSaved()
           return paused(record, pause)
         }
         if (!reply || record.work.pending) return invalid()

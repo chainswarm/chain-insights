@@ -31,6 +31,7 @@ import { GammaReceiptOnly } from '../gamma/receipt.js'
 import { withGraphOperation } from '../gamma/transport.js'
 import { PACKAGE_VERSION, RELEASE_CHANNEL } from '../version.js'
 import type { McpTool } from './schema-cache.js'
+import { SharedRateWait, withToolProgress } from './tool-progress.js'
 import { rateLimitedResult, withRateLimitRetry } from './rate-limit.js'
 import { withBusyMemberRetry, withBusyRetry, type BatchResult } from './batch-busy-retry.js'
 import {
@@ -749,7 +750,9 @@ export function installToolLogging(
         args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
       try {
-        const answer = await withGraphOperation(async () => handler(args, extra))
+        const answer = await withToolProgress(extra ?? args, () =>
+          withGraphOperation(async () => handler(args, extra))
+        )
           .catch((error) => decideGammaToolReply(name, args, error))
         const result = withAnswerFormat(answer, name, answerFormat)
         const isError = isRecord(result) && result.isError === true
@@ -1343,10 +1346,12 @@ export async function createProxy(): Promise<void> {
   // Connect to the graph endpoint: a busy endpoint (429) is waited for, a
   // non-streamable one gets the SSE fallback, and a busy failure leaves the
   // proxy able to connect again on the next graph call (src/mcp/remote-connect.ts).
+  const connectionWait = new SharedRateWait()
   const connectRemoteOnce = async (): Promise<void> => {
     if (!mcpFetch) return
     const fetchForRemote = mcpFetch
     const result = await connectRemote({
+      rateWait: connectionWait,
       endpoint: graphMcpEndpoint,
       connectStreamable: () =>
         connectFresh(remoteClient, new StreamableHTTPClientTransport(new URL(graphMcpEndpoint), { fetch: fetchForRemote })),
@@ -1396,11 +1401,11 @@ export async function createProxy(): Promise<void> {
   const ensureRemote = async (): Promise<void> => {
     if (remoteConnected) return
     if (connecting) {
-      await connecting
+      await connectionWait.join(connecting)
       return
     }
     if (!remoteRetryable) return
-    await startConnect()
+    await connectionWait.join(startConnect())
   }
 
   if (!tools && remoteConnected) {

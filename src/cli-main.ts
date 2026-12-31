@@ -1,3 +1,4 @@
+import { withTerminalProgress } from './mcp/tool-progress.js'
 import { program, runInstaller } from './cli.js'
 import { needsHelp } from './cli-discovery.js'
 import { withGraphOperation } from './gamma/transport.js'
@@ -35,7 +36,7 @@ if (help > 0 && args[help] !== '--' && args[help - 1]?.startsWith('-')) {
 const command = installOnly
   ? runInstaller(...installerFlags)
   : withGraphOperation(
-      () => program.parseAsync(args, { from: 'user' }),
+      () => withTerminalProgress(args, () => program.parseAsync(args, { from: 'user' })),
       (receipt) => {
         const line = chargeLine(receipt)
         if (line) process.stderr.write(line + '\n')
