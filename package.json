@@ -39,6 +39,12 @@
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
+  "typesVersions": {
+    "*": {
+      "payment-tools": ["dist/payment-tools.d.cts"],
+      "payments": ["dist/payments.d.cts"]
+    }
+  },
   "exports": {
     "./payment-tools": {
       "import": "./dist/payment-tools.mjs",
