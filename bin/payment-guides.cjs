@@ -29,21 +29,35 @@ function needsGuideUpdate(dir, version) {
   return version === '0.131.0' && !!old && digest(dir) === old
 }
 
+// This name is new in 0.131.0. No earlier release owns an existing
+// directory under that name, even if it includes a version file.
+function preserveGuide(dir, version) {
+  return version === '0.131.0' && path.basename(dir) === 'chain-insights-aml-money-trail' &&
+    !!fs.lstatSync(dir, { throwIfNoEntry: false })
+}
+
 function retirePreviousGuide(target, sourceDir) {
   const old = path.join(target, 'chain-insights-aml-evidence')
   const replacement = 'chain-insights-aml-money-trail'
   try {
     if (!previous.has(digest(old))) return
     const stamp = path.join(old, '.chain-insights-version')
-    if (!fs.lstatSync(stamp).isFile() || !/^0\.(?:128|129|130|131)\.0$/.test(fs.readFileSync(stamp, 'utf8').trim())) return
+    if (!fs.lstatSync(stamp).isFile() || !/^0\.(?:(?:128|129)\.[01]|(?:130|131)\.0)$/.test(fs.readFileSync(stamp, 'utf8').trim())) return
     const installed = digest(path.join(target, replacement))
     if (!installed || installed !== digest(path.join(sourceDir, replacement))) return
     const guide = path.join(old, 'SKILL.md')
-    fs.copyFileSync(guide, guide + '.previous', fs.constants.COPYFILE_EXCL)
+    const backup = guide + '.previous'
+    try {
+      fs.copyFileSync(guide, backup, fs.constants.COPYFILE_EXCL)
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+    // A previous run may have stopped after creating the backup.
+    if (!fs.lstatSync(backup).isFile() || !fs.readFileSync(backup).equals(fs.readFileSync(guide))) return
     fs.unlinkSync(guide)
   } catch (error) {
     if (error.code !== 'ENOENT' && error.code !== 'EEXIST') throw error
   }
 }
 
-module.exports = { needsGuideUpdate, retirePreviousGuide }
+module.exports = { preserveGuide, needsGuideUpdate, retirePreviousGuide }

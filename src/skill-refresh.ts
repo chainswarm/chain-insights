@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { needsGuideUpdate, retirePreviousGuide } from '../bin/payment-guides.cjs'
+import { preserveGuide, needsGuideUpdate, retirePreviousGuide } from '../bin/payment-guides.cjs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -68,7 +68,7 @@ export interface SkillRefreshResult {
   /** Protocol skill directories added beside a core skill that setup installed. */
   installed: string[]
   /** Skill directories left alone, with the reason. */
-  skipped: { dir: string; reason: 'symlink' | 'newer' | 'current' }[]
+  skipped: { dir: string; reason: 'symlink' | 'newer' | 'current' | 'local' }[]
   /** Skill directories that could not be replaced, with the error text. */
   failed: { dir: string; error: string }[]
 }
@@ -237,6 +237,10 @@ export function refreshInstalledSkills(
           }
           continue
         }
+      }
+      if (preserveGuide(dest, version)) {
+        result.skipped.push({ dir: dest, reason: 'local' })
+        continue
       }
       try {
         replaceSkill(source, dest, version)
