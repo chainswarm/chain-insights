@@ -17,10 +17,13 @@ it('routes progress by request across tool registrations, nested reads and concu
     server.registerTool(name, { inputSchema: {} }, async () => {
       if (name !== 'aml_money_trail') return reply
       let attempt = 0
-      return withRateLimitRetry(async () => {
-        if (!attempt++) throw new Error('429 retry after 1 second')
-        return reply
-      }, async () => {})
+      return withRateLimitRetry(
+        async () => {
+          if (!attempt++) throw new Error('429 retry after 1 second')
+          return reply
+        },
+        async () => {}
+      )
     })
   }
   server.registerTool('without_input', {}, async () => reply)
@@ -29,22 +32,31 @@ it('routes progress by request across tool registrations, nested reads and concu
   try {
     const tools = (await client.listTools()).tools
     expect(tools.length).toBe(OFFERED_INVESTIGATION_TOOLS.length + 1)
-    await Promise.all(tools.map(async ({ name }) => {
-      const updates: unknown[] = []
-      const result = await client.callTool({ name, arguments: {} }, undefined, {
-        onprogress: p => { updates.push(p) },
+    await Promise.all(
+      tools.map(async ({ name }) => {
+        const updates: unknown[] = []
+        const result = await client.callTool({ name, arguments: {} }, undefined, {
+          onprogress: (p) => {
+            updates.push(p)
+          },
+        })
+        expect(result.content).toEqual(reply.content)
+        const stages =
+          name === 'aml_money_trail'
+            ? ['Started', 'Waiting for rate limit', 'Resuming']
+            : ['Started']
+        expect(updates).toEqual(stages.map((message, i) => ({ message, progress: i + 1 })))
       })
-      expect(result.content).toEqual(reply.content)
-      const stages = name === 'aml_money_trail' ? ['Started', 'Waiting for rate limit', 'Resuming'] : ['Started']
-      expect(updates).toEqual(stages.map((message, i) => ({ message, progress: i + 1 })))
-    }))
+    )
     const sent: unknown[] = []
     const send = back.send.bind(back)
     back.send = async (msg, opts) => {
       if ('method' in msg && msg.method === 'notifications/progress') sent.push(msg)
       return send(msg, opts)
     }
-    expect((await client.callTool({ name: 'aml_money_trail', arguments: {} })).content).toEqual(reply.content)
+    expect((await client.callTool({ name: 'aml_money_trail', arguments: {} })).content).toEqual(
+      reply.content
+    )
     expect(sent).toEqual([])
   } finally {
     await client.close()

@@ -20,7 +20,7 @@
  *   connects again on the next graph call instead of answering dead forever.
  */
 
-import { waitForRateLimit } from './tool-progress.js'
+import type { SharedRateWait } from './tool-progress.js'
 import { GammaError } from '../gamma/identity.js'
 
 export type RemoteTransport = 'streamable_http' | 'sse'
@@ -53,6 +53,7 @@ export interface RemoteConnectResult {
 }
 
 export interface RemoteConnectOptions {
+  rateWait?: SharedRateWait
   endpoint: string
   /** Opens a fresh streamable-HTTP transport and connects. Throws on failure. */
   connectStreamable: () => Promise<void>
@@ -125,7 +126,7 @@ export async function connectRemote(options: RemoteConnectOptions): Promise<Remo
       })
       if (lastStatus !== null && BUSY.has(lastStatus) && attempt < attempts) {
         const delay = busyDelayMs(err, attempt)
-        if (lastStatus === 429) await waitForRateLimit(() => sleep(delay))
+        if (lastStatus === 429 && options.rateWait) await options.rateWait.sleep(() => sleep(delay))
         else await sleep(delay)
         continue
       }
