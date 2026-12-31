@@ -54,10 +54,12 @@ Two consequences drive everything below:
 Read this before writing any query that matches `:Address` without an exact
 address.
 
-Robinhood is the single public query network: one EVM H160 (`0x…`) address
-space over ONE address-grain topology graph. There is no SS58/H160 split and
-no second query network — `network=robinhood` selects the one public graph and
-there is no `network=robinhood_evm` argument to pass.
+Use `cia mcp networks --json` to check which layers and properties the current
+endpoint serves. For Robinhood Chain, `network=robinhood` selects the EVM graph.
+Ethereum uses `network=ethereum` and may have only a verified receipt window.
+Both Bittensor ledgers share the `network=bittensor` graph endpoint. In the
+payment tools select `bittensor` for native accounts or `bittensor_evm` for
+hexadecimal addresses. Keep those ledgers separate when comparing amounts.
 
 `network` is also a property of every node and every relationship on
 `USE topology`, `USE facts` and `USE chain`. Its value is the query's `network`

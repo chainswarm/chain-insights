@@ -82,7 +82,9 @@ describe('Installer (FOUND-01)', () => {
   it('reads the skills of its own package at run time: a new protocol skill installs, a retired name or a non-skill folder never does', () => {
     const pkg = join(fakeHome, 'package')
     mkdirSync(join(pkg, 'bin'), { recursive: true })
-    cpSync(join(process.cwd(), 'bin', 'install.cjs'), join(pkg, 'bin', 'install.cjs'))
+    for (const script of ['install.cjs', 'payment-guides.cjs']) {
+      cpSync(join(process.cwd(), 'bin', script), join(pkg, 'bin', script))
+    }
     cpSync(join(process.cwd(), 'package.json'), join(pkg, 'package.json'))
     cpSync(join(process.cwd(), 'skills'), join(pkg, 'skills'), { recursive: true })
     for (const name of [

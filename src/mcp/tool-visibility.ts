@@ -27,7 +27,7 @@ export const HIDDEN_REMOTE_TOOL_NAMES = new Set([
   // Not offered yet (src/mcp/result/core.ts): never passed through, even when
   // the graph endpoint lists them.
   ...NOT_OFFERED_TOOLS,
-  // Renamed in 0.115.0 (src/mcp/tool-names.ts): an old name is an unknown
+  // Renamed tools (src/mcp/tool-names.ts): an old name is an unknown
   // tool, never passed through, even when the graph endpoint lists it.
   ...Object.keys(RENAMED_TOOLS),
 ])
@@ -61,8 +61,8 @@ export const PUBLIC_MCP_TOOL_ALLOWED_ARGS: Record<string, string[]> = {
   meta_exchange_lookup: ['network', 'name', 'address'],
   // A local tool of the proxy (src/mcp/exchange-deposit-check.ts): is this address an exchange deposit.
   aml_exchange_deposit_check: ['network', 'address'],
-  // A local tool of the proxy (src/mcp/address-risk.ts): who an address is and how risky.
-  aml_evidence: ['network', 'tx_hash', 'victim', 'scammer', 'day', 'event_index', 'edge_index', 'continuation'],
+  // Payment tracing, wallet exposure and address risk have different inputs.
+  aml_money_trail: ['network', 'tx_hash', 'victim', 'scammer', 'day', 'event_index', 'edge_index', 'continuation'],
   aml_exposure: ['network', 'address'],
   aml_address_risk: ['network', 'address', 'surroundings', 'result_version'],
   // A local tool of the proxy (src/mcp/token-risk.ts): a token or a pool, its founder, factory and pools.

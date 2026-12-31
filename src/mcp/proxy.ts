@@ -1,4 +1,4 @@
-import { AML_EVIDENCE_DESCRIPTION, AML_EVIDENCE_TOOL, evidenceRequest, handleAmlEvidence } from './aml-evidence.js'
+import { AML_MONEY_TRAIL_DESCRIPTION, AML_MONEY_TRAIL_TOOL, moneyTrailRequest, handleAmlMoneyTrail } from './aml-money-trail.js'
 import { AML_EXPOSURE_DESCRIPTION, AML_EXPOSURE_TOOL, exposureRequest, handleAmlExposure } from './aml-exposure.js'
 import { riskViewClient } from './risk-view-call.js'
 import { RISK_V3_READING, versionOption, isVersionedRisk } from './result/risk-v3.js'
@@ -60,6 +60,7 @@ import {
   readSwapLinkShape,
   withAuthKinds,
 } from './capabilities.js'
+import { withPaymentAccess } from './payment-access.js'
 import {
   levelLines,
   ROUTING_NOT_SERVED,
@@ -244,7 +245,7 @@ export const LOCAL_TOOL_NAMES = new Set([
   SUBNET_TOOL,
   WALLET_TRADES_TOOL,
   TRADE_VOLUME_ORIGIN_TOOL,
-  AML_EVIDENCE_TOOL,
+  AML_MONEY_TRAIL_TOOL,
   AML_EXPOSURE_TOOL,
   AML_TOP_COUNTERPARTIES_TOOL,
   AML_BRIDGE_TOP_WALLETS_TOOL,
@@ -360,6 +361,7 @@ const NETWORK_GUIDANCE =
 export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   meta_network_capabilities:
     'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}. For Ethereum mainnet use the ethereum entry only when state is ready. ' +
+    'Use payment_access for aml_money_trail and aml_exposure, then check each graph coverage window. Bridge lookup peers still need a matching message and receipts. ' +
     'auth_kinds, on a network, lists how its accounts prove they own their address: the auth_kind values aml_address_risk answers there. A kind is a fact, never a risk.',
   meta_schema: META_SCHEMA_DESCRIPTION,
   [DEX_TRANSACTION_TOOL]: DEX_TRANSACTION_DESCRIPTION,
@@ -375,7 +377,7 @@ export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   [SUBNET_TOOL]: SUBNET_DESCRIPTION,
   [WALLET_TRADES_TOOL]: WALLET_TRADES_DESCRIPTION,
   [TRADE_VOLUME_ORIGIN_TOOL]: TRADE_VOLUME_ORIGIN_DESCRIPTION,
-  [AML_EVIDENCE_TOOL]: AML_EVIDENCE_DESCRIPTION,
+  [AML_MONEY_TRAIL_TOOL]: AML_MONEY_TRAIL_DESCRIPTION,
   [AML_EXPOSURE_TOOL]: AML_EXPOSURE_DESCRIPTION,
   [AML_TOP_COUNTERPARTIES_TOOL]: AML_TOP_COUNTERPARTIES_DESCRIPTION,
   [AML_BRIDGE_TOP_WALLETS_TOOL]: AML_BRIDGE_TOP_WALLETS_DESCRIPTION,
@@ -1209,7 +1211,7 @@ function cleanNetworkCapabilities(value: unknown) {
     tool: 'meta_network_capabilities',
     hint: null,
     facts: {
-      capabilities: withAuthKinds(mirrorGraphNetworkCapabilities({ networks })),
+      capabilities: withPaymentAccess(withAuthKinds(mirrorGraphNetworkCapabilities({ networks }))),
     },
   }
 }
@@ -1853,20 +1855,20 @@ export async function createProxy(): Promise<void> {
 
   const paymentAnnotations = { readOnlyHint: true, idempotentHint: true, openWorldHint: false }
   server.registerTool(
-    AML_EVIDENCE_TOOL,
+    AML_MONEY_TRAIL_TOOL,
     {
-      title: 'Follow a Bittensor payment',
-      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_EVIDENCE_TOOL],
-      inputSchema: evidenceRequest,
-      outputSchema: TOOL_RESULT_SCHEMAS.aml_evidence,
+      title: 'Money trail · Follow a payment forward',
+      description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_MONEY_TRAIL_TOOL],
+      inputSchema: moneyTrailRequest,
+      outputSchema: TOOL_RESULT_SCHEMAS.aml_money_trail,
       annotations: paymentAnnotations,
     },
-    async (args) => handleAmlEvidence(args, tokenDependencies)
+    async (args) => handleAmlMoneyTrail(args, tokenDependencies)
   )
   server.registerTool(
     AML_EXPOSURE_TOOL,
     {
-      title: 'Check Bittensor exposure paths',
+      title: 'Check a wallet’s exposure paths',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_EXPOSURE_TOOL],
       inputSchema: exposureRequest,
       outputSchema: TOOL_RESULT_SCHEMAS.aml_exposure,
@@ -2517,7 +2519,7 @@ export async function createProxy(): Promise<void> {
                 '- aml_evm_deployer_screen: who is behind a token or a wallet, as facts: the launcher, its first funder and what kind of wallet that is, their labels and the first inbound bridge deposit. No score, no verdict.',
                 '- meta_exchange_lookup: turn a centralized exchange name (Binance, OKX, Bitget) into its hot wallets, each proven on the chain. Call it first when a question names one.',
                 '- aml_exchange_deposit_check: is this address an exchange deposit, of which exchange, and into which hot wallet was it swept. A trail ends at a deposit.',
-                '- aml_evidence ' + AML_EVIDENCE_DESCRIPTION,
+                '- aml_money_trail ' + AML_MONEY_TRAIL_DESCRIPTION,
                 '- aml_exposure ' + AML_EXPOSURE_DESCRIPTION,
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
                 '- aml_evm_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',
@@ -2552,7 +2554,7 @@ export async function createProxy(): Promise<void> {
                 '- aml_evm_deployer_screen: who is behind a token or a wallet, as facts: the launcher, its first funder and what kind of wallet that is, their labels and the first inbound bridge deposit. No score, no verdict.',
                 '- meta_exchange_lookup: turn a centralized exchange name (Binance, OKX, Bitget) into its hot wallets, each proven on the chain. Call it first when a question names one.',
                 '- aml_exchange_deposit_check: is this address an exchange deposit, of which exchange, and into which hot wallet was it swept. A trail ends at a deposit.',
-                '- aml_evidence ' + AML_EVIDENCE_DESCRIPTION,
+                '- aml_money_trail ' + AML_MONEY_TRAIL_DESCRIPTION,
                 '- aml_exposure ' + AML_EXPOSURE_DESCRIPTION,
                 '- aml_address_risk: who one address is and how risky, as facts: its risk word (the higher of what labels prove and what the risk model predicts) with every reason, the model score, its risky partners and its exchange ends. No verdict.',
                 '- aml_evm_token_risk: what about a token or a pool, as facts: its founder, factory, gas wallets and pools with their biggest liquidity providers, each with its own risk word. The token word is the highest of the token, its founder and its pools. No verdict.',

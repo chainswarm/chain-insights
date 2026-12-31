@@ -249,8 +249,8 @@ Find the question in this table. Send its first query, once, with the addresses 
 | ------------------------------------------------------------ | ---------- | ---------------------------------------------------------------------- |
 | Recent activity or newest links of one address               | `topology` | Newest links of one address (see Graph searches)                       |
 | Who sent money to an address? Who received from it?          | `topology` | Newest links of one address, the arrow flipped for senders             |
-| What happened after one native TAO payment on Bittensor? | none | `aml_evidence`, skill `chain-insights-aml-evidence`. Report observed transfers only when balances or history are unknown. |
-| What exposure paths does this Bittensor address have? | none | `aml_exposure`, skill `chain-insights-aml-exposure`. Separate paths from ordinary counterparties. |
+| What happened after one payment on Bittensor or an EVM network? | none | `aml_money_trail`, skill `chain-insights-aml-money-trail`. Report observed transfers only when balances or history are unknown. |
+| What exposure paths does this Bittensor or EVM address have? | none | `aml_exposure`, skill `chain-insights-aml-exposure`. Separate paths from ordinary counterparties. |
 | Where did the money go, or come from, in N hops?             | `topology` | Where the money went, or came from (`{0,N-1}`, N up to 5)              |
 | Is an address an exchange deposit, where did a deposit's money go? | `topology` | `aml_exchange_deposit_check`, skill `chain-insights-aml-exchange`, not a walk |
 | Is there a route between two addresses?                      | `topology` | Route between two addresses, `SHORTEST 1`                              |

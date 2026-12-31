@@ -10,7 +10,7 @@
  *   trade_bittensor_subnet_activity     start, end        none             sections summary, wallets,
  *                                                                trades, sandwiches
  *   trade_bittensor_wallet_trades       start, end        trades           none
- *   aml_evidence              payment           observed transfers
+ *   aml_money_trail              payment           observed transfers
  *   aml_exposure              address           paths and direct contacts
  *   aml_top_counterparties    from_day, to_day  counterparties   candidates_read
  *   aml_bridge_top_wallets    from_day, to_day  wallets          rows_read
@@ -64,7 +64,7 @@ export type TradeTool =
   | 'trade_wallet_record'
   | 'trade_bittensor_subnet_activity'
   | 'trade_bittensor_wallet_trades'
-  | 'aml_evidence'
+  | 'aml_money_trail'
   | 'aml_exposure'
   | 'aml_top_counterparties'
   | 'aml_bridge_top_wallets'
@@ -434,7 +434,7 @@ export const TOP_COUNTERPARTIES_PLACES = {
   hint: 'core',
 } as const satisfies Placements<AmlTopCounterpartiesResult>
 
-function paymentReport(tool: 'aml_evidence' | 'aml_exposure'): ToolBuilder {
+function paymentReport(tool: 'aml_money_trail' | 'aml_exposure'): ToolBuilder {
   return {
     build: ({ structured }, ctx) => {
       const raw = structured ?? {}
@@ -583,7 +583,7 @@ export const TRADE_BUILDERS: Record<TradeTool, ToolBuilder> = {
   trade_wallet_record: walletRecord,
   trade_bittensor_subnet_activity: subnetActivity,
   trade_bittensor_wallet_trades: walletTrades,
-  aml_evidence: paymentReport('aml_evidence'),
+  aml_money_trail: paymentReport('aml_money_trail'),
   aml_exposure: paymentReport('aml_exposure'),
   aml_top_counterparties: topCounterparties,
   aml_bridge_top_wallets: bridgeTopWallets,

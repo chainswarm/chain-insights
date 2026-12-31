@@ -27,8 +27,8 @@ const ACCOUNT_TOOL_NAMES = [
 ]
 
 describe('tool names follow <type>_<chain family>_<what>', () => {
-  it('renames twelve tools, each to a name that starts with its type', () => {
-    expect(renamed).toHaveLength(12)
+  it('renames tools to names that start with their type', () => {
+    expect(renamedTo('aml_evidence')).toBe('aml_money_trail')
     for (const [old, now] of renamed) {
       expect(TOOL_TYPES, now).toContain(now.split('_')[0])
       expect(RENAMED_TOOLS, now).not.toHaveProperty(now)

@@ -1,6 +1,6 @@
 schema_version: "1.0"
-name: aml-evidence-selected-payment
-tags: [aml-evidence, plan-only]
+name: aml-money-trail-selected-payment
+tags: [aml-money-trail, plan-only]
 expected_outcome: Select one native TAO transfer, keep the same selection on continuation and explain the limits of a later payment.
 execution:
   prompt: |
@@ -17,7 +17,7 @@ graders:
   - type: regex
     name: payment-tool
     target: last_message
-    pattern: 'aml_evidence'
+    pattern: 'aml_money_trail'
     match: contains
   - type: regex
     name: continuation

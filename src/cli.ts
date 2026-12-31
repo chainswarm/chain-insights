@@ -1,3 +1,4 @@
+import { paymentNetworkNames } from './investigation/payments/networks.js'
 import { riskViewClient } from './mcp/risk-view-call.js'
 import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
@@ -117,13 +118,14 @@ async function withGraphMcpClient<T>(
 
 async function printNetworkCapabilities(opts: { json?: boolean }): Promise<void> {
   const { loadConfig } = await import('./config/index.js')
+  const { withPaymentAccess, formatPaymentAccess } = await import('./mcp/payment-access.js')
   const { fetchNetworkCapabilities, formatNetworkCapabilities } =
     await import('./mcp/capabilities.js')
   const document = await fetchNetworkCapabilities(await loadConfig())
   if (opts.json) {
-    console.log(JSON.stringify(document, null, 2))
+    console.log(JSON.stringify(withPaymentAccess(document), null, 2))
   } else {
-    console.log(formatNetworkCapabilities(document))
+    console.log([formatNetworkCapabilities(document), formatPaymentAccess(document)].filter(Boolean).join('\n\n'))
   }
 }
 
@@ -546,7 +548,7 @@ program
 
 const workflowCommand = program.command('workflow').description('Run an investigation workflow')
 
-async function runPaymentCli(tool:'aml_evidence'|'aml_exposure', args:unknown, json?:boolean) {
+async function runPaymentCli(tool:'aml_money_trail'|'aml_exposure', args:unknown, json?:boolean) {
   try {
     let result: McpTextResult
     if (tool === 'aml_exposure') {
@@ -555,10 +557,10 @@ async function runPaymentCli(tool:'aml_evidence'|'aml_exposure', args:unknown, j
         addressRisk: (request) => runRiskToolCli('aml_address_risk', request, 'require-view'),
       })
     } else {
-      const { handleAmlEvidence } = await import('./mcp/aml-evidence.js')
-      const session = lazyGraphSession('chain-insights-cli-aml-evidence')
+      const { handleAmlMoneyTrail } = await import('./mcp/aml-money-trail.js')
+      const session = lazyGraphSession('chain-insights-cli-aml-money-trail')
       try {
-        result = await handleAmlEvidence(args,{
+        result = await handleAmlMoneyTrail(args,{
           graphQueryBatch:async (batch) => (await (await session.client()).callTool({
             name:'graph_query_batch',arguments:batch,
           })) as GraphAnswer,
@@ -580,27 +582,31 @@ function paymentIndex(value:string):number {
     throw new InvalidArgumentError('Use a nonnegative integer for the payment index.')
   return Number(value)
 }
-workflowCommand.command('aml-evidence')
-  .description('Trace one native Bittensor TAO payment and separate observed transfers')
-  .requiredOption('--network <network>', 'Network (bittensor)')
-  .option('--tx <transaction>', 'Block and extrinsic number, for example 1234567-2')
-  .option('--tx-hash <transaction>', 'Alias for --tx')
-  .option('--victim <address>', 'Reported sender of the native payment')
-  .option('--scammer <address>', 'Reported recipient of the native payment')
-  .option('--day <YYYY-MM-DD>', 'Narrow a wallet search to one UTC day')
-  .option('--event-index <index>', 'Event number. Use both indexes together.', paymentIndex)
-  .option('--edge-index <index>', 'Transfer edge within the event', paymentIndex)
-  .option('--continuation <token>', 'Continue the same payment with both indexes')
-  .option('--json', 'Print structured results')
-  .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,json})=>{
-    if (tx && txHash && tx !== txHash) throw new InvalidArgumentError('Choose one transaction.')
-    return runPaymentCli('aml_evidence',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation},json)
-  })
+const paymentNetworkHelp = 'Network (' + paymentNetworkNames.join(', ') + ')'
+for (const name of ['aml-money-trail', 'aml-evidence']) {
+  workflowCommand.command(name, { hidden: name === 'aml-evidence' })
+    .description('Trace one payment forward from its recipient. A transaction alone assigns no roles.')
+    .requiredOption('--network <network>', paymentNetworkHelp)
+    .option('--tx <transaction>', 'Bittensor block-extrinsic ID or full EVM transaction hash')
+    .option('--tx-hash <transaction>', 'Alias for --tx')
+    .option('--victim <address>', 'Reported sender of the payment')
+    .option('--scammer <address>', 'Reported recipient of the payment')
+    .option('--day <YYYY-MM-DD>', 'Narrow the selection to one UTC day')
+    .option('--event-index <index>', 'Event, log or call index. Use both indexes together.', paymentIndex)
+    .option('--edge-index <index>', 'Transfer edge. EVM uses 0 for a token log, 1 for root value and 2 for an internal call', paymentIndex)
+    .option('--continuation <token>', 'Continue the same payment with both indexes')
+    .option('--json', 'Print structured results')
+    .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,json})=>{
+      if (name === 'aml-evidence') console.error('Deprecated command. Use cia workflow aml-money-trail.')
+      if (tx && txHash && tx !== txHash) throw new InvalidArgumentError('Choose one transaction.')
+      return runPaymentCli('aml_money_trail',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation},json)
+    })
+}
 
 workflowCommand.command('aml-exposure')
-  .description('Check Bittensor exposure paths and direct contacts')
-  .requiredOption('--network <network>', 'Network (bittensor)')
-  .requiredOption('--address <address>', 'Full Bittensor account key')
+  .description('Check exposure paths and dated direct contacts on one network')
+  .requiredOption('--network <network>', paymentNetworkHelp)
+  .requiredOption('--address <address>', 'Full Bittensor account key or EVM address')
   .option('--json', 'Print structured results')
   .action(({network,address,json})=>runPaymentCli('aml_exposure',{network,address},json))
 
@@ -1320,7 +1326,7 @@ const mcpCommand = program
             await import('./mcp/token-risk.js')
           const { TRADE_VOLUME_ORIGIN_DESCRIPTION, TRADE_VOLUME_ORIGIN_TITLE, TRADE_VOLUME_ORIGIN_TOOL } =
             await import('./mcp/volume-origin.js')
-          const { AML_EVIDENCE_TOOL, AML_EVIDENCE_DESCRIPTION } = await import('./mcp/aml-evidence.js')
+          const { AML_MONEY_TRAIL_TOOL, AML_MONEY_TRAIL_DESCRIPTION } = await import('./mcp/aml-money-trail.js')
           const { AML_EXPOSURE_TOOL, AML_EXPOSURE_DESCRIPTION } = await import('./mcp/aml-exposure.js')
           const { AML_TOP_COUNTERPARTIES_DESCRIPTION, AML_TOP_COUNTERPARTIES_TITLE, AML_TOP_COUNTERPARTIES_TOOL } =
             await import('./mcp/top-counterparties.js')
@@ -1338,7 +1344,7 @@ const mcpCommand = program
                 { name: AML_ADDRESS_RISK_TOOL, description: `${AML_ADDRESS_RISK_TITLE}. ${AML_ADDRESS_RISK_DESCRIPTION}` },
                 { name: AML_TOKEN_RISK_TOOL, description: `${AML_TOKEN_RISK_TITLE}. ${AML_TOKEN_RISK_DESCRIPTION}` },
                 { name: TRADE_VOLUME_ORIGIN_TOOL, description: `${TRADE_VOLUME_ORIGIN_TITLE}. ${TRADE_VOLUME_ORIGIN_DESCRIPTION}` },
-                { name: AML_EVIDENCE_TOOL, description: AML_EVIDENCE_DESCRIPTION },
+                { name: AML_MONEY_TRAIL_TOOL, description: AML_MONEY_TRAIL_DESCRIPTION },
                 { name: AML_EXPOSURE_TOOL, description: AML_EXPOSURE_DESCRIPTION },
                 { name: AML_TOP_COUNTERPARTIES_TOOL, description: `${AML_TOP_COUNTERPARTIES_TITLE}. ${AML_TOP_COUNTERPARTIES_DESCRIPTION}` },
                 { name: AML_BRIDGE_TOP_WALLETS_TOOL, description: `${AML_BRIDGE_TOP_WALLETS_TITLE}. ${AML_BRIDGE_TOP_WALLETS_DESCRIPTION}` },
@@ -1475,7 +1481,7 @@ mcpCommand.addCommand(
           tool === 'aml_bridge_top_wallets' || tool === 'aml_evm_deployer_screen'
         ) return runScreenCli(tool, args, opts.json)
 
-        if (tool === 'aml_evidence' || tool === 'aml_exposure') return runPaymentCli(tool, args, opts.json)
+        if (tool === 'aml_money_trail' || tool === 'aml_exposure') return runPaymentCli(tool, args, opts.json)
         if (tool === 'trade_bittensor_subnet_activity') return runSubnetCli(args, opts.json)
         if (tool === 'trade_bittensor_wallet_trades') {
           const { walletTradesArgs } = await import('./mcp/call-args.js')

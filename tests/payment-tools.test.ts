@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encodeAddress } from '@polkadot/util-crypto'
-import { handleAmlEvidence, type EvidenceReader } from '../src/mcp/aml-evidence.js'
+import { handleAmlMoneyTrail, type EvidenceReader } from '../src/mcp/aml-money-trail.js'
 import { handleAmlExposure } from '../src/mcp/aml-exposure.js'
 import { checkReply } from '../src/mcp/result/tools.js'
 
@@ -58,7 +58,7 @@ function reader(
                 : query.includes('t.tx_id =')
                   ? roots
                   : outgoing.filter((p) => query.includes(`b:Address {address:"${p.to_address}"}`))
-            return { id, ok: true, results, truncated: false, ...flags[id] }
+            return { id, query, ok: true, results, truncated: false, ...flags[id] }
           }),
         },
       },
@@ -77,16 +77,16 @@ describe('payment tools', () => {
       { raw_amount: '1' },
       { continuation: 'bad' },
     ]) {
-      expect((await handleAmlEvidence({ ...args, ...flags }, source)).isError).toBe(true)
+      expect((await handleAmlMoneyTrail({ ...args, ...flags }, source)).isError).toBe(true)
     }
     expect(calls).toEqual([])
   })
   it('preserves selected raw units, separates later transfers and withholds an unproved share', async () => {
     const { source, calls } = reader()
-    const result = await handleAmlEvidence(args, source)
+    const result = await handleAmlMoneyTrail(args, source)
     expect(result.isError).toBe(false)
     expect(result.structuredContent).toMatchObject({
-      tool: 'aml_evidence',
+      tool: 'aml_money_trail',
       network,
       body: {
         detail: { state: 'waiting' },
@@ -107,7 +107,55 @@ describe('payment tools', () => {
     expect(transfers[1]).toContain(
       `(a:Address {address:"${wallet}"})-[t:TRANSFER]->(b:Address {address:"${next}"}) WHERE t.block_date = "2025-01-01" RETURN `
     )
-    expect(checkReply('aml_evidence', result.structuredContent).ok).toBe(true)
+    expect(checkReply('aml_money_trail', result.structuredContent).ok).toBe(true)
+  })
+  it('separates native payments and EVM token logs in one extrinsic before choosing', async () => {
+    const mint = {
+      ...seed,
+      tx_id: '0x' + '1'.repeat(64),
+      asset_contract: '0x' + '2'.repeat(40),
+      decimals: 18,
+      event_index: 7,
+      from_address: '',
+      to_address: '0x' + '3'.repeat(40),
+    }
+    const native = { ...seed, tx_id: mint.tx_id }
+    const sibling = { ...native, event_index: 4, to_address: next }
+    const input = reader([mint, native, sibling], [])
+    const choices = await handleAmlMoneyTrail(args, input.source)
+    expect(choices.structuredContent).toMatchObject({
+      body: { detail: { state: 'choose' }, rows: [{ event_index: 3 }, { event_index: 4 }] },
+    })
+    const selected = await handleAmlMoneyTrail(
+      { ...args, event_index: 3, edge_index: 0 },
+      input.source
+    )
+    expect(selected.structuredContent).toMatchObject({
+      body: {
+        rows: [{ part: 'selected', asset: 'TAO', tx_id: seed.tx_id, evm_tx_hash: mint.tx_id }],
+      },
+    })
+    const original = input.calls.find((q) => q.includes('t.tx_id ='))
+    expect(original).toContain('"12-1"')
+    for (const query of [undefined, original]) {
+      const stale = reader([mint, native], [], { payment: { query } })
+      const reply = await handleAmlMoneyTrail({ ...args, tx_hash: '12-2' }, stale.source)
+      expect(reply.structuredContent).toMatchObject({
+        body: { detail: { state: 'unavailable' }, rows: [] },
+      })
+    }
+    for (const roots of [
+      [seed, { ...mint, tx_id: seed.tx_id }],
+      [native, { ...mint, block_height: 13 }],
+      [native, { ...mint, tx_id: '0x' + '4'.repeat(64) }],
+      [native, { ...mint, tx_id: seed.tx_id }],
+      [native, ...Array.from({ length: 199 }, () => mint)],
+    ]) {
+      const bad = await handleAmlMoneyTrail(args, reader(roots, []).source)
+      expect(bad.structuredContent).toMatchObject({
+        body: { detail: { state: 'unavailable' }, rows: [] },
+      })
+    }
   })
   it('withholds uncertain asset identities on the selected receipt and later pairs', async () => {
     for (const mismatch of [
@@ -115,12 +163,12 @@ describe('payment tools', () => {
       { asset_symbol: 'OTHER' },
       { decimals: 18 },
     ]) {
-      const bad = await handleAmlEvidence(args, reader([{ ...seed, ...mismatch }]).source)
+      const bad = await handleAmlMoneyTrail(args, reader([{ ...seed, ...mismatch }]).source)
       expect(bad.structuredContent).toMatchObject({
         body: { detail: { state: 'unavailable' }, rows: [] },
       })
       const later = { ...row(13, wallet, next), ...mismatch }
-      const partial = await handleAmlEvidence(args, reader([seed], [later]).source)
+      const partial = await handleAmlMoneyTrail(args, reader([seed], [later]).source)
       expect(partial.structuredContent).toMatchObject({
         body: { detail: { state: 'waiting' }, rows: [{ part: 'selected' }] },
         not_read: expect.arrayContaining([expect.objectContaining({ part: 'transfers' })]),
@@ -129,7 +177,7 @@ describe('payment tools', () => {
   })
   it('never infers uniqueness from clipped or contradictory facts', async () => {
     const tie = [seed, { ...seed, edge_index: 1 }]
-    const choice = await handleAmlEvidence(args, reader(tie).source)
+    const choice = await handleAmlMoneyTrail(args, reader(tie).source)
     expect(choice.structuredContent).toMatchObject({
       body: {
         detail: { state: 'choose' },
@@ -139,7 +187,7 @@ describe('payment tools', () => {
         ],
       },
     })
-    const exact = await handleAmlEvidence(
+    const exact = await handleAmlMoneyTrail(
       { ...args, event_index: 3, edge_index: 1 },
       reader(tie).source
     )
@@ -157,13 +205,13 @@ describe('payment tools', () => {
       [],
       Array.from({ length: 200 }, (_, i) => ({ ...seed, event_index: i })),
     ]) {
-      const bad = await handleAmlEvidence(args, reader(roots).source)
+      const bad = await handleAmlMoneyTrail(args, reader(roots).source)
       expect(JSON.stringify(bad.structuredContent)).not.toContain('"part":"selected"')
     }
   })
   it('keeps contradictory batch and row counts out of receipts and later transfers', async () => {
     const read = (flags: Record<string, Record<string, unknown>>) =>
-      handleAmlEvidence(args, reader(undefined, undefined, flags).source)
+      handleAmlMoneyTrail(args, reader(undefined, undefined, flags).source)
     const valid = await read({ payment: { count: '1' }, pair0: { count: 1 } })
     expect(valid.structuredContent).toMatchObject({
       body: { rows: [{ part: 'selected' }, { part: 'observed' }] },
@@ -195,16 +243,16 @@ describe('payment tools', () => {
   })
   it('binds continuation to the selection and observed prefix without trusting a client balance', async () => {
     const later = Array.from({ length: 35 }, (_, i) => row(13 + i, wallet, next))
-    const first = await handleAmlEvidence(args, reader([seed], later).source)
+    const first = await handleAmlMoneyTrail(args, reader([seed], later).source)
     const detail = (first.structuredContent.body as { detail: { continuation: string } }).detail
     expect(typeof detail.continuation).toBe('string')
     const more = { ...args, event_index: 3, edge_index: 0, continuation: detail.continuation }
-    const result = await handleAmlEvidence(more, reader([seed], later).source)
+    const result = await handleAmlMoneyTrail(more, reader([seed], later).source)
     const rows = (result.structuredContent.body as { rows: unknown[] }).rows
     expect(rows).toHaveLength(4)
     expect(rows[0]).toMatchObject({ block_height: 44, part: 'observed' })
     const changed = reader([seed], [{ ...later[0], raw_amount: '5' }, ...later.slice(1)])
-    expect((await handleAmlEvidence(more, changed.source)).isError).toBe(true)
+    expect((await handleAmlMoneyTrail(more, changed.source)).isError).toBe(true)
   })
   it('does not convert an old counterparty answer into a verified exposure path', async () => {
     const reply = await handleAmlExposure(
@@ -266,8 +314,8 @@ describe('checked wallet snapshots', () => {
 
 it('counts only checked results when recording examples', async () => {
   const { rawOutcome } = await import('../src/mcp/result/raw-outcome.js')
-  const found = await handleAmlEvidence(args, reader().source)
-  expect(rawOutcome('aml_evidence', found).case).toBe('found')
+  const found = await handleAmlMoneyTrail(args, reader().source)
+  expect(rawOutcome('aml_money_trail', found).case).toBe('found')
   const pending = await handleAmlExposure(
     { network, address: wallet },
     { addressRisk: async () => ({ structuredContent: {} }) }
@@ -283,7 +331,7 @@ it('counts only checked results when recording examples', async () => {
 it('separates a checked first transfer from a subsequent debit in one extrinsic', async () => {
   const debit = { ...row(12, wallet, next), event_index: 4 }
   const { source } = reader([seed, debit], [])
-  const answer = await handleAmlEvidence({ ...args, event_index: 3, edge_index: 0 }, source)
+  const answer = await handleAmlMoneyTrail({ ...args, event_index: 3, edge_index: 0 }, source)
   expect(answer.structuredContent).toMatchObject({
     body: {
       detail: { state: 'waiting', transactions: 1 },
@@ -298,7 +346,7 @@ it('separates a checked first transfer from a subsequent debit in one extrinsic'
 it('rejects a conflicting batch or member subject even with matching transfer columns', async () => {
   for (const member of [false, true]) {
     const { source } = reader()
-    const result = await handleAmlEvidence(args, {
+    const result = await handleAmlMoneyTrail(args, {
       graphQueryBatch: async (q) => {
         const data = await source.graphQueryBatch(q)
         const { facts } = data.structuredContent as {
@@ -328,7 +376,7 @@ it('keeps the chronological witness within three hops even if later links reach 
       row(17, wallet, end),
     ]
   )
-  const { structuredContent } = await handleAmlEvidence(args, source)
+  const { structuredContent } = await handleAmlMoneyTrail(args, source)
   const body = structuredContent.body as { rows: { hops: number }[] }
   expect(body.rows.map((r) => r.hops)).toEqual([0, 1, 2, 3, 1])
   expect(structuredContent.not_read).toContainEqual(expect.objectContaining({ part: 'transfers' }))

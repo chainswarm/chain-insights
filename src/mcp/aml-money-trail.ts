@@ -1,0 +1,396 @@
+import * as z from 'zod'
+import { pairLimit, pairQuery, read, type EvidenceReader } from './payment-graph.js'
+export type { EvidenceReader } from './payment-graph.js'
+import { fits, maxReads, participantPayments, readTrail } from './payment-discovery.js'
+import { paymentSource, type PaymentSource } from './payment-source.js'
+import { isEvmNetwork, paymentNetworkNames } from '../investigation/payments/networks.js'
+import { parseNetworkAddress } from './network-address.js'
+import { isDeepStrictEqual } from 'node:util'
+import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
+import { EVM_TX_INPUT, EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
+import {
+  account,
+  sameAsset,
+  uniquePayments,
+  displayedPayment,
+  evidencePage,
+  maxDepth,
+  observedInput,
+  selectPayment,
+  type Block,
+  type Locator,
+  type Payment,
+} from './payment-evidence.js'
+
+export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
+export const AML_MONEY_TRAIL_DESCRIPTION =
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Continue with the same selection and token. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+export const moneyTrailRequest = z.strictObject({
+  network: z.enum(paymentNetworkNames),
+  tx_hash: z
+    .union([z.string().regex(EXTRINSIC_INPUT), z.string().regex(EVM_TX_INPUT)])
+    .optional()
+    .describe('Bittensor block-extrinsic ID or 0x transaction hash on an EVM network.'),
+  victim: z.string().optional().describe('Reported sender of the selected payment.'),
+  scammer: z.string().optional().describe('Reported recipient of the selected payment.'),
+  day: z.iso.date().optional().describe('UTC day of the selected payment.'),
+  event_index: z
+    .int()
+    .nonnegative()
+    .optional()
+    .describe('Event number. Use both indexes together.'),
+  edge_index: z
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      'Transfer edge within the event. For EVM use 0 for a token log, 1 for root value and 2 for an internal call.'
+    ),
+  continuation: z
+    .string()
+    .regex(selectionToken)
+    .optional()
+    .describe('Token from this exact selection. Send both indexes.'),
+})
+
+const maxPairs = 8
+const scope =
+  'Native TAO on the UTC day of the selected transaction. Up to 3 onward hops and 8 address pairs. Each page covers up to 32 transaction positions.'
+type Gap = { part: string; code: string; reason: string }
+const missing = (part: string, reason: string): Gap => ({ part, code: 'incomplete', reason })
+const selectedGap = missing(
+  'payment',
+  'No unique checked payment could be read. Check the transaction, event and edge, or retry when the source is available.'
+)
+const historyGap = missing(
+  'allocation',
+  'The opening balance and full history are unknown. Later observed payments have no attributed amount.'
+)
+
+type Pair = { from: string; to: string }
+function candidates(address: string, block: Block): string {
+  return (
+    `USE topology MATCH (a:Address {address:"${address}"})-[f:FLOWED_TO]->(b:Address) ` +
+    `WHERE f.first_seen_timestamp <= ${block.end} AND f.last_seen_timestamp >= ${block.time} ` +
+    'RETURN a.address AS from_address, b.address AS to_address, f.first_seen_timestamp AS first_seen_timestamp, ' +
+    `f.last_seen_timestamp AS last_seen_timestamp ORDER BY first_seen_timestamp, to_address LIMIT ${maxPairs + 1}`
+  )
+}
+async function follow(selected: Payment, later: Payment[], block: Block, provider: PaymentSource) {
+  const { network, reader } = provider
+  // A transaction can contain the next transfer before the topology
+  // index knows the link. Retain the checked rows even on a partial read.
+  const movements = [...later]
+  const seen = new Set([selected.from])
+  const pairs = new Set<string>()
+  let frontier = [selected.to]
+  let partial = Boolean(selected.incomplete || selected.ambiguous)
+  for (let depth = 0; depth < maxDepth && frontier.length && pairs.size < maxPairs; depth++) {
+    const unvisited = [...new Set(frontier)].filter((a) => !seen.has(a)).sort()
+    if (unvisited.length > maxPairs) partial = true
+    const wallets = unvisited.slice(0, maxPairs)
+    frontier = later.filter((p) => wallets.includes(p.from)).map((p) => p.to)
+    const links = await read(
+      reader,
+      wallets.map((a, i) => ({ id: 'links' + i, query: candidates(a, block) })),
+      network
+    )
+    const batch: Pair[] = []
+    for (const [i, from] of wallets.entries()) {
+      seen.add(from)
+      const rows = links.get('links' + i)
+      if (!rows || rows.length > maxPairs) partial = true
+      for (const row of rows?.slice(0, maxPairs) ?? []) {
+        const { to_address: to, first_seen_timestamp: first, last_seen_timestamp: last } = row
+        if (
+          !account(to, network) ||
+          row.from_address !== from ||
+          typeof first !== 'number' ||
+          typeof last !== 'number' ||
+          !Number.isSafeInteger(first) ||
+          !Number.isSafeInteger(last) ||
+          first < 0 ||
+          first > last ||
+          first > block.end ||
+          last < block.time ||
+          pairs.size >= maxPairs
+        ) {
+          partial = true
+          continue
+        }
+        if (pairs.has(from + to)) continue
+        pairs.add(from + to)
+        batch.push({ from, to })
+      }
+    }
+    const facts = await read(
+      reader,
+      batch.map((pair, i) => ({
+        id: 'pair' + i,
+        query: pairQuery(pair, block.day, isEvmNetwork(network)),
+      })),
+      network
+    )
+    for (const [i, { from, to }] of batch.entries()) {
+      const rows = facts.get('pair' + i)
+      if (!rows || rows.length >= pairLimit) {
+        partial = true
+        continue
+      }
+      const payments = (await provider.pair(rows, from, to, block.day))?.filter((p) =>
+        sameAsset(p, selected)
+      )
+      if (!payments) {
+        partial = true
+        continue
+      }
+      if (payments.some((p) => p.incomplete || p.ambiguous)) partial = true
+      movements.push(...payments)
+      if (payments.some((p) => p.time >= block.time)) frontier.push(to)
+    }
+  }
+  return { movements, partial: partial || frontier.some((a) => !seen.has(a)) }
+}
+
+export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader): Promise<ToolReply> {
+  const parsed = moneyTrailRequest.safeParse(args)
+  const refuse = (
+    why = 'Check the network, transaction and reported addresses. Use event and edge together. Continue with the same selection and matching receipts.'
+  ) => respond(AML_MONEY_TRAIL_TOOL, args, failedWith('invalid_tx_hash: ' + why))
+  if (!parsed.success) return refuse()
+  const { network, day, continuation, victim, scammer } = parsed.data
+  const evm = isEvmNetwork(network)
+  const sender = victim === undefined ? undefined : parseNetworkAddress(network, victim)
+  const recipient = scammer === undefined ? undefined : parseNetworkAddress(network, scammer)
+  let { tx_hash, event_index, edge_index } = parsed.data
+  if (
+    (sender && !sender.ok) ||
+    (recipient && !recipient.ok) ||
+    (sender && recipient && sender.address === recipient.address) ||
+    (tx_hash && !(evm ? EVM_TX_INPUT : EXTRINSIC_INPUT).test(tx_hash)) ||
+    (!tx_hash && ((!sender && !recipient) || event_index !== undefined)) ||
+    (event_index === undefined) !== (edge_index === undefined) ||
+    (continuation && event_index === undefined)
+  )
+    return refuse()
+
+  const subject = { victim: sender?.address, scammer: recipient?.address, day }
+  const roles = {
+    direction: 'forward',
+    reported_victim: subject.victim ?? null,
+    reported_scammer: subject.scammer ?? null,
+    sender: null,
+    recipient: null,
+  }
+  const source = paymentSource(network, reader)
+  const report = (values: object) =>
+    respond(AML_MONEY_TRAIL_TOOL, args, answered({ network, ...values }))
+  const choice = (payments: Payment[], selectedDay?: string) =>
+    report({
+      rows: payments.map((p) => displayedPayment('choice', p, p.block, p.time)),
+      detail: {
+        ...roles,
+        state: 'choose',
+        tx_hash: tx_hash ?? null,
+        event_index: null,
+        edge_index: null,
+        day: selectedDay ?? null,
+        transactions: 0,
+        continuation: null,
+        scope: 'Checked transfers matching the requested payment or reported participants.',
+      },
+      ...(payments.some((p) => p.ambiguous)
+        ? {
+            not_read: [
+              missing(
+                'transfers',
+                'The transaction has additional movements that could not be verified.'
+              ),
+            ],
+          }
+        : {}),
+      hint: 'Choose a transaction ID, event and edge. A matching receipt alone does not establish theft.',
+    })
+
+  let participant: Payment | undefined
+  if (!tx_hash) {
+    const matches = await participantPayments(subject, source).catch(() => undefined)
+    if (!matches?.length)
+      return refuse(
+        'No unique checked payment. Narrow the wallet search with a UTC day or supply the transaction ID.'
+      )
+    if (matches.length > 1 || matches[0].ambiguous) return choice(matches, day)
+    participant = matches[0]
+    ;[, tx_hash, event_index, edge_index] = participant.key
+  }
+  tx_hash = tx_hash.toLowerCase()
+  const command: Locator =
+    event_index !== undefined && edge_index !== undefined
+      ? { network, tx_hash, event_index, edge_index, continuation }
+      : { network, tx_hash }
+  const candidates = await source.transaction(tx_hash).catch(() => undefined)
+  const payments = candidates && uniquePayments(candidates)
+  const selection = selectPayment(command, payments, (p) => fits(p, subject))
+  const at = payments?.[0]?.time
+  const base = {
+    ...roles,
+    tx_hash,
+    event_index: event_index ?? null,
+    edge_index: edge_index ?? null,
+    day: at ? new Date(at).toISOString().slice(0, 10) : null,
+    transactions: 0,
+    scope: evm ? 'Verified EVM payments on the requested network.' : scope,
+    continuation: null,
+  }
+  const unavailable = () =>
+    report({ rows: [], detail: { ...base, state: 'unavailable' }, not_read: [selectedGap] })
+  if (selection.kind === 'missing') {
+    // A failed reread does not make the saved selection invalid.
+    if (!payments) return unavailable()
+    return continuation ? refuse() : unavailable()
+  }
+  if (selection.kind === 'conflict')
+    return refuse('No movement matches all supplied roles, dates and coordinates.')
+  if (selection.kind === 'choose') return choice(selection.candidates, base.day ?? undefined)
+  const { selected, later } = selection
+  if (participant && !isDeepStrictEqual(participant, selected)) return unavailable()
+  const indexes = { event_index: selected.key[2], edge_index: selected.key[3] }
+  const selectedDetails = {
+    ...base,
+    ...indexes,
+    sender: selected.from,
+    recipient: selected.to,
+    ...(evm ? { mode: 'evm-trail' } : {}),
+  }
+  // A verified receipt can be available before token metadata and wallet
+  // history. Preserve its exact units without inventing a decimal scale.
+  if (selected.asset.rawUnits) {
+    if (continuation) return refuse()
+    return report({
+      found: true,
+      rows: [displayedPayment('selected', selected, selected.block, selected.time)],
+      detail: {
+        ...selectedDetails,
+        transactions: 1,
+        state: 'waiting',
+        scope:
+          'Verified token transfer in raw units. Token decimals and onward history are unavailable.',
+      },
+      not_read: [
+        historyGap,
+        missing('asset', 'No checked token decimals. The amount is in raw units.'),
+        missing(
+          'transfers',
+          'The receipt does not establish internal calls or the subsequent balance history.'
+        ),
+      ],
+      hint: 'Report the payment in raw units. Leave onward spending and the remaining balance unknown.',
+    })
+  }
+  const next = (token: string | null) =>
+    token
+      ? [
+          {
+            tool: AML_MONEY_TRAIL_TOOL,
+            arguments: { network, tx_hash, ...indexes, ...subject, continuation: token },
+            why: 'Continue this payment on the same receipts.',
+          },
+        ]
+      : []
+  const precisionGap = () =>
+    continuation
+      ? refuse()
+      : report({
+          found: true,
+          rows: [displayedPayment('selected', selected, selected.block, selected.time)],
+          detail: { ...selectedDetails, transactions: 1, state: 'waiting' },
+          not_read: [
+            historyGap,
+            missing(
+              'asset',
+              'Token precision changed or could not be verified. Only the selected receipt is shown.'
+            ),
+          ],
+          hint: 'Use the selected receipt. Leave later amounts unknown.',
+        })
+  const trail = await readTrail(selected, later, source, subject, continuation)
+  if (trail?.kind === 'precision') return precisionGap()
+  if (trail?.kind === 'invalid') return continuation ? refuse() : unavailable()
+  if (trail) {
+    const more = trail.continuation
+    const gaps = [
+      missing(
+        'allocation',
+        evm
+          ? 'FIFO shares estimate spending of this asset. Opening balances, network fees and finality of the full history are unverified.'
+          : trail.rootCoverage === 'partial'
+            ? 'Root history is incomplete or inconsistent for one or more wallets. Shares for affected paths are unavailable. Opening balances and fees remain unverified.'
+            : trail.rootCoverage === 'complete'
+              ? 'FIFO shares estimate native transfers with the supplied Root history. Opening balances and fees remain unverified.'
+              : 'Transfer-only FIFO estimate. Root staking, fees and opening balances are missing. Do not treat the shares as confirmed amounts.'
+      ),
+    ]
+    if (trail.limited)
+      gaps.push(missing('transfers', 'Some branches have incomplete history or ambiguous payouts.'))
+    return report({
+      found: true,
+      rows: trail.rows,
+      truncated: Boolean(more),
+      not_read: gaps,
+      detail: {
+        ...selectedDetails,
+        mode: evm ? 'evm-trail' : 'native-trail',
+        transactions: trail.transactions,
+        continuation: more,
+        state: more ? 'continue' : 'waiting',
+        scope:
+          (evm
+            ? 'One EVM asset across UTC days. '
+            : 'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. ') +
+          'Up to 80 wallets and ' +
+          maxReads +
+          ' pair-day reads.',
+        ...(!more ? { cluster: trail.cluster, candidates: trail.candidates } : {}),
+      },
+      next: next(more),
+      hint: 'Report receipts and FIFO estimates separately. Do not sum intermediate transfers. A cluster or a possible withdrawal does not prove common ownership.',
+    })
+  }
+  const block = {
+    day: base.day!,
+    height: selected.block,
+    time: selected.time,
+    end: Date.parse(base.day!) + 86_400_000 - 1,
+  }
+  const { movements, partial } = await follow(selected, later, block, source)
+  if (movements.some((p) => p.asset.rawUnits || p.asset.decimals !== selected.asset.decimals))
+    return precisionGap()
+  const input = observedInput(selected, movements)
+  if (!input) return unavailable()
+  const page = evidencePage(input, continuation, subject)
+  if (!page) return continuation ? refuse() : unavailable()
+  const more = page.continuation
+  const not_read = [historyGap]
+  if (partial || page.limited)
+    not_read.push(missing('transfers', 'The onward reads were incomplete or reached their limit.'))
+  return report({
+    found: true,
+    rows: page.rows,
+    truncated: Boolean(more),
+    not_read,
+    detail: {
+      ...selectedDetails,
+      transactions: page.transactions,
+      state: more ? 'continue' : 'waiting',
+      continuation: more,
+      ...(evm
+        ? {
+            scope:
+              'One EVM asset on the selected UTC day. Up to 3 onward hops and 8 address pairs.',
+          }
+        : {}),
+    },
+    next: next(more),
+    hint: 'Cite the proof on each payment. Later payments are observations only. Do not infer a service, crossing, theft or remaining balance.',
+  })
+}

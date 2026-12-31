@@ -4,6 +4,23 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-31
+
+### Renamed
+
+- The payment tool is now Money Trail. Use `cia workflow aml-money-trail`. The deprecated command `cia workflow aml-evidence` still runs the same workflow.
+
+  | Previous tool | Current tool |
+  | --- | --- |
+  | `aml_evidence` | `aml_money_trail` |
+
+### Added
+
+- Trace a payment on Ethereum, Robinhood or Bittensor EVM with the same `aml_money_trail` workflow as Bittensor. Follow native value, verified internal payments and ERC-20 transfers by contract.
+- See the sender, recipient and forward direction separately from any reported victim or scammer. Pick a movement when a transaction contains several.
+- Check `aml_exposure` for one wallet on each network. Missing or updating path data stays unknown.
+- The payment library reconciles partial deliveries, refunds and fees before following a verified conversion.
+
 ## [0.130.0] - 2026-12-31
 
 ### Added

@@ -62,7 +62,7 @@ export const TOOLS = [
   'meta_evm_dex_lookup', 'meta_exchange_lookup', 'meta_evm_token_lookup',
   'aml_address_risk', 'aml_evm_token_risk', 'aml_transaction_risk', 'aml_exchange_deposit_check', 'aml_evm_deployer_screen',
   'trade_evm_volume_origin', 'trade_smart_flow', 'trade_token_smart_money', 'trade_wallet_record',
-  'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades', 'aml_evidence', 'aml_exposure', 'aml_top_counterparties', 'aml_bridge_top_wallets',
+  'trade_bittensor_subnet_activity', 'trade_bittensor_wallet_trades', 'aml_money_trail', 'aml_exposure', 'aml_top_counterparties', 'aml_bridge_top_wallets',
   'dex_evm_decode_transaction',
 ]
 
@@ -354,7 +354,7 @@ export const RECORD_PLAN = {
       call(OWN_REFUSAL_KIND, TAO, { network: TAO, coldkey: KNOWN_COLDKEY.slice(0, 47) }),
     ],
   },
-  aml_evidence: {
+  aml_money_trail: {
     networks: [TAO],
     cases: [
       call('found', TAO, {network:TAO,tx_hash:'5913583-11'}),

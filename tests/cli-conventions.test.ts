@@ -13,7 +13,7 @@ function cli(...args: string[]) {
 // Inspect the real registrations. Running every leaf would install software,
 // change wallet settings or delete data.
 const discovery = [
-  '', 'network', 'workflow', ...CIA_WORKFLOWS.map(({ name }) => 'workflow ' + name),
+  '', 'network', 'workflow', 'workflow aml-evidence', ...CIA_WORKFLOWS.map(({ name }) => 'workflow ' + name),
   'debug', 'debug on', 'access-key', 'access-key set', 'setup', 'config', 'config get', 'config set',
   'wallet', 'wallet import', 'wallet topup', 'subscription', 'subscription buy',
   'subscription resume', 'credits', 'credits buy', 'mcp', 'mcp call',
@@ -81,7 +81,7 @@ it('classifies every registration and alias, including hidden compatibility comm
   }
 })
 
-it('lists every runnable workflow once and preserves the machine-readable fields', () => {
+it('lists every current workflow once and preserves the machine-readable fields', () => {
   const help = cli('workflow').stdout
   for (const group of ['Generic', 'EVM', 'Bittensor']) expect(help).toContain(group)
   const response = cli('workflows', '--json')
@@ -89,7 +89,8 @@ it('lists every runnable workflow once and preserves the machine-readable fields
   expect(response.stderr).toBe('')
   const rows = JSON.parse(response.stdout)
   const commands = program.commands.find(command => command.name() === 'workflow')!.commands
-  expect(rows.map((row: { name: string }) => row.name).sort()).toEqual(commands.map(c => c.name()).sort())
+  expect(help).not.toContain('aml-evidence')
+  expect(rows.map((row: { name: string }) => row.name).sort()).toEqual(commands.map(c => c.name()).filter(name => name !== 'aml-evidence').sort())
   for (const row of rows) {
     expect(Object.keys(row).sort()).toEqual(['command', 'description', 'name', 'network', 'tool'])
     expect(row.command).toBe('cia workflow ' + row.name)

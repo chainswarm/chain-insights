@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Chain Insights Money Trail'
+  short_description: 'Trace a Bittensor or EVM payment forward'
+  default_prompt: 'Load chain-insights-cypher first. Call aml_money_trail with the network and transaction. Follow the recipient forward. Do not infer either role. Select the event and edge together. Report only observed transfers when opening balances or history are unknown.'

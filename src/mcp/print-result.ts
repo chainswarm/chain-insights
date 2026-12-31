@@ -284,7 +284,7 @@ function rowsBlock(label: string, rows: unknown): string[] {
   return list.length === 0 ? [] : ['', `${label}:`, ...formatTable(list)]
 }
 
-function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,through:unknown):string[] {
+function paymentLines(tool: 'aml_money_trail'|'aml_exposure',body:JsonRecord,through:unknown):string[] {
   const d = isRecord(body.detail) ? body.detail : {}
   const rows = Array.isArray(body.rows) ? body.rows.filter(isRecord) : []
   const state = displayValue(d.state)
@@ -305,16 +305,25 @@ function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,throug
     'A path is a lead. It does not show guilt or ownership.',
   ]
   return [`Payment ${displayValue(d.tx_hash)} · ${state}`,displayValue(d.scope),
-    ...(state==='choose'?['Choose the event and edge to trace.']:[]),
+    ...(d.direction==='forward' ? ['Direction · forward from the recipient',
+      ...(d.sender && d.recipient ? [displayValue(d.sender)+' → '+displayValue(d.recipient)] : []),
+      ...(d.reported_victim || d.reported_scammer ? [
+        ...(d.reported_victim ? ['Reported victim · '+displayValue(d.reported_victim)] : []),
+        ...(d.reported_scammer ? ['Reported scammer · '+displayValue(d.reported_scammer)] : []),
+      ] : ['No victim or scammer reported.']),
+    ] : []),
+    ...(state==='choose'?['Choose the transaction, event and edge to trace.']:[]),
     ...rows.flatMap(r=>[
-      `${displayValue(r.part)} · ${displayValue(r.amount)} TAO · ${displayValue(r.proof)}`,
+      `${displayValue(r.part)} · ${displayValue(r.amount)} ${displayValue(r.asset)} · ${displayValue(r.proof)}`,
       `  ${displayValue(r.from_address)}`,`  → ${displayValue(r.to_address)}`,
+      ...(r.evm_tx_hash ? ['  Bittensor EVM transaction · '+displayValue(r.evm_tx_hash)] : []),
+      ...(r.asset_contract && r.asset_contract!=='native'?['  Token · '+displayValue(r.asset_contract)]:[]),
       `  Block ${displayValue(r.block_height)} · event ${displayValue(r.event_index)} · edge ${displayValue(r.edge_index)}`,
       ...(r.exchange || r.reason ? ['  '+[r.exchange,r.reason].filter(Boolean).join(' · ')] : []),
-      ...(r.part==='observed'?[r.share_raw ? '  FIFO '+displayValue(r.allocation)+' · '+displayValue(r.share_raw)+' rao':'  Attributed amount unknown.']:[]),
+      ...(r.part==='observed'?[r.share_raw ? '  FIFO '+displayValue(r.allocation)+' · '+displayValue(r.share_raw)+(r.network==='bittensor' || !r.network?' rao':' raw units'):'  Attributed amount unknown.']:[]),
     ]),
     ...(Array.isArray(d.candidates)?d.candidates.filter(isRecord):[]).flatMap(r=>[
-      'Withdrawal candidate only · '+displayValue(r.tx_id)+' · '+displayValue(r.raw_amount)+' rao',
+      'Withdrawal candidate only · '+displayValue(r.tx_id)+' · '+displayValue(r.raw_amount)+(d.mode==='evm-trail'?' raw units':' rao'),
       '  → '+displayValue(r.to_address),
     ]),
   ]
@@ -408,7 +417,7 @@ export function formatToolReply(result: McpTextResult, options: Pick<McpPrintOpt
     ...(reply.network === null ? [] : [`Network: ${displayValue(reply.network)}`]),
     ...(reply.found === null ? [] : [`Found: ${displayValue(reply.found)}`]),
     ...(page.truncated === true ? [`Rows: ${displayValue(page.returned)} of ${page.total === null ? 'more' : displayValue(page.total)}`] : []),
-    ...(reply.tool==='aml_evidence' || reply.tool==='aml_exposure' ?
+    ...(reply.tool==='aml_money_trail' || reply.tool==='aml_exposure' ?
         paymentLines(reply.tool,body,reply.through_block) : bodyLines(reply.family, body)),
     // trade_wallet_record's hint is a sentence for a person: an empty record, a full day, the days listed.
     ...(reply.tool === 'trade_wallet_record' && typeof reply.hint === 'string' ? ['', `Hint: ${reply.hint}`] : []),

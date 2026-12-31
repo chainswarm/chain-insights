@@ -1,17 +1,17 @@
 import * as z from 'zod'
 import type { GraphAnswer } from './token-lookup.js'
-import { checkedExposureSnapshot } from './payment-paths.js'
-import { parseNetworkAddress } from './network-address.js'
+import { checkedExposureSnapshot, isExposureAddress } from './payment-paths.js'
+import { addressInputDescription, parseNetworkAddress } from './network-address.js'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
-import { payment, riskSchema } from './result/risk-v3.js'
+import { network as paymentNetwork, payment, riskSchema } from './result/risk-v3.js'
 import { riskWordRank } from './risk-word.js'
 
 export const AML_EXPOSURE_TOOL = 'aml_exposure'
 export const AML_EXPOSURE_DESCRIPTION =
-  'Check one Bittensor address for exposure paths. The separate examples are dated direct counterparties flagged medium or higher. Preserve the limits. Report the checked block and any gaps. When the path view is updating, omit old paths. A path alone cannot establish guilt or victim status. In any answer, never call an address safe.'
+  'Check one address for exposure paths on Bittensor or the selected EVM network. The separate examples are dated direct counterparties flagged medium or higher. Preserve the limits. Report the checked block and any gaps. When the path view is updating, omit old paths. A path alone cannot establish guilt or victim status. In any answer, never call an address safe.'
 export const exposureRequest = z.strictObject({
-  network: z.literal('bittensor'),
-  address: z.string().length(48).describe('Full Bittensor account key, with the original case.'),
+  network: paymentNetwork,
+  address: z.string().describe(addressInputDescription()),
 })
 export interface ExposureReader {
   addressRisk(
@@ -33,7 +33,9 @@ function utcStamp(value: string | null) {
 export const exposureContact = payment
   .omit({ tokens_worth_usd: true })
   .extend({
-    address: z.string().refine((value) => parseNetworkAddress('bittensor', value).ok),
+    address: z
+      .string()
+      .refine((value) => paymentNetwork.options.some((net) => isExposureAddress(net, value))),
     first_seen_utc: z.string(),
     last_seen_utc: z.string(),
   })
@@ -60,23 +62,28 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
     subject.counterparties.flagged <= subject.counterparties.checked &&
     subject.counterparties.partners.every(
       (p) =>
-        parseNetworkAddress('bittensor', p.address).ok &&
+        isExposureAddress(network, p.address) &&
         riskWordRank(p.risk_word) >= riskWordRank('medium') &&
         (subject.senders_read || p.direction !== 'sent_to_subject')
     ) &&
     !result.page.truncated &&
+    result.page.cursor === null &&
+    (result.page.total === null || result.page.total === result.page.returned) &&
     result.not_read.length === 0
   const body = matches ? subject : null
   const paths = body?.exposure
   const ready =
     paths?.state === 'ready' && paths.evidence_revision === body?.evidence_revision
-      ? checkedExposureSnapshot({
-          address,
-          block: result?.through_block,
-          profile: paths.profile,
-          evidence_revision: paths.evidence_revision,
-          paths: paths.paths,
-        })
+      ? checkedExposureSnapshot(
+          {
+            address,
+            block: result?.through_block,
+            profile: paths.profile,
+            evidence_revision: paths.evidence_revision,
+            paths: paths.paths,
+          },
+          network
+        )
       : null
   const state = ready ? 'ready' : paths?.state === 'updating' ? 'updating' : 'unavailable'
   const contacts = body?.counterparties
@@ -127,13 +134,21 @@ export function exposureReport(request: z.infer<typeof exposureRequest>, answer:
 
 export async function handleAmlExposure(args: unknown, reader: ExposureReader): Promise<ToolReply> {
   const parsed = exposureRequest.safeParse(args)
-  if (!parsed.success || !parseNetworkAddress('bittensor', parsed.data.address).ok)
+  if (!parsed.success)
     return respond(
       AML_EXPOSURE_TOOL,
       args,
-      failedWith('invalid_address: Use network bittensor and one full Bittensor account key.')
+      failedWith('invalid_address: Specify a network and one full address for that network.')
     )
-  const request = parsed.data
+  const { network, address } = parsed.data
+  const account = parseNetworkAddress(network, address)
+  if (!account.ok || address.trim() !== address)
+    return respond(
+      AML_EXPOSURE_TOOL,
+      args,
+      failedWith('invalid_address: Use one full address for the requested network.')
+    )
+  const request = { network, address: account.address }
   let answer: GraphAnswer
   try {
     answer = await reader.addressRisk({ ...request, result_version: 3 })

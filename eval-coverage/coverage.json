@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.coverage.v2",
-  "version": "0.130.0",
+  "version": "0.131.0",
   "eval_cases": 210,
   "tools": [
     {
@@ -35,23 +35,6 @@
         "chain-insights-cypher"
       ],
       "door_of": []
-    },
-    {
-      "tool": "aml_evidence",
-      "proof": 40,
-      "calls": 0,
-      "reads": 0,
-      "plans": 40,
-      "evm": 38,
-      "bittensor": 2,
-      "named_only": 16,
-      "skills": [
-        "chain-insights-aml-evidence",
-        "chain-insights-cypher"
-      ],
-      "door_of": [
-        "chain-insights-aml-evidence"
-      ]
     },
     {
       "tool": "aml_evm_deployer_screen",
@@ -119,6 +102,23 @@
       ],
       "door_of": [
         "chain-insights-aml-exposure"
+      ]
+    },
+    {
+      "tool": "aml_money_trail",
+      "proof": 40,
+      "calls": 0,
+      "reads": 0,
+      "plans": 40,
+      "evm": 38,
+      "bittensor": 2,
+      "named_only": 16,
+      "skills": [
+        "chain-insights-aml-money-trail",
+        "chain-insights-cypher"
+      ],
+      "door_of": [
+        "chain-insights-aml-money-trail"
       ]
     },
     {
@@ -282,6 +282,8 @@
       "bittensor": 0,
       "named_only": 0,
       "skills": [
+        "chain-insights-aml-exposure",
+        "chain-insights-aml-money-trail",
         "chain-insights-cypher",
         "chain-insights-subnet"
       ],

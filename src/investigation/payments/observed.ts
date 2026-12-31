@@ -2,7 +2,7 @@
 // remaining balance and the amount attributable to the selection cannot.
 // Never feed these rows back into allocation, an alert, a label or a score.
 import type { PaymentKey, TraceInput, ObservedMovement } from './types.js'
-import { identity, prepare } from './ledger.js'
+import { identity, prepare, wallet } from './ledger.js'
 
 type Arrival = {
   origin: string
@@ -27,28 +27,22 @@ export function observedMovements(
   const received = new Map<string, Map<string, Arrival>>()
   const out: ObservedMovement[] = []
   for (const { receipt, problem } of entries) {
-    if (problem || receipt.network !== 'bittensor') continue
+    if (problem) continue
     for (const p of receipt.movements) {
-      if (
-        p.asset.contract !== 'native' ||
-        p.asset.symbol !== 'TAO' ||
-        p.asset.decimals !== 9 ||
-        p.fee ||
-        p.conversion
-      )
-        continue
+      if (p.fee || p.conversion) continue
       const initial = selected.has(identity(p.key))
       const service = services.has(p.to) || p.destination.kind !== 'wallet'
-      const reached = received.get(p.to) ?? new Map<string, Arrival>()
+      const target = wallet(p.to, p.asset)
+      const reached = received.get(target) ?? new Map<string, Arrival>()
       if (initial) {
         if (!service && p.from !== p.to) {
           const origin = identity(p.key)
           reached.set(origin, { origin, key: p.key, hops: 0, from: p.from })
-          received.set(p.to, reached)
+          received.set(target, reached)
         }
         continue
       }
-      const paths = received.get(p.from)
+      const paths = received.get(wallet(p.from, p.asset))
       if (!paths || services.has(p.from)) continue
       let first: Arrival | undefined, onward: Arrival | undefined
       for (const path of paths.values()) {
@@ -65,7 +59,7 @@ export function observedMovements(
             from: p.from,
           })
       }
-      if (onward) received.set(p.to, reached)
+      if (onward) received.set(target, reached)
       // A receipt has one displayed witness, even when several origins meet.
       const prior = onward ?? first
       if (!prior) continue

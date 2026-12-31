@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
-import { compareNativePayments, observedMovements } from '../investigation/payments/index.js'
 import {
-  decideNativeTrail,
+  isEvmNetwork,
+  paymentNetworks,
+  type PaymentNetwork,
+  observedMovements,
+} from '../investigation/payments/index.js'
+import {
+  decidePaymentTrail,
   nativeTransferKey,
   type NativeTransfer,
   type NativeWallet,
@@ -9,18 +14,22 @@ import {
 } from '../investigation/payments/native-trail.js'
 import {
   account,
-  checkedPayments,
+  comparePayments,
+  positionOf,
+  sameAsset,
+  uniquePayments,
   displayedPayment,
   observedInput,
   type Payment,
 } from './payment-evidence.js'
-import { pairLimit, pairQuery, read, type EvidenceReader } from './payment-graph.js'
-import { walletTradesRead } from './wallet-trades.js'
+import type { PaymentSource } from './payment-source.js'
+import { pairLimit, pairQuery, read } from './payment-graph.js'
+import type { RootHistory } from './payment-graph.js'
 import { exchangeRoleRead } from './graph-schema.js'
 import type { PaymentRow } from './result/payments.js'
 
 // Directed topology only schedules reads. Each entry must resolve to an
-// executed native transfer on that pair and UTC date before it can count.
+// checked transfer on that pair and UTC date before it can count.
 type Fact = Record<string, unknown>
 type Direction = 'in' | 'out'
 type Slot = { from: string; to: string; day: string; requiredTimes: number[] }
@@ -85,9 +94,20 @@ function wallet(row: Fact): NativeWallet {
       : undefined
   return { roles, name }
 }
-function link(row: Fact, address: string, direction: Direction): Link | undefined {
+function link(
+  row: Fact,
+  address: string,
+  direction: Direction,
+  network: PaymentNetwork
+): Link | undefined {
   const { peer, anchor, first_seen_timestamp: first, last_seen_timestamp: last } = row
-  if (anchor !== address || !account(peer) || !validTime(first) || !validTime(last) || first > last)
+  if (
+    anchor !== address ||
+    !account(peer, network) ||
+    !validTime(first) ||
+    !validTime(last) ||
+    first > last
+  )
     return
   const [from, to] = direction === 'out' ? [address, peer] : [peer, address]
   return { from, to, first, last, two: row.tx_count === 2, peer: wallet(row) }
@@ -116,10 +136,11 @@ function coversEndpoints(request: Slot, rows?: Payment[]): rows is Payment[] {
   return !!rows && request.requiredTimes.every((time) => rows.some((p) => p.time === time))
 }
 async function loadPairs(
-  reader: EvidenceReader,
+  source: PaymentSource,
   requests: Slot[],
   cache: Map<string, Payment[] | undefined>
 ) {
+  const { network, reader } = source
   const distinct = new Map(requests.map((s) => [slotKey(s), s]))
   const todo = [...distinct.values()]
     .filter((s) => !cache.has(slotKey(s)))
@@ -128,14 +149,13 @@ async function loadPairs(
     const group = todo.slice(i, i + batchSize)
     const answer = await read(
       reader,
-      group.map((s, j) => ({ id: 'pair' + j, query: pairQuery(s, s.day) }))
+      group.map((s, j) => ({ id: 'pair' + j, query: pairQuery(s, s.day, isEvmNetwork(network)) })),
+      network
     )
     for (const [j, s] of group.entries()) {
       const rows = answer.get('pair' + j)
       const checked =
-        rows && rows.length < pairLimit
-          ? checkedPayments(rows, s.day, (p) => p.from === s.from && p.to === s.to)
-          : undefined
+        rows && rows.length < pairLimit ? await source.pair(rows, s.from, s.to, s.day) : undefined
       cache.set(slotKey(s), checked)
     }
   }
@@ -149,24 +169,29 @@ export function fits(p: Payment, subject: Participant) {
     (!subject.day || dayOf(p.time) === subject.day)
   )
 }
-export async function participantPayments(subject: Participant, reader: EvidenceReader) {
+export async function participantPayments(subject: Participant, provider: PaymentSource) {
+  const { reader, network } = provider
   const address = subject.victim ?? subject.scammer
   if (!address || (await reader.unavailable?.())) return
   const direction = subject.victim ? 'out' : 'in'
   const source = (
-    await read(reader, [{ id: 'participant', query: links(address, direction, subject.day) }])
+    await read(
+      reader,
+      [{ id: 'participant', query: links(address, direction, subject.day) }],
+      network
+    )
   ).get('participant')
   if (!source || source.length > maxLinks) return
   const requests: Slot[] = []
   for (const row of source) {
-    const pair = link(row, address, direction)
+    const pair = link(row, address, direction, network)
     if (!pair) return
     if (subject.scammer && pair.to !== subject.scammer) continue
     requests.push(...slots(pair, subject.day))
     if (requests.length > maxWalletDays) return
   }
   const cache = new Map<string, Payment[] | undefined>()
-  await loadPairs(reader, requests, cache)
+  await loadPairs(provider, requests, cache)
   const payments: Payment[] = []
   for (const request of requests) {
     const group = cache.get(slotKey(request))
@@ -174,7 +199,7 @@ export async function participantPayments(subject: Participant, reader: Evidence
     payments.push(...group.filter((p) => fits(p, subject)))
   }
   if (payments.length > 200) return
-  return payments.sort(compareNativePayments)
+  return uniquePayments(payments)
 }
 
 function movement(p: Payment): NativeTransfer {
@@ -184,7 +209,8 @@ function movement(p: Payment): NativeTransfer {
     raw: p.raw,
     time: p.time,
     block: p.block,
-    position: Number(p.key[1].split('-')[1]),
+    position: positionOf(p),
+    transaction: p.key[1],
     event: p.key[2],
     edge: p.key[3],
   }
@@ -196,48 +222,71 @@ function service(w?: NativeWallet) {
   )
 }
 
-function rootStake(owner: string, row: Fact, height: number): RootStake | undefined {
-  const {
-    block_height: block,
-    extrinsic_index: position,
-    event_index: event,
-    block_timestamp: time,
-    side,
-    hotkey,
-    tao,
-  } = row
+// SubnetTrade only records pools. Root principal is a different ledger
+// and must be read in raw rao from the host's verified native history.
+function checkedRootHistory(
+  history: RootHistory | undefined,
+  owner: string,
+  height: number,
+  until: number
+): RootStake[] | undefined {
   if (
-    row.netuid !== 0 ||
-    !account(hotkey) ||
-    !validTime(time) ||
-    typeof block !== 'number' ||
-    block > height ||
-    typeof event !== 'number' ||
-    typeof position !== 'number' ||
-    ![block, position, event].every((n) => Number.isSafeInteger(n) && n >= 0) ||
-    (typeof tao !== 'number' && typeof tao !== 'string') ||
-    (typeof tao === 'number' && Math.abs(tao) >= 1_000_000)
+    !history ||
+    history.network !== 'bittensor' ||
+    history.owner !== owner ||
+    history.complete !== true ||
+    history.through !== height ||
+    typeof history.revision !== 'string' ||
+    !history.revision.trim() ||
+    !Array.isArray(history.changes) ||
+    history.changes.length > maxReads
   )
     return
-  const parts = /^(0|[1-9]\d{0,10})(?:\.(\d{1,9}))?$/.exec(String(tao))
-  if (!parts) return
-  const raw = BigInt(parts[1] + (parts[2] ?? '').padEnd(9, '0'))
-  const kind =
-    side === 'buy' || side === 'stake'
-      ? 'stake'
-      : side === 'sell' || side === 'unstake'
-        ? 'unstake'
-        : undefined
-  if (!kind || !raw || raw > 18446744073709551615n) return
-  return { owner, hotkey, time, event, block, position, raw: String(raw), side: kind }
+  const positions = new Set<string>()
+  const rows: RootStake[] = []
+  for (const change of history.changes) {
+    if (!change || change.owner !== owner || change.netuid !== 0) return
+    const { block, position, event, time, hotkey, side, raw } = change
+    const key = [block, position, event].join('.')
+    if (
+      positions.has(key) ||
+      !account(hotkey) ||
+      !validTime(time) ||
+      time > until ||
+      block > height ||
+      ![block, position, event].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      (side !== 'stake' && side !== 'unstake') ||
+      typeof raw !== 'string' ||
+      !/^[1-9]\d{0,19}$/.test(raw) ||
+      BigInt(raw) > 18446744073709551615n
+    )
+      return
+    positions.add(key)
+    rows.push({ owner, hotkey, block, position, event, time, side, raw })
+  }
+  rows.sort((a, b) => a.block - b.block || a.position - b.position || a.event - b.event)
+  return rows
 }
 
-async function discover(selected: Payment, later: Payment[], reader: EvidenceReader) {
+async function discover(selected: Payment, later: Payment[], source: PaymentSource) {
+  const { network, reader } = source
+  const readRoot =
+    paymentNetworks[network].history === 'transfers-and-root'
+      ? reader.rootHistory?.bind(reader)
+      : undefined
+  const revisions: [string, string][] = []
   const [head] =
     (
-      await read(reader, [
-        { id: 'head', query: 'USE chain MATCH (h:Head) RETURN h.block_height, h.block_timestamp' },
-      ])
+      await read(
+        reader,
+        [
+          {
+            id: 'head',
+            query: 'USE chain MATCH (h:Head) RETURN h.block_height, h.block_timestamp',
+          },
+        ],
+        network
+      )
     ).get('head') ?? []
   const height = head?.block_height
   if (
@@ -255,7 +304,7 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
   const payments = new Map<string, Payment>()
   const stakes: RootStake[] = []
   const histories = new Map<string, Set<string>>()
-  let partial = false
+  let partial = Boolean(selected.incomplete || selected.ambiguous)
   function save(p: Payment) {
     const id = nativeTransferKey(movement(p))
     const prior = payments.get(id)
@@ -280,32 +329,11 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
       { id: 'out' + i, query: links(address, 'out') },
       { id: 'in' + i, query: links(address, 'in') },
     ])
-    const results = await read(reader, queries)
-    const trades = await read(
-      reader,
-      group.map((coldkey, i) => ({
-        id: 'stake' + i,
-        query: walletTradesRead({
-          coldkey,
-          netuid: null,
-          start: 1,
-          end: Number(head.block_timestamp) + 1,
-          limit: 100,
-        }),
-      }))
-    )
+    const results = await read(reader, queries, network)
     const work = new Map<string, Slot[]>()
     const clipped = new Set<string>()
     for (const [i, address] of group.entries()) {
       visited.add(address)
-      const changes = trades.get('stake' + i)
-      if (!changes || changes.length >= 100) clipped.add(address)
-      else
-        for (const change of changes) {
-          const stake = rootStake(address, change, height)
-          if (stake) stakes.push(stake)
-          else clipped.add(address)
-        }
       const profile = results.get('profile' + i)
       if (profile?.length === 1 && profile[0].address === address)
         wallets.set(address, wallet(profile[0]))
@@ -320,11 +348,22 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
         partial = true
         continue
       }
+      if (readRoot) {
+        const history = await Promise.resolve()
+          .then(() => readRoot(address, height))
+          .catch(() => undefined)
+        const changes = checkedRootHistory(history, address, height, Number(head.block_timestamp))
+        if (!changes || !history) clipped.add(address)
+        else {
+          revisions.push([address, history.revision])
+          stakes.push(...changes)
+        }
+      }
       for (const direction of ['out', 'in'] as const) {
         const rows = results.get(direction + i)
         if (!rows || rows.length > maxLinks) clipped.add(address)
         for (const row of rows?.slice(0, maxLinks) ?? []) {
-          const pair = link(row, address, direction)
+          const pair = link(row, address, direction, network)
           if (!pair) {
             clipped.add(address)
             continue
@@ -346,7 +385,7 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
       }
       work.set(address, requests)
     }
-    await loadPairs(reader, [...work.values()].flat(), cache)
+    await loadPairs(source, [...work.values()].flat(), cache)
     for (const [address, requests] of work) {
       const seen = new Set<string>()
       histories.set(address, seen)
@@ -359,16 +398,20 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
           continue
         }
         for (const p of rows) {
+          if (p.incomplete || p.ambiguous) {
+            partial = true
+            if (p.ambiguous || selected.asset.contract === 'native') clipped.add(address)
+          }
+          if (!sameAsset(selected, p)) continue
           if (p.block > height || !save(p)) return { conflict: true } as const
           seen.add(nativeTransferKey(movement(p)))
           if (p.to === address) {
             firstFunded = Math.min(firstFunded ?? p.block, p.block)
-            if (address !== selected.to || compareNativePayments(p, selected) === 0)
-              hasArrival = true
+            if (address !== selected.to || comparePayments(p, selected) === 0) hasArrival = true
           }
           if (
             p.from !== address ||
-            compareNativePayments(p, selected) <= 0 ||
+            comparePayments(p, selected) <= 0 ||
             service(wallets.get(address))
           )
             continue
@@ -395,6 +438,8 @@ async function discover(selected: Payment, later: Payment[], reader: EvidenceRea
   return {
     height,
     stakes,
+    revisions: readRoot ? revisions : null,
+    rootIncomplete: Boolean(readRoot && (revisions.length !== visited.size - 1 || frontier.length)),
     wallets,
     complete,
     payments,
@@ -409,7 +454,7 @@ function pageOf(rows: PaymentRow[], edition: unknown, continuation?: string) {
   const transactions = [...counts.keys()]
   const start = continuation ? Number(continuation.split('.')[1]) : 0
   const digest = createHash('sha256')
-    .update(JSON.stringify(['bittensor', 'native', edition, rows]))
+    .update(JSON.stringify(['payment-history-v2', edition, rows]))
     .digest('hex')
   const token = (n: number) => 'v1.' + n + '.' + digest
   if (start >= transactions.length || (continuation && token(start) !== continuation)) return
@@ -436,17 +481,21 @@ function pageOf(rows: PaymentRow[], edition: unknown, continuation?: string) {
 export async function readTrail(
   selected: Payment,
   later: Payment[],
-  reader: EvidenceReader,
+  source: PaymentSource,
+  report: Participant,
   continuation?: string
 ) {
-  const snapshot = await discover(selected, later, reader)
+  const snapshot = await discover(selected, later, source)
   if (!snapshot) return
   if (snapshot.conflict) return { kind: 'invalid' } as const
   const { height, wallets, complete, payments, partial } = snapshot
-  const all = [...payments.values()].sort(compareNativePayments)
+  const all = [...payments.values()].sort(comparePayments)
+  if (all.some((p) => p.asset.rawUnits || p.asset.decimals !== selected.asset.decimals))
+    return { kind: 'precision' } as const
   const input = observedInput(selected, all)
   if (!input) return { kind: 'invalid' } as const
-  const trail = decideNativeTrail({
+  const trail = decidePaymentTrail({
+    asset: selected.asset,
     head: height,
     stakes: snapshot.stakes,
     seed: { kind: 'report', drain: movement(selected) },
@@ -459,8 +508,7 @@ export async function readTrail(
   const rows: PaymentRow[] = [displayedPayment('selected', selected, selected.block, selected.time)]
   const root = wallets.get(selected.to)
   if (root?.name && (service(root) || root.roles.includes('deposit'))) rows[0].exchange = root.name
-  // The graph supplies transfers only. Stake, fees and other balance changes
-  // can be absent, so even complete transfer reads produce estimates.
+  // Fees and other balance changes can be absent, even with complete transfer reads.
   const depths = new Map([[selected.key.slice(1).join('.'), 0]])
   for (const item of observedMovements(input, stops)) {
     const p = item.payment
@@ -474,7 +522,7 @@ export async function readTrail(
     depths.set(id, row.hops)
     if (step) {
       row.sources = step.sources.map(({ payment, raw }) => ({
-        tx_id: payment.block + '-' + payment.position,
+        tx_id: payment.transaction!,
         event_index: payment.event,
         edge_index: payment.edge,
         share_raw: raw,
@@ -489,7 +537,7 @@ export async function readTrail(
     rows.push(row)
   }
   const candidates = trail.candidates.map((p) => ({
-    tx_id: p.block + '-' + p.position,
+    tx_id: p.transaction!,
     event_index: p.event,
     edge_index: p.edge,
     from_address: p.from,
@@ -500,9 +548,31 @@ export async function readTrail(
   const limited = partial || trail.needs.length > 0 || trail.ambiguities.length > 0
   const page = pageOf(
     rows,
-    [selected.key, all, snapshot.stakes, trail.cluster, candidates, limited],
+    [
+      source.network,
+      report,
+      selected.key,
+      all,
+      snapshot.stakes,
+      snapshot.revisions,
+      snapshot.rootIncomplete,
+      trail.cluster,
+      candidates,
+      limited,
+    ],
     continuation
   )
   if (!page) return { kind: 'invalid' } as const
-  return { kind: 'page', ...page, limited, candidates, cluster: trail.cluster } as const
+  return {
+    kind: 'page',
+    ...page,
+    limited,
+    candidates,
+    cluster: trail.cluster,
+    rootCoverage: !snapshot.revisions
+      ? 'absent'
+      : snapshot.rootIncomplete || trail.historyRejected
+        ? 'partial'
+        : 'complete',
+  } as const
 }

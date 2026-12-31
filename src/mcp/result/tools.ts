@@ -301,7 +301,7 @@ export const V2_RESULT_SCHEMAS = {
   trade_wallet_record: resultSchema('trade_wallet_record', TradeBodySchema),
   trade_bittensor_subnet_activity: resultSchema('trade_bittensor_subnet_activity', TradeBodySchema, subnetRule),
   trade_bittensor_wallet_trades: resultSchema('trade_bittensor_wallet_trades', TradeBodySchema),
-  aml_evidence: resultSchema('aml_evidence', evidenceBody),
+  aml_money_trail: resultSchema('aml_money_trail', evidenceBody),
   aml_exposure: resultSchema('aml_exposure', exposureBody),
   aml_top_counterparties: resultSchema('aml_top_counterparties', TradeBodySchema),
   aml_bridge_top_wallets: resultSchema('aml_bridge_top_wallets', TradeBodySchema),

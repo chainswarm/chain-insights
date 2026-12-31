@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { preserveGuide, needsGuideUpdate, retirePreviousGuide } from '../bin/payment-guides.cjs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,7 +68,7 @@ export interface SkillRefreshResult {
   /** Protocol skill directories added beside a core skill that setup installed. */
   installed: string[]
   /** Skill directories left alone, with the reason. */
-  skipped: { dir: string; reason: 'symlink' | 'newer' | 'current' }[]
+  skipped: { dir: string; reason: 'symlink' | 'newer' | 'current' | 'local' }[]
   /** Skill directories that could not be replaced, with the error text. */
   failed: { dir: string; error: string }[]
 }
@@ -221,9 +222,25 @@ export function refreshInstalledSkills(
           continue
         }
         if (order === 0) {
-          result.skipped.push({ dir: dest, reason: 'current' })
+          try {
+            if (needsGuideUpdate(dest, version)) {
+              // Refresh only the known guide. Keep any local companion files.
+              const staged = path.join(dest, `.SKILL.md.refresh-${process.pid}`)
+              writeFileSync(staged, readFileSync(path.join(source, 'SKILL.md')), { flag: 'wx' })
+              renameSync(staged, path.join(dest, 'SKILL.md'))
+              result.refreshed.push(dest)
+            } else {
+              result.skipped.push({ dir: dest, reason: 'current' })
+            }
+          } catch (error) {
+            result.failed.push({ dir: dest, error: error instanceof Error ? error.message : String(error) })
+          }
           continue
         }
+      }
+      if (preserveGuide(dest, version)) {
+        result.skipped.push({ dir: dest, reason: 'local' })
+        continue
       }
       try {
         replaceSkill(source, dest, version)
@@ -234,6 +251,11 @@ export function refreshInstalledSkills(
           error: error instanceof Error ? error.message : String(error),
         })
       }
+    }
+    try {
+      if (setUpHere && names.includes('chain-insights-aml-money-trail')) retirePreviousGuide(target, sourceDir)
+    } catch (error) {
+      result.failed.push({ dir: target, error: error instanceof Error ? error.message : String(error) })
     }
   }
   return result

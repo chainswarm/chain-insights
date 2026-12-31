@@ -28,7 +28,7 @@ The eval suite is how a skill, a tool description or a result hint is proven.
 `docs/evals.md` is the guide.
 
 - `plugin/evals/<case>/case.yaml` is one case. Its first tag is its skill
-  (for example `aml-evidence` or `aml-exposure`) and it carries one style tag:
+  (for example `aml-money-trail` or `aml-exposure`) and it carries one style tag:
   `plan-only`, `pasted-answer` or `tool-call`. `tests/eval-suite.test.ts`
   holds every case to that.
 - A `tool-call` case calls the proxy's tool for real. A stand-in under

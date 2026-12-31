@@ -1,13 +1,14 @@
 import * as z from 'zod'
 import { TradeBodySchema } from './bodies.js'
-import { digest, exposurePath } from './risk-v3.js'
+import { digest, exposurePath, network } from './risk-v3.js'
 
 export const EXTRINSIC_INPUT = /^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/
 export const selectionToken = /^v1\.[1-9][0-9]{0,4}\.[a-f0-9]{64}$/
-const raw = z.string().regex(/^[1-9][0-9]{0,19}$/)
+export const EVM_TX_INPUT = /^0x[0-9a-fA-F]{64}$/
+const raw = z.string().regex(/^[1-9][0-9]{0,77}$/)
 const index = z.int().nonnegative()
-const tx = z.string().regex(EXTRINSIC_INPUT)
-const address = z.string().regex(/^5[1-9A-HJ-NP-Za-km-z]{47}$/)
+const tx = z.union([z.string().regex(EXTRINSIC_INPUT), z.string().regex(/^0x[0-9a-f]{64}$/)])
+const address = z.string().regex(/^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$/)
 const coordinates = { tx_id: tx, event_index: index, edge_index: index }
 export const paymentRow = z.strictObject({
   ...coordinates,
@@ -16,9 +17,23 @@ export const paymentRow = z.strictObject({
   to_address: address,
   block_height: index,
   block_timestamp: index,
-  asset: z.literal('TAO'),
+  tx_position: index.optional(),
+  evm_tx_hash: z.string().regex(EVM_TX_INPUT).optional(),
+  block_hash: z
+    .string()
+    .regex(/^0x[0-9a-f]{64}$/)
+    .optional(),
+  network: network.optional(),
+  movement_kind: z.enum(['native', 'internal', 'erc20']).optional(),
+  asset: z.string().min(1).max(128),
+  asset_contract: z
+    .string()
+    .regex(/^(?:native|0x[0-9a-f]{40})$/)
+    .optional(),
+  decimals: z.int().min(0).max(255).optional(),
+  raw_units: z.literal(true).optional(),
   raw_amount: raw,
-  amount: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,9})?$/),
+  amount: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,255})?$/),
   share_raw: raw.nullable(),
   sources: z
     .array(z.strictObject({ ...coordinates, share_raw: raw }))
@@ -39,7 +54,12 @@ export const evidenceBody = TradeBodySchema.extend({
     event_index: index.nullable(),
     edge_index: index.nullable(),
     state: z.enum(['unavailable', 'choose', 'continue', 'waiting', 'caught-up', 'ended']),
-    mode: z.literal('native-trail').optional(),
+    mode: z.enum(['native-trail', 'evm-trail']).optional(),
+    direction: z.literal('forward').optional(),
+    sender: address.nullable().optional(),
+    recipient: address.nullable().optional(),
+    reported_victim: address.nullable().optional(),
+    reported_scammer: address.nullable().optional(),
     cluster: z.array(address).optional(),
     candidates: z
       .array(

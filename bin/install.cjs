@@ -9,6 +9,7 @@
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
+const { preserveGuide, retirePreviousGuide } = require('./payment-guides.cjs')
 
 // ANSI colors — no chalk
 const cyan = '\x1b[36m'
@@ -133,11 +134,13 @@ function copyCommandsAsClaudeSkills(srcDir, targetDir) {
     if (!fs.existsSync(skillSrc) || !fs.statSync(skillSrc).isDirectory()) {
       throw new Error(`Reviewed skill source not found: ${skillSrc}`)
     }
+    if (preserveGuide(skillDest, packageVersion())) continue
     fs.rmSync(skillDest, { recursive: true, force: true })
     copyTree(skillSrc, skillDest)
     // The proxy refreshes a copy whose stamp is older than itself (src/skill-refresh.ts).
     fs.writeFileSync(path.join(skillDest, SKILL_VERSION_FILE), `${packageVersion()}\n`, 'utf8')
   }
+  retirePreviousGuide(targetDir, srcDir)
 }
 
 for (const target of skillsTargets) {

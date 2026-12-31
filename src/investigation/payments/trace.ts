@@ -1,5 +1,7 @@
 import type {
   EvidenceTool,
+  EvidenceStep,
+  LedgerNetwork,
   PaymentKey,
   TraceBalance,
   TraceCoverage,
@@ -11,7 +13,15 @@ import type {
   TraceResult,
   TraceStop,
 } from './types.js'
-import { amount, identity, prepare, samePrefix, wallet, type Source } from './ledger.js'
+import {
+  amount,
+  identity,
+  keepsInterval,
+  prepare,
+  samePrefix,
+  wallet,
+  type Source,
+} from './ledger.js'
 
 type Book = {
   source: Source
@@ -20,7 +30,7 @@ type Book = {
   legs: TraceLeg[]
   stops: TraceStop[]
 }
-const total = (lots: TraceLot[]) => lots.reduce((sum, l) => sum + BigInt(l.raw), 0n)
+const total = (lots: { raw: string }[]) => lots.reduce((sum, l) => sum + BigInt(l.raw), 0n)
 const traced = (l: TraceLot) => l.path.length > 0
 const last = (path: PaymentKey[]) => identity(path[path.length - 1])
 
@@ -98,41 +108,66 @@ function debit(book: Book, p: TracePayment) {
     : parts.map((l) => (traced(l) ? { raw: l.raw, path: [...l.path, p.key] } : l))
 }
 
+// Subtract adjacent cumulative floors. This preserves the total even when
+// the parts are smaller than a unit of the destination asset.
+function allocate(parts: TraceLot[], units: bigint, value: bigint) {
+  let used = 0n
+  return parts.map((lot) => {
+    const before = used
+    used += BigInt(lot.raw)
+    return { path: lot.path, raw: String((value * used) / units - (value * before) / units) }
+  })
+}
+
 function convert(book: Book, p: TracePayment, parts: TraceLot[]) {
   const conversion = p.conversion!
-  const output = book.source.payments.get(identity(conversion.output))!.payment
+  const payment = (k: PaymentKey) => book.source.payments.get(identity(k))!.payment
+  const outputs = [conversion.output, ...(conversion.additionalOutputs ?? [])].map(payment)
   const units = BigInt(p.raw)
-  let used = 0n,
-    fee = 0n
-  const fifo: TraceLot[] = []
-  for (const l of parts) {
-    const end = used + BigInt(l.raw)
-    const allocate = (raw: string) => (BigInt(raw) * end) / units - (BigInt(raw) * used) / units
-    const value = allocate(output.raw)
-    if (traced(l)) {
-      fee += allocate(conversion.feeRaw)
-      if (!value)
-        book.stops.push({
-          key: p.key,
-          kind: 'dust',
-          asset: p.asset,
-          raw: l.raw,
-          proof: conversion.proof,
-        })
-    }
-    // A single output key marks the unrelated portion in transit.
-    if (value) fifo.push({ raw: String(value), path: [...l.path, output.key] })
-    used = end
+  const feeShare = String(total(allocate(parts, units, BigInt(conversion.feeRaw)).filter(traced)))
+  const queue = (output: TracePayment, lots: TraceLot[]) => {
+    book.pending.set(identity(output.key), {
+      account: output.to,
+      asset: output.asset,
+      // A single key marks an unrelated portion in transit.
+      fifo: lots.filter((l) => l.raw !== '0').map((l) => ({ ...l, path: [...l.path, output.key] })),
+    })
   }
-  book.pending.set(identity(output.key), {
-    account: output.to,
-    asset: output.asset,
-    fifo,
-  })
-  return { ...conversion, outputAsset: output.asset, feeShare: String(fee) }
+  let remaining = total(outputs)
+  let lots = allocate(parts, units, remaining)
+  const refund = conversion.refund && payment(conversion.refund)
+  const refunds = allocate(parts, units, BigInt(refund?.raw ?? '0'))
+  if (refund) queue(refund, refunds)
+  for (const [i, l] of parts.entries()) {
+    if (traced(l) && lots[i].raw === '0' && refunds[i].raw === '0')
+      book.stops.push({
+        key: p.key,
+        kind: 'dust',
+        asset: p.asset,
+        raw: l.raw,
+        proof: conversion.proof,
+      })
+  }
+  // Divide each lot's already fixed entitlement over the deliveries. Never
+  // round each partial payment separately against the original input.
+  for (const output of outputs) {
+    const delivery = allocate(lots, remaining, BigInt(output.raw))
+    queue(output, delivery)
+    remaining -= BigInt(output.raw)
+    lots = lots.map((l, i) => ({ ...l, raw: String(BigInt(l.raw) - BigInt(delivery[i].raw)) }))
+  }
+  return {
+    ...conversion,
+    outputAsset: outputs[0].asset,
+    feeShare,
+    ...(refund ? { refundShare: String(total(refunds.filter(traced))) } : {}),
+  }
 }
 
 function returned(source: Source, p: TracePayment, path: PaymentKey[]) {
+  const via = path.at(-2)
+  const refund = via && source.payments.get(identity(via))?.payment.conversion?.refund
+  if (refund && identity(refund) === identity(p.key)) return false
   for (const key of path.slice(0, -1)) {
     const prior = source.payments.get(identity(key))!.payment
     if (
@@ -346,16 +381,86 @@ function consistent(source: Source, result: TraceResult) {
   )
 }
 
+// A newly reached wallet needs its own opening balance. It cannot change
+// the saved queue if the asset never touched that wallet before the old cut.
+// Only a verified crossing may introduce a new ledger.
+export function extendOpenings(
+  input: TraceInput,
+  previous: NonNullable<EvidenceStep['previous']>,
+  arriving = new Set<LedgerNetwork>()
+) {
+  const old = previous.input
+  if (previous.result.status === 'continue') return previous
+  const known = new Set(old.openings.map((o) => wallet(o.account, o.asset)))
+  const extended = new Map(
+    old.coverage.flatMap((c) => {
+      const next = input.coverage.find((n) => n.network === c.network)
+      return old.ledgerRange &&
+        input.ledgerRange &&
+        c.kind === 'complete' &&
+        next?.kind === 'complete' &&
+        next.block > c.block
+        ? [[c.network, c.block] as const]
+        : []
+    })
+  )
+  const before = new Set<string>(),
+    after = new Set<string>()
+  for (const receipt of input.receipts) {
+    const block = extended.get(receipt.network)
+    if (block === undefined) continue
+    const wallets = receipt.block <= block ? before : after
+    for (const p of receipt.movements) {
+      wallets.add(wallet(p.from, p.asset))
+      wallets.add(wallet(p.to, p.asset))
+    }
+  }
+  const extra = input.openings.filter((o) => {
+    const key = wallet(o.account, o.asset)
+    return (
+      !known.has(key) && (arriving.has(o.asset.network) || (!before.has(key) && after.has(key)))
+    )
+  })
+  if (!extra.length) return previous
+  return {
+    input: { ...old, openings: [...old.openings, ...extra] },
+    result: {
+      ...previous.result,
+      balances: [
+        ...previous.result.balances,
+        ...extra.map(({ account, asset, raw }) => ({
+          account,
+          asset,
+          fifo: raw === '0' ? [] : [{ raw, path: [] }],
+        })),
+      ],
+    },
+  }
+}
+
 export const traceSelectedPayments: EvidenceTool = ({ input, limit, previous }) => {
   const source = prepare(input)
   const gaps = new Set(source.issues)
   if (!Number.isSafeInteger(limit) || limit < 1) gaps.add('Invalid transaction limit.')
   let saved: TraceResult | undefined
   if (previous) {
-    const { result } = previous
-    const prior = prepare(previous.input)
+    const extended = extendOpenings(input, previous)
+    const { result } = extended
+    const prior = prepare(extended.input)
     if (!consistent(prior, result)) gaps.add('Inconsistent saved position.')
-    else if (!gaps.size && samePrefix(source, prior, result.processed)) saved = result
+    else if (
+      !keepsInterval(previous.input, input, result.status === 'continue') ||
+      ((input.ledgerRange ||
+        previous.input.ledgerRange ||
+        previous.input.selected.some(([n]) => n !== 'bittensor')) &&
+        !samePrefix(source, prior, result.processed))
+    ) {
+      return {
+        ...previous.result,
+        status: 'waiting',
+        gaps: [...new Set([...result.gaps, 'Saved payment evidence changed.'])],
+      }
+    } else if (!gaps.size && samePrefix(source, prior, result.processed)) saved = result
   }
   const book = restore(source, saved)
   let processed = saved?.processed ?? 0
