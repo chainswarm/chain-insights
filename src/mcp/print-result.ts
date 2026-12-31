@@ -305,16 +305,24 @@ function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,throug
     'A path is a lead. It does not show guilt or ownership.',
   ]
   return [`Payment ${displayValue(d.tx_hash)} · ${state}`,displayValue(d.scope),
-    ...(state==='choose'?['Choose the event and edge to trace.']:[]),
+    ...(d.direction==='forward' ? ['Direction · forward from the recipient',
+      ...(d.sender && d.recipient ? [displayValue(d.sender)+' → '+displayValue(d.recipient)] : []),
+      ...(d.reported_victim || d.reported_scammer ? [
+        ...(d.reported_victim ? ['Reported victim · '+displayValue(d.reported_victim)] : []),
+        ...(d.reported_scammer ? ['Reported scammer · '+displayValue(d.reported_scammer)] : []),
+      ] : ['No victim or scammer reported.']),
+    ] : []),
+    ...(state==='choose'?['Choose the transaction, event and edge to trace.']:[]),
     ...rows.flatMap(r=>[
-      `${displayValue(r.part)} · ${displayValue(r.amount)} TAO · ${displayValue(r.proof)}`,
+      `${displayValue(r.part)} · ${displayValue(r.amount)} ${displayValue(r.asset)} · ${displayValue(r.proof)}`,
       `  ${displayValue(r.from_address)}`,`  → ${displayValue(r.to_address)}`,
+      ...(r.asset_contract && r.asset_contract!=='native'?['  Token · '+displayValue(r.asset_contract)]:[]),
       `  Block ${displayValue(r.block_height)} · event ${displayValue(r.event_index)} · edge ${displayValue(r.edge_index)}`,
       ...(r.exchange || r.reason ? ['  '+[r.exchange,r.reason].filter(Boolean).join(' · ')] : []),
-      ...(r.part==='observed'?[r.share_raw ? '  FIFO '+displayValue(r.allocation)+' · '+displayValue(r.share_raw)+' rao':'  Attributed amount unknown.']:[]),
+      ...(r.part==='observed'?[r.share_raw ? '  FIFO '+displayValue(r.allocation)+' · '+displayValue(r.share_raw)+(r.network==='bittensor' || !r.network?' rao':' raw units'):'  Attributed amount unknown.']:[]),
     ]),
     ...(Array.isArray(d.candidates)?d.candidates.filter(isRecord):[]).flatMap(r=>[
-      'Withdrawal candidate only · '+displayValue(r.tx_id)+' · '+displayValue(r.raw_amount)+' rao',
+      'Withdrawal candidate only · '+displayValue(r.tx_id)+' · '+displayValue(r.raw_amount)+(d.mode==='evm-trail'?' raw units':' rao'),
       '  → '+displayValue(r.to_address),
     ]),
   ]

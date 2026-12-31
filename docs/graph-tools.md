@@ -40,8 +40,8 @@ or describe missing data as zero activity.
 Use `cia mcp call` for custom read-only queries.
 
 The proxy adds [local tools](mcp-proxy.md#local-tools) for common questions.
-For a native TAO payment or a Bittensor address, see
-[Bittensor payments and exposure](#bittensor-payments-and-exposure).
+For a payment or a wallet, see
+[Payments and exposure](#payments-and-exposure).
 
 `aml_evm_deployer_screen` screens who is behind a token or a
 wallet from two anchored topology reads: the launcher, its first funder and
@@ -101,16 +101,40 @@ backends, `account_usage_status` can reflect remote quota telemetry. On
 backends without a quota tool, Chain Insights returns a local unmetered
 primitive-backend status instead.
 
-## Bittensor payments and exposure
+## Payments and exposure
 
 | Question | Tool | What to check |
 | --- | --- | --- |
-| What happened after this TAO payment? | `aml_evidence` | Select one transfer. Check each later transfer separately. |
+| What happened after this payment? | `aml_evidence` | Select one transfer. Check each later transfer separately. |
 | Does this address have an exposure path? | `aml_exposure` | Check whether the path search finished before interpreting an empty list. |
 
 ### Trace a payment
 
-Set `TX` to the transaction ID in `block-extrinsic` form, for example
+A transaction alone starts with the selected transfer. For A → B, the
+trace follows what B sends next. The sender and recipient are the endpoints
+of that transfer. The transaction signer can be a different address.
+
+On Ethereum, Robinhood or Bittensor EVM, set `TX` to the full 0x transaction hash.
+Check the same network on every page.
+
+```bash
+cia workflow aml-evidence --network ethereum --tx "$TX" --json
+cia workflow aml-evidence --network robinhood --tx "$TX" --victim "$SENDER" --scammer "$RECIPIENT"
+cia workflow aml-evidence --network bittensor_evm --tx "$TX" --event-index "$EVENT" --edge-index "$EDGE"
+```
+
+| EVM payment | Event index | Edge index |
+| --- | --- | --- |
+| ERC-20 transfer | Transfer log index | 0 |
+| Native transaction value | 0 | 1 |
+| Native internal transfer | Call position in the trace | 2 |
+
+Use the returned coordinates. A call position and a log index are separate
+numbering systems. A reverted call, a token approval or a missing trace
+cannot prove an internal transfer. Compare tokens by network and contract.
+Two tokens can use the same ticker.
+
+On Bittensor native, set `TX` to the transaction ID in `block-extrinsic` form, for example
 `1234567-2` for extrinsic 2 in block 1234567. An extrinsic is an operation
 submitted to the chain. It can contain several transfers.
 
@@ -119,8 +143,11 @@ cia workflow aml-evidence --network bittensor --tx "$TX" --json
 ```
 
 You can also start from a reported sender with `--victim` or recipient
-with `--scammer`. Use a full Bittensor address. Add `--day YYYY-MM-DD` to
+with `--scammer`. Use a full address on the same ledger. Add `--day YYYY-MM-DD` to
 limit the search to one UTC day. Each role describes the report only.
+You can supply both with `--tx`. A mismatch stops the trace.
+Read `body.detail.direction`, `sender`, `recipient`, `reported_victim` and
+`reported_scammer`. Unreported roles are null.
 The original `--tx-hash` spelling still works.
 
 If several transfers match, use the event and edge indexes for the payment
@@ -143,18 +170,27 @@ The wallet could have paid from funds it already held. A matching amount
 or a busy wallet cannot establish theft, custody, a service or a bridge.
 
 In a multi-day trace, first-in, first-out (FIFO) spends older receipts
-first. A row marked `estimate` shows the share in rao under that model.
+first. A row marked `estimate` shows the share in the asset's smallest
+units. Use `asset_contract` and `decimals` to interpret `share_raw`.
 One TAO is 1,000,000,000 rao. The model cannot verify earlier balances,
 stake or fees. Check the exchange name and receipt at each deposit and
 sweep. Adding both amounts would double count funds. A withdrawal
 candidate is a lead. It cannot identify an exchange customer.
 
+A receipt-only endpoint can return the exact transfer before it has token
+metadata or wallet history. When `raw_units` is true, `amount` is the integer
+`raw_amount` and `decimals` is absent. Identify the token by `asset_contract`.
+Leave later spending and the remaining balance open. If the endpoint has no
+call trace, internal transfers remain unverified.
+
 ### Check exposure
 
-Set `ADDRESS` to the full 48-character Bittensor account key. Preserve its case.
+Use a full 0x address on an EVM network. For native Bittensor use the
+full 48-character account key and preserve its case.
 
 ```bash
 cia workflow aml-exposure --network bittensor --address "$ADDRESS" --json
+cia workflow aml-exposure --network ethereum --address "$EVM_ADDRESS" --json
 ```
 
 Read the state before counting paths. A ready result uses the path facts
@@ -164,7 +200,7 @@ answer open. Never report that as zero exposure. A direct counterparty is
 a sender or receiver. List those separately from paths. Neither a path
 nor a payment proves guilt or gives the address a new risk score.
 
-See [MCP arguments and reply fields](mcp-proxy.md#bittensor-payment-tools)
+See [MCP arguments and reply fields](mcp-proxy.md#payment-tools)
 for the full result and gaps in coverage.
 
 ## Bittensor subnet activity

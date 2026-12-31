@@ -14,6 +14,12 @@ import { encodeAddress } from '@polkadot/util-crypto'
 import { RAW_DIR, ARGUMENTS_FILE, RECORD_PLAN } from './record-result-fixtures.mjs'
 
 const network = 'bittensor'
+const evmLedgers = ['ethereum', 'robinhood', 'bittensor_evm']
+const ledgers = [network, ...evmLedgers]
+const tx = '0x' + 'c'.repeat(64)
+const from = '0x' + '1'.repeat(40)
+const to = '0x' + '2'.repeat(40)
+const peer = '0x' + '3'.repeat(40)
 const address = (i) => encodeAddress(new Uint8Array(32).fill(i), 42)
 const at = Date.UTC(2025, 0, 1)
 const key = 'a'.repeat(64)
@@ -32,8 +38,8 @@ const view = {
   profile: key,
   exposure_id: key,
   reader_bundle: key,
-  cuts: [cut],
-  covered: [{ network, through: 20 }],
+  cuts: ledgers.map((network) => ({ ...cut, network })),
+  covered: ledgers.map((network) => ({ network, through: 20 })),
 }
 const pin = { view, expires_at: Math.floor(Date.now() / 1000) + 600, token: key }
 const path = {
@@ -95,6 +101,54 @@ function payment(block, from, to) {
 }
 let later = [payment(13, 2, 3)]
 let native = false
+let activeLedger = network
+function evmRows(query, endpoint) {
+  if (query.includes(':Head')) return []
+  if (query.includes(':FLOWED_TO')) return []
+  if (query.includes(':TRANSFER')) return []
+  assert(query.includes(':Transaction') && query.includes(tx))
+  const slot = { blockHash: cut.block_hash, blockNumber: '0xc', transactionIndex: '0x3', from, to }
+  const value = '0xde0b6b3a7640000'
+  if (query.includes('t.transfer_evidence'))
+    return [
+      {
+        network: endpoint,
+        tx_id: tx,
+        tx_index: 3,
+        tx_key: 12 * 1048576 + 3,
+        block_height: 12,
+        block_hash: slot.blockHash,
+        block_timestamp: at,
+        status: 'success',
+        from_address: from,
+        to_address: to,
+        value: BigInt(value).toString(),
+        transfer_evidence: { transfers: [] },
+      },
+    ]
+  return [
+    {
+      block_timestamp: at,
+      tx_key: 12 * 1048576 + 3,
+      dex_source: {
+        network: endpoint,
+        tx_hash: tx,
+        block_hash: slot.blockHash,
+        transaction: { ...slot, hash: tx, value },
+        receipt: { ...slot, transactionHash: tx, status: '0x1', logs: [] },
+        trace_available: true,
+        trace: { type: 'CALL', from, to, value },
+      },
+    },
+  ]
+}
+function viewValue(q) {
+  if (q.kind !== 'address' || q.network === network) return values[q.kind]
+  return {
+    ...values.address,
+    exposure: { ...values.address.exposure, paths: [{ ...path, path_address: peer }] },
+  }
+}
 function rows(query) {
   if (native) {
     const [a, b] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
@@ -165,20 +219,21 @@ function handle(message) {
   requests.push(name)
   let result
   if (name === 'graph_query_batch') {
-    assert.equal(args.network, network)
+    const endpoint = activeLedger === 'bittensor_evm' ? network : activeLedger
+    assert.equal(args.network, endpoint)
     result = {
       facts: {
-        network,
+        subject: { network: endpoint },
         queries: args.queries.map(({ id, query }) => ({
           id,
           ok: true,
-          results: rows(query),
+          results: activeLedger === network ? rows(query) : evmRows(query, endpoint),
           truncated: false,
         })),
       },
     }
   } else if (name === 'risk_view_pin') result = pin
-  else result = { pin, results: args.queries.map((q) => ({ ...q, value: values[q.kind] })) }
+  else result = { pin, results: args.queries.map((q) => ({ ...q, value: viewValue(q) })) }
   return {
     structuredContent: result,
     content: [{ type: 'text', text: JSON.stringify(result) }],
@@ -264,10 +319,10 @@ try {
   )
   const { tools } = await client.listTools()
   const catalog = JSON.parse(await cli('workflows', '--json'))
-  for (const [name, args] of cases) {
+  for (const [name] of cases) {
     const tool = tools.find((t) => t.name === name)
     assert(tool?.outputSchema && tool?.annotations?.readOnlyHint, name)
-    assert.equal(catalog.filter((w) => w.tool === name && w.network === network).length, 1)
+    assert.equal(catalog.filter((w) => w.tool === name).length, 1)
     const bad = RECORD_PLAN[name].cases.find((c) => c.kind === 'refusal').args
     const before = requests.length
     const refused = await client.callTool({ name, arguments: bad })
@@ -349,11 +404,17 @@ try {
   )
   assert.equal(rest.detail.continuation, null)
   later[0].raw_amount = '2'
-  assert((await byTool({ continuation: token })).isError)
-  await assert.rejects(
-    cli(...resume),
-    (e) => e.code === 1 && /continuation no longer matches/i.test(e.stdout + e.stderr)
-  )
+  const stale = await byTool({ continuation: token })
+  assert(stale.isError)
+  assert.equal(stale.structuredContent.error_detail.code, 'invalid_argument')
+  await assert.rejects(cli(...resume), (e) => {
+    assert.equal(e.code, 1)
+    assert.deepEqual(
+      JSON.parse(e.stdout || e.stderr).error_detail,
+      stale.structuredContent.error_detail
+    )
+    return true
+  })
   console.log('resume=32+4 changed_receipt=refused both_hosts=pass')
   native = true
   const start = ['workflow', 'aml-evidence', '--network', network, '--json']
@@ -367,8 +428,12 @@ try {
     const args = { network, [role]: wallet, day: '2025-01-01' }
     const viaTool = (await client.callTool({ name, arguments: args })).structuredContent.body
     const viaCli = JSON.parse(await cli(...start, '--' + role, wallet, '--day', args.day)).body
-    assert.deepEqual(viaTool, trace)
-    assert.deepEqual(viaCli, trace)
+    assert.deepEqual(viaCli, viaTool)
+    assert.deepEqual(viaTool.rows, trace.rows)
+    assert.equal(viaTool.detail['reported_' + role], wallet)
+    assert.equal(viaTool.detail.direction, 'forward')
+    assert.notEqual(viaTool.detail.continuation, trace.detail.continuation)
+    assert((await byTool({ continuation: viaTool.detail.continuation })).isError)
   }
   await assert.rejects(cli(...start, '--tx', '12-1', '--tx-hash', '13-1'))
   assert.equal(
@@ -376,6 +441,45 @@ try {
     4
   )
   console.log('native=32+4 tx=pass victim=pass scammer=pass day=pass')
+  for (const ledger of evmLedgers) {
+    activeLedger = ledger
+    for (const [tool, args, flags] of [
+      ['aml_evidence', { tx_hash: tx }, ['--tx', tx]],
+      [
+        'aml_evidence',
+        { tx_hash: tx, victim: from, scammer: to },
+        ['--tx', tx, '--victim', from, '--scammer', to],
+      ],
+      ['aml_exposure', { address: to }, ['--address', to]],
+    ]) {
+      const agent = await client.callTool({ name: tool, arguments: { network: ledger, ...args } })
+      if (failures.length) throw failures[0]
+      assert(!agent.isError, tool + ' ' + ledger)
+      const terminal = JSON.parse(
+        await cli('workflow', tool.replace('_', '-'), '--network', ledger, ...flags, '--json')
+      )
+      assert.equal(terminal.network, ledger)
+      assert.deepEqual({ ...agent.structuredContent, hint: terminal.hint }, terminal)
+      const { detail, rows } = terminal.body
+      if (tool === 'aml_evidence') {
+        assert.equal(detail.state, 'waiting')
+        assert.deepEqual([detail.direction, detail.sender, detail.recipient], ['forward', from, to])
+        assert.deepEqual(
+          [detail.reported_victim, detail.reported_scammer],
+          [args.victim ?? null, args.scammer ?? null]
+        )
+        assert.deepEqual(
+          rows.map((r) => [r.network, r.tx_id, r.edge_index, r.asset, r.amount]),
+          [[ledger, tx, 1, ledger === 'bittensor_evm' ? 'TAO' : 'ETH', '1']]
+        )
+      } else {
+        assert.equal(detail.state, 'ready', ledger + ' paths ' + JSON.stringify(terminal.not_read))
+        assert.deepEqual(rows, [{ ...path, path_address: peer }])
+      }
+    }
+  }
+  console.log('evm=3 forward=pass reported_roles=pass paths=pass both_hosts=pass')
+  activeLedger = network
   hasViews = false
   const checked = requests.length
   for (const flags of [

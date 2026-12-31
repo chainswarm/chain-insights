@@ -52,28 +52,33 @@ Choosing a network for an investigation leaves your payment settings unchanged.
 
 | Scope | Workflow names |
 | --- | --- |
-| Generic | `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
+| Generic | `aml-evidence`, `aml-exposure`, `aml-address-risk`, `aml-transaction-risk`, `aml-exchange-deposit-check`, `aml-top-counterparties`, `aml-bridge-top-wallets` |
 | EVM | `aml-token-risk`, `aml-deployer-screen`, `dex-decode-transaction`, `trade-volume-origin` |
-| Bittensor | `aml-evidence`, `aml-exposure`, `trade-subnet-activity`, `trade-wallet-trades`, `trade-wallet-record` |
+| Bittensor | `trade-subnet-activity`, `trade-wallet-trades`, `trade-wallet-record` |
 
 Generic screens can apply across network families. Availability depends on
 the data for the selected network. The screens run locally. Use
 `cia mcp networks` to check the remote tools available to them.
 The workflow catalog's JSON `network` field gives an example network.
 
-To [trace a Bittensor payment](docs/graph-tools.md#bittensor-payments-and-exposure),
-set `TX` to the block and extrinsic number joined by a hyphen. To check
-exposure instead, set `ADDRESS` to the full Bittensor account key.
+To [trace a payment](docs/graph-tools.md#payments-and-exposure), choose its network.
+Use a block-extrinsic ID on `bittensor`. On `ethereum`, `robinhood` or
+`bittensor_evm`, use the full transaction hash. A hex address alone does
+not identify a network.
 
 ```bash
-cia workflow aml-evidence --network bittensor --tx "$TX"
-cia workflow aml-evidence --network bittensor --victim "$SENDER" --day "$DAY"
-cia workflow aml-evidence --network bittensor --scammer "$RECIPIENT" --day "$DAY"
-cia workflow aml-exposure --network bittensor --address "$ADDRESS"
+cia workflow aml-evidence --network ethereum --tx "$TX"
+cia workflow aml-evidence --network robinhood --victim "$SENDER" --day "$DAY"
+cia workflow aml-evidence --network bittensor_evm --scammer "$RECIPIENT" --day "$DAY"
+cia workflow aml-evidence --network bittensor --tx "$EXTRINSIC"
+cia workflow aml-exposure --network ethereum --address "$ADDRESS"
 ```
 
-The first command shows observed TAO transfers. The second separates
-exposure paths from ordinary payments. Neither establishes wrongdoing.
+**A transaction alone follows the recipient's spending forward.** It assigns
+neither role. Use `--victim` for a reported sender and `--scammer` for a
+reported recipient. Combine either or both with `--tx` to check the match.
+If several payments fit, choose one with `--event-index` and `--edge-index`.
+Exposure checks paths and dated contacts separately for one wallet.
 
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 
@@ -202,8 +207,8 @@ The Networks column names the chain family a tool is made for, read from its nam
 | ---------------------------- | -------------------------------------------------------------------------------------------- | -------- |
 | `aml_address_risk`           | Screen an address: who it is, its risk word with reasons, its highest score and risky partners | all      |
 | `aml_transaction_risk`       | Check every party of one mined transaction, its word and who raised it                       | all      |
-| `aml_evidence`               | Trace one native TAO payment and see which later transfers were observed                     | Bittensor |
-| `aml_exposure`               | Check exposure paths for an address separately from direct counterparties                    | Bittensor |
+| `aml_evidence`               | Follow one payment forward and distinguish observed transfers from estimates                  | all       |
+| `aml_exposure`               | Check exposure paths for an address separately from direct counterparties                    | all       |
 | `aml_exchange_deposit_check` | Check whether an address is an exchange deposit, of which exchange, swept into which wallet  | all      |
 | `aml_top_counterparties`     | Rank the biggest receivers or senders of one address over the last N days                    | all      |
 | `aml_bridge_top_wallets`     | Rank the wallets that bridged in or out the most over the last N days                        | all      |

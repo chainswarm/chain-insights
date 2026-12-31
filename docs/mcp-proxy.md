@@ -290,8 +290,8 @@ test fails while the committed file differs from that count.
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, highest model score ever seen with its day, partners |
 | `aml_evm_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
-| `aml_evidence`               | Trace one native TAO payment on Bittensor and check subsequent transfers |
-| `aml_exposure`               | Read exposure paths and direct counterparties separately for a Bittensor address |
+| `aml_evidence`               | Trace one payment forward from the recipient on the selected network |
+| `aml_exposure`               | Read exposure paths and direct counterparties separately for one wallet |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_bittensor_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
 | `trade_bittensor_wallet_trades` | List the subnet trades of one Bittensor coldkey, newest first, with the proxy that signed |
@@ -308,16 +308,22 @@ test fails while the committed file differs from that count.
 | `account_subscription_topup`         | Show the same wallet and its QR code for $CIA and ETH on Robinhood Chain, read-only  |
 | `graph_expand`               | Expand a node or list a link's transfers in an open picture; called by the view only |
 
-### Bittensor payment tools
+### Payment tools
 
-Both tools require `network: "bittensor"`. See the
-[CLI examples](graph-tools.md#bittensor-payments-and-exposure) for how
+Both tools require a network. Choose `bittensor`, `bittensor_evm`, `robinhood` or `ethereum`. See the
+[CLI examples](graph-tools.md#payments-and-exposure) for how
 to select a payment or check an address.
 
 | Tool | Required input besides network | Optional input |
 | --- | --- | --- |
-| `aml_evidence` | `tx_hash` in `block-extrinsic` form, or a full `victim` or `scammer` address | `day` (UTC date) for a wallet, `event_index` and `edge_index` together as integers, plus `continuation` when resuming |
-| `aml_exposure` | `address` as a full Bittensor key with its original case | None |
+| `aml_evidence` | `tx_hash` as a block-extrinsic ID or full EVM hash, or a full `victim` or `scammer` address | `day` (UTC date) for a wallet, `event_index` and `edge_index` together as integers, plus `continuation` when resuming |
+| `aml_exposure` | `address` as a full EVM address or Bittensor key with its original case | None |
+
+A transaction alone follows the selected recipient forward. The tool
+returns the transfer endpoints in `body.detail.sender` and `recipient`.
+`reported_victim` and `reported_scammer` are null unless supplied. A
+reported sender or recipient must match. Select one movement before
+tracing if several match.
 
 For a continuation, send the token unchanged with the same network,
 transaction and selection. A link is a lead to check. Opening a saved
@@ -1144,7 +1150,7 @@ different part of what this package ships:
 | exchange doors `meta_exchange_lookup`, `aml_exchange_deposit_check` | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address risk `aml_address_risk`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | token risk `aml_evm_token_risk`                                         | yes         | yes               | yes   | yes    | yes            | yes                      |
-| TAO payment `aml_evidence`                                          | yes         | yes               | yes   | yes    | yes            | yes                      |
+| Payment `aml_evidence`                                          | yes         | yes               | yes   | yes    | yes            | yes                      |
 | address exposure `aml_exposure`                                     | yes         | yes               | yes   | yes    | yes            | yes                      |
 | transaction risk `aml_transaction_risk`                             | yes         | yes               | yes   | yes    | yes            | yes                      |
 | Bittensor `trade_bittensor_subnet_activity` | yes | yes | yes | yes | yes | yes |
@@ -1173,7 +1179,7 @@ The rule:
    `door: <tool>, <tool>` for a skill with two doors.
    `chain-insights-aml-exchange` has two: `meta_exchange_lookup` for an
    exchange by name and `aml_exchange_deposit_check` for one address.
-   For Bittensor, `chain-insights-aml-evidence` opens on `aml_evidence`
+   For either family, `chain-insights-aml-evidence` opens on `aml_evidence`
    and `chain-insights-aml-exposure` opens on `aml_exposure`.
    The risk skills `chain-insights-address-risk`,
    `chain-insights-token-risk`, `chain-insights-transaction-risk` and

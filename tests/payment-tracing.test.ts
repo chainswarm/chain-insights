@@ -48,6 +48,56 @@ const input: TraceInput = {
   coverage: [{ network: 'bittensor', block: 3, version: 'sample', kind: 'complete' }],
 }
 describe('exact receipt allocation', () => {
+  it('pins the entire EVM page, including unread transfers, revision and starting ledger', () => {
+    const data = structuredClone(input)
+    const network = 'ethereum'
+    for (const r of data.receipts) {
+      r.network = network
+      for (const p of r.movements) {
+        p.key = [network, r.tx, p.key[2], p.key[3]]
+        p.asset = { ...p.asset, network }
+      }
+    }
+    data.selected = [data.receipts[0].movements[0].key]
+    data.coverage[0].network = network
+    for (const p of data.openings) p.asset = { ...p.asset, network }
+    data.ledgerRange = {
+      network,
+      start: { block: 2, hash: 'first' },
+      end: { block: 3, hash: 'last' },
+      digest: 'one',
+    }
+    const previous = { input: data, result: traceSelectedPayments({ input: data, limit: 1 }) }
+    expect(previous.result.status).toBe('continue')
+    for (const change of [
+      (c: TraceInput) => {
+        c.coverage[0].version = 'two'
+      },
+      (c: TraceInput) => {
+        c.ledgerRange!.network = 'robinhood'
+      },
+      (c: TraceInput) => {
+        c.ledgerRange!.digest = 'two'
+      },
+      (c: TraceInput) => {
+        c.receipts[1].movements[0].raw = '1'
+      },
+    ]) {
+      const current = structuredClone(data)
+      change(current)
+      const result = traceSelectedPayments({ input: current, previous, limit: 1 })
+      expect(result).toMatchObject({
+        status: 'waiting',
+        processed: 1,
+        legs: previous.result.legs,
+        checked: previous.result.checked,
+        gaps: ['Saved payment evidence changed.'],
+      })
+    }
+    expect(traceSelectedPayments({ input: data, previous, limit: 1 })).toEqual(
+      traceSelectedPayments({ input: data, limit: 2 })
+    )
+  })
   it('resumes at a whole transaction and consumes earlier money first', () => {
     const result = traceSelectedPayments({ input, limit: 1 })
     expect(result.status).toBe('continue')

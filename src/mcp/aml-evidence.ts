@@ -1,16 +1,19 @@
 import * as z from 'zod'
-import { pairLimit, pairQuery, read, transferDay, type EvidenceReader } from './payment-graph.js'
+import { pairLimit, pairQuery, read, type EvidenceReader } from './payment-graph.js'
 export type { EvidenceReader } from './payment-graph.js'
-import { fits, maxReads, participantPayments, readTrail } from './native-discovery.js'
+import { fits, maxReads, participantPayments, readTrail } from './payment-discovery.js'
+import { paymentSource, type PaymentSource } from './payment-source.js'
+import { isEvmNetwork, paymentNetworkNames } from '../investigation/payments/networks.js'
+import { parseNetworkAddress } from './network-address.js'
+import { isDeepStrictEqual } from 'node:util'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
-import { EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
+import { EVM_TX_INPUT, EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
 import {
   account,
-  checkedBlock,
-  checkedPayments,
+  sameAsset,
+  uniquePayments,
   displayedPayment,
   evidencePage,
-  network,
   maxDepth,
   observedInput,
   selectPayment,
@@ -21,23 +24,28 @@ import {
 
 export const AML_EVIDENCE_TOOL = 'aml_evidence'
 export const AML_EVIDENCE_DESCRIPTION =
-  'Trace a native Bittensor TAO payment. Give the block-extrinsic ID or a reported victim or scammer wallet. Narrow wallet searches with day. FIFO estimates are separate from receipts. Withdrawal candidates do not prove ownership. If several transfers match, ask for event_index and edge_index. Continue with the same payment and token. Distinguish observed transfers from attributed amounts. A link alone proves no transfer or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Continue with the same selection and token. Separate observed transfers, FIFO estimates and possible withdrawals. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const evidenceRequest = z.strictObject({
-  network: z.literal(network),
+  network: z.enum(paymentNetworkNames),
   tx_hash: z
-    .string()
-    .regex(EXTRINSIC_INPUT)
+    .union([z.string().regex(EXTRINSIC_INPUT), z.string().regex(EVM_TX_INPUT)])
     .optional()
-    .describe('Bittensor block and extrinsic number, for example 1234567-2.'),
-  victim: z.string().optional().describe('Reported sender, full Bittensor account.'),
-  scammer: z.string().optional().describe('Reported recipient, full Bittensor account.'),
-  day: z.iso.date().optional().describe('UTC day to narrow a participant search.'),
+    .describe('Bittensor block-extrinsic ID or 0x transaction hash on an EVM network.'),
+  victim: z.string().optional().describe('Reported sender of the selected payment.'),
+  scammer: z.string().optional().describe('Reported recipient of the selected payment.'),
+  day: z.iso.date().optional().describe('UTC day of the selected payment.'),
   event_index: z
     .int()
     .nonnegative()
     .optional()
     .describe('Event number. Use both indexes together.'),
-  edge_index: z.int().nonnegative().optional().describe('Transfer edge within the event.'),
+  edge_index: z
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      'Transfer edge within the event. For EVM use 0 for a token log, 1 for root value and 2 for an internal call.'
+    ),
   continuation: z
     .string()
     .regex(selectionToken)
@@ -45,7 +53,6 @@ export const evidenceRequest = z.strictObject({
     .describe('Token from this exact selection. Send both indexes.'),
 })
 
-const selectionLimit = 200
 const maxPairs = 8
 const scope =
   'Native TAO on the UTC day of the selected transaction. Up to 3 onward hops and 8 address pairs. Each page covers up to 32 transaction positions.'
@@ -60,37 +67,6 @@ const historyGap = missing(
   'The opening balance and full history are unknown. Later observed payments have no attributed amount.'
 )
 
-async function locate(cmd: Locator, reader: EvidenceReader) {
-  if (await reader.unavailable?.()) return
-  const tx = cmd.tx_hash
-  const height = Number(tx.split('-')[0])
-  const blocks = await read(reader, [
-    {
-      id: 'block',
-      query: `USE chain MATCH (b:Block {block_height: ${height}}) RETURN b.block_height, b.block_date, b.block_timestamp`,
-    },
-  ])
-  const block = checkedBlock(blocks.get('block'), tx)
-  if (!block) return
-  const rows = (
-    await read(reader, [
-      {
-        id: 'payment',
-        query:
-          `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "${tx}" AND ` +
-          transferDay(block.day, selectionLimit),
-      },
-    ])
-  ).get('payment')
-  if (!rows || rows.length >= selectionLimit) return
-  const candidates = checkedPayments(
-    rows,
-    block.day,
-    (p) => p.key[1] === tx && p.block === block.height && p.time === block.time
-  )
-  return { block, selection: selectPayment(cmd, candidates) }
-}
-
 type Pair = { from: string; to: string }
 function candidates(address: string, block: Block): string {
   return (
@@ -100,14 +76,15 @@ function candidates(address: string, block: Block): string {
     `f.last_seen_timestamp AS last_seen_timestamp ORDER BY first_seen_timestamp, to_address LIMIT ${maxPairs + 1}`
   )
 }
-async function follow(selected: Payment, later: Payment[], block: Block, reader: EvidenceReader) {
+async function follow(selected: Payment, later: Payment[], block: Block, provider: PaymentSource) {
+  const { network, reader } = provider
   // A transaction can contain the next transfer before the topology
   // index knows the link. Retain the checked rows even on a partial read.
   const movements = [...later]
   const seen = new Set([selected.from])
   const pairs = new Set<string>()
   let frontier = [selected.to]
-  let partial = false
+  let partial = Boolean(selected.incomplete || selected.ambiguous)
   for (let depth = 0; depth < maxDepth && frontier.length && pairs.size < maxPairs; depth++) {
     const unvisited = [...new Set(frontier)].filter((a) => !seen.has(a)).sort()
     if (unvisited.length > maxPairs) partial = true
@@ -115,7 +92,8 @@ async function follow(selected: Payment, later: Payment[], block: Block, reader:
     frontier = later.filter((p) => wallets.includes(p.from)).map((p) => p.to)
     const links = await read(
       reader,
-      wallets.map((a, i) => ({ id: 'links' + i, query: candidates(a, block) }))
+      wallets.map((a, i) => ({ id: 'links' + i, query: candidates(a, block) })),
+      network
     )
     const batch: Pair[] = []
     for (const [i, from] of wallets.entries()) {
@@ -125,7 +103,7 @@ async function follow(selected: Payment, later: Payment[], block: Block, reader:
       for (const row of rows?.slice(0, maxPairs) ?? []) {
         const { to_address: to, first_seen_timestamp: first, last_seen_timestamp: last } = row
         if (
-          !account(to) ||
+          !account(to, network) ||
           row.from_address !== from ||
           typeof first !== 'number' ||
           typeof last !== 'number' ||
@@ -147,7 +125,11 @@ async function follow(selected: Payment, later: Payment[], block: Block, reader:
     }
     const facts = await read(
       reader,
-      batch.map((pair, i) => ({ id: 'pair' + i, query: pairQuery(pair, block.day) }))
+      batch.map((pair, i) => ({
+        id: 'pair' + i,
+        query: pairQuery(pair, block.day, isEvmNetwork(network)),
+      })),
+      network
     )
     for (const [i, { from, to }] of batch.entries()) {
       const rows = facts.get('pair' + i)
@@ -155,11 +137,14 @@ async function follow(selected: Payment, later: Payment[], block: Block, reader:
         partial = true
         continue
       }
-      const payments = checkedPayments(rows, block.day, (p) => p.from === from && p.to === to)
+      const payments = (await provider.pair(rows, from, to, block.day))?.filter((p) =>
+        sameAsset(p, selected)
+      )
       if (!payments) {
         partial = true
         continue
       }
+      if (payments.some((p) => p.incomplete || p.ambiguous)) partial = true
       movements.push(...payments)
       if (payments.some((p) => p.time >= block.time)) frontier.push(to)
     }
@@ -169,128 +154,172 @@ async function follow(selected: Payment, later: Payment[], block: Block, reader:
 
 export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): Promise<ToolReply> {
   const parsed = evidenceRequest.safeParse(args)
-  const refuse = () =>
-    respond(
-      AML_EVIDENCE_TOOL,
-      args,
-      failedWith(
-        'invalid_tx_hash: Use a Bittensor block-extrinsic ID and paired event and edge indexes. Continue with the same selection and matching receipts.'
-      )
-    )
+  const refuse = (
+    why = 'Check the network, transaction and reported addresses. Use event and edge together. Continue with the same selection and matching receipts.'
+  ) => respond(AML_EVIDENCE_TOOL, args, failedWith('invalid_tx_hash: ' + why))
   if (!parsed.success) return refuse()
-  const { victim, scammer, day, continuation } = parsed.data
-  let participant: Payment | undefined
+  const { network, day, continuation, victim, scammer } = parsed.data
+  const evm = isEvmNetwork(network)
+  const sender = victim === undefined ? undefined : parseNetworkAddress(network, victim)
+  const recipient = scammer === undefined ? undefined : parseNetworkAddress(network, scammer)
   let { tx_hash, event_index, edge_index } = parsed.data
   if (
-    (victim !== undefined && !account(victim)) ||
-    (scammer !== undefined && !account(scammer)) ||
-    (victim && victim === scammer) ||
-    (day && !victim && !scammer) ||
-    (continuation && (victim || scammer))
-  )
-    return refuse()
-  if (!tx_hash) {
-    if (
-      (!victim && !scammer) ||
-      continuation ||
-      event_index !== undefined ||
-      edge_index !== undefined
-    )
-      return refuse()
-    const matches = await participantPayments(parsed.data, reader).catch(() => undefined)
-    if (!matches?.length)
-      return respond(
-        AML_EVIDENCE_TOOL,
-        args,
-        failedWith(
-          'invalid_tx_hash: No unique checked payment. Narrow the wallet search with a UTC day or supply the transaction ID.'
-        )
-      )
-    if (matches.length > 1)
-      return respond(
-        AML_EVIDENCE_TOOL,
-        args,
-        answered({
-          network,
-          rows: matches.map((p) => displayedPayment('choice', p, p.block, p.time)),
-          detail: {
-            state: 'choose',
-            tx_hash: null,
-            event_index: null,
-            edge_index: null,
-            day: day ?? null,
-            transactions: 0,
-            scope: 'Native TAO receipts matching the reported participants.',
-            continuation: null,
-          },
-          hint: 'Choose a transaction ID, event and edge. A matching receipt alone does not establish theft.',
-        })
-      )
-    const [match] = matches
-    participant = match
-    ;[, tx_hash, event_index, edge_index] = match.key
-  }
-  if (
+    (sender && !sender.ok) ||
+    (recipient && !recipient.ok) ||
+    (sender && recipient && sender.address === recipient.address) ||
+    (tx_hash && !(evm ? EVM_TX_INPUT : EXTRINSIC_INPUT).test(tx_hash)) ||
+    (!tx_hash && ((!sender && !recipient) || event_index !== undefined)) ||
     (event_index === undefined) !== (edge_index === undefined) ||
     (continuation && event_index === undefined)
   )
     return refuse()
+
+  const subject = { victim: sender?.address, scammer: recipient?.address, day }
+  const roles = {
+    direction: 'forward',
+    reported_victim: subject.victim ?? null,
+    reported_scammer: subject.scammer ?? null,
+    sender: null,
+    recipient: null,
+  }
+  const source = paymentSource(network, reader)
+  const report = (values: object) =>
+    respond(AML_EVIDENCE_TOOL, args, answered({ network, ...values }))
+  const choice = (payments: Payment[], selectedDay?: string) =>
+    report({
+      rows: payments.map((p) => displayedPayment('choice', p, p.block, p.time)),
+      detail: {
+        ...roles,
+        state: 'choose',
+        tx_hash: tx_hash ?? null,
+        event_index: null,
+        edge_index: null,
+        day: selectedDay ?? null,
+        transactions: 0,
+        continuation: null,
+        scope: 'Checked transfers matching the requested payment or reported participants.',
+      },
+      ...(payments.some((p) => p.ambiguous)
+        ? {
+            not_read: [
+              missing(
+                'transfers',
+                'The transaction has additional movements that could not be verified.'
+              ),
+            ],
+          }
+        : {}),
+      hint: 'Choose a transaction ID, event and edge. A matching receipt alone does not establish theft.',
+    })
+
+  let participant: Payment | undefined
+  if (!tx_hash) {
+    const matches = await participantPayments(subject, source).catch(() => undefined)
+    if (!matches?.length)
+      return refuse(
+        'No unique checked payment. Narrow the wallet search with a UTC day or supply the transaction ID.'
+      )
+    if (matches.length > 1 || matches[0].ambiguous) return choice(matches, day)
+    participant = matches[0]
+    ;[, tx_hash, event_index, edge_index] = participant.key
+  }
+  tx_hash = tx_hash.toLowerCase()
   const command: Locator =
     event_index !== undefined && edge_index !== undefined
       ? { network, tx_hash, event_index, edge_index, continuation }
       : { network, tx_hash }
-  const source = await locate(command, reader).catch(() => undefined)
+  const candidates = await source.transaction(tx_hash).catch(() => undefined)
+  const payments = candidates && uniquePayments(candidates)
+  const selection = selectPayment(command, payments, (p) => fits(p, subject))
+  const at = payments?.[0]?.time
   const base = {
+    ...roles,
     tx_hash,
     event_index: event_index ?? null,
     edge_index: edge_index ?? null,
-    day: source?.block.day ?? null,
+    day: at ? new Date(at).toISOString().slice(0, 10) : null,
     transactions: 0,
-    scope,
+    scope: evm ? 'Verified EVM payments on the requested network.' : scope,
     continuation: null,
   }
-  const report = (values: object) =>
-    respond(AML_EVIDENCE_TOOL, command, answered({ network, ...values }))
   const unavailable = () =>
     report({ rows: [], detail: { ...base, state: 'unavailable' }, not_read: [selectedGap] })
-  if (!source || source.selection.kind === 'missing') return unavailable()
-  const { selection, block } = source
-  if (selection.kind === 'selected' && !fits(selection.selected, parsed.data)) return refuse()
-  if (selection.kind === 'choose' && (victim || scammer)) {
-    const matches = selection.candidates.filter((p) => fits(p, parsed.data))
-    if (!matches.length) return unavailable()
-    if (matches.length === 1)
-      return handleAmlEvidence(
-        { ...parsed.data, tx_hash, event_index: matches[0].key[2], edge_index: matches[0].key[3] },
-        reader
-      )
-  }
-  if (selection.kind === 'choose')
-    return report({
-      rows: selection.candidates
-        .filter((p) => fits(p, parsed.data))
-        .map((p) => displayedPayment('choice', p, p.block, p.time)),
-      detail: { ...base, state: 'choose' },
-      hint: 'Choose one payment by event and edge before tracing.',
-    })
+  if (selection.kind === 'missing') return continuation ? refuse() : unavailable()
+  if (selection.kind === 'conflict')
+    return refuse('No movement matches all supplied roles, dates and coordinates.')
+  if (selection.kind === 'choose') return choice(selection.candidates, base.day ?? undefined)
   const { selected, later } = selection
-  if (
-    participant &&
-    (selected.raw !== participant.raw ||
-      selected.time !== participant.time ||
-      selected.from !== participant.from ||
-      selected.to !== participant.to)
-  )
-    return unavailable()
+  if (participant && !isDeepStrictEqual(participant, selected)) return unavailable()
   const indexes = { event_index: selected.key[2], edge_index: selected.key[3] }
-  const trail = await readTrail(selected, later, reader, continuation)
+  const selectedDetails = {
+    ...base,
+    ...indexes,
+    sender: selected.from,
+    recipient: selected.to,
+    ...(evm ? { mode: 'evm-trail' } : {}),
+  }
+  // A verified receipt can be available before token metadata and wallet
+  // history. Preserve its exact units without inventing a decimal scale.
+  if (selected.asset.rawUnits) {
+    if (continuation) return refuse()
+    return report({
+      found: true,
+      rows: [displayedPayment('selected', selected, selected.block, selected.time)],
+      detail: {
+        ...selectedDetails,
+        transactions: 1,
+        state: 'waiting',
+        scope:
+          'Verified token transfer in raw units. Token decimals and onward history are unavailable.',
+      },
+      not_read: [
+        historyGap,
+        missing('asset', 'No checked token decimals. The amount is in raw units.'),
+        missing(
+          'transfers',
+          'The receipt does not establish internal calls or the subsequent balance history.'
+        ),
+      ],
+      hint: 'Report the payment in raw units. Leave onward spending and the remaining balance unknown.',
+    })
+  }
+  const next = (token: string | null) =>
+    token
+      ? [
+          {
+            tool: AML_EVIDENCE_TOOL,
+            arguments: { network, tx_hash, ...indexes, ...subject, continuation: token },
+            why: 'Continue this payment on the same receipts.',
+          },
+        ]
+      : []
+  const precisionGap = () =>
+    continuation
+      ? refuse()
+      : report({
+          found: true,
+          rows: [displayedPayment('selected', selected, selected.block, selected.time)],
+          detail: { ...selectedDetails, transactions: 1, state: 'waiting' },
+          not_read: [
+            historyGap,
+            missing(
+              'asset',
+              'Token precision changed or could not be verified. Only the selected receipt is shown.'
+            ),
+          ],
+          hint: 'Use the selected receipt. Leave later amounts unknown.',
+        })
+  const trail = await readTrail(selected, later, source, subject, continuation)
+  if (trail?.kind === 'precision') return precisionGap()
   if (trail?.kind === 'invalid') return continuation ? refuse() : unavailable()
   if (trail) {
     const more = trail.continuation
     const gaps = [
       missing(
         'allocation',
-        'FIFO shares estimate the selected payment from native transfers and available Root stake changes. Opening balances, fees and complete stake history are not verified.'
+        evm
+          ? 'FIFO shares estimate spending of this asset. Opening balances, network fees and finality of the full history are unverified.'
+          : 'FIFO shares estimate the selected payment from native transfers and available Root stake changes. Opening balances, fees and complete stake history are not verified.'
       ),
     ]
     if (trail.limited)
@@ -301,44 +330,37 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
       truncated: Boolean(more),
       not_read: gaps,
       detail: {
-        ...base,
-        ...indexes,
-        mode: 'native-trail',
+        ...selectedDetails,
+        mode: evm ? 'evm-trail' : 'native-trail',
         transactions: trail.transactions,
         continuation: more,
         state: more ? 'continue' : 'waiting',
         scope:
-          'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. Up to 80 wallets and ' +
+          (evm
+            ? 'One EVM asset across UTC days. '
+            : 'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. ') +
+          'Up to 80 wallets and ' +
           maxReads +
           ' pair-day reads.',
         ...(!more ? { cluster: trail.cluster, candidates: trail.candidates } : {}),
       },
-      next: more
-        ? [
-            {
-              tool: AML_EVIDENCE_TOOL,
-              arguments: { network, tx_hash, ...indexes, continuation: more },
-              why: 'Continue this payment on the same receipts.',
-            },
-          ]
-        : [],
+      next: next(more),
       hint: 'Report receipts and FIFO estimates separately. Do not sum intermediate transfers. A cluster or a possible withdrawal does not prove common ownership.',
     })
   }
-  const { movements, partial } = await follow(selected, later, block, reader)
+  const block = {
+    day: base.day!,
+    height: selected.block,
+    time: selected.time,
+    end: Date.parse(base.day!) + 86_400_000 - 1,
+  }
+  const { movements, partial } = await follow(selected, later, block, source)
+  if (movements.some((p) => p.asset.rawUnits || p.asset.decimals !== selected.asset.decimals))
+    return precisionGap()
   const input = observedInput(selected, movements)
   if (!input) return unavailable()
-  const page = evidencePage(input, continuation)
-  if (!page)
-    return continuation
-      ? respond(
-          AML_EVIDENCE_TOOL,
-          args,
-          failedWith(
-            'invalid_tx_hash: Recheck the payment. The continuation no longer matches the receipts.'
-          )
-        )
-      : unavailable()
+  const page = evidencePage(input, continuation, subject)
+  if (!page) return continuation ? refuse() : unavailable()
   const more = page.continuation
   const not_read = [historyGap]
   if (partial || page.limited)
@@ -349,21 +371,18 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
     truncated: Boolean(more),
     not_read,
     detail: {
-      ...base,
-      ...indexes,
+      ...selectedDetails,
       transactions: page.transactions,
       state: more ? 'continue' : 'waiting',
       continuation: more,
+      ...(evm
+        ? {
+            scope:
+              'One EVM asset on the selected UTC day. Up to 3 onward hops and 8 address pairs.',
+          }
+        : {}),
     },
-    next: more
-      ? [
-          {
-            tool: AML_EVIDENCE_TOOL,
-            arguments: { network, tx_hash, ...indexes, continuation: more },
-            why: 'Read the next whole transactions.',
-          },
-        ]
-      : [],
+    next: next(more),
     hint: 'Cite the proof on each payment. Later payments are observations only. Do not infer a service, crossing, theft or remaining balance.',
   })
 }

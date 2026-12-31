@@ -1411,20 +1411,28 @@
                             "type": "integer"
                           },
                           "from_address": {
-                            "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                            "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
                             "type": "string"
                           },
                           "raw_amount": {
-                            "pattern": "^[1-9][0-9]{0,19}$",
+                            "pattern": "^[1-9][0-9]{0,77}$",
                             "type": "string"
                           },
                           "to_address": {
-                            "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                            "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
                             "type": "string"
                           },
                           "tx_id": {
-                            "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                                "type": "string"
+                              },
+                              {
+                                "pattern": "^0x[0-9a-f]{64}$",
+                                "type": "string"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -1442,7 +1450,7 @@
                     },
                     "cluster": {
                       "items": {
-                        "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                        "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
                         "type": "string"
                       },
                       "type": "array"
@@ -1469,6 +1477,10 @@
                         }
                       ]
                     },
+                    "direction": {
+                      "const": "forward",
+                      "type": "string"
+                    },
                     "edge_index": {
                       "anyOf": [
                         {
@@ -1494,12 +1506,59 @@
                       ]
                     },
                     "mode": {
-                      "const": "native-trail",
+                      "enum": [
+                        "native-trail",
+                        "evm-trail"
+                      ],
                       "type": "string"
+                    },
+                    "recipient": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reported_scammer": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reported_victim": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "scope": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "sender": {
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "state": {
                       "enum": [
@@ -1520,8 +1579,16 @@
                     "tx_hash": {
                       "anyOf": [
                         {
-                          "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            }
+                          ]
                         },
                         {
                           "type": "null"
@@ -1561,8 +1628,16 @@
                                 "type": "integer"
                               },
                               "tx_id": {
-                                "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
-                                "type": "string"
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "^0x[0-9a-f]{64}$",
+                                    "type": "string"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -1585,11 +1660,20 @@
                         "type": "string"
                       },
                       "amount": {
-                        "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,9})?$",
+                        "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,255})?$",
                         "type": "string"
                       },
                       "asset": {
-                        "const": "TAO",
+                        "maxLength": 128,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "asset_contract": {
+                        "pattern": "^(?:native|0x[0-9a-f]{40})$",
+                        "type": "string"
+                      },
+                      "block_hash": {
+                        "pattern": "^0x[0-9a-f]{64}$",
                         "type": "string"
                       },
                       "block_height": {
@@ -1599,6 +1683,11 @@
                       },
                       "block_timestamp": {
                         "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "decimals": {
+                        "maximum": 255,
                         "minimum": 0,
                         "type": "integer"
                       },
@@ -1618,13 +1707,30 @@
                         "type": "string"
                       },
                       "from_address": {
-                        "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                        "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
                         "type": "string"
                       },
                       "hops": {
                         "maximum": 9007199254740991,
                         "minimum": 0,
                         "type": "integer"
+                      },
+                      "movement_kind": {
+                        "enum": [
+                          "native",
+                          "internal",
+                          "erc20"
+                        ],
+                        "type": "string"
+                      },
+                      "network": {
+                        "enum": [
+                          "robinhood",
+                          "ethereum",
+                          "bittensor",
+                          "bittensor_evm"
+                        ],
+                        "type": "string"
                       },
                       "part": {
                         "enum": [
@@ -1639,8 +1745,12 @@
                         "type": "string"
                       },
                       "raw_amount": {
-                        "pattern": "^[1-9][0-9]{0,19}$",
+                        "pattern": "^[1-9][0-9]{0,77}$",
                         "type": "string"
+                      },
+                      "raw_units": {
+                        "const": true,
+                        "type": "boolean"
                       },
                       "reason": {
                         "maxLength": 64,
@@ -1650,7 +1760,7 @@
                       "share_raw": {
                         "anyOf": [
                           {
-                            "pattern": "^[1-9][0-9]{0,19}$",
+                            "pattern": "^[1-9][0-9]{0,77}$",
                             "type": "string"
                           },
                           {
@@ -1673,12 +1783,20 @@
                               "type": "integer"
                             },
                             "share_raw": {
-                              "pattern": "^[1-9][0-9]{0,19}$",
+                              "pattern": "^[1-9][0-9]{0,77}$",
                               "type": "string"
                             },
                             "tx_id": {
-                              "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                                  "type": "string"
+                                },
+                                {
+                                  "pattern": "^0x[0-9a-f]{64}$",
+                                  "type": "string"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -1693,12 +1811,25 @@
                         "type": "array"
                       },
                       "to_address": {
-                        "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                        "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
                         "type": "string"
                       },
                       "tx_id": {
-                        "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                            "type": "string"
+                          },
+                          {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "tx_position": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "required": [
@@ -2486,7 +2617,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "address": {
-                      "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$",
+                      "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
                       "type": "string"
                     },
                     "contact_limits": {

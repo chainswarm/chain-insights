@@ -4,6 +4,8 @@ import { CIA_WORKFLOWS, formatCiaWorkflows } from '../src/investigation/workflow
 
 const groups = {
   Generic: {
+    'aml-evidence': 'aml_evidence',
+    'aml-exposure': 'aml_exposure',
     'aml-address-risk': 'aml_address_risk',
     'aml-transaction-risk': 'aml_transaction_risk',
     'aml-exchange-deposit-check': 'aml_exchange_deposit_check',
@@ -17,8 +19,6 @@ const groups = {
     'trade-volume-origin': 'trade_evm_volume_origin',
   },
   Bittensor: {
-    'aml-evidence': 'aml_evidence',
-    'aml-exposure': 'aml_exposure',
     'trade-subnet-activity': 'trade_bittensor_subnet_activity',
     'trade-wallet-trades': 'trade_bittensor_wallet_trades',
     // Its name names no family: its input's network enum (bittensor) does.

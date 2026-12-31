@@ -1855,7 +1855,7 @@ export async function createProxy(): Promise<void> {
   server.registerTool(
     AML_EVIDENCE_TOOL,
     {
-      title: 'Follow a Bittensor payment',
+      title: 'Follow a payment forward',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_EVIDENCE_TOOL],
       inputSchema: evidenceRequest,
       outputSchema: TOOL_RESULT_SCHEMAS.aml_evidence,
@@ -1866,7 +1866,7 @@ export async function createProxy(): Promise<void> {
   server.registerTool(
     AML_EXPOSURE_TOOL,
     {
-      title: 'Check Bittensor exposure paths',
+      title: 'Check a wallet’s exposure paths',
       description: KNOWN_PUBLIC_TOOL_DESCRIPTIONS[AML_EXPOSURE_TOOL],
       inputSchema: exposureRequest,
       outputSchema: TOOL_RESULT_SCHEMAS.aml_exposure,

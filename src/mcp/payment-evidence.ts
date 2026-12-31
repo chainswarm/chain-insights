@@ -1,7 +1,8 @@
-/** Pure decisions on checked, network-qualified Bittensor transfer rows. */
+/** Normalize native facts and render checked movements of either family. */
 import { createHash } from 'node:crypto'
 import {
-  compareNativePayments,
+  paymentNetworks,
+  type PaymentNetwork,
   observedMovements,
   paymentIdentity,
   type PaymentKey,
@@ -13,22 +14,44 @@ import { parseNetworkAddress } from './network-address.js'
 import { EXTRINSIC_INPUT, type PaymentRow } from './result/payments.js'
 
 export const network = 'bittensor'
-const native = { network, contract: 'native', symbol: 'TAO', decimals: 9 } as const
+const native = { network, ...paymentNetworks[network].native } as const
 const dayMs = 86_400_000
-export const units = 1_000_000_000n
 const limit = 32
 export const maxDepth = 3
 export type Block = { day: string; height: number; time: number; end: number }
-export type Locator = { tx_hash: string; network: typeof network } & (
+export type Locator = { tx_hash: string; network: PaymentNetwork } & (
   | { event_index: number; edge_index: number; continuation?: string }
   | { event_index?: never; edge_index?: never; continuation?: never }
 )
 type Fact = Record<string, unknown>
-export type Payment = TracePayment & { block: number; time: number }
+export type Payment = TracePayment & {
+  block: number
+  time: number
+  position?: number
+  version?: string
+  kind?: 'native' | 'internal' | 'erc20'
+  incomplete?: true
+  ambiguous?: true
+}
 const index = (x: unknown): x is number => Number.isSafeInteger(x) && Number(x) >= 0
 const time = (x: unknown): x is number => index(x) && x > 0 && x < 253402300800000
-export function account(x: unknown): x is string {
-  return typeof x === 'string' && x.length === 48 && parseNetworkAddress(network, x).ok
+export function account(x: unknown, ledger: PaymentNetwork = network): x is string {
+  const checked = parseNetworkAddress(ledger, x)
+  return checked.ok && checked.address === x
+}
+
+export function positionOf(p: Payment) {
+  return p.position ?? Number(p.key[1].split('-')[1])
+}
+
+export function comparePayments(a: Payment, b: Payment) {
+  return (
+    a.block - b.block || positionOf(a) - positionOf(b) || a.key[2] - b.key[2] || a.key[3] - b.key[3]
+  )
+}
+
+export function sameAsset(a: Payment, b: Payment) {
+  return a.asset.network === b.asset.network && a.asset.contract === b.asset.contract
 }
 
 export function checkedBlock(rows: Fact[] | undefined, tx: string): Block | undefined {
@@ -97,12 +120,27 @@ function payment(r: Fact, day: string): Payment | undefined {
   }
 }
 
-function unique(payments: Payment[]) {
+export function uniquePayments(payments: Payment[]) {
+  const positions = new Map<string, string>()
+  const hashes = new Map<number, string>()
+  const slots = new Map<string, string>()
   const map = new Map<string, Payment>()
   const blocks = new Map<number, number>()
   for (const p of payments) {
     const id = paymentIdentity(p.key)
     const prior = map.get(id)
+    const tx = p.key[1]
+    const slot = p.block + '-' + positionOf(p)
+    if (
+      !index(positionOf(p)) ||
+      (slots.get(tx) ?? slot) !== slot ||
+      (positions.get(slot) ?? tx) !== tx ||
+      (p.version && (hashes.get(p.block) ?? p.version) !== p.version)
+    )
+      return
+    slots.set(tx, slot)
+    positions.set(slot, tx)
+    if (p.version) hashes.set(p.block, p.version)
     if (
       (prior && JSON.stringify(prior) !== JSON.stringify(p)) ||
       (blocks.has(p.block) && blocks.get(p.block) !== p.time)
@@ -111,7 +149,7 @@ function unique(payments: Payment[]) {
     map.set(id, p)
     blocks.set(p.block, p.time)
   }
-  const sorted = [...map.values()].sort(compareNativePayments)
+  const sorted = [...map.values()].sort(comparePayments)
   if (sorted.some((p, i) => i > 0 && p.time < sorted[i - 1].time)) return
   return sorted
 }
@@ -128,32 +166,43 @@ export function checkedPayments(
     if (!p || !matches(p)) return
     payments.push(p)
   }
-  return unique(payments)
+  return uniquePayments(payments)
 }
 
-export function selectPayment(command: Locator, candidates: Payment[] | undefined) {
+export function selectPayment(
+  command: Locator,
+  candidates: Payment[] | undefined,
+  matches: (p: Payment) => boolean
+) {
   if (!candidates?.length) return { kind: 'missing' } as const
-  if (command.event_index === undefined && candidates.length > 1)
-    return { kind: 'choose', candidates } as const
-  const selected =
-    command.event_index === undefined
-      ? candidates[0]
-      : candidates.find((p) => p.key[2] === command.event_index && p.key[3] === command.edge_index)
-  return selected
-    ? ({
-        kind: 'selected',
-        selected,
-        later: candidates.slice(candidates.indexOf(selected) + 1),
-      } as const)
-    : ({ kind: 'missing' } as const)
+  const eligible = candidates.filter(
+    (p) =>
+      matches(p) &&
+      (command.event_index === undefined ||
+        (p.key[2] === command.event_index && p.key[3] === command.edge_index))
+  )
+  if (!eligible.length) return { kind: 'conflict' } as const
+  if (eligible.length > 1 || (command.event_index === undefined && eligible[0].ambiguous))
+    return { kind: 'choose', candidates: eligible } as const
+  const selected = eligible[0]
+  // Mixed log and call indices cannot order a conversion. Only follow the
+  // same ledger and contract until a protocol reader supplies that proof.
+  const later = candidates.filter((p) => sameAsset(p, selected) && comparePayments(p, selected) > 0)
+  return { kind: 'selected', selected, later } as const
 }
 
 export function observedInput(selected: Payment, movements: Payment[]): TraceInput | undefined {
-  const ordered = unique([selected, ...movements])
+  const network = selected.key[0]
+  const ordered = uniquePayments([selected, ...movements.filter((p) => sameAsset(p, selected))])
   if (!ordered) return
   const receipts: TraceReceipt[] = []
   for (const p of ordered) {
-    if (compareNativePayments(p, selected) < 0) continue
+    if (
+      p.asset.decimals !== selected.asset.decimals ||
+      p.asset.rawUnits !== selected.asset.rawUnits
+    )
+      return
+    if (comparePayments(p, selected) < 0) continue
     const tx = p.key[1]
     if (receipts.at(-1)?.tx !== tx)
       receipts.push({
@@ -161,12 +210,12 @@ export function observedInput(selected: Payment, movements: Payment[]): TraceInp
         tx,
         block: p.block,
         time: p.time,
-        position: Number(tx.split('-')[1]),
-        version: 'facts.transfer',
+        position: positionOf(p),
+        version: p.version ?? 'facts.transfer',
         state: 'complete',
         movements: [],
       })
-    receipts[receipts.length - 1].movements.push(p)
+    receipts[receipts.length - 1].movements.push({ ...p, asset: selected.asset })
   }
   return {
     receipts,
@@ -177,7 +226,7 @@ export function observedInput(selected: Payment, movements: Payment[]): TraceInp
         network,
         kind: 'gap',
         block: selected.block,
-        version: 'facts.transfer',
+        version: selected.version ?? 'facts.transfer',
         reason: 'The opening balance and intervening history are unknown.',
       },
     ],
@@ -189,22 +238,28 @@ function coordinates([, tx_id, event_index, edge_index]: PaymentKey) {
 }
 export function displayedPayment(
   part: PaymentRow['part'],
-  p: TracePayment,
+  p: TracePayment & Partial<Pick<Payment, 'position' | 'kind' | 'version'>>,
   block: number,
   at: number,
   after?: PaymentKey,
   hops = 0
 ): PaymentRow {
   const n = BigInt(p.raw)
+  const units = 10n ** BigInt(p.asset.decimals)
   const fraction = String(n % units)
-    .padStart(9, '0')
+    .padStart(p.asset.decimals, '0')
     .replace(/0+$/, '')
   return {
     part,
     ...coordinates(p.key),
     from_address: p.from,
     to_address: p.to,
-    asset: 'TAO',
+    ...(p.key[0] !== 'base' ? { network: p.key[0] } : {}),
+    asset: p.asset.symbol,
+    asset_contract: p.asset.contract,
+    ...(p.asset.rawUnits ? { raw_units: true as const } : { decimals: p.asset.decimals }),
+    movement_kind: p.kind ?? 'native',
+    ...(p.position !== undefined ? { tx_position: p.position, block_hash: p.version } : {}),
     raw_amount: p.raw,
     amount: String(n / units) + (fraction ? '.' + fraction : ''),
     share_raw: part === 'selected' ? p.raw : null,
@@ -218,13 +273,15 @@ export function displayedPayment(
 
 // A token only points into the re-read data. It grants no authority and
 // carries no quantity or account. A changed receipt invalidates the offset.
-function token(input: TraceInput, offset: number) {
+function token(input: TraceInput, offset: number, report: unknown) {
   const digest = createHash('sha256')
-    .update(JSON.stringify([input.selected, input.receipts.slice(0, offset)]))
+    .update(
+      JSON.stringify(['observation-v2', report, input.selected, input.receipts, input.coverage])
+    )
     .digest('hex')
   return `v1.${offset}.${digest}`
 }
-export function evidencePage(input: TraceInput, continuation?: string) {
+export function evidencePage(input: TraceInput, continuation?: string, report?: unknown) {
   // A verified payment remains a fact when an onward debit in the same
   // transaction cannot be allocated. Apply the hop limit to the chronological
   // witness too. A later shortcut can make a deeper wallet discoverable early.
@@ -243,7 +300,9 @@ export function evidencePage(input: TraceInput, continuation?: string) {
   const offset = continuation ? Number(continuation.split('.')[1]) : 0
   if (
     continuation &&
-    (offset % limit !== 0 || offset >= receipts.length || token(bounded, offset) !== continuation)
+    (offset % limit !== 0 ||
+      offset >= receipts.length ||
+      token(bounded, offset, report) !== continuation)
   )
     return
   const end = Math.min(receipts.length, offset + limit)
@@ -260,6 +319,6 @@ export function evidencePage(input: TraceInput, continuation?: string) {
     rows,
     limited: observed.length !== within.length,
     transactions: end,
-    continuation: end < receipts.length ? token(bounded, end) : null,
+    continuation: end < receipts.length ? token(bounded, end, report) : null,
   }
 }

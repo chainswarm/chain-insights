@@ -1,19 +1,25 @@
 import type { TokenToolDependencies } from './token-lookup.js'
 import { isRecord } from './row-values.js'
-import { graphReadFailed, readCount } from './result/core.js'
-import { network } from './payment-evidence.js'
+import { graphReadFailed, graphSubjectMatches, readCount } from './result/core.js'
+import { paymentNetworks, type PaymentNetwork } from '../investigation/payments/networks.js'
 export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'>
 type Query = { id: string; query: string }
 // A clipped, repeated or misaddressed member cannot establish uniqueness.
 // Keep a missing read distinct from a successful read of zero rows.
-function matchesNetwork(fact: Record<string, unknown>) {
+function matchesNetwork(fact: Record<string, unknown>, network: string) {
   const subject = fact.subject
   return (
     (fact.network === undefined || fact.network === network) &&
     (subject === undefined || (isRecord(subject) && subject.network === network))
   )
 }
-export async function read(reader: EvidenceReader, queries: Query[]) {
+export async function read(
+  reader: EvidenceReader,
+  queries: Query[],
+  ledger: PaymentNetwork = 'bittensor',
+  onPointTimeout?: () => void
+) {
+  const network = paymentNetworks[ledger].graph
   const members = new Map<string, Record<string, unknown>[]>()
   if (!queries.length) return members
   try {
@@ -23,11 +29,19 @@ export async function read(reader: EvidenceReader, queries: Query[]) {
     const facts = content.facts
     if (
       !isRecord(facts) ||
+      !graphSubjectMatches(network, content) ||
+      (paymentNetworks[ledger].family === 'evm' &&
+        facts.network === undefined &&
+        facts.subject === undefined &&
+        content.network === undefined) ||
       !Array.isArray(facts.queries) ||
       facts.queries.length !== queries.length ||
       [content, facts].some(
         (v) =>
-          !matchesNetwork(v) || graphReadFailed(v) || v.truncated === true || v.complete === false
+          !matchesNetwork(v, network) ||
+          graphReadFailed(v) ||
+          v.truncated === true ||
+          v.complete === false
       )
     )
       return members
@@ -35,16 +49,29 @@ export async function read(reader: EvidenceReader, queries: Query[]) {
       const byId = facts.queries.filter((r) => isRecord(r) && r.id === q.id)
       const m = byId[0]
       if (
+        queries.length === 1 &&
+        byId.length === 1 &&
+        isRecord(m) &&
+        m.ok === false &&
+        matchesNetwork(m, network) &&
+        m.truncated !== true &&
+        Array.isArray(m.results) &&
+        m.results.length === 0 &&
+        typeof m.error === 'string' &&
+        m.error.startsWith('chain_query_timeout:')
+      )
+        onPointTimeout?.()
+      if (
         byId.length !== 1 ||
         !isRecord(m) ||
         m.ok !== true ||
         graphReadFailed(m) ||
         m.complete === false ||
         (m.truncated !== undefined && m.truncated !== false) ||
-        !matchesNetwork(m) ||
+        !matchesNetwork(m, network) ||
         !Array.isArray(m.results) ||
         (m.count !== undefined && readCount(m.count) !== m.results.length) ||
-        !m.results.every((r) => isRecord(r) && matchesNetwork(r))
+        !m.results.every((r) => isRecord(r) && matchesNetwork(r, network))
       )
         continue
       members.set(q.id, m.results)
@@ -64,15 +91,18 @@ const columns =
 // A transaction or a pair plus the day selects a bounded read. Filtering
 // on the asset here prevents that lookup. Keep all asset fields so
 // checkedPayments can verify native TAO after checking the full page size.
-export function transferDay(day: string, limit: number) {
-  return `t.block_date = "${day}" RETURN ${columns} LIMIT ${limit}`
+export function transferDay(day: string, limit: number, evm = false) {
+  const extra = evm
+    ? ', t.kind AS kind, t.token_standard AS token_standard, t.token_id AS token_id, t.evidence_state AS evidence_state'
+    : ''
+  return `t.block_date = "${day}" RETURN ${columns}${extra} LIMIT ${limit}`
 }
 
 export const pairLimit = 100
 type Pair = { from: string; to: string }
-export function pairQuery({ from, to }: Pair, day: string): string {
+export function pairQuery({ from, to }: Pair, day: string, evm = false): string {
   return (
     `USE facts MATCH (a:Address {address:"${from}"})-[t:TRANSFER]->(b:Address {address:"${to}"}) ` +
-    `WHERE ${transferDay(day, pairLimit)}`
+    `WHERE ${transferDay(day, pairLimit, evm)}`
   )
 }

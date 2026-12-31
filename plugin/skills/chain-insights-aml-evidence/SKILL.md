@@ -1,13 +1,23 @@
 ---
 name: chain-insights-aml-evidence
 door: aml_evidence
-description: Use aml-evidence to trace one native TAO payment on Bittensor, choose an event and edge, or continue a trace of observed transfers.
+description: Use aml-evidence to trace a Bittensor or EVM payment, choose an event and edge, or continue a trace of observed transfers.
 ---
 
-# Trace a Bittensor payment
+# Trace a payment forward
 
-Load `chain-insights-cypher` first. Call `aml_evidence` with the network and
-the transaction ID as a `block-extrinsic` string. For example, to select
+Load `chain-insights-cypher` first. Call `aml_evidence` with a network and transaction.
+Use `bittensor` for native TAO and a `block-extrinsic` ID. For `ethereum`,
+`robinhood` or `bittensor_evm`, use the full 0x transaction hash and
+20-byte 0x addresses. Ask which network if it is unclear.
+
+A transaction alone selects a transfer and follows the recipient's
+later spending. The sender and recipient are observed. Both roles
+stay unknown unless reported. A reported `victim` must match the sender
+and a reported `scammer` must match the recipient. Either or both can
+narrow the transaction. Neither changes the direction.
+
+For example, to select
 event 7 and edge 0 of a transaction, use these arguments.
 
 ```json
@@ -15,7 +25,7 @@ event 7 and edge 0 of a transaction, use these arguments.
 ```
 
 - For a reported robbery without a transaction, use `victim` for the
-  sender or `scammer` for the recipient. Give a full Bittensor key.
+  sender or `scammer` for the recipient. Give the full address on that network.
   Narrow with `day` in YYYY-MM-DD form (UTC). These are reported roles.
   When asked to choose, confirm the transaction, event and edge.
 - Omit both indexes if unknown. If several transfers match, show the
@@ -29,11 +39,12 @@ event 7 and edge 0 of a transaction, use these arguments.
 Read `body.detail.state` and `not_read` first. Cite only the observed
 transfers in `body.rows`. Use `body.sections` for context. If opening
 balances or history are unknown, a later payment even for the same amount
-cannot establish that the same TAO moved again.
+cannot establish that the same funds moved again.
 
 For `native-trail` rows, distinguish the full amount from the share.
 `allocation: estimate` spends older observed funds first. Give it separately
-in rao. A missing share is unknown. Show the named exchange and each
+in raw asset units (rao for native TAO). Keep token contracts separate.
+A missing share is unknown. Show the named exchange and each
 deposit or sweep receipt. Never total both hops. The cluster shows reached
 wallets. Withdrawal candidates are leads with no confirmed owner.
 

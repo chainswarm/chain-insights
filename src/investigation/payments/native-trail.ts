@@ -1,6 +1,9 @@
-/** Chronological attribution of one reported native TAO payment. All values
- * are rao. The adapter supplies checked chain receipts, never user claims. */
+/** A single ledger and asset per walk. Each adapter supplies checked integer
+ * movements and canonical positions. Only native TAO has Root stake events. */
+import type { TraceAsset } from './types.js'
+
 export type NativeTransfer = {
+  transaction?: string
   block: number
   position: number
   event: number
@@ -26,6 +29,8 @@ export type RootStake = Pick<NativeTransfer, 'block' | 'position' | 'event' | 't
   side: 'stake' | 'unstake'
 }
 export type NativeWalkInput = {
+  // Older callers supply only native TAO. New callers name the asset.
+  asset?: TraceAsset
   stakes?: readonly RootStake[]
   seed: { kind: 'report'; drain: NativeTransfer }
   head: number
@@ -70,30 +75,44 @@ export type NativeTrail = {
   ambiguities: NativeTransfer[][]
 }
 export function nativeTransferKey(t: NativeTransfer): string {
-  return `${t.block}-${t.position}.${t.event}.${t.edge}`
+  return `${t.transaction ?? t.block + '-' + t.position}.${t.event}.${t.edge}`
 }
 const order = (a: NativeTransfer, b: NativeTransfer) =>
   a.block - b.block || a.position - b.position || a.event - b.event || a.edge - b.edge
 const index = (x: number) => Number.isSafeInteger(x) && x >= 0
-const quantity = (raw: string) =>
-  typeof raw === 'string' && /^(0|[1-9]\d{0,19})$/.test(raw) && BigInt(raw) <= 18446744073709551615n
+const quantity = (raw: string, asset?: TraceAsset) =>
+  typeof raw === 'string' &&
+  /^(0|[1-9]\d{0,77})$/.test(raw) &&
+  BigInt(raw) < (asset && asset.network !== 'bittensor' ? 1n << 256n : 1n << 64n)
 const windowBlocks = 300
 
 function ordered(input: NativeWalkInput) {
   const drain = input.seed.drain
   if (!index(input.head) || drain.from === drain.to) return
+  if (input.asset && input.asset.network !== 'bittensor' && input.stakes?.length) return
   const byKey = new Map<string, NativeTransfer>()
+  const positionsByTx = new Map<string, string>()
+  const txByPosition = new Map<string, string>()
   for (const t of input.transfers) {
     if (
       ![t.block, t.position, t.event, t.edge, t.time].every(index) ||
       !t.from ||
       !t.to ||
-      !quantity(t.raw) ||
+      !quantity(t.raw, input.asset) ||
       t.raw === '0' ||
       t.block > input.head
     )
       return
     const id = nativeTransferKey(t)
+    const position = t.block + '-' + t.position
+    const tx = t.transaction ?? position
+    if (
+      (positionsByTx.get(tx) ?? position) !== position ||
+      (txByPosition.get(position) ?? tx) !== tx
+    )
+      return
+    positionsByTx.set(tx, position)
+    txByPosition.set(position, tx)
     const previous = byKey.get(id)
     if (previous && !same(previous, t)) return
     byKey.set(id, t)
@@ -130,7 +149,12 @@ function ordered(input: NativeWalkInput) {
 }
 function same(a: NativeTransfer, b: NativeTransfer) {
   return (
-    order(a, b) === 0 && a.from === b.from && a.to === b.to && a.raw === b.raw && a.time === b.time
+    order(a, b) === 0 &&
+    a.transaction === b.transaction &&
+    a.from === b.from &&
+    a.to === b.to &&
+    a.raw === b.raw &&
+    a.time === b.time
   )
 }
 function exchange(w: NativeWallet) {
@@ -217,7 +241,7 @@ function payouts(
     const { from, to } = step.payment
     const sender = input.wallets.get(from)
     if (!sender || !deposit(sender)) continue
-    if (!input.complete.has(to)) {
+    if (!input.complete.has(to) || input.head < step.payment.block + windowBlocks) {
       needs.add(to)
       continue
     }
@@ -256,9 +280,10 @@ function payouts(
   return { candidates, ambiguities }
 }
 
-export function decideNativeTrail(input: NativeWalkInput): NativeTrail {
+export function decidePaymentTrail(input: NativeWalkInput): NativeTrail {
   const drain = input.seed.drain
-  const through = input.head - windowBlocks
+  const through =
+    input.asset && input.asset.network !== 'bittensor' ? input.head : input.head - windowBlocks
   const payments = ordered(input)
   if (!payments || through < drain.block)
     return {
@@ -282,7 +307,7 @@ export function decideNativeTrail(input: NativeWalkInput): NativeTrail {
     if (existing) return existing
     const queue: Queue = { lots: [], next: 0, total: 0n, traced: 0n }
     const opening = input.openings ? input.openings.get(address) : '0'
-    if (opening === undefined || !quantity(opening)) invalid.add(address)
+    if (opening === undefined || !quantity(opening, input.asset)) invalid.add(address)
     else if (opening !== '0') credit(queue, BigInt(opening))
     queues.set(address, queue)
     return queue
@@ -378,3 +403,6 @@ export function decideNativeTrail(input: NativeWalkInput): NativeTrail {
     ...leads,
   }
 }
+
+/** Existing native callers keep their original entry point. */
+export const decideNativeTrail = decidePaymentTrail

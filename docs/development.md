@@ -80,7 +80,7 @@ names the source file it was verified against.
 ### Public MCP Tool Surface
 
 - See the [public tools by network](../README.md#what-you-can-do-today).
-  The Bittensor workflows `aml-evidence` and `aml-exposure` use the local
+  The payment workflows `aml-evidence` and `aml-exposure` use the local
   tools `aml_evidence` and `aml_exposure`.
 - `visibleRemoteTools()` in `src/mcp/tool-visibility.ts` hides unprefixed
   backend names (`address_risk`, `trace_victim_funds`, `trace_suspect_funds`,

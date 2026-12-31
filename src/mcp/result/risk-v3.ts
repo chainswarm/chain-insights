@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { paymentNetworkNames } from '../../investigation/payments/networks.js'
 import { RISK_LEVELS, RISK_WORDS } from '../risk-word.js'
 import { coreShape } from './core.js'
 
@@ -11,7 +12,7 @@ export const versionOption = z
   .describe(
     'Default 2. Choose 3 for personal risk, traced Exposure and direct counterparties separately.'
   )
-export const network = z.enum(['robinhood', 'ethereum', 'bittensor', 'bittensor_evm'])
+export const network = z.enum(paymentNetworkNames)
 export const digest = z.string().regex(/^[a-f0-9]{64}$/)
 export const hash = z.string().regex(/^0x[a-f0-9]{64}$/)
 export const count = z.int().nonnegative()

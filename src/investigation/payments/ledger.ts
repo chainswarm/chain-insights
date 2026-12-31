@@ -1,5 +1,6 @@
 import { isDeepStrictEqual as equal } from 'node:util'
 import type {
+  Conversion,
   PaymentKey,
   TraceAsset,
   TraceInput,
@@ -14,6 +15,16 @@ export const wallet = (account: string, asset: TraceAsset) =>
 export const amount = (raw: string) => typeof raw === 'string' && /^(0|[1-9][0-9]*)$/.test(raw)
 const coordinate = (n: number) => Number.isSafeInteger(n) && n >= 0
 const present = (value: string) => typeof value === 'string' && value.trim().length > 0
+// Symbols are display text. A scale mismatch is a gap even if the labels agree.
+export function sameUnits(a: TraceAsset | undefined, b: TraceAsset) {
+  return (
+    !!a &&
+    a.network === b.network &&
+    a.contract === b.contract &&
+    a.decimals === b.decimals &&
+    a.rawUnits === b.rawUnits
+  )
+}
 const assetKnown = (asset: TraceAsset) =>
   present(asset.contract) &&
   present(asset.symbol) &&
@@ -54,6 +65,44 @@ function validateMovement(p: TracePayment, r: TraceReceipt) {
     return 'Missing dated destination proof.'
 }
 
+// A trace index cannot order a log. Keep each stream in order, and
+// release the destination stream only after its proven source movement.
+function orderMovements(rows: TracePayment[]) {
+  const ordered = rows.sort(eventOrder)
+  const before = new Map<string, string>()
+  for (const p of ordered) {
+    const c = p.conversion
+    if (!c || !present(c.orderProof ?? '')) continue
+    for (const key of conversionKeys(c)) {
+      if (key[0] === p.key[0] && key[1] === p.key[1] && key[3] !== p.key[3])
+        before.set(identity(key), identity(p.key))
+    }
+  }
+  if (!before.size) return ordered
+  const queues = new Map<number, TracePayment[]>()
+  for (const p of ordered) {
+    if (!queues.has(p.key[3])) queues.set(p.key[3], [])
+    queues.get(p.key[3])!.push(p)
+  }
+  for (const q of queues.values()) q.reverse()
+  const done = new Set<string>()
+  const result: TracePayment[] = []
+  while (result.length < ordered.length) {
+    const row = [...queues.values()]
+      .flatMap((q) => q.slice(-1))
+      .sort(eventOrder)
+      .find((p) => {
+        const prior = before.get(identity(p.key))
+        return !prior || done.has(prior)
+      })
+    if (!row) return
+    queues.get(row.key[3])!.pop()
+    result.push(row)
+    done.add(identity(row.key))
+  }
+  return result
+}
+
 function normalize(r: TraceReceipt): Entry {
   const unique = new Map<string, TracePayment>()
   let problem: string | undefined
@@ -73,8 +122,11 @@ function normalize(r: TraceReceipt): Entry {
     problem ??= validateMovement(p, r)
     unique.set(key, p)
   }
+  const rows = [...unique.values()]
+  const movements = orderMovements(rows)
+  if (!movements) problem = 'Contradictory conversion order.'
   return {
-    receipt: { ...r, movements: [...unique.values()].sort(eventOrder) },
+    receipt: { ...r, movements: movements ?? rows },
     problem,
   }
 }
@@ -104,6 +156,10 @@ function order(entries: Entry[], dependencies: Map<Entry, Set<Entry>>) {
   return [...done]
 }
 
+export function conversionKeys(c: Conversion) {
+  return [c.output, ...(c.additionalOutputs ?? []), ...(c.refund ? [c.refund] : [])]
+}
+
 export function prepare(input: TraceInput) {
   const selected = new Set(input.selected.map(identity))
   const payments = new Map<string, Movement>()
@@ -115,7 +171,7 @@ export function prepare(input: TraceInput) {
   function compatible(asset: TraceAsset) {
     const k = JSON.stringify([asset.network, asset.contract])
     if (!assets.has(k)) assets.set(k, asset)
-    return equal(assets.get(k), asset)
+    return sameUnits(assets.get(k), asset)
   }
   for (const o of input.openings) {
     const key = wallet(o.account, o.asset)
@@ -158,8 +214,6 @@ export function prepare(input: TraceInput) {
   for (const { entry, payment: p } of payments.values()) {
     const c = p.conversion
     if (!c) continue
-    const key = identity(c.output)
-    register(outputs, key, entry, 'More than one input claims this output.')
     if (c.kind === 'bridge') {
       register(
         messages,
@@ -168,36 +222,66 @@ export function prepare(input: TraceInput) {
         'Ambiguous bridge message.'
       )
     }
-    const out = payments.get(key)
-    if (
-      !out ||
-      out.entry.problem ||
-      out.payment.fee ||
-      out.payment.conversion ||
-      selected.has(key) ||
-      p.fee ||
-      p.destination.kind !== 'wallet' ||
-      !amount(c.feeRaw) ||
-      !present(c.proof)
-    ) {
-      entry.problem = 'A unique verified conversion output and fee are required.'
-      continue
-    }
-    if (c.kind === 'swap') {
-      if (out.entry !== entry || eventOrder(p, out.payment) >= 0)
-        entry.problem = 'Unproven swap order.'
-    } else {
+    const first = payments.get(identity(c.output))
+    for (const output of conversionKeys(c)) {
+      const key = identity(output)
+      register(outputs, key, entry, 'More than one input claims this output.')
+      const out = payments.get(key)
       if (
-        !present(c.protocol) ||
-        !present(c.message) ||
-        !present(c.emitter) ||
-        c.output[0] === p.key[0] ||
-        !equal(out.payment.asset, c.outputAsset) ||
-        out.payment.to !== c.recipient
-      )
-        entry.problem = 'Unverified bridge delivery.'
-      if (!dependencies.has(out.entry)) dependencies.set(out.entry, new Set())
-      dependencies.get(out.entry)!.add(entry)
+        !out ||
+        out.entry.problem ||
+        out.payment.fee ||
+        out.payment.conversion ||
+        selected.has(key) ||
+        p.fee ||
+        p.destination.kind !== 'wallet' ||
+        !amount(c.feeRaw) ||
+        !present(c.proof)
+      ) {
+        entry.problem = 'A unique verified conversion output and fee are required.'
+        continue
+      }
+      const ordered =
+        entry === out.entry &&
+        (p.key[3] === output[3] ? eventOrder(p, out.payment) < 0 : present(c.orderProof ?? ''))
+      if (c.refund && key === identity(c.refund)) {
+        if (
+          entry.problem ||
+          !sameUnits(p.asset, out.payment.asset) ||
+          out.payment.to !== p.from ||
+          out.payment.from !== p.to ||
+          BigInt(out.payment.raw) >= BigInt(p.raw) ||
+          (entry === out.entry
+            ? !ordered
+            : entry.receipt.block > out.entry.receipt.block ||
+              (entry.receipt.block === out.entry.receipt.block &&
+                entry.receipt.position >= out.entry.receipt.position))
+        )
+          entry.problem = 'Unverified refund.'
+        continue
+      }
+      if (
+        !sameUnits(first?.payment.asset, out.payment.asset) ||
+        first?.payment.to !== out.payment.to
+      ) {
+        entry.problem = 'Inconsistent conversion outputs.'
+        continue
+      }
+      if (c.kind === 'swap') {
+        if (!ordered) entry.problem = 'Unproven swap order.'
+      } else {
+        if (
+          !present(c.protocol) ||
+          !present(c.message) ||
+          !present(c.emitter) ||
+          output[0] === p.key[0] ||
+          !sameUnits(out.payment.asset, c.outputAsset) ||
+          out.payment.to !== c.recipient
+        )
+          entry.problem = 'Unverified bridge delivery.'
+        if (!dependencies.has(out.entry)) dependencies.set(out.entry, new Set())
+        dependencies.get(out.entry)!.add(entry)
+      }
     }
   }
   if (!selected.size || [...selected].some((k) => !payments.has(k) || payments.get(k)?.payment.fee))
@@ -213,6 +297,63 @@ export function prepare(input: TraceInput) {
 }
 export type Source = ReturnType<typeof prepare>
 
+// A page belongs to a frozen snapshot. A finished Watch may advance to
+// a later interval only with the same starting point and old block hashes.
+// The original native reader separately checks and records corrections.
+export function keepsInterval(old: TraceInput, next: TraceInput, paging: boolean) {
+  const a = old.ledgerRange
+  const b = next.ledgerRange
+  if (
+    paging &&
+    (!equal(a, b) ||
+      !equal(old.bittensorRange, next.bittensorRange) ||
+      !equal(old.selected, next.selected) ||
+      !equal(old.openings, next.openings) ||
+      !equal(old.coverage, next.coverage) ||
+      !equal(old.receipts, next.receipts) ||
+      !equal(old.anchors, next.anchors))
+  )
+    return false
+  if (
+    !a &&
+    !b &&
+    old.receipts.every((r) => r.network === 'bittensor') &&
+    next.receipts.every((r) => r.network === 'bittensor')
+  )
+    return true
+  if (a || b) {
+    if (
+      !a ||
+      !b ||
+      a.network !== b.network ||
+      !equal(a.start, b.start) ||
+      b.end.block < a.end.block ||
+      (a.end.block === b.end.block && !equal(a, b))
+    )
+      return false
+    const anchors = new Map(
+      next.anchors?.map((t) => [JSON.stringify([t.network, t.block]), t.hash])
+    )
+    if (
+      anchors.size !== (next.anchors?.length ?? 0) ||
+      old.anchors?.some((t) => anchors.get(JSON.stringify([t.network, t.block])) !== t.hash) ||
+      (b.end.block > a.end.block &&
+        anchors.get(JSON.stringify([a.network, a.end.block])) !== a.end.hash)
+    )
+      return false
+  }
+  return old.coverage.every((c) => {
+    const current = next.coverage.filter((n) => n.network === c.network)
+    if (current.length !== 1) return false
+    const [n] = current
+    return (
+      n.block >= c.block &&
+      (c.kind !== 'complete' || n.kind === 'complete') &&
+      (n.block !== c.block || n.version === c.version)
+    )
+  })
+}
+
 // An output beyond the saved point can still change an earlier conversion.
 export function samePrefix(a: Source, b: Source, count: number) {
   if (
@@ -227,8 +368,10 @@ export function samePrefix(a: Source, b: Source, count: number) {
     if (entry.problem || !equal(entry, b.entries[i])) return false
     for (const p of entry.receipt.movements) {
       if (!p.conversion) continue
-      const key = identity(p.conversion.output)
-      if (!equal(a.payments.get(key), b.payments.get(key))) return false
+      for (const output of conversionKeys(p.conversion)) {
+        const key = identity(output)
+        if (!equal(a.payments.get(key), b.payments.get(key))) return false
+      }
     }
   }
   return true

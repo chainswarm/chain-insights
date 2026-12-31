@@ -1,13 +1,17 @@
 // A provider supplies verified rows, never the caller or a language model.
 // Coordinates are independent of what a row claims. Keep amounts as decimal
 // integers across the storage boundary. The decision uses bigint internally.
-export type LedgerNetwork = 'bittensor' | 'bittensor_evm' | 'ethereum' | 'robinhood' | 'base'
+import type { PaymentNetwork } from './networks.js'
+export type LedgerNetwork = PaymentNetwork | 'base'
 export type PaymentKey = readonly [network: LedgerNetwork, tx: string, event: number, edge: number]
 export type TraceAsset = {
   network: LedgerNetwork
   contract: string
   symbol: string
   decimals: number
+  // A raw receipt can be displayed before token metadata is available.
+  // Zero is then the scale of the displayed integer, never a token claim.
+  rawUnits?: true
 }
 export type Opening = {
   account: string
@@ -24,7 +28,12 @@ export type Destination =
       atBlock: number
     }
   | { kind: 'gap'; reason: string }
-export type Conversion =
+export type Conversion = {
+  // The first output remains the single-output reader's key.
+  additionalOutputs?: readonly PaymentKey[]
+  refund?: PaymentKey
+  orderProof?: string
+} & (
   | { kind: 'swap'; output: PaymentKey; feeRaw: string; proof: string }
   | {
       kind: 'bridge'
@@ -37,6 +46,7 @@ export type Conversion =
       feeRaw: string
       proof: string
     }
+)
 export type TracePayment = {
   key: PaymentKey
   from: string
@@ -78,6 +88,8 @@ type BlockIdentity = { block: number; hash: string }
 export type TraceInput = {
   // Retain the source interval apart from the last fully processed block.
   bittensorRange?: { start: BlockIdentity; end: BlockIdentity; digest: string }
+  ledgerRange?: { network: LedgerNetwork; start: BlockIdentity; end: BlockIdentity; digest: string }
+  anchors?: (BlockIdentity & { network: LedgerNetwork })[]
   selected: PaymentKey[]
   openings: Opening[]
   receipts: TraceReceipt[]
@@ -101,7 +113,7 @@ export type TraceLeg = {
   basis: 'selected' | 'ordered' | 'estimate'
   proof: string
   kind: 'transfer' | 'swap' | 'bridge' | 'fee' | 'output'
-  conversion?: Conversion & { outputAsset: TraceAsset; feeShare: string }
+  conversion?: Conversion & { outputAsset: TraceAsset; feeShare: string; refundShare?: string }
   via?: PaymentKey
 }
 export type TraceStop = {

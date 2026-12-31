@@ -1,3 +1,4 @@
+import { paymentNetworkNames } from './investigation/payments/networks.js'
 import { riskViewClient } from './mcp/risk-view-call.js'
 import type { GraphAnswer } from './mcp/token-lookup.js'
 import { DEX_TRANSACTION_DESCRIPTION, DEX_TRANSACTION_TOOL, dexTransaction, handleDexDecodeTransaction, unavailableDexTransaction } from './mcp/dex-transaction.js'
@@ -580,16 +581,17 @@ function paymentIndex(value:string):number {
     throw new InvalidArgumentError('Use a nonnegative integer for the payment index.')
   return Number(value)
 }
+const paymentNetworkHelp = 'Network (' + paymentNetworkNames.join(', ') + ')'
 workflowCommand.command('aml-evidence')
-  .description('Trace one native Bittensor TAO payment and separate observed transfers')
-  .requiredOption('--network <network>', 'Network (bittensor)')
-  .option('--tx <transaction>', 'Block and extrinsic number, for example 1234567-2')
+  .description('Trace one payment forward from its recipient. A transaction alone assigns no roles.')
+  .requiredOption('--network <network>', paymentNetworkHelp)
+  .option('--tx <transaction>', 'Bittensor block-extrinsic ID or full EVM transaction hash')
   .option('--tx-hash <transaction>', 'Alias for --tx')
-  .option('--victim <address>', 'Reported sender of the native payment')
-  .option('--scammer <address>', 'Reported recipient of the native payment')
-  .option('--day <YYYY-MM-DD>', 'Narrow a wallet search to one UTC day')
-  .option('--event-index <index>', 'Event number. Use both indexes together.', paymentIndex)
-  .option('--edge-index <index>', 'Transfer edge within the event', paymentIndex)
+  .option('--victim <address>', 'Reported sender of the payment')
+  .option('--scammer <address>', 'Reported recipient of the payment')
+  .option('--day <YYYY-MM-DD>', 'Narrow the selection to one UTC day')
+  .option('--event-index <index>', 'Event, log or call index. Use both indexes together.', paymentIndex)
+  .option('--edge-index <index>', 'Transfer edge. EVM uses 0 for a token log, 1 for root value and 2 for an internal call', paymentIndex)
   .option('--continuation <token>', 'Continue the same payment with both indexes')
   .option('--json', 'Print structured results')
   .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,json})=>{
@@ -598,9 +600,9 @@ workflowCommand.command('aml-evidence')
   })
 
 workflowCommand.command('aml-exposure')
-  .description('Check Bittensor exposure paths and direct contacts')
-  .requiredOption('--network <network>', 'Network (bittensor)')
-  .requiredOption('--address <address>', 'Full Bittensor account key')
+  .description('Check exposure paths and dated direct contacts on one network')
+  .requiredOption('--network <network>', paymentNetworkHelp)
+  .requiredOption('--address <address>', 'Full Bittensor account key or EVM address')
   .option('--json', 'Print structured results')
   .action(({network,address,json})=>runPaymentCli('aml_exposure',{network,address},json))
 
