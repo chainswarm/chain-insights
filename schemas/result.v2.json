@@ -2325,6 +2325,16 @@
                 "detail": {
                   "additionalProperties": false,
                   "properties": {
+                    "billed_units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "budget_units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "candidates": {
                       "items": {
                         "additionalProperties": false,
@@ -2382,6 +2392,10 @@
                       },
                       "type": "array"
                     },
+                    "case_id": {
+                      "pattern": "^[a-f0-9]{32}$",
+                      "type": "string"
+                    },
                     "cluster": {
                       "items": {
                         "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
@@ -2389,10 +2403,14 @@
                       },
                       "type": "array"
                     },
+                    "collected_at": {
+                      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$",
+                      "type": "string"
+                    },
                     "continuation": {
                       "anyOf": [
                         {
-                          "pattern": "^v1\\.[1-9][0-9]{0,4}\\.[a-f0-9]{64}$",
+                          "pattern": "^(?:v1\\.[1-9][0-9]{0,4}\\.[a-f0-9]{64}|v2\\.[a-f0-9]{32}\\.0)$",
                           "type": "string"
                         },
                         {
@@ -2439,10 +2457,31 @@
                         }
                       ]
                     },
+                    "first_page": {
+                      "pattern": "^v2\\.([a-f0-9]{32})\\.0$",
+                      "type": "string"
+                    },
                     "mode": {
                       "enum": [
                         "native-trail",
                         "evm-trail"
+                      ],
+                      "type": "string"
+                    },
+                    "over_budget_units": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "pause_reason": {
+                      "enum": [
+                        "payment_required",
+                        "rate_limit",
+                        "deadline",
+                        "unknown_bill",
+                        "unavailable",
+                        "budget",
+                        "allowance"
                       ],
                       "type": "string"
                     },
@@ -2479,6 +2518,11 @@
                         }
                       ]
                     },
+                    "retry_after_seconds": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "scope": {
                       "minLength": 1,
                       "type": "string"
@@ -2496,6 +2540,7 @@
                     },
                     "state": {
                       "enum": [
+                        "paused",
                         "unavailable",
                         "choose",
                         "continue",

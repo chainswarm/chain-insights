@@ -24,8 +24,15 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Continue with the same selection and token. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Use the same selection and continuation to resume a pause or read a saved page. Saved pages cost no units. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
+  budget_units: z
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      'Cumulative free-unit threshold. A batch can cross it. Omit to use available free units.'
+    ),
   network: z.enum(paymentNetworkNames),
   tx_hash: z
     .union([z.string().regex(EXTRINSIC_INPUT), z.string().regex(EVM_TX_INPUT)])
@@ -50,7 +57,7 @@ export const moneyTrailRequest = z.strictObject({
     .string()
     .regex(selectionToken)
     .optional()
-    .describe('Token from this exact selection. Send both indexes.'),
+    .describe('Use the exact original selection with the returned local cursor.'),
 })
 
 const maxPairs = 8
@@ -152,7 +159,11 @@ async function follow(selected: Payment, later: Payment[], block: Block, provide
   return { movements, partial: partial || frontier.some((a) => !seen.has(a)) }
 }
 
-export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader): Promise<ToolReply> {
+export async function handleAmlMoneyTrail(
+  args: unknown,
+  reader: EvidenceReader,
+  collect?: (rows: import('./result/payments.js').PaymentRow[], final: object) => void
+): Promise<ToolReply> {
   const parsed = moneyTrailRequest.safeParse(args)
   const refuse = (
     why = 'Check the network, transaction and reported addresses. Use event and edge together. Continue with the same selection and matching receipts.'
@@ -212,11 +223,30 @@ export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader)
       hint: 'Choose a transaction ID, event and edge. A matching receipt alone does not establish theft.',
     })
 
+  const noMatch = (hint: string) =>
+    collect
+      ? report({
+          rows: [],
+          hint,
+          not_read: [selectedGap],
+          detail: {
+            ...roles,
+            tx_hash: tx_hash?.toLowerCase() ?? null,
+            event_index: event_index ?? null,
+            edge_index: edge_index ?? null,
+            day: day ?? null,
+            transactions: 0,
+            state: 'unavailable',
+            continuation: null,
+            scope: 'No unique receipt matched the supplied payment selection.',
+          },
+        })
+      : refuse(hint)
   let participant: Payment | undefined
   if (!tx_hash) {
     const matches = await participantPayments(subject, source).catch(() => undefined)
     if (!matches?.length)
-      return refuse(
+      return noMatch(
         'No unique checked payment. Narrow the wallet search with a UTC day or supply the transaction ID.'
       )
     if (matches.length > 1 || matches[0].ambiguous) return choice(matches, day)
@@ -250,7 +280,7 @@ export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader)
     return continuation ? refuse() : unavailable()
   }
   if (selection.kind === 'conflict')
-    return refuse('No movement matches all supplied roles, dates and coordinates.')
+    return noMatch('No movement matches all supplied roles, dates and coordinates.')
   if (selection.kind === 'choose') return choice(selection.candidates, base.day ?? undefined)
   const { selected, later } = selection
   if (participant && !isDeepStrictEqual(participant, selected)) return unavailable()
@@ -317,6 +347,7 @@ export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader)
   if (trail?.kind === 'precision') return precisionGap()
   if (trail?.kind === 'invalid') return continuation ? refuse() : unavailable()
   if (trail) {
+    collect?.(trail.allRows, { cluster: trail.cluster, candidates: trail.candidates })
     const more = trail.continuation
     const gaps = [
       missing(
@@ -369,6 +400,7 @@ export async function handleAmlMoneyTrail(args: unknown, reader: EvidenceReader)
   if (!input) return unavailable()
   const page = evidencePage(input, continuation, subject)
   if (!page) return continuation ? refuse() : unavailable()
+  if (collect) collect(evidencePage(input, undefined, subject, true)!.rows, {})
   const more = page.continuation
   const not_read = [historyGap]
   if (partial || page.limited)

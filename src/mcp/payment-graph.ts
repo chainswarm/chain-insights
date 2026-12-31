@@ -15,9 +15,14 @@ export type RootHistory = {
   changes: readonly (RootStake & { netuid: 0 })[]
 }
 export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'> & {
+  checkedRead?: (
+    queries: Query[],
+    ledger: PaymentNetwork,
+    onPointTimeout?: () => void
+  ) => Promise<Map<string, Record<string, unknown>[]>>
   rootHistory?: (owner: string, through: number) => Promise<RootHistory | undefined>
 }
-type Query = {
+export type Query = {
   id: string
   query: string
   // Some rows omit the native transaction ID. Bind those rows to the
@@ -39,6 +44,7 @@ export async function read(
   ledger: PaymentNetwork = 'bittensor',
   onPointTimeout?: () => void
 ) {
+  if (reader.checkedRead) return reader.checkedRead(queries, ledger, onPointTimeout)
   const network = paymentNetworks[ledger].graph
   const members = new Map<string, Record<string, unknown>[]>()
   if (!queries.length) return members

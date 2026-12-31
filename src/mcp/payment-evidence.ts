@@ -283,7 +283,12 @@ function token(input: TraceInput, offset: number, report: unknown) {
     .digest('hex')
   return `v1.${offset}.${digest}`
 }
-export function evidencePage(input: TraceInput, continuation?: string, report?: unknown) {
+export function evidencePage(
+  input: TraceInput,
+  continuation?: string,
+  report?: unknown,
+  collectAll = false
+) {
   // A verified payment remains a fact when an onward debit in the same
   // transaction cannot be allocated. Apply the hop limit to the chronological
   // witness too. A later shortcut can make a deeper wallet discoverable early.
@@ -307,7 +312,7 @@ export function evidencePage(input: TraceInput, continuation?: string, report?: 
       token(bounded, offset, report) !== continuation)
   )
     return
-  const end = Math.min(receipts.length, offset + limit)
+  const end = collectAll ? receipts.length : Math.min(receipts.length, offset + limit)
   const visible = new Set(receipts.slice(offset, end).map((r) => r.tx))
   const rows: PaymentRow[] = []
   if (offset === 0) rows.push(displayedPayment('selected', selected, first.block, first.time))

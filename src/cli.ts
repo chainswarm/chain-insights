@@ -557,17 +557,8 @@ async function runPaymentCli(tool:'aml_money_trail'|'aml_exposure', args:unknown
         addressRisk: (request) => runRiskToolCli('aml_address_risk', request, 'require-view'),
       })
     } else {
-      const { handleAmlMoneyTrail } = await import('./mcp/aml-money-trail.js')
-      const session = lazyGraphSession('chain-insights-cli-aml-money-trail')
-      try {
-        result = await handleAmlMoneyTrail(args,{
-          graphQueryBatch:async (batch) => (await (await session.client()).callTool({
-            name:'graph_query_batch',arguments:batch,
-          })) as GraphAnswer,
-        })
-      } finally {
-        await session.close()
-      }
+      const { runMoneyTrail } = await import('./mcp/trail-case.js')
+      result = await runMoneyTrail(args)
     }
     if (printToolReply(result,json)) process.exitCode = 1
   } catch (err) {
@@ -594,12 +585,13 @@ for (const name of ['aml-money-trail', 'aml-evidence']) {
     .option('--day <YYYY-MM-DD>', 'Narrow the selection to one UTC day')
     .option('--event-index <index>', 'Event, log or call index. Use both indexes together.', paymentIndex)
     .option('--edge-index <index>', 'Transfer edge. EVM uses 0 for a token log, 1 for root value and 2 for an internal call', paymentIndex)
-    .option('--continuation <token>', 'Continue the same payment with both indexes')
+    .option('--budget-units <units>', 'Stop after this many free units across calls. The final batch can cross the threshold.', paymentIndex)
+    .option('--continuation <token>', 'Resume the original selection or read a saved page')
     .option('--json', 'Print structured results')
-    .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,json})=>{
+    .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,budgetUnits,json})=>{
       if (name === 'aml-evidence') console.error('Deprecated command. Use cia workflow aml-money-trail.')
       if (tx && txHash && tx !== txHash) throw new InvalidArgumentError('Choose one transaction.')
-      return runPaymentCli('aml_money_trail',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation},json)
+      return runPaymentCli('aml_money_trail',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation,budget_units:budgetUnits},json)
     })
 }
 

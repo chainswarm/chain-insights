@@ -4,6 +4,17 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-31
+
+### Added
+
+- Money Trail keeps results on this device until you delete them. Read saved pages without spending more units. A new search creates a separate case.
+- Resume after a rate limit or an exhausted free allowance. Set an optional cumulative threshold with `--budget-units`. The last batch can cross it. An unknown charge blocks replay.
+
+### Changed
+
+- Start a fresh search for older continuations. Only local case tokens can reopen a saved page.
+
 ## [0.131.0] - 2026-12-31
 
 ### Renamed

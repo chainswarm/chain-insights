@@ -532,3 +532,25 @@ async function freeTierProofFetch(baseFetch: FetchLike): Promise<FetchLike> {
   }
   return createWalletProofFetch(account, baseFetch)
 }
+
+/** Prove the same identity as a graph read, without installing a payment handler. */
+export async function createFreeTrailFetch(
+  config: Pick<InvestigatorConfig, 'graphMcpMode' | 'graphMcpAuthToken'>,
+  send: FetchLike
+): Promise<FetchLike> {
+  assertGraphOpen()
+  const debug = config.graphMcpMode === 'debug'
+  if (!debug) await requireOrdinaryWallet()
+  const token = debug ? config.graphMcpAuthToken?.trim() : undefined
+  if (debug && !token) throw new Error('Missing graph access key')
+  const base = sessionFetch(async (input, init) => {
+    assertGraphOpen()
+    if (!debug) await requireOrdinaryWallet()
+    return send(input, init)
+  })
+  const key = await usableWalletPrivateKey('allowance')
+  const proof = key
+    ? createWalletProofFetch(privateKeyToAccount(key), base)
+    : token ? base : await freeTierProofFetch(base)
+  return token ? createHeaderFetch(token, proof) : proof
+}

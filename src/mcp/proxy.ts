@@ -1,4 +1,4 @@
-import { AML_MONEY_TRAIL_DESCRIPTION, AML_MONEY_TRAIL_TOOL, moneyTrailRequest, handleAmlMoneyTrail } from './aml-money-trail.js'
+import { AML_MONEY_TRAIL_DESCRIPTION, AML_MONEY_TRAIL_TOOL, moneyTrailRequest } from './aml-money-trail.js'
 import { AML_EXPOSURE_DESCRIPTION, AML_EXPOSURE_TOOL, exposureRequest, handleAmlExposure } from './aml-exposure.js'
 import { riskViewClient } from './risk-view-call.js'
 import { RISK_V3_READING, versionOption, isVersionedRisk } from './result/risk-v3.js'
@@ -1863,7 +1863,7 @@ export async function createProxy(): Promise<void> {
       outputSchema: TOOL_RESULT_SCHEMAS.aml_money_trail,
       annotations: paymentAnnotations,
     },
-    async (args) => handleAmlMoneyTrail(args, tokenDependencies)
+    async (args) => (await import('./trail-case.js')).runMoneyTrail(args)
   )
   server.registerTool(
     AML_EXPOSURE_TOOL,

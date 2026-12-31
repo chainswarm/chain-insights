@@ -86,6 +86,11 @@ Select the native event on `bittensor`. Use `evm_tx_hash` on `bittensor_evm`
 to inspect token movements. A transfer-only estimate excludes Root staking,
 fees and opening balances. Exposure checks paths and dated contacts separately for one wallet.
 
+Money Trail uses free units only. Keep the original command and add
+`--continuation "$TOKEN"` to resume work or open a saved page. Saved pages
+cost zero units. [Local cases](docs/graph-tools.md#local-money-trail-cases)
+stay on this device until you remove them.
+
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 
 ```bash
