@@ -350,10 +350,26 @@ for (const name of ['aml_evidence','aml_exposure']) {
     ROWS[path+'#min_length']=value('a','')
   }
   if(name==='aml_evidence') {
-    for(const path of [r+'.after',r+'.share_raw',d+'.event_index',d+'.edge_index',d+'.day',d+'.continuation'])
+    for(const path of [r+'.after',r+'.share_raw',d+'.tx_hash',d+'.event_index',d+'.edge_index',d+'.day',d+'.continuation'])
       ROWS[path+'#nullable']=COMPOSITE
     ROWS[r+'.after#strict']=STRICT
-    for(const path of [r,r+'.after',d]) {
+    const candidate=d+'.candidates[]'
+    const source=r+'.sources[]'
+    for(const path of [candidate,source]) ROWS[path+'#strict']=STRICT
+    for(const path of [r+'.sources',r+'.reason',r+'.exchange',r+'.allocation',d+'.mode',d+'.cluster',d+'.candidates']) ROWS[path+'#optional']=COMPOSITE
+    for(const path of [r+'.sources',d+'.cluster',d+'.candidates']) ROWS[path+'#array']=COMPOSITE
+    ROWS[r+'.sources#min_length']=value([{tx_id:'12-0',event_index:0,edge_index:0,share_raw:'1'}],[])
+    ROWS[d+'.mode#literal']=value('native-trail','unknown')
+    wallet(d+'.cluster[]')
+    wallet(candidate+'.from_address')
+    wallet(candidate+'.to_address')
+    count(candidate+'.block_timestamp')
+    for(const [field,size] of [['reason',64],['exchange',100]] as const) {
+      text(r+'.'+field)
+      ROWS[r+'.'+field+'#max_length']=value('a'.repeat(size),'a'.repeat(size+1))
+    }
+    options(r+'.allocation',['fifo','estimate'])
+    for(const path of [r,r+'.after',d,candidate,source]) {
       count(path+'.event_index')
       count(path+'.edge_index')
       matching(path+(path===d?'.tx_hash':'.tx_id'),/^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/,'23-0','23-00')
@@ -365,12 +381,12 @@ for (const name of ['aml_evidence','aml_exposure']) {
     text(r+'.proof')
     text(d+'.scope')
     options(r+'.part',['selected','observed','choice'])
-    options(d+'.state',['unavailable','choose','continue','waiting'])
+    options(d+'.state',['unavailable','choose','continue','waiting','caught-up','ended'])
     ROWS[r+'.asset#literal']=value('TAO','ETH')
-    for(const path of [r+'.raw_amount',r+'.share_raw']) matching(path,/^[1-9][0-9]{0,19}$/,'1000000000','1.0')
+    for(const path of [r+'.raw_amount',r+'.share_raw',candidate+'.raw_amount',source+'.share_raw']) matching(path,/^[1-9][0-9]{0,19}$/,'1000000000','1.0')
     matching(r+'.amount',/^(0|[1-9][0-9]*)(\.[0-9]{1,9})?$/,'0.000000001','0.0000000001')
     matching(d+'.day',/^\d{4}-\d{2}-\d{2}$/,'2025-01-01','2025-1-1')
-    matching(d+'.continuation',/^v1\.[1-9][0-9]{0,3}\.[a-f0-9]{64}$/,'v1.32.'+SHA,'v1.0.'+SHA)
+    matching(d+'.continuation',/^v1\.[1-9][0-9]{0,4}\.[a-f0-9]{64}$/,'v1.32.'+SHA,'v1.0.'+SHA)
   } else {
     wallet(d+'.address')
     options(d+'.state',['ready','updating','unavailable'])

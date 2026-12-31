@@ -310,7 +310,12 @@ function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,throug
       `${displayValue(r.part)} · ${displayValue(r.amount)} TAO · ${displayValue(r.proof)}`,
       `  ${displayValue(r.from_address)}`,`  → ${displayValue(r.to_address)}`,
       `  Block ${displayValue(r.block_height)} · event ${displayValue(r.event_index)} · edge ${displayValue(r.edge_index)}`,
-      ...(r.part==='observed'?['  Attributed amount unknown.']:[]),
+      ...(r.exchange || r.reason ? ['  '+[r.exchange,r.reason].filter(Boolean).join(' · ')] : []),
+      ...(r.part==='observed'?[r.share_raw ? '  FIFO '+displayValue(r.allocation)+' · '+displayValue(r.share_raw)+' rao':'  Attributed amount unknown.']:[]),
+    ]),
+    ...(Array.isArray(d.candidates)?d.candidates.filter(isRecord):[]).flatMap(r=>[
+      'Withdrawal candidate only · '+displayValue(r.tx_id)+' · '+displayValue(r.raw_amount)+' rao',
+      '  → '+displayValue(r.to_address),
     ]),
   ]
 }

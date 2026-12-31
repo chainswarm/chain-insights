@@ -5,3 +5,6 @@ export { identity as paymentIdentity, prepare as prepareReceipts } from './ledge
 export { traceSelectedPayments } from './trace.js'
 export { observedMovements } from './observed.js'
 export { compareNativePayments, exposureContacts, type ContactQuery } from './contacts.js'
+
+export * from './native-trail.js'
+export * from './crossings.js'

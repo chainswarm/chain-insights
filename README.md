@@ -66,7 +66,9 @@ set `TX` to the block and extrinsic number joined by a hyphen. To check
 exposure instead, set `ADDRESS` to the full Bittensor account key.
 
 ```bash
-cia workflow aml-evidence --network bittensor --tx-hash "$TX"
+cia workflow aml-evidence --network bittensor --tx "$TX"
+cia workflow aml-evidence --network bittensor --victim "$SENDER" --day "$DAY"
+cia workflow aml-evidence --network bittensor --scammer "$RECIPIENT" --day "$DAY"
 cia workflow aml-exposure --network bittensor --address "$ADDRESS"
 ```
 

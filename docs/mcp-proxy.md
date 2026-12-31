@@ -316,7 +316,7 @@ to select a payment or check an address.
 
 | Tool | Required input besides network | Optional input |
 | --- | --- | --- |
-| `aml_evidence` | `tx_hash` as a string in `block-extrinsic` form | `event_index` and `edge_index` together as integers, plus `continuation` when resuming |
+| `aml_evidence` | `tx_hash` in `block-extrinsic` form, or a full `victim` or `scammer` address | `day` (UTC date) for a wallet, `event_index` and `edge_index` together as integers, plus `continuation` when resuming |
 | `aml_exposure` | `address` as a full Bittensor key with its original case | None |
 
 For a continuation, send the token unchanged with the same network,

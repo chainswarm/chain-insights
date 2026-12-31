@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "d4283a5bc6263c6b3197f25e5d1d7f0389f1df344d82f2f53dc7c53812655604",
+  "digest": "5f5836bd5c857a0b749b3ff41e30306348a4a1e06b5abd065504c614cd479342",
   "steps": {
     "inventory": {
       "state": "done"
@@ -10,11 +10,11 @@
     },
     "judge": {
       "state": "not_run",
-      "reason": "hotfix"
+      "reason": "judge_unavailable"
     },
     "close_gaps": {
       "state": "not_run",
-      "reason": "hotfix"
+      "reason": "drafter_unavailable"
     },
     "dependents": {
       "state": "done"
@@ -24,9 +24,9 @@
     }
   },
   "counts": {
-    "cases": 208,
-    "skills": 12,
-    "tools": 22,
+    "cases": 210,
+    "skills": 14,
+    "tools": 24,
     "account_tools_left_out": 5,
     "tools_without_proof": 5,
     "tools_without_skill": 3,
