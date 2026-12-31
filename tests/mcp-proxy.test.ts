@@ -1033,6 +1033,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
   })
 
   it('writes MCP tool and Cypher query logs as JSONL', async () => {
+    const { sender: testAddress } = await import('./trail-fixture.js')
     const { loadSchema } = await import('../src/mcp/schema-cache.js')
     vi.mocked(loadSchema).mockResolvedValueOnce(null)
 
@@ -1052,7 +1053,7 @@ describe('MCP proxy (MCP-02, MCP-03)', () => {
         {
           id: 'address_exists',
           query: [
-            'MATCH (n {address: "5GTjfJaLpBNrgybhY24NqhDnKW9r94z72RSYLxeodxJfSkj5"})',
+            `MATCH (n {address: "${testAddress}"})`,
             'RETURN n.labels AS labels',
             'LIMIT 1',
           ].join('\n'),
