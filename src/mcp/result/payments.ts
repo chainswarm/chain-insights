@@ -18,6 +18,7 @@ export const paymentRow = z.strictObject({
   block_height: index,
   block_timestamp: index,
   tx_position: index.optional(),
+  evm_tx_hash: z.string().regex(EVM_TX_INPUT).optional(),
   block_hash: z
     .string()
     .regex(/^0x[0-9a-f]{64}$/)

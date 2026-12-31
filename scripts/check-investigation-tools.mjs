@@ -152,7 +152,6 @@ function viewValue(q) {
 function rows(query) {
   if (native) {
     const [a, b] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
-    if (query.includes(':SubnetTrade')) return []
     if (query.includes(':Head')) return [{ block_height: 500, block_timestamp: at + 6000000 }]
     if (query.includes(':FLOWED_TO')) {
       const out = query.includes(']->(b:')

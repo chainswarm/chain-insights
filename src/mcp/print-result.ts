@@ -316,6 +316,7 @@ function paymentLines(tool: 'aml_evidence'|'aml_exposure',body:JsonRecord,throug
     ...rows.flatMap(r=>[
       `${displayValue(r.part)} · ${displayValue(r.amount)} ${displayValue(r.asset)} · ${displayValue(r.proof)}`,
       `  ${displayValue(r.from_address)}`,`  → ${displayValue(r.to_address)}`,
+      ...(r.evm_tx_hash ? ['  Bittensor EVM transaction · '+displayValue(r.evm_tx_hash)] : []),
       ...(r.asset_contract && r.asset_contract!=='native'?['  Token · '+displayValue(r.asset_contract)]:[]),
       `  Block ${displayValue(r.block_height)} · event ${displayValue(r.event_index)} · edge ${displayValue(r.edge_index)}`,
       ...(r.exchange || r.reason ? ['  '+[r.exchange,r.reason].filter(Boolean).join(' · ')] : []),

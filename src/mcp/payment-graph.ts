@@ -2,8 +2,28 @@ import type { TokenToolDependencies } from './token-lookup.js'
 import { isRecord } from './row-values.js'
 import { graphReadFailed, graphSubjectMatches, readCount } from './result/core.js'
 import { paymentNetworks, type PaymentNetwork } from '../investigation/payments/networks.js'
-export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'>
-type Query = { id: string; query: string }
+import type { RootStake } from '../investigation/payments/native-trail.js'
+
+/** Optional trusted history, independent of subnet pool trades. The host
+ * verifies the archive. No caller-supplied argument can attach a ledger. */
+export type RootHistory = {
+  network: 'bittensor'
+  owner: string
+  through: number
+  revision: string
+  complete: boolean
+  changes: readonly (RootStake & { netuid: 0 })[]
+}
+export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'> & {
+  rootHistory?: (owner: string, through: number) => Promise<RootHistory | undefined>
+}
+type Query = {
+  id: string
+  query: string
+  // Some rows omit the native transaction ID. Bind those rows to the
+  // precise point lookup before accepting an alternative identifier.
+  needsEcho?: (row: Record<string, unknown>) => boolean
+}
 // A clipped, repeated or misaddressed member cannot establish uniqueness.
 // Keep a missing read distinct from a successful read of zero rows.
 function matchesNetwork(fact: Record<string, unknown>, network: string) {
@@ -23,7 +43,10 @@ export async function read(
   const members = new Map<string, Record<string, unknown>[]>()
   if (!queries.length) return members
   try {
-    const answer = await reader.graphQueryBatch({ network, queries })
+    const answer = await reader.graphQueryBatch({
+      network,
+      queries: queries.map(({ id, query }) => ({ id, query })),
+    })
     const content = answer.structuredContent
     if (answer.isError || !isRecord(content) || typeof content.code === 'string') return members
     const facts = content.facts
@@ -65,13 +88,15 @@ export async function read(
         byId.length !== 1 ||
         !isRecord(m) ||
         m.ok !== true ||
+        (m.query !== undefined && m.query !== q.query) ||
         graphReadFailed(m) ||
         m.complete === false ||
         (m.truncated !== undefined && m.truncated !== false) ||
         !matchesNetwork(m, network) ||
         !Array.isArray(m.results) ||
         (m.count !== undefined && readCount(m.count) !== m.results.length) ||
-        !m.results.every((r) => isRecord(r) && matchesNetwork(r, network))
+        !m.results.every((r) => isRecord(r) && matchesNetwork(r, network)) ||
+        (m.query === undefined && q.needsEcho && m.results.some(q.needsEcho))
       )
         continue
       members.set(q.id, m.results)

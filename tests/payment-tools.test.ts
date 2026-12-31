@@ -58,7 +58,7 @@ function reader(
                 : query.includes('t.tx_id =')
                   ? roots
                   : outgoing.filter((p) => query.includes(`b:Address {address:"${p.to_address}"}`))
-            return { id, ok: true, results, truncated: false, ...flags[id] }
+            return { id, query, ok: true, results, truncated: false, ...flags[id] }
           }),
         },
       },
@@ -108,6 +108,54 @@ describe('payment tools', () => {
       `(a:Address {address:"${wallet}"})-[t:TRANSFER]->(b:Address {address:"${next}"}) WHERE t.block_date = "2025-01-01" RETURN `
     )
     expect(checkReply('aml_evidence', result.structuredContent).ok).toBe(true)
+  })
+  it('separates native payments and EVM token logs in one extrinsic before choosing', async () => {
+    const mint = {
+      ...seed,
+      tx_id: '0x' + '1'.repeat(64),
+      asset_contract: '0x' + '2'.repeat(40),
+      decimals: 18,
+      event_index: 7,
+      from_address: '',
+      to_address: '0x' + '3'.repeat(40),
+    }
+    const native = { ...seed, tx_id: mint.tx_id }
+    const sibling = { ...native, event_index: 4, to_address: next }
+    const input = reader([mint, native, sibling], [])
+    const choices = await handleAmlEvidence(args, input.source)
+    expect(choices.structuredContent).toMatchObject({
+      body: { detail: { state: 'choose' }, rows: [{ event_index: 3 }, { event_index: 4 }] },
+    })
+    const selected = await handleAmlEvidence(
+      { ...args, event_index: 3, edge_index: 0 },
+      input.source
+    )
+    expect(selected.structuredContent).toMatchObject({
+      body: {
+        rows: [{ part: 'selected', asset: 'TAO', tx_id: seed.tx_id, evm_tx_hash: mint.tx_id }],
+      },
+    })
+    const original = input.calls.find((q) => q.includes('t.tx_id ='))
+    expect(original).toContain('"12-1"')
+    for (const query of [undefined, original]) {
+      const stale = reader([mint, native], [], { payment: { query } })
+      const reply = await handleAmlEvidence({ ...args, tx_hash: '12-2' }, stale.source)
+      expect(reply.structuredContent).toMatchObject({
+        body: { detail: { state: 'unavailable' }, rows: [] },
+      })
+    }
+    for (const roots of [
+      [seed, { ...mint, tx_id: seed.tx_id }],
+      [native, { ...mint, block_height: 13 }],
+      [native, { ...mint, tx_id: '0x' + '4'.repeat(64) }],
+      [native, { ...mint, tx_id: seed.tx_id }],
+      [native, ...Array.from({ length: 199 }, () => mint)],
+    ]) {
+      const bad = await handleAmlEvidence(args, reader(roots, []).source)
+      expect(bad.structuredContent).toMatchObject({
+        body: { detail: { state: 'unavailable' }, rows: [] },
+      })
+    }
   })
   it('withholds uncertain asset identities on the selected receipt and later pairs', async () => {
     for (const mismatch of [

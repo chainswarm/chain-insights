@@ -24,7 +24,7 @@ import {
 
 export const AML_EVIDENCE_TOOL = 'aml_evidence'
 export const AML_EVIDENCE_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Continue with the same selection and token. Separate observed transfers, FIFO estimates and possible withdrawals. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Continue with the same selection and token. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const evidenceRequest = z.strictObject({
   network: z.enum(paymentNetworkNames),
   tx_hash: z
@@ -244,7 +244,11 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
   }
   const unavailable = () =>
     report({ rows: [], detail: { ...base, state: 'unavailable' }, not_read: [selectedGap] })
-  if (selection.kind === 'missing') return continuation ? refuse() : unavailable()
+  if (selection.kind === 'missing') {
+    // A failed reread does not make the saved selection invalid.
+    if (!payments) return unavailable()
+    return continuation ? refuse() : unavailable()
+  }
   if (selection.kind === 'conflict')
     return refuse('No movement matches all supplied roles, dates and coordinates.')
   if (selection.kind === 'choose') return choice(selection.candidates, base.day ?? undefined)
@@ -319,7 +323,11 @@ export async function handleAmlEvidence(args: unknown, reader: EvidenceReader): 
         'allocation',
         evm
           ? 'FIFO shares estimate spending of this asset. Opening balances, network fees and finality of the full history are unverified.'
-          : 'FIFO shares estimate the selected payment from native transfers and available Root stake changes. Opening balances, fees and complete stake history are not verified.'
+          : trail.rootCoverage === 'partial'
+            ? 'Root history is incomplete or inconsistent for one or more wallets. Shares for affected paths are unavailable. Opening balances and fees remain unverified.'
+            : trail.rootCoverage === 'complete'
+              ? 'FIFO shares estimate native transfers with the supplied Root history. Opening balances and fees remain unverified.'
+              : 'Transfer-only FIFO estimate. Root staking, fees and opening balances are missing. Do not treat the shares as confirmed amounts.'
       ),
     ]
     if (trail.limited)

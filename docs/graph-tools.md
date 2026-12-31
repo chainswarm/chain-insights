@@ -169,6 +169,12 @@ balance or history is unknown, report only the two observed transfers.
 The wallet could have paid from funds it already held. A matching amount
 or a busy wallet cannot establish theft, custody, a service or a bridge.
 
+One native Bittensor receipt can include EVM token logs. For the native
+payment keep its block, extrinsic, event and edge. When the result includes
+`evm_tx_hash`, use that hash on `bittensor_evm` to inspect the token events.
+Their indexes can differ. Confirm a bridge delivery with its message and
+destination receipt. Never add the source and destination as separate losses.
+
 In a multi-day trace, first-in, first-out (FIFO) spends older receipts
 first. A row marked `estimate` shows the share in the asset's smallest
 units. Use `asset_contract` and `decimals` to interpret `share_raw`.

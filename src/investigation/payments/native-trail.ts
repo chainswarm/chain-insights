@@ -65,6 +65,8 @@ export type NativeStep = {
   sources: { payment: NativeTransfer; raw: string }[]
 }
 export type NativeTrail = {
+  /** Rejected input differs from valid principal still held or staked. */
+  historyRejected?: true
   steps: NativeStep[]
   through: number | null
   open: { address: string; raw: string }[]
@@ -136,16 +138,21 @@ function ordered(input: NativeWalkInput) {
       return
     positions.add(id)
   }
+  // Both sources describe the same chain clock. Check their merged order
+  // before spending any principal, including changes within one block.
+  const events = [...payments, ...(input.stakes ?? []).map((s) => ({ ...s, edge: 0 }))].sort(
+    (a, b) => a.block - b.block || a.position - b.position || a.event - b.event || a.edge - b.edge
+  )
   if (
-    payments.some(
+    events.some(
       (p, i) =>
         i > 0 &&
-        (p.time < payments[i - 1].time ||
-          (p.block === payments[i - 1].block && p.time !== payments[i - 1].time))
+        (p.time < events[i - 1].time ||
+          (p.block === events[i - 1].block && p.time !== events[i - 1].time))
     )
   )
     return
-  return payments
+  return { payments, events }
 }
 function same(a: NativeTransfer, b: NativeTransfer) {
   return (
@@ -284,9 +291,10 @@ export function decidePaymentTrail(input: NativeWalkInput): NativeTrail {
   const drain = input.seed.drain
   const through =
     input.asset && input.asset.network !== 'bittensor' ? input.head : input.head - windowBlocks
-  const payments = ordered(input)
-  if (!payments || through < drain.block)
+  const history = ordered(input)
+  if (!history || through < drain.block)
     return {
+      ...(!history ? { historyRejected: true as const } : {}),
       steps: [],
       needs: [drain.to],
       through: null,
@@ -332,9 +340,7 @@ export function decidePaymentTrail(input: NativeWalkInput): NativeTrail {
   }
 
   const locked = new Map<string, Queue>()
-  const events = [...payments, ...(input.stakes ?? []).map((s) => ({ ...s, edge: 0 }))].sort(
-    (a, b) => a.block - b.block || a.position - b.position || a.event - b.event || a.edge - b.edge
-  )
+  const { payments, events } = history
   for (const t of events) {
     if (t.block > through) break
     if ('owner' in t) {

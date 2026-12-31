@@ -78,7 +78,10 @@ cia workflow aml-exposure --network ethereum --address "$ADDRESS"
 neither role. Use `--victim` for a reported sender and `--scammer` for a
 reported recipient. Combine either or both with `--tx` to check the match.
 If several payments fit, choose one with `--event-index` and `--edge-index`.
-Exposure checks paths and dated contacts separately for one wallet.
+One Bittensor extrinsic can contain both native TAO and EVM token events.
+Select the native event on `bittensor`. Use `evm_tx_hash` on `bittensor_evm`
+to inspect token movements. A transfer-only estimate excludes Root staking,
+fees and opening balances. Exposure checks paths and dated contacts separately for one wallet.
 
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 

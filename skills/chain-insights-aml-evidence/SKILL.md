@@ -33,6 +33,9 @@ event 7 and edge 0 of a transaction, use these arguments.
 - Cite the network, transaction, event and edge for each transfer.
   A transfer count or row number cannot identify it. Keep every address
   in full with its original case.
+- If a native Bittensor row has `evm_tx_hash`, inspect that transaction on
+  `bittensor_evm`. Keep the two event indexes separate. The hash alone
+  cannot establish a bridge delivery. Never add both sides of a conversion.
 - To continue, repeat the same selection and add the returned
   `continuation` token unchanged. Never reuse it for another payment.
 
@@ -44,6 +47,7 @@ cannot establish that the same funds moved again.
 For `native-trail` rows, distinguish the full amount from the share.
 `allocation: estimate` spends older observed funds first. Give it separately
 in raw asset units (rao for native TAO). Keep token contracts separate.
+A transfer-only estimate excludes Root staking, fees and opening balances.
 A missing share is unknown. Show the named exchange and each
 deposit or sweep receipt. Never total both hops. The cluster shows reached
 wallets. Withdrawal candidates are leads with no confirmed owner.

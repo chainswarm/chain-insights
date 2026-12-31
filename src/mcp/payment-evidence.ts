@@ -29,6 +29,7 @@ export type Payment = TracePayment & {
   time: number
   position?: number
   version?: string
+  evmTxHash?: string
   kind?: 'native' | 'internal' | 'erc20'
   incomplete?: true
   ambiguous?: true
@@ -238,7 +239,7 @@ function coordinates([, tx_id, event_index, edge_index]: PaymentKey) {
 }
 export function displayedPayment(
   part: PaymentRow['part'],
-  p: TracePayment & Partial<Pick<Payment, 'position' | 'kind' | 'version'>>,
+  p: TracePayment & Partial<Pick<Payment, 'position' | 'kind' | 'version' | 'evmTxHash'>>,
   block: number,
   at: number,
   after?: PaymentKey,
@@ -259,6 +260,7 @@ export function displayedPayment(
     asset_contract: p.asset.contract,
     ...(p.asset.rawUnits ? { raw_units: true as const } : { decimals: p.asset.decimals }),
     movement_kind: p.kind ?? 'native',
+    ...(p.evmTxHash ? { evm_tx_hash: p.evmTxHash } : {}),
     ...(p.position !== undefined ? { tx_position: p.position, block_hash: p.version } : {}),
     raw_amount: p.raw,
     amount: String(n / units) + (fraction ? '.' + fraction : ''),

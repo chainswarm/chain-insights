@@ -24,7 +24,7 @@ import {
 } from './payment-evidence.js'
 import type { PaymentSource } from './payment-source.js'
 import { pairLimit, pairQuery, read } from './payment-graph.js'
-import { walletTradesRead } from './wallet-trades.js'
+import type { RootHistory } from './payment-graph.js'
 import { exchangeRoleRead } from './graph-schema.js'
 import type { PaymentRow } from './result/payments.js'
 
@@ -222,45 +222,59 @@ function service(w?: NativeWallet) {
   )
 }
 
-function rootStake(owner: string, row: Fact, height: number): RootStake | undefined {
-  const {
-    block_height: block,
-    extrinsic_index: position,
-    event_index: event,
-    block_timestamp: time,
-    side,
-    hotkey,
-    tao,
-  } = row
+// SubnetTrade only records pools. Root principal is a different ledger
+// and must be read in raw rao from the host's verified native history.
+function checkedRootHistory(
+  history: RootHistory | undefined,
+  owner: string,
+  height: number,
+  until: number
+): RootStake[] | undefined {
   if (
-    row.netuid !== 0 ||
-    !account(hotkey) ||
-    !validTime(time) ||
-    typeof block !== 'number' ||
-    block > height ||
-    typeof event !== 'number' ||
-    typeof position !== 'number' ||
-    ![block, position, event].every((n) => Number.isSafeInteger(n) && n >= 0) ||
-    (typeof tao !== 'number' && typeof tao !== 'string') ||
-    (typeof tao === 'number' && Math.abs(tao) >= 1_000_000)
+    !history ||
+    history.network !== 'bittensor' ||
+    history.owner !== owner ||
+    history.complete !== true ||
+    history.through !== height ||
+    typeof history.revision !== 'string' ||
+    !history.revision.trim() ||
+    !Array.isArray(history.changes) ||
+    history.changes.length > maxReads
   )
     return
-  const parts = /^(0|[1-9]\d{0,10})(?:\.(\d{1,9}))?$/.exec(String(tao))
-  if (!parts) return
-  const raw = BigInt(parts[1] + (parts[2] ?? '').padEnd(9, '0'))
-  const kind =
-    side === 'buy' || side === 'stake'
-      ? 'stake'
-      : side === 'sell' || side === 'unstake'
-        ? 'unstake'
-        : undefined
-  if (!kind || !raw || raw > 18446744073709551615n) return
-  return { owner, hotkey, time, event, block, position, raw: String(raw), side: kind }
+  const positions = new Set<string>()
+  const rows: RootStake[] = []
+  for (const change of history.changes) {
+    if (!change || change.owner !== owner || change.netuid !== 0) return
+    const { block, position, event, time, hotkey, side, raw } = change
+    const key = [block, position, event].join('.')
+    if (
+      positions.has(key) ||
+      !account(hotkey) ||
+      !validTime(time) ||
+      time > until ||
+      block > height ||
+      ![block, position, event].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      (side !== 'stake' && side !== 'unstake') ||
+      typeof raw !== 'string' ||
+      !/^[1-9]\d{0,19}$/.test(raw) ||
+      BigInt(raw) > 18446744073709551615n
+    )
+      return
+    positions.add(key)
+    rows.push({ owner, hotkey, block, position, event, time, side, raw })
+  }
+  rows.sort((a, b) => a.block - b.block || a.position - b.position || a.event - b.event)
+  return rows
 }
 
 async function discover(selected: Payment, later: Payment[], source: PaymentSource) {
   const { network, reader } = source
-  const rootStakes = paymentNetworks[network].history === 'transfers-and-root'
+  const readRoot =
+    paymentNetworks[network].history === 'transfers-and-root'
+      ? reader.rootHistory?.bind(reader)
+      : undefined
+  const revisions: [string, string][] = []
   const [head] =
     (
       await read(
@@ -316,33 +330,10 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       { id: 'in' + i, query: links(address, 'in') },
     ])
     const results = await read(reader, queries, network)
-    const trades = rootStakes
-      ? await read(
-          reader,
-          group.map((coldkey, i) => ({
-            id: 'stake' + i,
-            query: walletTradesRead({
-              coldkey,
-              netuid: null,
-              start: 1,
-              end: Number(head.block_timestamp) + 1,
-              limit: 100,
-            }),
-          }))
-        )
-      : undefined
     const work = new Map<string, Slot[]>()
     const clipped = new Set<string>()
     for (const [i, address] of group.entries()) {
       visited.add(address)
-      const changes = trades ? trades.get('stake' + i) : []
-      if (!changes || changes.length >= 100) clipped.add(address)
-      else
-        for (const change of changes) {
-          const stake = rootStake(address, change, height)
-          if (stake) stakes.push(stake)
-          else clipped.add(address)
-        }
       const profile = results.get('profile' + i)
       if (profile?.length === 1 && profile[0].address === address)
         wallets.set(address, wallet(profile[0]))
@@ -356,6 +347,17 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       ) {
         partial = true
         continue
+      }
+      if (readRoot) {
+        const history = await Promise.resolve()
+          .then(() => readRoot(address, height))
+          .catch(() => undefined)
+        const changes = checkedRootHistory(history, address, height, Number(head.block_timestamp))
+        if (!changes || !history) clipped.add(address)
+        else {
+          revisions.push([address, history.revision])
+          stakes.push(...changes)
+        }
       }
       for (const direction of ['out', 'in'] as const) {
         const rows = results.get(direction + i)
@@ -436,6 +438,8 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   return {
     height,
     stakes,
+    revisions: readRoot ? revisions : null,
+    rootIncomplete: Boolean(readRoot && (revisions.length !== visited.size - 1 || frontier.length)),
     wallets,
     complete,
     payments,
@@ -550,6 +554,8 @@ export async function readTrail(
       selected.key,
       all,
       snapshot.stakes,
+      snapshot.revisions,
+      snapshot.rootIncomplete,
       trail.cluster,
       candidates,
       limited,
@@ -557,5 +563,16 @@ export async function readTrail(
     continuation
   )
   if (!page) return { kind: 'invalid' } as const
-  return { kind: 'page', ...page, limited, candidates, cluster: trail.cluster } as const
+  return {
+    kind: 'page',
+    ...page,
+    limited,
+    candidates,
+    cluster: trail.cluster,
+    rootCoverage: !snapshot.revisions
+      ? 'absent'
+      : snapshot.rootIncomplete || trail.historyRejected
+        ? 'partial'
+        : 'complete',
+  } as const
 }
