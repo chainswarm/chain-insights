@@ -1,7 +1,7 @@
 ---
 name: chain-insights-aml-evidence
 door: aml_evidence
-description: Use aml-evidence to trace a Bittensor or EVM payment, choose an event and edge, or continue a trace of observed transfers.
+description: Use aml-evidence to trace a Bittensor TAO or EVM payment, choose an event and edge, or continue a trace of observed transfers.
 ---
 
 # Trace a payment forward

@@ -45,6 +45,7 @@ describe('readToolText: each text to its code, whatever wraps it', () => {
     ['MCP error -32602: Input validation error: Invalid arguments for tool dex_evm_decode_transaction: Invalid string: must match pattern /^0x[0-9a-f]{64}$/i at tx_hash', 'invalid_argument', 'tx_hash', 'refused'],
     // The texts of design.md "The error object".
     ['invalid_address: address must be 0x plus 40 hex characters', 'invalid_argument', 'address', 'refused'],
+    ['invalid_tx_hash: No movement matches all supplied roles, dates and coordinates.', 'invalid_argument', 'tx_hash', 'refused'],
     ['invalid_tx_hash: tx_hash is required: 0x plus 64 hex characters, a mined transaction.', 'invalid_argument', 'tx_hash', 'refused'],
     ['invalid_arguments: pass either name or address', 'invalid_argument', 'arguments', 'refused'],
     ['Missing required argument: query', 'invalid_argument', 'query', 'refused'],
@@ -211,6 +212,7 @@ describe('every error text the tools make today has its own rule', () => {
     // (`Chain Insights Graph is not connected at ...`). A new expression is a
     // new source of text: read it, give its texts a rule, then list it here.
     const known = new Set([
+      "src/mcp/aml-evidence.ts: 'invalid_tx_hash: ' + why",
       'src/mcp/address-risk.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',
       'src/mcp/bridge-top-wallets.ts: parsed.error',
       'src/mcp/deployer-screen.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',

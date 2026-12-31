@@ -277,8 +277,8 @@ describe('host parity', () => {
     for (const name of SCREEN_SKILLS) {
       const text = readFileSync(join(repoRoot, 'skills', name, 'SKILL.md'), 'utf8')
       const door = doors[name]
-      const triggers = door==='aml_evidence'? ['bittensor','tao','payment','trace','observed transfers'] :
-        door==='aml_exposure'? ['bittensor','address','exposure','paths','counterparties'] : []
+      const triggers = door==='aml_evidence'? ['bittensor','tao','evm','payment','trace','observed transfers'] :
+        door==='aml_exposure'? ['bittensor','evm','address','exposure','paths','counterparties'] : []
       for (const word of triggers) {
         expect(frontMatter(text).description.toLowerCase(),name).toContain(word)
         expect(KNOWN_PUBLIC_TOOL_DESCRIPTIONS[door].toLowerCase(),door).toContain(word)
