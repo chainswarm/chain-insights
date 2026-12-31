@@ -1,4 +1,4 @@
-import { withTimestampTextResult } from './timestamp-text.js'
+import { isEpochMs, utcText, withTimestampTextResult } from './timestamp-text.js'
 
 export interface McpTextResult {
   content?: Array<{ type: string; text?: string }>
@@ -284,6 +284,68 @@ function rowsBlock(label: string, rows: unknown): string[] {
   return list.length === 0 ? [] : ['', `${label}:`, ...formatTable(list)]
 }
 
+function paymentTime(value: unknown): string {
+  return isEpochMs(value) ? utcText(value as number) : displayValue(value)
+}
+
+function contactLines(d: JsonRecord, forward: JsonRecord[]): string[] {
+  const c = d.related
+  if (!isRecord(c)) return []
+  const links = Array.isArray(c.links) ? c.links.filter(isRecord) : []
+  const extra = Array.isArray(c.extra_receipts) ? c.extra_receipts.filter(isRecord) : []
+  const label = (v: unknown) => isRecord(v)
+    ? ' [' + [v.name || 'exchange', v.role].map(displayValue).join(' / ') + ']' : ''
+  const count = (field: string) => displayValue(c[field])
+  const leads = links.filter((link) => link.from_exchange || link.to_exchange)
+  const flow = (link: JsonRecord) => {
+    if (link.sweep_count) return 'Separate deposit sweep record'
+    if (link.from_exchange && link.to_exchange) return 'Between exchange wallets'
+    if (link.from_exchange) return 'Sent by an exchange wallet'
+    return isRecord(link.to_exchange) && link.to_exchange.role === 'deposit'
+      ? 'To a marked deposit' : 'To an exchange wallet'
+  }
+  return [
+    ...(leads.length ? ['', 'Exchange leads on this page'] : []),
+    ...leads.flatMap((link) => [
+      '+-- '+flow(link),
+      '|   '+displayValue(link.from_address)+label(link.from_exchange),
+      '|   -> '+displayValue(link.to_address)+label(link.to_exchange),
+      ...[...forward,...extra].filter((r) => r.from_address === link.from_address &&
+          r.to_address === link.to_address).map((r) =>
+        '|   '+paymentTime(r.block_timestamp)+'  '+displayValue(r.amount)+' '+displayValue(r.asset)+'  '+displayValue(r.proof)),
+      ...(!link.receipts ? ['|   Link only, no verified transfer amount'] : []),
+    ]),
+    '', 'Related wallets and exchange leads',
+    count('wallets')+' addresses including the sender, '+count('total_links')+' directed links, '+
+      count('exchange_links')+' exchange links, '+count('links_without_receipts')+' links without a receipt.',
+    'Connections alone cannot establish ownership or show where the original funds went.',
+    'Exchange directions checked for '+count('checked_wallets')+' wallets. '+count('unchecked_wallets')+' still incomplete.',
+    ...(c.omitted_wallets ? [count('omitted_wallets')+' wallets beyond the inspection limit.'] : []),
+    ...(c.clipped_directions ? [count('clipped_directions')+' directions have only partial results.'] : []),
+    ...(c.receipt_days_missing || c.receipt_days_omitted ? [
+      'Receipt days missing '+count('receipt_days_missing')+', beyond the limit '+count('receipt_days_omitted')+'.'] : []),
+    ...(c.incomplete_sweeps ? [count('incomplete_sweeps')+' deposit sweep checks remain incomplete.'] : []),
+    ...(c.conflicts ? [count('conflicts')+' conflicting results withheld.'] : []),
+    ...links.flatMap((link) => [
+      '+-- '+displayValue(link.from_address)+label(link.from_exchange),
+      '|   -> '+displayValue(link.to_address)+label(link.to_exchange),
+      '|   '+paymentTime(link.first_seen_timestamp)+
+        (link.first_seen_timestamp === link.last_seen_timestamp ? '' : ' to '+paymentTime(link.last_seen_timestamp)),
+      '|   '+(link.receipts ? displayValue(link.receipts)+' checked receipt(s)' : 'Link only, no verified transfer amount')+
+        (link.tx_count ? ' / '+displayValue(link.tx_count)+' graph transfer(s)' : '')+
+        (link.sweep_count ? ' / '+displayValue(link.sweep_count)+' recorded sweep(s)' : ''),
+    ]),
+    ...(extra.length ? ['', 'Separate receipts outside the forward path'] : []),
+    ...extra.flatMap((r) => [
+      '+-- '+paymentTime(r.block_timestamp)+'  '+displayValue(r.amount)+' '+displayValue(r.asset),
+      '|   '+displayValue(r.from_address)+' -> '+displayValue(r.to_address),
+      '|   '+displayValue(r.proof)+'  block '+displayValue(r.block_height)+
+        '  event '+displayValue(r.event_index)+'  edge '+displayValue(r.edge_index),
+      ...(r.asset_contract && r.asset_contract !== 'native' ? ['|   Contract '+displayValue(r.asset_contract)] : []),
+    ]),
+  ]
+}
+
 function paymentLines(tool: 'aml_money_trail'|'aml_exposure',body:JsonRecord,through:unknown):string[] {
   const d = isRecord(body.detail) ? body.detail : {}
   const rows = Array.isArray(body.rows) ? body.rows.filter(isRecord) : []
@@ -315,20 +377,34 @@ function paymentLines(tool: 'aml_money_trail'|'aml_exposure',body:JsonRecord,thr
     ...(d.case_id ? [
       'Local case ' + displayValue(d.case_id) + ' · ' + displayValue(d.collected_at),
       'Billed units: ' + displayValue(d.billed_units) + (d.budget_units ? ' / ' + displayValue(d.budget_units) : ''),
-      ...(d.pause_reason ? ['Paused: ' + displayValue(d.pause_reason)] : []),
-      ...(d.first_page ? ['Reopen: --continuation ' + displayValue(d.first_page)] : []),
-      ...(d.continuation ? ['Continue: --continuation ' + displayValue(d.continuation)] : []),
+      ...(typeof d.checked_reads === 'number' ? [
+        displayValue(d.checked_reads)+' checked reads, '+displayValue(d.saved_receipts)+
+          ' saved forward receipts across '+displayValue(d.saved_transactions)+' transactions.',
+      ] : []),
+      ...(d.pause_reason ? [(d.inspecting_exchanges ? 'Exchange inspection paused' : 'Trace paused')+' / '+
+        displayValue(d.pause_reason)+(d.incomplete_reason ? ' / '+displayValue(d.incomplete_reason) : '')] : []),
+      ...(d.resume_at && d.retry_after_seconds ? ['Resume after '+paymentTime(d.resume_at)] :
+        d.retry_after_seconds ? ['Wait '+displayValue(d.retry_after_seconds)+' seconds before resuming.'] : []),
+      ...(d.first_page ? ['Read offline with --view saved --continuation '+displayValue(d.first_page)] : []),
+      ...(d.saved_page ? ['Next offline page adds --saved-page '+displayValue(d.saved_page)] : []),
+      ...(d.continuation ? ['Continue with '+(d.inspecting_exchanges ? '--view exchanges ' : '')+
+        '--continuation '+displayValue(d.continuation)] : []),
+      ...(d.related && d.first_page && d.pause_reason !== 'unknown_bill' && !d.inspecting_exchanges ?
+        ['Check exchange contacts using free units with --view exchanges --continuation '+displayValue(d.first_page)] : []),
     ] : []),
     ...(state==='choose'?['Choose the transaction, event and edge to trace.']:[]),
+    ...(rows.length && state!=='choose' ? ['', 'Forward payments'] : []),
     ...rows.flatMap(r=>[
+      '+-- '+paymentTime(r.block_timestamp),
       `${displayValue(r.part)} · ${displayValue(r.amount)} ${displayValue(r.asset)} · ${displayValue(r.proof)}`,
-      `  ${displayValue(r.from_address)}`,`  → ${displayValue(r.to_address)}`,
+      `  ${displayValue(r.from_address)}`,`  -> ${displayValue(r.to_address)}`,
       ...(r.evm_tx_hash ? ['  Bittensor EVM transaction · '+displayValue(r.evm_tx_hash)] : []),
       ...(r.asset_contract && r.asset_contract!=='native'?['  Token · '+displayValue(r.asset_contract)]:[]),
       `  Block ${displayValue(r.block_height)} · event ${displayValue(r.event_index)} · edge ${displayValue(r.edge_index)}`,
       ...(r.exchange || r.reason ? ['  '+[r.exchange,r.reason].filter(Boolean).join(' · ')] : []),
       ...(r.part==='observed'?[r.share_raw ? '  FIFO '+displayValue(r.allocation)+' · '+displayValue(r.share_raw)+(r.network==='bittensor' || !r.network?' rao':' raw units'):'  Attributed amount unknown.']:[]),
     ]),
+    ...contactLines(d,rows),
     ...(Array.isArray(d.candidates)?d.candidates.filter(isRecord):[]).flatMap(r=>[
       'Withdrawal candidate only · '+displayValue(r.tx_id)+' · '+displayValue(r.raw_amount)+(d.mode==='evm-trail'?' raw units':' rao'),
       '  → '+displayValue(r.to_address),

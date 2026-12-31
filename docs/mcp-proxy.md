@@ -301,7 +301,7 @@ test fails while the committed file differs from that count.
 | `aml_exchange_deposit_check` | Check one address: an exchange deposit, of which exchange, swept into which wallet   |
 | `aml_address_risk`           | Screen one address: who it is, its risk word with reasons, highest model score ever seen with its day, partners |
 | `aml_evm_token_risk`             | Screen one token or pool: founder, factory, gas wallets, pools, each with its word   |
-| `aml_money_trail`               | Trace one payment forward from the recipient on the selected network |
+| `aml_money_trail`               | Trace a payment forward and check related wallets for exchange contacts |
 | `aml_exposure`               | Read exposure paths and direct counterparties separately for one wallet |
 | `aml_transaction_risk`       | Know your transaction: every party of one mined transaction, its word, who raised it |
 | `trade_bittensor_subnet_activity` | Read Bittensor subnet prices, stake flows by coldkey and sandwich detections |
@@ -327,7 +327,7 @@ to select a payment or check an address.
 
 | Tool | Required input besides network | Optional input |
 | --- | --- | --- |
-| `aml_money_trail` | `tx_hash` as a block-extrinsic ID or full EVM hash, or a full `victim` or `scammer` address | `day` (UTC date) for a wallet, `event_index` and `edge_index` together as integers, plus `continuation` when resuming |
+| `aml_money_trail` | `tx_hash` as a block-extrinsic ID or full EVM hash, or a full `victim` or `scammer` address | `day` (UTC date) for a wallet, `event_index` and `edge_index` together as integers, plus `continuation`, `budget_units`, `view` and `saved_page` for local cases |
 | `aml_exposure` | `address` as a full EVM address or Bittensor key with its original case | None |
 
 A transaction alone follows the selected recipient forward. The tool
@@ -336,9 +336,22 @@ returns the transfer endpoints in `body.detail.sender` and `recipient`.
 reported sender or recipient must match. Select one movement before
 tracing if several match.
 
-For a continuation, send the token unchanged with the same network,
-transaction and selection. A link is a lead to check. Opening a saved
-view makes no payment. A new graph read can consume your allowance.
+Keep the original selection unchanged. For a live resume, follow the
+returned arguments after checking the reason for the pause. Never retry
+`unknown_bill`. To inspect local evidence, set `continuation` to
+`body.detail.first_page` and `view` to `saved`. Use the same arguments
+with `saved_page` until that field is null. This costs zero units.
+
+A paused response includes `checked_reads`, `saved_receipts` and a reason
+even if a host hides live progress. Keep the forward receipts in
+`body.rows` separate from `body.detail.related.links` and
+`body.detail.related.extra_receipts`. A link alone has no verified amount.
+The `from_exchange` and `to_exchange` fields identify the labeled end.
+
+To check exchange contacts of related wallets, send the original selection,
+`first_page` as `continuation` and `view` set to `exchanges`. This can use
+more free units. The cumulative budget applies across both operations.
+See [local case limits](graph-tools.md#local-money-trail-cases).
 
 Both replies use `chain-insights.result.v2`, family `trade`. Use `--json`
 on the CLI or read the complete `structuredContent` over MCP. Start with

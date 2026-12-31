@@ -7,7 +7,7 @@ import { isEvmNetwork, paymentNetworkNames } from '../investigation/payments/net
 import { parseNetworkAddress } from './network-address.js'
 import { isDeepStrictEqual } from 'node:util'
 import { answered, failedWith, respond, type ToolReply } from './result/decide.js'
-import { EVM_TX_INPUT, EXTRINSIC_INPUT, selectionToken } from './result/payments.js'
+import { EVM_TX_INPUT, EXTRINSIC_INPUT, savedPage, selectionToken } from './result/payments.js'
 import {
   account,
   sameAsset,
@@ -24,8 +24,21 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Use the same selection and continuation to resume a pause or read a saved page. Saved pages cost no units. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
+  view: z
+    .enum(['saved', 'exchanges'])
+    .optional()
+    .describe(
+      'With first_page and the original selection, saved reads only local evidence. exchanges checks related wallets using free units.'
+    ),
+  saved_page: z
+    .string()
+    .regex(savedPage)
+    .optional()
+    .describe(
+      'Next local evidence page. Use only with view=saved and the same first_page continuation.'
+    ),
   budget_units: z
     .int()
     .positive()
@@ -162,13 +175,17 @@ async function follow(selected: Payment, later: Payment[], block: Block, provide
 export async function handleAmlMoneyTrail(
   args: unknown,
   reader: EvidenceReader,
-  collect?: (rows: import('./result/payments.js').PaymentRow[], final: object) => void
+  collect?: (
+    rows: import('./result/payments.js').PaymentRow[],
+    final: object,
+    history?: Payment[]
+  ) => void
 ): Promise<ToolReply> {
   const parsed = moneyTrailRequest.safeParse(args)
   const refuse = (
     why = 'Check the network, transaction and reported addresses. Use event and edge together. Continue with the same selection and matching receipts.'
   ) => respond(AML_MONEY_TRAIL_TOOL, args, failedWith('invalid_tx_hash: ' + why))
-  if (!parsed.success) return refuse()
+  if (!parsed.success || parsed.data.view || parsed.data.saved_page) return refuse()
   const { network, day, continuation, victim, scammer } = parsed.data
   const evm = isEvmNetwork(network)
   const sender = victim === undefined ? undefined : parseNetworkAddress(network, victim)
@@ -347,7 +364,11 @@ export async function handleAmlMoneyTrail(
   if (trail?.kind === 'precision') return precisionGap()
   if (trail?.kind === 'invalid') return continuation ? refuse() : unavailable()
   if (trail) {
-    collect?.(trail.allRows, { cluster: trail.cluster, candidates: trail.candidates })
+    collect?.(
+      trail.allRows,
+      { cluster: trail.cluster, candidates: trail.candidates },
+      trail.checkedPayments
+    )
     const more = trail.continuation
     const gaps = [
       missing(

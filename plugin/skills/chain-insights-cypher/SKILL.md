@@ -108,14 +108,17 @@ payments separately from traced connections.
    sent one transaction", not "`is_contract`: true", "`delegated_to`:",
    "`nonce`: 1" or "`code_size`: 23 bytes". The user did not write the
    query and does not know the columns.
-8. Never draw the graph yourself, in ASCII art or in Mermaid. Claude Desktop
+8. For `aml_money_trail`, show a complete ASCII trail when explicitly
+   requested. Include a key with full addresses and separate contacts
+   from the forward path. For graph queries, never draw the graph
+   yourself in ASCII art or Mermaid. Claude Desktop
    and the Codex app draw the picture from the column names (see Name the
    columns for a picture). Write a short text answer beside it, and do not
    tell the user who draws the picture or that you did not draw it: "the host
    draws the picture", "I won't draw it", "I can't draw a picture here" and
    "I did not draw it" are all wrong. Never promise a picture: in a host that draws nothing, such as
    Claude Code or a terminal, "the picture should appear beside this answer"
-   is false. When the user asks you to draw, answer with the flows as a list
+   is false. For graph queries, when asked to draw, answer with the flows as a list
    or a table and say nothing about drawing. Any query whose
    rows are pairs of addresses names them `from_address` and `to_address`,
    never `sender` and `receiver`, `src` and `dst`, or `from` and `to`.

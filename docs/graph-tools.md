@@ -193,15 +193,84 @@ addresses, day and indexes exactly as supplied.
 
 | State | Next action |
 | --- | --- |
-| `continue` | Read the next saved page with `continuation`. Each page holds up to 32 transaction IDs. |
+| `continue` | Follow the next page arguments. Each page holds up to 32 forward transaction IDs, 32 directed links and 16 separate receipts. |
 | `paused` | Read `pause_reason`. Wait for `retry_after_seconds` or the free allowance reset when applicable. Resume with `continuation`. |
 | `paused` with `unknown_bill` | Stop. Check usage before deciding whether to start a separate search. |
 | `choose` | Select the correct event and edge in a new search. |
+
+A pause keeps every checked observation available. Read `checked_reads`,
+`saved_transactions` and `saved_receipts`. A receipt names the transaction,
+event and edge. A single transaction may contain more than one receipt.
+When a batch partly fails, `incomplete_reason` can explain the rejected part.
+When the server supplies a reset time, `resume_at` is its Unix time in
+milliseconds and `retry_after_seconds` counts down from that time.
+Older cases can show `not_recorded` when no pause reason was saved.
+A reported amount on a later transfer never establishes how much of the
+original payment moved again.
 
 For a completed case, `first_page` reopens the first page. Saved pages
 make zero graph requests. The cumulative `billed_units` stays unchanged.
 `collected_at` records when the search began. Omit the token for a fresh
 search, including when a token predates local cases.
+
+For a paused or completed case, repeat the original selection with
+`--view saved`. Set `FIRST_PAGE` to `body.detail.first_page`. To advance,
+set `SAVED_PAGE` to `body.detail.saved_page` and repeat until it is null.
+Resume from the first page if new evidence changes the saved pages.
+
+```bash
+cia workflow aml-money-trail --network bittensor --tx "$TX" \
+  --continuation "$FIRST_PAGE" --view saved
+cia workflow aml-money-trail --network bittensor --tx "$TX" \
+  --continuation "$FIRST_PAGE" --view saved --saved-page "$SAVED_PAGE"
+```
+
+Read the forward path and related wallets separately.
+
+```text
+Selected payment -> recipient -> observed spending
+                        |
+                        +-- other sender -> recipient
+                        |       |
+                        |       +-- other sender -> exchange deposit
+                        |
+                        +-- exchange hot wallet -> recipient
+```
+
+`body.detail.related.links` gives the direction, first and last times and
+receipt count for each address pair. A `flow` link comes from graph topology.
+A `transfer` link summarizes checked receipts when the graph link is missing.
+A `sweep` link comes from a deposit's recorded sweep. A graph transfer count
+can span more assets and dates than the checked receipts.
+
+Match each pair to `body.rows` and `related.extra_receipts` in the same
+direction. A link with zero receipts has no verified transfer amount.
+`from_exchange` marks the sender. `to_exchange` marks the receiver.
+Only a deposit role identifies a deposit address. A sweep requires a
+separate `SWEPT` record. Never add its amount to the deposit.
+A withdrawal is an inquiry lead. The exchange can check its records
+for who authorized it. For a full report, group the receipts by branch
+and show the complete address key beside any requested ASCII trail.
+
+For an additional check of direct exchange contacts, run the original
+selection with the same first page and `--view exchanges`. The command
+can consume free units. Repeat it with the same arguments after a
+resumable stop. A saved page never starts an exchange check.
+
+```bash
+cia workflow aml-money-trail --network bittensor --tx "$TX" \
+  --continuation "$FIRST_PAGE" --view exchanges
+```
+
+The check prioritizes counterparties outside the forward path. It checks
+up to 40 wallets in both directions, up to 60 peers per direction and
+the first and last days of exchange links. Remaining slots verify the
+links between those counterparties and the original branch. The limit
+is 80 distinct pair days. It checks sweeps for up to 40 deposits. The search stops at a shared
+service. `unchecked_wallets`, `omitted_wallets`, `missing_directions`,
+`clipped_directions`, `receipt_days_missing`, `receipt_days_omitted`,
+`incomplete_sweeps` and `conflicts` record gaps. A search can miss contacts.
+A connection alone cannot establish control or involvement in a theft.
 
 Use `--budget-units 100` to stop new reads once the case reaches 100 free
 units. The last batch can exceed the threshold. See `over_budget_units`.

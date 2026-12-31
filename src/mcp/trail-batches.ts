@@ -1,20 +1,30 @@
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
-import { read, type EvidenceReader } from './payment-graph.js'
+import { read, type EvidenceReader, type Query } from './payment-graph.js'
+import { pauseReason, memberFailure } from './result/payments.js'
 import { isRecord } from './row-values.js'
 import { TrailStop, type TrailTransport } from './trail-transport.js'
 import type { GraphAnswer } from './token-lookup.js'
 
+export const pauseSchema = z.strictObject({
+  reason: pauseReason,
+  seconds: z.int().nonnegative().optional(),
+  resumeAt: z.int().nonnegative().optional(),
+  incomplete: memberFailure.optional(),
+})
 export const workSchema = z.strictObject({
   billed: z.int().nonnegative(),
   budget: z.int().positive().optional(),
   pending: z.string().optional(),
+  pause: pauseSchema.optional(),
+  inspecting: z.boolean().optional(),
+  inquiry_pause: pauseSchema.optional(),
   timeouts: z.array(z.string()).optional(),
   checked: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
 })
 
 export type TrailWork = z.infer<typeof workSchema>
-export type Pause = { reason: TrailStop['reason'] | 'budget' | 'allowance'; seconds?: number }
+export type Pause = z.infer<typeof pauseSchema>
 
 export function fingerprint(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -59,6 +69,56 @@ export function billedUnits(answer: GraphAnswer, expected: string[]) {
   if (bills.every((v) => v === undefined) && units(total)) return total
 }
 
+function queryKey(ledger: string, q: Query) {
+  return fingerprint([ledger, q.query, Boolean(q.needsEcho)])
+}
+
+function unchecked(): never {
+  throw new Error('Unchecked trail request')
+}
+
+// The projection can only ask for exact reads the case has already accepted.
+// Apply the same domain checks as a live call, including point-read fallbacks.
+export function savedReader(work: TrailWork): EvidenceReader {
+  return {
+    graphQueryBatch: unchecked,
+    async checkedRead(queries, ledger, onTimeout) {
+      const result = new Map<string, Record<string, unknown>[]>()
+      for (const q of queries) {
+        const key = queryKey(ledger, q)
+        if (work.timeouts?.includes(key)) onTimeout?.()
+        if (work.checked[key]) result.set(q.id, work.checked[key])
+      }
+      return result
+    },
+  }
+}
+
+// Keep only known categories. Member error messages can include query text.
+function failureKind(answer: GraphAnswer, missing: string[]): Pause['incomplete'] {
+  const raw = answer.structuredContent
+  const facts = isRecord(raw) ? raw.facts : undefined
+  if (isRecord(facts) && Array.isArray(facts.queries)) {
+    for (const member of facts.queries) {
+      if (!isRecord(member) || !missing.includes(String(member.id)) || member.ok !== false) continue
+      const code = typeof member.error === 'string' ? member.error.split(':', 1)[0] : member.code
+      switch (code) {
+        case 'chain_query_timeout':
+          return 'timeout'
+        case 'chain_busy':
+          return 'busy'
+        case 'rate_limit':
+        case 'rate_limited':
+          return 'rate_limit'
+        case 'payment_required':
+        case 'free_tier_spent':
+          return 'payment_required'
+      }
+    }
+  }
+  return 'incomplete'
+}
+
 // Replay the discovery decisions from checked members. An interrupted group
 // only asks the remote reader for the members it has not yet supplied.
 export function checkpointReader(
@@ -69,7 +129,16 @@ export function checkpointReader(
   let available: number | undefined
   let pause: Pause | undefined = work.pending ? { reason: 'unknown_bill' } : undefined
   function stop(cause: Pause): never {
-    pause = cause
+    const resumeAt =
+      cause.reason === 'allowance'
+        ? transport.resetAt?.()
+        : cause.seconds !== undefined
+          ? Date.now() + 1000 * cause.seconds
+          : undefined
+    pause =
+      resumeAt !== undefined && Number.isSafeInteger(resumeAt) && resumeAt > 0
+        ? { ...cause, resumeAt }
+        : cause
     throw new Error('Trail paused')
   }
   const checkedRead: NonNullable<EvidenceReader['checkedRead']> = async (
@@ -80,7 +149,7 @@ export function checkpointReader(
     if (pause) return stop(pause)
     const keyed = queries.map((q) => ({
       q,
-      key: fingerprint([ledger, q.query, Boolean(q.needsEcho)]),
+      key: queryKey(ledger, q),
     }))
     for (const { key } of keyed) if (work.timeouts?.includes(key)) onTimeout?.()
     const missing = [
@@ -152,7 +221,26 @@ export function checkpointReader(
       }
       delete work.pending
       await save()
-      if (checked.size !== group.length && !timeout) return stop({ reason: 'unavailable' })
+      if (checked.size !== group.length && !timeout) {
+        const missingIds = group.filter(({ q }) => !checked.has(q.id)).map(({ q }) => q.id)
+        const incomplete = failureKind(answer!, missingIds)
+        if (remainingBudget(work) < minimumUnits) return stop({ reason: 'budget', incomplete })
+        if (available < minimumUnits || incomplete === 'payment_required') {
+          try {
+            available = await transport.usage()
+          } catch (error) {
+            if (error instanceof TrailStop)
+              return stop({ reason: error.reason, seconds: error.retryAfterSeconds, incomplete })
+            return stop({ reason: 'unavailable', incomplete })
+          }
+          if (available < minimumUnits) return stop({ reason: 'allowance', incomplete })
+        }
+        const reason =
+          incomplete === 'rate_limit' || incomplete === 'payment_required'
+            ? incomplete
+            : 'unavailable'
+        return stop({ reason, incomplete })
+      }
     }
     const result = new Map<string, Record<string, unknown>[]>()
     for (const { q, key } of keyed) if (work.checked[key]) result.set(q.id, work.checked[key])
@@ -161,9 +249,7 @@ export function checkpointReader(
   return {
     reader: {
       checkedRead,
-      graphQueryBatch: async () => {
-        throw new Error('Unchecked trail request')
-      },
+      graphQueryBatch: unchecked,
     },
     paused: () => pause,
   }
