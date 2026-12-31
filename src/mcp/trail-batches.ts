@@ -21,11 +21,18 @@ export function fingerprint(value: unknown) {
 }
 
 // The minimum is per member. Only the server knows the actual bill after a read.
+const minimumUnits = 5
+
+function remainingBudget(work: TrailWork) {
+  return work.budget === undefined ? Infinity : work.budget - work.billed
+}
+
 export function capacity(work: TrailWork, available: number, requested: number) {
-  const remaining = work.budget === undefined ? Infinity : work.budget - work.billed
-  if (remaining < 5) return { reason: 'budget' } as const
-  if (!Number.isSafeInteger(available) || available < 5) return { reason: 'allowance' } as const
-  return { count: Math.min(requested, Math.floor(Math.min(remaining, available) / 5)) }
+  const remaining = remainingBudget(work)
+  if (remaining < minimumUnits) return { reason: 'budget' } as const
+  if (!Number.isSafeInteger(available) || available < minimumUnits)
+    return { reason: 'allowance' } as const
+  return { count: Math.min(requested, Math.floor(Math.min(remaining, available) / minimumUnits)) }
 }
 
 function units(v: unknown): v is number {
@@ -84,9 +91,10 @@ export function checkpointReader(
       ).values(),
     ]
     while (missing.length) {
-      if (available === undefined) {
-        if (work.budget !== undefined && work.billed + 5 > work.budget)
-          return stop({ reason: 'budget' })
+      // A bill can exhaust our estimate while the server still permits free reads.
+      // Check once before the next batch. A low reply goes straight to capacity.
+      if (available === undefined || available < minimumUnits) {
+        if (remainingBudget(work) < minimumUnits) return stop({ reason: 'budget' })
         try {
           available = await transport.usage()
         } catch (err) {

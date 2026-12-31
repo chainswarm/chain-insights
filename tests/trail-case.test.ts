@@ -27,14 +27,14 @@ function example() {
   const calls: string[] = []
   let posts = 0
   let fail: TrailStop | undefined
-  let allowance = 10000
+  let allowances = [10000]
   let cost = 5
   const create = async (): Promise<TrailTransport> => ({
     endpoint: 'local',
     close: async () => {},
     usage: async () => {
       posts++
-      return allowance
+      return allowances.length > 1 ? allowances.shift()! : allowances[0]
     },
     async graphQueryBatch(input) {
       posts++
@@ -54,8 +54,8 @@ function example() {
     posts: () => posts,
     calls,
     create,
-    limit: (n: number) => {
-      allowance = n
+    limit: (first: number, ...later: number[]) => {
+      allowances = [first, ...later]
     },
     charge: (n: number) => {
       cost = n
@@ -105,10 +105,31 @@ it('reopens 65 transactions after 49 hours without requests and refuses a differ
   expect(fresh.rows).toEqual(first.rows)
 })
 
+it('continues the same search when the server still has units after a batch overrun', async () => {
+  const source = example()
+  source.limit(5, 10000)
+  source.charge(7)
+  const result = await source.read()
+  expect(result.rows).toEqual((await example().read()).rows)
+  expect(new Set(source.calls).size).toBe(source.calls.length)
+  expect(result.detail.billed_units).toBe(source.calls.length * 7)
+})
+
+it('checks a depleted estimate once and pauses if the balance cannot fund another read', async () => {
+  const source = example()
+  source.limit(5, 4)
+  const result = await source.read()
+  expect(result.detail).toMatchObject({ pause_reason: 'allowance', billed_units: 5 })
+  expect(source.calls).toHaveLength(1)
+  expect(source.posts()).toBe(3)
+})
+
 it('keeps checked members across a refusal and a daily reset, including an explicit overrun', async () => {
   const source = example()
+  source.limit(5)
   source.charge(7)
   const stopped = await source.read(undefined, 5)
+  expect(source.posts()).toBe(2)
   expect(stopped.detail).toMatchObject({
     pause_reason: 'budget',
     billed_units: 7,
