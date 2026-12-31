@@ -361,7 +361,7 @@ const NETWORK_GUIDANCE =
 export const KNOWN_PUBLIC_TOOL_DESCRIPTIONS: Record<string, string> = {
   meta_network_capabilities:
     'Return the current Chain Insights network and tool support matrix. Takes no arguments: send {}. For Ethereum mainnet use the ethereum entry only when state is ready. ' +
-    'Use payment_access for Evidence and Exposure, then check each graph coverage window. Bridge lookup peers still need a matching message and receipts. ' +
+    'Use payment_access for aml_money_trail and aml_exposure, then check each graph coverage window. Bridge lookup peers still need a matching message and receipts. ' +
     'auth_kinds, on a network, lists how its accounts prove they own their address: the auth_kind values aml_address_risk answers there. A kind is a fact, never a risk.',
   meta_schema: META_SCHEMA_DESCRIPTION,
   [DEX_TRANSACTION_TOOL]: DEX_TRANSACTION_DESCRIPTION,
