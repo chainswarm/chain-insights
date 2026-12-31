@@ -31,6 +31,7 @@ import { GammaReceiptOnly } from '../gamma/receipt.js'
 import { withGraphOperation } from '../gamma/transport.js'
 import { PACKAGE_VERSION, RELEASE_CHANNEL } from '../version.js'
 import type { McpTool } from './schema-cache.js'
+import { withToolProgress } from './tool-progress.js'
 import { rateLimitedResult, withRateLimitRetry } from './rate-limit.js'
 import { withBusyMemberRetry, withBusyRetry, type BatchResult } from './batch-busy-retry.js'
 import {
@@ -749,7 +750,9 @@ export function installToolLogging(
         args: name === META_SESSION_CONTEXT_TOOL ? undefined : redactLogValue(args),
       })
       try {
-        const answer = await withGraphOperation(async () => handler(args, extra))
+        const answer = await withToolProgress(extra ?? args, () =>
+          withGraphOperation(async () => handler(args, extra))
+        )
           .catch((error) => decideGammaToolReply(name, args, error))
         const result = withAnswerFormat(answer, name, answerFormat)
         const isError = isRecord(result) && result.isError === true

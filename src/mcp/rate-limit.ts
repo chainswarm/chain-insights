@@ -10,6 +10,7 @@
  * agent what to do with that class.
  */
 
+import { waitForRateLimit } from './tool-progress.js'
 import { mayResubmitGraphCall } from '../gamma/transport.js'
 
 /** The longest wait the proxy holds a call for before it sends it once more. */
@@ -55,7 +56,7 @@ export async function withRateLimitRetry<T>(
   } catch (err) {
     const wait = rateLimitWaitMs(err)
     if (wait === null || wait > MAX_RETRY_WAIT_MS || !mayResubmitGraphCall()) throw err
-    await sleep(wait)
+    await waitForRateLimit(() => sleep(wait))
     return await call()
   }
 }

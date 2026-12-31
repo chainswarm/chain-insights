@@ -20,6 +20,7 @@
  *   connects again on the next graph call instead of answering dead forever.
  */
 
+import { waitForRateLimit } from './tool-progress.js'
 import { GammaError } from '../gamma/identity.js'
 
 export type RemoteTransport = 'streamable_http' | 'sse'
@@ -123,7 +124,9 @@ export async function connectRemote(options: RemoteConnectOptions): Promise<Remo
         status: lastStatus,
       })
       if (lastStatus !== null && BUSY.has(lastStatus) && attempt < attempts) {
-        await sleep(busyDelayMs(err, attempt))
+        const delay = busyDelayMs(err, attempt)
+        if (lastStatus === 429) await waitForRateLimit(() => sleep(delay))
+        else await sleep(delay)
         continue
       }
       break

@@ -1,3 +1,4 @@
+import { beginRateWait, toolSignal } from './tool-progress.js'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -50,7 +51,7 @@ const quota = z.object({
 const schedule = z.object({ sent: z.array(units).max(30), until: units })
 
 /** Reserve before sending. Neither the network nor a cooldown holds the file lock. */
-async function pace(deadline: number, cooldown?: number): Promise<number> {
+async function pace(deadline: number, cooldown?: number, onWait?: () => void): Promise<number> {
   const dir = chainInsightsHome()
   await mkdir(dir, { recursive: true, mode: 0o700 })
   if (!(await lstat(dir)).isDirectory()) throw new TrailStop('unavailable')
@@ -90,7 +91,8 @@ async function pace(deadline: number, cooldown?: number): Promise<number> {
     } finally {
       await release()
     }
-    await sleep(wait)
+    onWait?.()
+    await sleep(wait, undefined, { signal: toolSignal() })
   }
 }
 
@@ -128,15 +130,25 @@ export async function createTrailTransport(): Promise<TrailTransport> {
         z
           .object({ params: z.object({ name: z.literal('graph_query_batch') }) })
           .safeParse(await request.clone().json()).success
-      for (;;) {
-        const dispatchBy = post ? await pace(deadline) : deadline
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(remaining())])
-        signal.throwIfAborted()
-        if (Date.now() > dispatchBy) continue
-        if (graph) submitted = true
-        const response = await fetch(request, { signal, redirect: 'error' })
-        if (graph && (response.status === 402 || response.status === 429)) submitted = false
-        return response
+      let endWait: ReturnType<typeof beginRateWait> | undefined
+      try {
+        for (;;) {
+          const dispatchBy = post
+            ? await pace(deadline, undefined, () => { endWait ??= beginRateWait() })
+            : deadline
+          const signal = AbortSignal.any([request.signal, AbortSignal.timeout(remaining())])
+          signal.throwIfAborted()
+          toolSignal()?.throwIfAborted()
+          if (Date.now() > dispatchBy) continue
+          endWait?.(true)
+          endWait = undefined
+          if (graph) submitted = true
+          const response = await fetch(request, { signal, redirect: 'error' })
+          if (graph && (response.status === 402 || response.status === 429)) submitted = false
+          return response
+        }
+      } finally {
+        endWait?.(false)
       }
     })
     const guarded: typeof fetch = async (input, init) => {
