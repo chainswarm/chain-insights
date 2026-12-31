@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "0af90f0a1210a6c97922a4387052d8712acc5525156af3f7e1f166dfc842b358",
+  "digest": "75ca1d0c0c77295f2d3418b696e4546b9e98d9b35233e78461635890006ba3fb",
   "steps": {
     "inventory": {
       "state": "done"
