@@ -4,6 +4,12 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.132.1] - 2026-12-31
+
+### Fixed
+
+- Money Trail checks the remaining free allowance before pausing when its local estimate runs out. The case budget still applies across calls.
+
 ## [0.132.0] - 2026-12-31
 
 ### Added

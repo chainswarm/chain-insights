@@ -206,7 +206,9 @@ search, including when a token predates local cases.
 Use `--budget-units 100` to stop new reads once the case reaches 100 free
 units. The last batch can exceed the threshold. See `over_budget_units`.
 A daily reset leaves this threshold in place. Raise it explicitly on resume
-to allow more work. Without a threshold each call checks the free balance.
+to allow more work. When the local estimate falls below the cost of one
+read, Money Trail checks the server once before the next batch. It pauses
+if the server confirms too few free units. This check never raises your budget.
 
 The case file contains sensitive payment history in plain text. The client
 requires owner-only file permissions. To delete a case, close its search
