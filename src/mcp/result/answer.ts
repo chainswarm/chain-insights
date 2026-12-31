@@ -308,7 +308,7 @@ export function answerFormatSentence(
     return 'Use Summary, Evidence, Limits and Next actions. ' +
       `Group Evidence under at most ${evidenceMax} items with one source pointer per group, such as \`aml_money_trail rows 1-3\` or \`aml_money_trail: body.detail.related.links\`. ` +
       'If the user asks for the full trail, read every saved page locally. Include every checked receipt and directed contact in those groups. ' +
-      'Use an ASCII tree when requested. Give full addresses in a key, separate exchange inflows from deposits and identify missing receipts. ' +
+      'Use an ASCII tree when requested. Match receipts by both addresses, direction and time interval. Give full addresses in a key, separate exchange inflows from deposits and identify missing receipts. ' +
       'Never treat related wallets as common owners or count later spending as an additional loss.'
   }
   const verdictPart = verdict === null ? '' : `Verdict (the tool's word "${verdict.word}"${verdict.set_by ? `, set by ${verdict.set_by}` : ''}), `

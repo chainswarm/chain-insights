@@ -72,8 +72,8 @@ by branch. Use an ASCII tree if requested, with a key of full addresses.
 Include every checked receipt, its coordinates and any missing receipts.
 
 Show `body.detail.related.links` as a separate network of contacts.
-Match full addresses in the same direction with `body.rows` and
-`related.extra_receipts`. Label a link without a receipt as unverified
+Match full addresses, direction and the link's time interval with
+`body.rows` and `related.extra_receipts`. Label a link without a receipt as unverified
 for amount. Show the exchange on the correct end. A `from_exchange`
 payment is an outgoing exchange transfer. A `to_exchange` payment reaches
 a deposit only with a deposit role. Require a separate `SWEPT` record for

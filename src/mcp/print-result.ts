@@ -295,8 +295,22 @@ function contactLines(d: JsonRecord, forward: JsonRecord[]): string[] {
   const extra = Array.isArray(c.extra_receipts) ? c.extra_receipts.filter(isRecord) : []
   const label = (v: unknown) => isRecord(v)
     ? ' [' + [v.name || 'exchange', v.role].map(displayValue).join(' / ') + ']' : ''
+  const service = (v: unknown) => v ? ' [shared service, stop here / '+displayValue(v)+']' : ''
   const count = (field: string) => displayValue(c[field])
   const leads = links.filter((link) => link.from_exchange || link.to_exchange)
+  const proofs = (link: JsonRecord) => {
+    const matches = [...forward,...extra].filter((r) =>
+      r.from_address === link.from_address && r.to_address === link.to_address &&
+      typeof r.block_timestamp === 'number' && typeof link.first_seen_timestamp === 'number' &&
+      typeof link.last_seen_timestamp === 'number' && r.block_timestamp >= link.first_seen_timestamp &&
+      r.block_timestamp <= link.last_seen_timestamp)
+    const elsewhere = Number(link.receipts) - matches.length
+    return [
+      ...matches.map((r) =>
+        '|   '+paymentTime(r.block_timestamp)+'  '+displayValue(r.amount)+' '+displayValue(r.asset)+'  '+displayValue(r.proof)),
+      ...(elsewhere > 0 ? ['|   '+elsewhere+' checked receipt(s) on other saved pages'] : []),
+    ]
+  }
   const flow = (link: JsonRecord) => {
     if (link.sweep_count) return 'Separate deposit sweep record'
     if (link.from_exchange && link.to_exchange) return 'Between exchange wallets'
@@ -310,9 +324,7 @@ function contactLines(d: JsonRecord, forward: JsonRecord[]): string[] {
       '+-- '+flow(link),
       '|   '+displayValue(link.from_address)+label(link.from_exchange),
       '|   -> '+displayValue(link.to_address)+label(link.to_exchange),
-      ...[...forward,...extra].filter((r) => r.from_address === link.from_address &&
-          r.to_address === link.to_address).map((r) =>
-        '|   '+paymentTime(r.block_timestamp)+'  '+displayValue(r.amount)+' '+displayValue(r.asset)+'  '+displayValue(r.proof)),
+      ...proofs(link),
       ...(!link.receipts ? ['|   Link only, no verified transfer amount'] : []),
     ]),
     '', 'Related wallets and exchange leads',
@@ -327,8 +339,8 @@ function contactLines(d: JsonRecord, forward: JsonRecord[]): string[] {
     ...(c.incomplete_sweeps ? [count('incomplete_sweeps')+' deposit sweep checks remain incomplete.'] : []),
     ...(c.conflicts ? [count('conflicts')+' conflicting results withheld.'] : []),
     ...links.flatMap((link) => [
-      '+-- '+displayValue(link.from_address)+label(link.from_exchange),
-      '|   -> '+displayValue(link.to_address)+label(link.to_exchange),
+      '+-- '+displayValue(link.from_address)+label(link.from_exchange)+service(link.from_service),
+      '|   -> '+displayValue(link.to_address)+label(link.to_exchange)+service(link.to_service),
       '|   '+paymentTime(link.first_seen_timestamp)+
         (link.first_seen_timestamp === link.last_seen_timestamp ? '' : ' to '+paymentTime(link.last_seen_timestamp)),
       '|   '+(link.receipts ? displayValue(link.receipts)+' checked receipt(s)' : 'Link only, no verified transfer amount')+

@@ -9,7 +9,6 @@ import {
   decidePaymentTrail,
   nativeTransferKey,
   type NativeTransfer,
-  type NativeWallet,
   type RootStake,
 } from '../investigation/payments/native-trail.js'
 import {
@@ -26,6 +25,7 @@ import type { PaymentSource } from './payment-source.js'
 import { pairLimit, pairQuery, read } from './payment-graph.js'
 import type { RootHistory } from './payment-graph.js'
 import { exchangeRoleRead } from './graph-schema.js'
+import { exchangeRole, mergeWallet, sharedWallet, type TrailWallet } from './trail-wallet.js'
 import type { PaymentRow } from './result/payments.js'
 
 // Topology can identify a contact. Only a checked transfer can carry an amount.
@@ -38,7 +38,7 @@ export type Link = {
   first: number
   last: number
   count?: number
-  peer: NativeWallet
+  peer: TrailWallet
 }
 const dayMs = 86_400_000
 export const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
@@ -110,7 +110,7 @@ export function checkedProfile(address: string, rows?: Fact[]) {
   return wallet(row)
 }
 
-function wallet(row: Fact): NativeWallet {
+function wallet(row: Fact): TrailWallet {
   const words = [
     row.identity,
     row.exchange_role,
@@ -125,7 +125,7 @@ function wallet(row: Fact): NativeWallet {
     typeof row.name === 'string' && /^[\p{L}\p{N} ._()&-]{1,100}$/u.test(row.name)
       ? row.name
       : undefined
-  return { roles, name }
+  return mergeWallet(undefined, { roles, name })
 }
 export function link(
   row: Fact,
@@ -252,11 +252,9 @@ function movement(p: Payment): NativeTransfer {
     edge: p.key[3],
   }
 }
-export function service(w?: NativeWallet) {
-  return (
-    w?.roles.some((r) => ['exchange', 'hot_wallet', 'cold_wallet', 'withdrawal'].includes(r)) &&
-    !w.roles.includes('deposit')
-  )
+function exchangeService(w?: TrailWallet) {
+  const role = exchangeRole(w)
+  return Boolean(role && role !== 'deposit')
 }
 
 // SubnetTrade only records pools. Root principal is a different ledger
@@ -336,7 +334,8 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
     head.block_timestamp < selected.time
   )
     return
-  const wallets = new Map<string, NativeWallet>()
+  const wallets = new Map<string, TrailWallet>()
+  const checkedSenders = new Set<string>()
   const complete = new Set<string>()
   const visited = new Set<string>([selected.from])
   const cache = new Map<string, Payment[] | undefined>()
@@ -371,22 +370,25 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       const profile = checkedProfile(address, results.get('profile' + i))
       // Only a checked deposit payment can ask for the legacy amount-matched
       // payout candidates. The service never becomes a forward branch.
-      const exchange = service(wallets.get(address)) || service(profile)
+      const prior = wallets.get(address)
+      const verified = profile && mergeWallet(prior, profile)
+      if (verified) wallets.set(address, verified)
       const canMatch =
         payoutChecks.has(address) &&
-        service(profile) &&
+        exchangeService(profile) &&
+        exchangeService(verified) &&
         ['in', 'out'].every((side) => (results.get(side + i)?.length ?? Infinity) <= maxLinks)
       if (
         !profile ||
-        (exchange && !canMatch) ||
+        !verified ||
+        (sharedWallet(verified) && !canMatch) ||
         (wallets.get(address)?.roles.includes('deposit') && !profile.roles.includes('deposit'))
       ) {
-        if (profile && service(profile)) wallets.set(address, profile)
-        if (exchange) terminals.add(address)
+        if (verified && sharedWallet(verified)) terminals.add(address)
         partial = true
         continue
       }
-      wallets.set(address, profile)
+      if (!sharedWallet(verified)) checkedSenders.add(address)
       const requests: Slot[] = []
       if (readRoot) {
         const history = await Promise.resolve()
@@ -409,7 +411,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
             continue
           }
           const peer = direction === 'out' ? pair.to : pair.from
-          if (!wallets.has(peer)) wallets.set(peer, pair.peer)
+          wallets.set(peer, mergeWallet(wallets.get(peer), pair.peer))
           if (requests.length > maxWalletDays) {
             clipped.add(address)
             break
@@ -459,11 +461,12 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
           if (
             p.from !== address ||
             comparePayments(p, selected) <= 0 ||
-            service(wallets.get(address))
+            sharedWallet(wallets.get(address))
           )
             continue
           const deposit = wallets.get(address)?.roles.includes('deposit') === true
-          const toService = service(wallets.get(p.to)) === true
+          const toService = exchangeService(wallets.get(p.to))
+          if (sharedWallet(wallets.get(p.to)) && !toService) continue
           if (deposit !== toService) continue
           if (deposit) payoutChecks.add(p.to)
           if (!visited.has(p.to) && !frontier.includes(p.to)) frontier.push(p.to)
@@ -494,6 +497,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       readRoot && (revisions.length !== visited.size - 1 - terminals.size || frontier.length)
     ),
     wallets,
+    checkedSenders,
     complete,
     payments,
     partial: partial || frontier.length > 0,
@@ -553,7 +557,7 @@ export async function readTrail(
   const snapshot = await discover(selected, later, source)
   if (!snapshot) return
   if (snapshot.conflict) return { kind: 'invalid' } as const
-  const { height, wallets, complete, payments, partial } = snapshot
+  const { height, wallets, checkedSenders, complete, payments, partial } = snapshot
   const all = [...payments.values()].sort(comparePayments)
   if (all.some((p) => p.asset.rawUnits || p.asset.decimals !== selected.asset.decimals))
     return { kind: 'precision' } as const
@@ -562,8 +566,9 @@ export async function readTrail(
     all.filter(
       (p) =>
         comparePayments(p, selected) === 0 ||
-        !wallets.get(p.from)?.roles.includes('deposit') ||
-        service(wallets.get(p.to))
+        (checkedSenders.has(p.from) &&
+          !sharedWallet(wallets.get(p.from)) &&
+          (exchangeRole(wallets.get(p.from)) !== 'deposit' || exchangeService(wallets.get(p.to))))
     )
   )
   if (!input) return { kind: 'invalid' } as const
@@ -576,11 +581,11 @@ export async function readTrail(
     wallets,
     complete,
   })
-  const stops = new Set([...wallets].filter(([, w]) => service(w)).map(([address]) => address))
+  const stops = new Set([...wallets].filter(([, w]) => sharedWallet(w)).map(([address]) => address))
   const steps = new Map(trail.steps.map((s) => [nativeTransferKey(s.payment), s]))
   const rows: PaymentRow[] = [displayedPayment('selected', selected, selected.block, selected.time)]
   const root = wallets.get(selected.to)
-  if (root?.name && (service(root) || root.roles.includes('deposit'))) rows[0].exchange = root.name
+  if (root?.name && exchangeRole(root)) rows[0].exchange = root.name
   // Fees and other balance changes can be absent, even with complete transfer reads.
   const depths = new Map([[selected.key.slice(1).join('.'), 0]])
   for (const item of observedMovements(input, stops)) {
@@ -604,9 +609,9 @@ export async function readTrail(
       row.reason = step.reason
       row.allocation = 'estimate'
     }
-    if (w?.roles.includes('deposit')) row.reason ??= 'DEPOSIT_PASSED'
-    else if (service(w)) row.reason ??= 'EXCHANGE'
-    if (w?.name && (service(w) || w.roles.includes('deposit'))) row.exchange = w.name
+    if (exchangeRole(w) === 'deposit') row.reason ??= 'DEPOSIT_PASSED'
+    else if (exchangeService(w)) row.reason ??= 'EXCHANGE'
+    if (w?.name && exchangeRole(w)) row.exchange = w.name
     rows.push(row)
   }
   const candidates = trail.candidates.map((p) => ({

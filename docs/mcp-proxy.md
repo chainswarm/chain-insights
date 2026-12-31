@@ -347,6 +347,7 @@ even if a host hides live progress. Keep the forward receipts in
 `body.rows` separate from `body.detail.related.links` and
 `body.detail.related.extra_receipts`. A link alone has no verified amount.
 The `from_exchange` and `to_exchange` fields identify the labeled end.
+Match receipts on full addresses, direction and the link's time interval.
 
 To check exchange contacts of related wallets, send the original selection,
 `first_page` as `continuation` and `view` set to `exchanges`. This can use

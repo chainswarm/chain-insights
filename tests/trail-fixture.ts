@@ -23,9 +23,11 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 function graph(
   receipts: ReturnType<typeof payment>[],
   topology = receipts,
-  points: Record<string, ReturnType<typeof payment>[]> = {}
+  points: Record<string, ReturnType<typeof payment>[]> = {},
+  profiles: Record<string, { roles: string[]; name?: string } | null> = {}
 ): EvidenceReader {
   function profile(address: string) {
+    if (profiles[address]) return { address, ...profiles[address] }
     const role =
       address === deposit
         ? 'exchange_deposit'
@@ -68,6 +70,7 @@ function graph(
             ? r.from_address === address && r.to_address === to
             : query.includes('"' + r.tx_id + '"'))
       )
+    if (query.includes(':SWEPT') || profiles[address] === null) return []
     return [profile(address)]
   }
   return {

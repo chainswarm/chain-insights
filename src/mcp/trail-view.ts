@@ -50,14 +50,24 @@ export async function savedView(
     })
   }
   if (!detail) return
-  const related = await trailContacts(
+  const evidence = await trailContacts(
     rows,
     selection.network,
     history,
     local,
     work.inspecting ? local : undefined
   )
-  return { rows, detail, related, history }
+  // Inquiry evidence may dispute a previously displayed name. Redact only
+  // the projection so original payment cursors keep their exact identity.
+  if (evidence?.conflicts.size)
+    rows = rows.map((row) => {
+      if (!evidence.conflicts.has(row.to_address)) return row
+      const copy = { ...row }
+      delete copy.exchange
+      if (copy.reason === 'EXCHANGE' || copy.reason === 'DEPOSIT_PASSED') delete copy.reason
+      return copy
+    })
+  return { rows, detail, related: evidence?.related, history }
 }
 
 // Saved pages travel only with view=saved. They never authorize a graph call.

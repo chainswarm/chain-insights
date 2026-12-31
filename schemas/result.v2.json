@@ -2713,6 +2713,16 @@
                                 ],
                                 "type": "object"
                               },
+                              "from_service": {
+                                "enum": [
+                                  "reputable_validator",
+                                  "reputable_subnet",
+                                  "mixer",
+                                  "bridge",
+                                  "service"
+                                ],
+                                "type": "string"
+                              },
                               "last_seen_timestamp": {
                                 "maximum": 9007199254740991,
                                 "minimum": 0,
@@ -2755,6 +2765,16 @@
                                   "role"
                                 ],
                                 "type": "object"
+                              },
+                              "to_service": {
+                                "enum": [
+                                  "reputable_validator",
+                                  "reputable_subnet",
+                                  "mixer",
+                                  "bridge",
+                                  "service"
+                                ],
+                                "type": "string"
                               },
                               "tx_count": {
                                 "maximum": 9007199254740991,

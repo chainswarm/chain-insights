@@ -70,6 +70,13 @@ const exchangeContact = z.strictObject({
   role: z.enum(['exchange', 'deposit', 'hot_wallet', 'cold_wallet', 'withdrawal']),
   name: z.string().min(1).max(100).optional(),
 })
+export const serviceRole = z.enum([
+  'reputable_validator',
+  'reputable_subnet',
+  'mixer',
+  'bridge',
+  'service',
+])
 const contact = z.strictObject({
   from_address: address,
   to_address: address,
@@ -80,6 +87,8 @@ const contact = z.strictObject({
   basis: z.enum(['flow', 'transfer', 'sweep']),
   from_exchange: exchangeContact.optional(),
   to_exchange: exchangeContact.optional(),
+  from_service: serviceRole.optional(),
+  to_service: serviceRole.optional(),
   sweep_count: index.optional(),
 })
 export const extraReceipt = paymentRow.omit({

@@ -1,7 +1,15 @@
 import * as z from 'zod'
 import { pairLimit, pairQuery, read, type EvidenceReader } from './payment-graph.js'
 export type { EvidenceReader } from './payment-graph.js'
-import { fits, maxReads, participantPayments, readTrail } from './payment-discovery.js'
+import {
+  checkedProfile,
+  fits,
+  maxReads,
+  participantPayments,
+  profileQuery,
+  readTrail,
+} from './payment-discovery.js'
+import { exchangeRole, sharedWallet } from './trail-wallet.js'
 import { paymentSource, type PaymentSource } from './payment-source.js'
 import { isEvmNetwork, paymentNetworkNames } from '../investigation/payments/networks.js'
 import { parseNetworkAddress } from './network-address.js'
@@ -24,7 +32,7 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
   view: z
     .enum(['saved', 'exchanges'])
@@ -98,9 +106,8 @@ function candidates(address: string, block: Block): string {
 }
 async function follow(selected: Payment, later: Payment[], block: Block, provider: PaymentSource) {
   const { network, reader } = provider
-  // A transaction can contain the next transfer before the topology
-  // index knows the link. Retain the checked rows even on a partial read.
-  const movements = [...later]
+  // A later event in the same transaction still needs an eligible sender.
+  const movements: Payment[] = []
   const seen = new Set([selected.from])
   const pairs = new Set<string>()
   let frontier = [selected.to]
@@ -108,8 +115,26 @@ async function follow(selected: Payment, later: Payment[], block: Block, provide
   for (let depth = 0; depth < maxDepth && frontier.length && pairs.size < maxPairs; depth++) {
     const unvisited = [...new Set(frontier)].filter((a) => !seen.has(a)).sort()
     if (unvisited.length > maxPairs) partial = true
-    const wallets = unvisited.slice(0, maxPairs)
-    frontier = later.filter((p) => wallets.includes(p.from)).map((p) => p.to)
+    const candidatesToCheck = unvisited.slice(0, maxPairs)
+    const profiles = await read(
+      reader,
+      candidatesToCheck.map((a, i) => ({
+        id: 'profile' + i,
+        query: profileQuery(a),
+      })),
+      network
+    )
+    const wallets = candidatesToCheck.filter((a, i) => {
+      seen.add(a)
+      const w = checkedProfile(a, profiles.get('profile' + i))
+      if (w && !sharedWallet(w) && !exchangeRole(w)) return true
+      partial = true
+      return false
+    })
+    const debits = later.filter((p) => wallets.includes(p.from))
+    movements.push(...debits)
+    frontier = debits.map((p) => p.to)
+    if (!wallets.length) break
     const links = await read(
       reader,
       wallets.map((a, i) => ({ id: 'links' + i, query: candidates(a, block) })),
@@ -117,7 +142,6 @@ async function follow(selected: Payment, later: Payment[], block: Block, provide
     )
     const batch: Pair[] = []
     for (const [i, from] of wallets.entries()) {
-      seen.add(from)
       const rows = links.get('links' + i)
       if (!rows || rows.length > maxPairs) partial = true
       for (const row of rows?.slice(0, maxPairs) ?? []) {

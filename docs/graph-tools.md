@@ -244,8 +244,12 @@ A `sweep` link comes from a deposit's recorded sweep. A graph transfer count
 can span more assets and dates than the checked receipts.
 
 Match each pair to `body.rows` and `related.extra_receipts` in the same
-direction. A link with zero receipts has no verified transfer amount.
+direction and within the observed time interval. Check all saved pages.
+A link with zero receipts has no verified transfer amount. A payment outside
+the interval remains a separate observation and the mismatch is flagged.
 `from_exchange` marks the sender. `to_exchange` marks the receiver.
+`from_service` and `to_service` mark other shared services such as a
+validator. The search stops there to avoid including unrelated users.
 Only a deposit role identifies a deposit address. A sweep requires a
 separate `SWEPT` record. Never add its amount to the deposit.
 A withdrawal is an inquiry lead. The exchange can check its records

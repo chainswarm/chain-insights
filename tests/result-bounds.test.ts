@@ -437,6 +437,9 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     options(contact+'.basis',['flow','transfer','sweep'])
     for(const side of ['from','to']) {
       wallet(contact+'.'+side+'_address')
+      const service=contact+'.'+side+'_service'
+      ROWS[service+'#optional']=COMPOSITE
+      options(service,['reputable_validator','reputable_subnet','mixer','bridge','service'])
       const mark=contact+'.'+side+'_exchange'
       ROWS[mark+'#optional']=COMPOSITE
       ROWS[mark+'#strict']=STRICT

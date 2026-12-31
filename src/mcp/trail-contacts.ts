@@ -1,6 +1,11 @@
 import type { PaymentNetwork } from '../investigation/payments/networks.js'
-import type { NativeWallet } from '../investigation/payments/native-trail.js'
-import { EXCHANGE_ROLES } from './graph-schema.js'
+import {
+  exchangeRole,
+  mergeWallet,
+  otherService,
+  sharedWallet,
+  type TrailWallet,
+} from './trail-wallet.js'
 import { depositSweptQuery, SWEPT_LIMIT } from './exchange-deposit-check.js'
 import {
   checkedProfile,
@@ -38,14 +43,6 @@ const receipt = extraReceipt.strip()
 type Facts = Record<string, unknown>[]
 type Contact = Omit<TrailLink, 'receipts' | 'from_exchange' | 'to_exchange'>
 
-// Ordinary names, inferred roles and counterparties of a service confer no label.
-function exchange(w: NativeWallet): ExchangeContact | undefined {
-  const role =
-    EXCHANGE_ROLES.find((r) => w.roles.includes(r)) ??
-    (w.roles.includes('exchange') ? 'exchange' : undefined)
-  if (role) return { role, ...(w.name ? { name: w.name } : {}) }
-}
-
 async function groups(reader: EvidenceReader, network: PaymentNetwork, queries: Query[]) {
   const answers = new Map<string, Facts>()
   for (let i = 0; i < queries.length; i += 10) {
@@ -63,13 +60,14 @@ export async function trailContacts(
   history: Payment[],
   local: EvidenceReader,
   inquiry?: EvidenceReader
-): Promise<RelatedEvidence | undefined> {
+): Promise<{ related: RelatedEvidence; conflicts: ReadonlySet<string> } | undefined> {
   const selected = rows.find((row) => row.part === 'selected')
   if (!selected) return
   const victim = selected.from_address
   const anchors = [...new Set(rows.map((p) => p.to_address).filter((a) => a !== victim))]
   const walletSet = new Set([victim, ...anchors])
-  const profiles = new Map<string, NativeWallet>()
+  const profiles = new Set<string>()
+  const wallets = new Map<string, TrailWallet>()
   const exchanges = new Map<string, ExchangeContact>()
   const conflicts = new Set<string>()
   const contacts = new Map<string, Contact>()
@@ -78,30 +76,16 @@ export async function trailContacts(
   const limited = new Set<string>()
   const rawLinks = new Map<string, Link>()
   const blocked = new Set<string>()
-  function mark(address: string, info: NativeWallet) {
-    const role = exchange(info)
-    if (!role) return
-    const prior = exchanges.get(address)
-    if (EXCHANGE_ROLES.filter((r) => info.roles.includes(r)).length > 1) {
+  function mark(address: string, info: TrailWallet) {
+    const wallet = mergeWallet(wallets.get(address), info)
+    wallets.set(address, wallet)
+    if (wallet.disputed) {
       conflicts.add(address)
-      blocked.add(address)
       exchanges.delete(address)
-      return
     }
-    if (
-      prior &&
-      ((prior.name && role.name && prior.name !== role.name) ||
-        (prior.role !== role.role && prior.role !== 'exchange' && role.role !== 'exchange'))
-    ) {
-      conflicts.add(address)
-      blocked.add(address)
-      exchanges.delete(address)
-    } else if (!conflicts.has(address)) {
-      exchanges.set(address, {
-        role: prior && role.role === 'exchange' ? prior.role : role.role,
-        name: role.name ?? prior?.name,
-      })
-    }
+    const role = exchangeRole(wallet)
+    if (role) exchanges.set(address, { role, name: wallet.name })
+    if (sharedWallet(wallet)) blocked.add(address)
   }
   const terminal = (address: string) => exchanges.has(address) || blocked.has(address)
   async function checkProfiles(reader: EvidenceReader, addresses: string[]) {
@@ -114,7 +98,7 @@ export async function trailContacts(
     for (const [i, address] of todo.entries()) {
       const profile = checkedProfile(address, result.get('profile' + i))
       if (profile) {
-        profiles.set(address, profile)
+        profiles.add(address)
         mark(address, profile)
       }
     }
@@ -203,6 +187,11 @@ export async function trailContacts(
     const { from_address: from, to_address: to, block_timestamp: at } = row
     const id = key(from, to)
     const contact = contacts.get(id)
+    if (
+      contact?.basis === 'flow' &&
+      (at < contact.first_seen_timestamp || at > contact.last_seen_timestamp)
+    )
+      conflicts.add(id)
     if (!contact)
       contacts.set(id, {
         from_address: from,
@@ -303,7 +292,7 @@ export async function trailContacts(
   }
   await loadPairs(paymentSource(network, local), localDays, cache)
 
-  return decideContactEvidence({
+  const related = decideContactEvidence({
     rows,
     network,
     history,
@@ -315,7 +304,8 @@ export async function trailContacts(
     seen,
     clipped,
     limited,
-    eligible,
+    eligible: eligible.filter((a) => !terminal(a)),
+    wallets,
     walletSet,
     requested,
     dates,
@@ -324,6 +314,7 @@ export async function trailContacts(
     inquiry: Boolean(inquiry),
     todo,
   })
+  return { related, conflicts }
 }
 
 type ContactEvidence = {
@@ -335,6 +326,7 @@ type ContactEvidence = {
   rawLinks: ReadonlyMap<string, Link>
   conflicts: ReadonlySet<string>
   exchanges: ReadonlyMap<string, ExchangeContact>
+  wallets: ReadonlyMap<string, TrailWallet>
   seen: ReadonlySet<string>
   clipped: ReadonlySet<string>
   limited: ReadonlySet<string>
@@ -423,7 +415,13 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const extra: Receipt[] = []
   for (const [id, r] of receipts) {
     const pair = key(r.from_address, r.to_address)
-    counts.set(pair, (counts.get(pair) ?? 0) + 1)
+    const link = contacts.get(pair)
+    if (
+      link &&
+      r.block_timestamp >= link.first_seen_timestamp &&
+      r.block_timestamp <= link.last_seen_timestamp
+    )
+      counts.set(pair, (counts.get(pair) ?? 0) + 1)
     if (!forwardIds.has(id)) extra.push(r)
   }
   const ordered: TrailLink[] = [...contacts].map(([id, c]) => ({
@@ -431,6 +429,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     receipts: counts.get(id) ?? 0,
     from_exchange: exchanges.get(c.from_address),
     to_exchange: exchanges.get(c.to_address),
+    from_service: otherService(input.wallets.get(c.from_address)),
+    to_service: otherService(input.wallets.get(c.to_address)),
   }))
   const isLead = (c: TrailLink) => Boolean(c.from_exchange || c.to_exchange)
   ordered.sort(

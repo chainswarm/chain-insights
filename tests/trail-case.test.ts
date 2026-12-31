@@ -37,6 +37,7 @@ function example(providerOverride?: ReturnType<typeof graph>) {
   )
   const provider = providerOverride ?? graph([seed, ...transfers])
   const calls: string[] = []
+  const members: string[] = []
   let posts = 0
   let fail: TrailStop | undefined
   let allowances = [10000]
@@ -58,6 +59,7 @@ function example(providerOverride?: ReturnType<typeof graph>) {
         throw error
       }
       calls.push(...input.queries.map((q) => q.query))
+      members.push(...input.queries.map((q) => q.id.replace(/\d+$/, '')))
       const answer = await provider.graphQueryBatch(input)
       const content = answer.structuredContent as { facts: Record<string, unknown> }
       content.facts.batch = { billed_units: input.queries.length * cost }
@@ -67,6 +69,7 @@ function example(providerOverride?: ReturnType<typeof graph>) {
   return {
     posts: () => posts,
     calls,
+    members,
     create,
     limit: (first: number, ...later: number[]) => {
       allowances = [first, ...later]
@@ -481,6 +484,85 @@ it('pages independent contact receipts after the last forward row and reports om
     wallets: 44,
     omitted_wallets: 2,
     inspection_requested: true,
+  })
+})
+
+it('counts skipped peers, dates and sweep anchors against independent request counts', async () => {
+  const depositors = Array.from({ length: 61 }, (_, i) =>
+    encodeAddress(new Uint8Array(32).fill(i + 10), 42)
+  )
+  const profiles = Object.fromEntries(
+    depositors.map((a) => [a, { roles: ['exchange_deposit'], name: 'Market' }])
+  )
+  const inputs = depositors.flatMap((a, i) => [
+    payment(110 + i, a, other, '1'),
+    payment(8000 + i, a, other, '2'),
+  ])
+  const source = example(
+    graph([seed, payment(95, other, recipient, '4'), ...inputs], undefined, {}, profiles)
+  )
+  const base = await source.read()
+  const before = source.members.length
+  const review = await source.view(base.detail.first_page!, 'exchanges')
+  const work = source.members.slice(before)
+  const count = (kind: string) => work.filter((k) => k === kind).length
+  expect([count('profile'), count('contact'), count('pair'), count('sweep')]).toEqual([
+    1, 2, 80, 40,
+  ])
+  const checked = review.detail.related!
+  expect(checked).toMatchObject({
+    exchange_links: 60,
+    clipped_directions: 1,
+    unchecked_wallets: 1,
+    receipt_days_missing: 0,
+    receipt_days_omitted: 40,
+    incomplete_sweeps: 20,
+    total_extra_receipts: 81,
+    links_without_receipts: 20,
+  })
+  expect(checked.exchange_links * 2 - count('pair')).toBe(checked.receipt_days_omitted)
+  expect(checked.exchange_links - count('sweep')).toBe(checked.incomplete_sweeps)
+  expect(new Set(source.calls).size).toBe(source.calls.length)
+})
+
+it('keeps the incoming proof and suppresses unchecked customers and incompatible exchange claims', async () => {
+  const debit = { ...payment(100, recipient, other, '3'), event_index: 1 }
+  for (const profile of [
+    null,
+    { roles: ['exchange_deposit', 'exchange_hot_wallet'], name: 'Disputed' },
+    { roles: ['service'] },
+  ]) {
+    const source = example(graph([seed, debit], undefined, {}, { [recipient]: profile }))
+    const request = { ...selection, event_index: 0, edge_index: 0 }
+    const answer = await runMoneyTrail(request, source.create)
+    const result = evidenceBody.parse(answer.structuredContent.body)
+    const exchange = await runMoneyTrail(
+      { ...request, continuation: result.detail.first_page, view: 'exchanges' },
+      source.create
+    )
+    for (const body of [result, evidenceBody.parse(exchange.structuredContent.body)]) {
+      expect(body.rows.map((p) => p.proof)).toEqual(['bittensor:100-2.0.0'])
+      expect(JSON.stringify(body)).not.toContain(other)
+      expect(JSON.stringify(body)).not.toContain('Disputed')
+      expect(body.detail.related!.links[0].to_service).toBe(
+        profile?.roles.includes('service') ? 'service' : undefined
+      )
+      expect(body.detail.related).toMatchObject({
+        wallets: 2,
+        exchange_links: 0,
+        conflicts: profile?.name ? 1 : 0,
+      })
+    }
+  }
+  const dated = example(
+    graph([seed], [{ ...seed, block_timestamp: seed.block_timestamp + 86400000 }])
+  )
+  const result = await dated.read()
+  expect(result.rows.map((p) => p.proof)).toEqual(['bittensor:100-2.0.0'])
+  expect(result.detail.related).toMatchObject({
+    links: [{ basis: 'flow', receipts: 0 }],
+    conflicts: 1,
+    links_without_receipts: 1,
   })
 })
 
