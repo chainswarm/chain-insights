@@ -181,6 +181,38 @@ cia workflow aml-money-trail --network bittensor --tx-hash "$TX" \
 If the reply offers a continuation, repeat the same command with
 `--continuation "$TOKEN"` using the returned token. Keep the same selection.
 
+### Local Money Trail cases
+
+Each new search creates a private case. The first call can make several
+requests. The client shares 30 requests per rolling minute with other Money
+Trail processes under the same local home. It waits and retries a rate
+limit once if the 45-second call deadline allows. It never pays a challenge.
+
+Read `body.detail` in the JSON reply. Keep the original network, transaction,
+addresses, day and indexes exactly as supplied.
+
+| State | Next action |
+| --- | --- |
+| `continue` | Read the next saved page with `continuation`. Each page holds up to 32 transaction IDs. |
+| `paused` | Read `pause_reason`. Wait for `retry_after_seconds` or the free allowance reset when applicable. Resume with `continuation`. |
+| `paused` with `unknown_bill` | Stop. Check usage before deciding whether to start a separate search. |
+| `choose` | Select the correct event and edge in a new search. |
+
+For a completed case, `first_page` reopens the first page. Saved pages
+make zero graph requests. The cumulative `billed_units` stays unchanged.
+`collected_at` records when the search began. Omit the token for a fresh
+search, including when a token predates local cases.
+
+Use `--budget-units 100` to stop new reads once the case reaches 100 free
+units. The last batch can exceed the threshold. See `over_budget_units`.
+A daily reset leaves this threshold in place. Raise it explicitly on resume
+to allow more work. Without a threshold each call checks the free balance.
+
+The case file contains sensitive payment history in plain text. The client
+requires owner-only file permissions. To delete a case, close its search
+and remove the matching `<case_id>.json` in the `money-trails` directory
+of your Chain Insights home. There is no time limit.
+
 Suppose a wallet receives 5 TAO and later sends 5 TAO. If its opening
 balance or history is unknown, report only the two observed transfers.
 The wallet could have paid from funds it already held. A matching amount

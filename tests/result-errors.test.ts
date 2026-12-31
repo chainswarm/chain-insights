@@ -213,6 +213,7 @@ describe('every error text the tools make today has its own rule', () => {
     // new source of text: read it, give its texts a rule, then list it here.
     const known = new Set([
       "src/mcp/aml-money-trail.ts: 'invalid_tx_hash: ' + why",
+      "src/mcp/trail-case.ts: 'invalid_tx_hash: ' + why",
       'src/mcp/address-risk.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',
       'src/mcp/bridge-top-wallets.ts: parsed.error',
       'src/mcp/deployer-screen.ts: err instanceof DexRegistryError ? err.message : `invalid_network: ${(err as Error).message}`',

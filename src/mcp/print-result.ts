@@ -312,6 +312,13 @@ function paymentLines(tool: 'aml_money_trail'|'aml_exposure',body:JsonRecord,thr
         ...(d.reported_scammer ? ['Reported scammer · '+displayValue(d.reported_scammer)] : []),
       ] : ['No victim or scammer reported.']),
     ] : []),
+    ...(d.case_id ? [
+      'Local case ' + displayValue(d.case_id) + ' · ' + displayValue(d.collected_at),
+      'Billed units: ' + displayValue(d.billed_units) + (d.budget_units ? ' / ' + displayValue(d.budget_units) : ''),
+      ...(d.pause_reason ? ['Paused: ' + displayValue(d.pause_reason)] : []),
+      ...(d.first_page ? ['Reopen: --continuation ' + displayValue(d.first_page)] : []),
+      ...(d.continuation ? ['Continue: --continuation ' + displayValue(d.continuation)] : []),
+    ] : []),
     ...(state==='choose'?['Choose the transaction, event and edge to trace.']:[]),
     ...rows.flatMap(r=>[
       `${displayValue(r.part)} · ${displayValue(r.amount)} ${displayValue(r.asset)} · ${displayValue(r.proof)}`,

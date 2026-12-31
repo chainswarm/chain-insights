@@ -43,6 +43,12 @@ event 7 and edge 0 of a transaction, use these arguments.
   cannot establish a bridge delivery. Never add both sides of a conversion.
 - To continue, repeat the same selection and add the returned
   `continuation` token unchanged. Never reuse it for another payment.
+- For a completed case, `first_page` reopens the first page. Saved pages
+  cost zero units and remain on this device until the owner removes them.
+- When paused, report `pause_reason` and cumulative `billed_units`. Respect
+  `retry_after_seconds`. Never retry an unknown bill or switch to payment.
+  Raise `budget_units` only with the user's direction. The last batch can
+  exceed this threshold. Report any `over_budget_units`.
 
 Read `body.detail.state` and `not_read` first. Cite only the observed
 transfers in `body.rows`. Use `body.sections` for context. If opening

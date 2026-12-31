@@ -3,7 +3,8 @@ import { TradeBodySchema } from './bodies.js'
 import { digest, exposurePath, network } from './risk-v3.js'
 
 export const EXTRINSIC_INPUT = /^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/
-export const selectionToken = /^v1\.[1-9][0-9]{0,4}\.[a-f0-9]{64}$/
+export const localCursor = /^v2\.([a-f0-9]{32})\.0$/
+export const selectionToken = /^(?:v1\.[1-9][0-9]{0,4}\.[a-f0-9]{64}|v2\.[a-f0-9]{32}\.0)$/
 export const EVM_TX_INPUT = /^0x[0-9a-fA-F]{64}$/
 const raw = z.string().regex(/^[1-9][0-9]{0,77}$/)
 const index = z.int().nonnegative()
@@ -53,7 +54,31 @@ export const evidenceBody = TradeBodySchema.extend({
     tx_hash: tx.nullable(),
     event_index: index.nullable(),
     edge_index: index.nullable(),
-    state: z.enum(['unavailable', 'choose', 'continue', 'waiting', 'caught-up', 'ended']),
+    case_id: z
+      .string()
+      .regex(/^[a-f0-9]{32}$/)
+      .optional(),
+    first_page: z.string().regex(localCursor).optional(),
+    collected_at: z
+      .string()
+      .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
+      .optional(),
+    billed_units: index.optional(),
+    budget_units: index.optional(),
+    over_budget_units: index.optional(),
+    pause_reason: z
+      .enum([
+        'payment_required',
+        'rate_limit',
+        'deadline',
+        'unknown_bill',
+        'unavailable',
+        'budget',
+        'allowance',
+      ])
+      .optional(),
+    retry_after_seconds: index.optional(),
+    state: z.enum(['paused', 'unavailable', 'choose', 'continue', 'waiting', 'caught-up', 'ended']),
     mode: z.enum(['native-trail', 'evm-trail']).optional(),
     direction: z.literal('forward').optional(),
     sender: address.nullable().optional(),

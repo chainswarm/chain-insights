@@ -449,15 +449,21 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
 }
 
 function pageOf(rows: PaymentRow[], edition: unknown, continuation?: string) {
-  const counts = new Map<string, number>()
-  for (const row of rows) counts.set(row.tx_id, (counts.get(row.tx_id) ?? 0) + 1)
-  const transactions = [...counts.keys()]
   const start = continuation ? Number(continuation.split('.')[1]) : 0
   const digest = createHash('sha256')
     .update(JSON.stringify(['payment-history-v2', edition, rows]))
     .digest('hex')
   const token = (n: number) => 'v1.' + n + '.' + digest
-  if (start >= transactions.length || (continuation && token(start) !== continuation)) return
+  if (continuation && token(start) !== continuation) return
+  const page = transactionPage(rows, start)
+  if (page) return { ...page, continuation: page.more ? token(page.transactions) : null }
+}
+
+export function transactionPage(rows: PaymentRow[], start: number) {
+  const counts = new Map<string, number>()
+  for (const row of rows) counts.set(row.tx_id, (counts.get(row.tx_id) ?? 0) + 1)
+  const transactions = [...counts.keys()]
+  if (start >= transactions.length) return
   let end = 0
   do {
     const base = end
@@ -474,7 +480,7 @@ function pageOf(rows: PaymentRow[], edition: unknown, continuation?: string) {
   return {
     rows: rows.filter((r) => visible.has(r.tx_id)),
     transactions: end,
-    continuation: end < transactions.length ? token(end) : null,
+    more: end < transactions.length,
   }
 }
 
@@ -565,6 +571,7 @@ export async function readTrail(
   if (!page) return { kind: 'invalid' } as const
   return {
     kind: 'page',
+    allRows: rows,
     ...page,
     limited,
     candidates,
