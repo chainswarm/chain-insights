@@ -26,6 +26,23 @@ each network's remote tools.
 
 ### Choose the network
 
+Use `cia mcp networks --json` or call `meta_network_capabilities` with `{}`.
+Read `payment_access` in the CLI output or `body.detail.payment_access` in
+the tool response. `cia networks --json` keeps the original server list.
+Each graph can serve more than one ledger. The Bittensor entry covers
+both native accounts and Bittensor EVM addresses.
+
+| Field | How to use it |
+|---|---|
+| `aml_evidence` | `receipt_lookup` means the graph offers the reads to check a transaction. Compare the transaction time with the reported interval. Missing dates leave coverage unknown. |
+| `aml_exposure` | `wallet_snapshot_required` means the wallet still needs a versioned path read. The separate `risk_layer` flag describes score data. Neither establishes a path count. |
+| `bridge_lookup_peers` | Both graphs offer bridge lookups. Verify the protocol message, source payment and successful delivery before following value. An external receipt can confirm a delivery even when that destination has no graph. Stop the graph walk there. |
+
+When labels are sparse, keep the wallet unclassified. The native estimate
+can follow a deposit sweep to a labelled exchange. A missing label or a
+clipped branch leaves the endpoint unknown. Report any gaps and keep the
+gross transfers separate from estimated shares.
+
 Call `meta_network_capabilities` with `{}`. For Ethereum mainnet, look for
 `network: "ethereum"`, `status: "live"` and `state: "ready"`. Check the
 requested layer, tool and block range. A transaction lookup proves only that

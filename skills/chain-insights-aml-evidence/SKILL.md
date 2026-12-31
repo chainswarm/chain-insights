@@ -6,7 +6,12 @@ description: Use aml-evidence to trace a Bittensor TAO or EVM payment, choose an
 
 # Trace a payment forward
 
-Load `chain-insights-cypher` first. Call `aml_evidence` with a network and transaction.
+Load `chain-insights-cypher` first. Check `meta_network_capabilities` with
+`{}`. Read `body.detail.payment_access` for the receipt lookup and history
+interval on each side. `bridge_lookup_peers` lists places to check.
+Require a matching message and two receipts before linking a delivery.
+If the destination has no graph, stop at the verified receipt.
+Call `aml_evidence` with a network and transaction.
 Use `bittensor` for native TAO and a `block-extrinsic` ID. For `ethereum`,
 `robinhood` or `bittensor_evm`, use the full 0x transaction hash and
 20-byte 0x addresses. Ask which network if it is unclear.

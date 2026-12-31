@@ -61,7 +61,10 @@ the data for the selected network. The screens run locally. Use
 `cia mcp networks` to check the remote tools available to them.
 The workflow catalog's JSON `network` field gives an example network.
 
-To [trace a payment](docs/graph-tools.md#payments-and-exposure), choose its network.
+Before you [trace a payment](docs/graph-tools.md#payments-and-exposure), run
+`cia mcp networks --json`. Its `payment_access` section lists receipt lookups,
+history dates and other graphs where you can check a bridge.
+Confirm the message and both receipts before joining two chains.
 Use a block-extrinsic ID on `bittensor`. On `ethereum`, `robinhood` or
 `bittensor_evm`, use the full transaction hash. A hex address alone does
 not identify a network.

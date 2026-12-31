@@ -118,13 +118,14 @@ async function withGraphMcpClient<T>(
 
 async function printNetworkCapabilities(opts: { json?: boolean }): Promise<void> {
   const { loadConfig } = await import('./config/index.js')
+  const { withPaymentAccess, formatPaymentAccess } = await import('./mcp/payment-access.js')
   const { fetchNetworkCapabilities, formatNetworkCapabilities } =
     await import('./mcp/capabilities.js')
   const document = await fetchNetworkCapabilities(await loadConfig())
   if (opts.json) {
-    console.log(JSON.stringify(document, null, 2))
+    console.log(JSON.stringify(withPaymentAccess(document), null, 2))
   } else {
-    console.log(formatNetworkCapabilities(document))
+    console.log([formatNetworkCapabilities(document), formatPaymentAccess(document)].filter(Boolean).join('\n\n'))
   }
 }
 

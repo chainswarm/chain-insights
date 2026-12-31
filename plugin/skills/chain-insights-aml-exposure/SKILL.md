@@ -6,7 +6,10 @@ description: Use aml-exposure to check a Bittensor or EVM address for exposure p
 
 # Check a Bittensor or EVM address for exposure
 
-Load `chain-insights-cypher` first. Call `aml_exposure` with a network and full
+Load `chain-insights-cypher` first. Check `meta_network_capabilities` with
+`{}`. Use `body.detail.payment_access` to choose a ledger. The risk layer
+flag describes scores. Only the wallet snapshot can prove path coverage.
+Check each side of a bridge independently. Call `aml_exposure` with a network and full
 address. Use a 48-character address on `bittensor`. Use a 20-byte 0x
 address on `ethereum`, `robinhood` or `bittensor_evm`. Ask for the network
 if unclear. Keep each result on its original network. Replace the placeholder without changing case.

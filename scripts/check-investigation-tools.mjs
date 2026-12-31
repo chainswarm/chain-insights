@@ -194,7 +194,22 @@ function rows(query) {
   throw Error('Read outside the example')
 }
 let hasViews = true
-const remoteNames = ['graph_query_batch', 'risk_view_pin', 'risk_view_read']
+const remoteNames = ['graph_query_batch', 'risk_view_pin', 'risk_view_read', 'network_capabilities']
+const offer = {
+  schema: 'chain-insights.network-capabilities.v1',
+  networks: ['bittensor', 'robinhood', 'ethereum', 'other'].map((network) => ({
+    network,
+    status: 'live',
+    state: 'ready',
+    tools: { graph_query_batch: 'available' },
+    layers: {
+      chain: { enabled: true },
+      facts: { enabled: network !== 'ethereum', relationships: ['TRANSFER', 'BRIDGE_CROSSING'] },
+      risk: { enabled: false },
+    },
+    coverage: { from_timestamp: '2025-01-01T00:00:00Z', complete_through_block: 127 },
+  })),
+}
 const requests = []
 function handle(message) {
   const { method, params } = message
@@ -217,7 +232,9 @@ function handle(message) {
   assert(remoteNames.includes(name))
   requests.push(name)
   let result
-  if (name === 'graph_query_batch') {
+  if (name === 'network_capabilities') {
+    result = { facts: { capabilities: offer } }
+  } else if (name === 'graph_query_batch') {
     const endpoint = activeLedger === 'bittensor_evm' ? network : activeLedger
     assert.equal(args.network, endpoint)
     result = {
@@ -241,6 +258,10 @@ function handle(message) {
 }
 const failures = []
 const server = createServer(async (req, res) => {
+  if (req.method === 'GET' && req.url === '/metadata/networks') {
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(offer))
+    return
+  }
   if (req.method !== 'POST' || req.url !== '/mcp') {
     res.writeHead(405).end()
     return
@@ -317,6 +338,30 @@ try {
     })
   )
   const { tools } = await client.listTools()
+  const matrix = async () => {
+    const meta = await client.callTool({ name: 'meta_network_capabilities', arguments: {} })
+    const access = meta.structuredContent.body.detail.payment_access
+    const cliResult = JSON.parse(await cli('mcp', 'call', 'meta_network_capabilities', '--json'))
+    assert.deepEqual(cliResult.payment_access, access)
+    assert.equal(cliResult.networks.length, 4)
+    assert.equal(access.length, 3)
+    return access
+  }
+  const firstAccess = await matrix()
+  assert.deepEqual(firstAccess[0].ledgers, ['bittensor', 'bittensor_evm'])
+  assert.deepEqual(firstAccess[0].bridge_lookup_peers, ['robinhood'])
+  assert.deepEqual(firstAccess[1].bridge_lookup_peers, ['bittensor'])
+  assert.equal(firstAccess[2].aml_evidence, 'unavailable')
+  assert.equal(firstAccess[0].risk_layer, false)
+  assert.equal(firstAccess[0].aml_exposure, 'wallet_snapshot_required')
+  offer.networks[2].layers.facts.enabled = true
+  offer.networks[1].state = 'not_ready'
+  const refreshed = await matrix()
+  assert.deepEqual(refreshed[0].bridge_lookup_peers, ['ethereum'])
+  assert.equal(refreshed[2].complete_through_block, 127)
+  assert.equal(refreshed[1].aml_exposure, 'unavailable')
+  offer.networks[1].state = 'ready'
+  console.log('payment_access=pass changed_coverage=pass both_hosts=pass')
   const catalog = JSON.parse(await cli('workflows', '--json'))
   for (const [name] of cases) {
     const tool = tools.find((t) => t.name === name)
