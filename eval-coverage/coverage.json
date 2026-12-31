@@ -282,6 +282,8 @@
       "bittensor": 0,
       "named_only": 0,
       "skills": [
+        "chain-insights-aml-evidence",
+        "chain-insights-aml-exposure",
         "chain-insights-cypher",
         "chain-insights-subnet"
       ],
