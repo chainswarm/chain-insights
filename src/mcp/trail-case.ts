@@ -1,3 +1,4 @@
+import { handoverNext } from './native-handover.js'
 import { deliveryNext } from './bridge-reader.js'
 import { randomBytes } from 'node:crypto'
 import * as z from 'zod'
@@ -147,6 +148,7 @@ export async function runMoneyTrail(
       })
     if (complete && !localOnly && !pause && !token && !page.saved_page && !inspecting) {
       next.push(...deliveryNext(projection.detail.crossing, selection.bridge_end))
+      next.push(...handoverNext(projection.detail.handover, projection.rows))
     }
     const visible = {
       ...projection.detail,

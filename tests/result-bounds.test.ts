@@ -351,6 +351,93 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     ROWS[path+'#min_length']=value('a','')
   }
   if(name==='aml_money_trail') {
+    const x = d+'.crossing', result=x+'.result', credit=result+'|0.credit'
+    const sale=d+'.sale', h=d+'.handover', router=h+'|1'
+    const outside=router+'.outside_route', dispatch=router+'.dispatch', mint=d+'.issuances[]'
+    const networks=['ethereum','robinhood','bittensor_evm']
+    const digest='0x'+SHA, token='0x'+'b'.repeat(40)
+    const hashField=(p:string)=>matching(p,/^0x[0-9a-f]{64}$/,digest,digest.slice(0,-1))
+    const addressField=(p:string)=>matching(p,/^0x[0-9a-f]{40}$/,token,token.slice(0,-1))
+    const amountField=(p:string)=>matching(p,/^[1-9][0-9]{0,77}$/,'1'.repeat(78),'1'.repeat(79))
+    const small=(p:string)=>matching(p,/^(0|[1-9][0-9]{0,19})$/,'0','1'.repeat(21))
+    for(const path of [x,sale,h,d+'.issuances',x+'.requested_end_exclusive',dispatch,outside])
+      ROWS[path+'#optional']=COMPOSITE
+    for(const path of [x,sale,credit,dispatch,outside]) ROWS[path+'#strict']=STRICT
+    for(const path of [d+'.issuances',x+'.attempts']) ROWS[path+'#array']=COMPOSITE
+    options(x+'.protocol',['ACROSS','CCIP'])
+    options(x+'.destination',networks)
+    options(x+'.attempts[].status',['failed','success'])
+    ROWS[x+'.message_namespace#string']=TYPE
+    hashField(x+'.message_id')
+    for(const field of ['end_exclusive','requested_end_exclusive']) count(x+'.'+field)
+    matching(x+'.fee_raw',/^(0|[1-9][0-9]{0,77})$/,'0','00')
+    for(const path of [x+'.source',x+'.attempts[]',result+'|0.receipt',mint]) {
+      ROWS[path+'#strict']=STRICT
+      options(path+'.network',networks)
+      for(const field of ['block_height','block_timestamp','log_index']) count(path+'.'+field)
+      for(const field of ['tx_id','block_hash']) hashField(path+'.'+field)
+    }
+    const delivered={
+      state:'delivered',
+      receipt:{network:'ethereum',tx_id:digest,block_hash:digest,block_height:1,block_timestamp:1,log_index:1},
+      credit:{event_index:0,edge_index:0,decimals:6,recipient:token,asset_contract:token,raw_amount:'1'},
+    }
+    ROWS[result+'#union']={kind:'branches',samples:[delivered,{state:'gap'},{state:'open',reason:'source'}]}
+    for(const [i,state] of ['delivered','gap','open'].entries()) {
+      ROWS[result+'|'+i+'#strict']=STRICT
+      ROWS[result+'|'+i+'.state#literal']=value(state,'other')
+    }
+    options(result+'|2.reason',['source','coverage','receipt','conflict','credit'])
+    for(const path of [mint,credit]) {
+      for(const field of ['recipient','asset_contract'])
+        matching(path+'.'+field,/^0x[a-f0-9]{40}$/,token,token+'0')
+      amountField(path+'.raw_amount')
+    }
+    for(const field of ['event_index','edge_index','decimals']) count(credit+'.'+field)
+    ROWS[mint+'.edge_index#literal']=value(0,1)
+    ROWS[mint+'.kind#literal']=value('issuance','payment')
+    options(sale+'.network',['ethereum','robinhood'])
+    hashField(sale+'.tx_id')
+    hashField(sale+'.block_hash')
+    ROWS[sale+'.settlement#literal']=value('0x9008d19f58aabd9ed0d60971565aa8510560ab41',token)
+    matching(sale+'.order_uid',/^0x[0-9a-f]{112}$/,'0x'+'a'.repeat(112),digest)
+    count(sale+'.trade_event')
+    for(const field of ['seller','receiver','sell_contract']) addressField(sale+'.'+field)
+    for(const field of ['debit','credit']) text(sale+'.'+field)
+    for(const field of ['sell_raw','buy_raw']) amountField(sale+'.'+field)
+    ROWS[sale+'.trade_fee_raw#literal']=value('0','1')
+    ROWS[sale+'.buy_contract#union']={kind:'branches',samples:['native',token]}
+    ROWS[sale+'.buy_contract|0#literal']=value('native',token)
+    addressField(sale+'.buy_contract|1')
+    const call={native_block_hash:digest,evm_block_hash:digest,evm_tx_hash:digest,evm_sender:token,
+      evm_target:token,evm_value_raw:'2',debit:'first',gross_rao:'2'}
+    ROWS[h+'#union']={kind:'branches',samples:[
+      {...call,kind:'gateway',payout:'second'},
+      {...call,kind:'router',refund:'second',refund_rao:'1',net_rao:'1'}
+    ]}
+    for(const [i,kind] of ['gateway','router'].entries()) {
+      const path=h+'|'+i
+      ROWS[path+'#strict']=STRICT
+      ROWS[path+'.kind#literal']=value(kind,'other')
+      text(path+'.debit')
+      for(const field of ['native_block_hash','evm_block_hash','evm_tx_hash']) hashField(path+'.'+field)
+      for(const field of ['evm_sender','evm_target']) addressField(path+'.'+field)
+      for(const field of ['evm_value_raw','gross_rao']) amountField(path+'.'+field)
+    }
+    text(h+'|0.payout')
+    text(router+'.refund')
+    amountField(router+'.refund_rao')
+    amountField(router+'.net_rao')
+    for(const path of [outside,dispatch]) {
+      hashField(path+'.message_id')
+      count(path+'.router_event')
+      count(path+'.dispatch_event')
+    }
+    small(outside+'.destination_selector')
+    for(const field of ['principal_event','charge_event','execution_event']) count(dispatch+'.'+field)
+    for(const field of ['principal_contract','recipient']) addressField(dispatch+'.'+field)
+    for(const field of ['principal_rao','charge_rao']) amountField(dispatch+'.'+field)
+    for(const field of ['execution_rao','rounding_rao']) small(dispatch+'.'+field)
     for(const path of [r+'.after',r+'.share_raw',d+'.tx_hash',d+'.event_index',d+'.edge_index',d+'.day',d+'.continuation'])
       ROWS[path+'#nullable']=COMPOSITE
     ROWS[r+'.after#strict']=STRICT

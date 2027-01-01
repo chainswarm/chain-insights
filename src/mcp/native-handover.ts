@@ -8,7 +8,8 @@ import { type Payment, checkedBlock } from './payment-evidence.js'
 import { type EvidenceReader, read } from './payment-graph.js'
 import { paymentSource } from './payment-source.js'
 import { hash } from './result/crossing.js'
-import { handoverSchema } from './result/handover.js'
+import type { PaymentRow } from './result/payments.js'
+import { handoverSchema, type Handover } from './result/handover.js'
 
 const gateway = '0x0000000000000000000000000000000000000800'
 const router = '0xd5fa238aa4177f6c1341491969d9cbeec94eed69'
@@ -302,4 +303,58 @@ export async function nativeHandover(reader: EvidenceReader, payments: Payment[]
   )
   const bridge = tokens && (await discoverDeposit(reader, 'bittensor_evm', tokens, coverage))
   return bridge ? matchNativeCall(debit, payments, call, pin, bridge) : base
+}
+
+// Both a live response and a sealed case must point to the same payment.
+// A refund or an unrelated selector must never seed a destination trace.
+export function handoverNext(h: Handover | undefined, rows: PaymentRow[]) {
+  if (!h) return []
+  const debit = only(rows.filter((r) => r.part === 'selected' && r.proof === h.debit))
+  if (
+    !debit ||
+    debit.network !== 'bittensor' ||
+    debit.block_hash !== h.native_block_hash ||
+    debit.evm_tx_hash !== h.evm_tx_hash ||
+    debit.raw_amount !== h.gross_rao
+  )
+    return []
+  if (h.kind === 'router') {
+    if (!h.dispatch || h.outside_route) return []
+    return [
+      {
+        tool: 'aml_money_trail',
+        arguments: {
+          network: 'bittensor_evm',
+          tx_hash: h.evm_tx_hash,
+          event_index: h.dispatch.principal_event,
+          edge_index: 0,
+        },
+        why: 'Follow the verified token principal. The refund and fees are separate.',
+      },
+    ]
+  }
+  const payout = only(rows.filter((r) => r.part === 'observed' && r.proof === h.payout))
+  if (
+    !payout ||
+    payout.network !== 'bittensor' ||
+    payout.tx_id !== debit.tx_id ||
+    payout.block_hash !== h.native_block_hash ||
+    payout.evm_tx_hash !== h.evm_tx_hash ||
+    payout.from_address !== debit.to_address ||
+    payout.raw_amount !== debit.raw_amount ||
+    payout.event_index <= debit.event_index
+  )
+    return []
+  return [
+    {
+      tool: 'aml_money_trail',
+      arguments: {
+        network: 'bittensor',
+        tx_hash: payout.tx_id,
+        event_index: payout.event_index,
+        edge_index: payout.edge_index,
+      },
+      why: 'Follow the checked gateway payout once. The embedded call represents the same funds.',
+    },
+  ]
 }

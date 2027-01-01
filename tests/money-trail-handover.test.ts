@@ -1,3 +1,5 @@
+import { runMoneyTrail } from '../src/mcp/trail-case.js'
+import type { TrailTransport } from '../src/mcp/trail-transport.js'
 import { expect, it } from 'vitest'
 import { evmAccount } from '../src/lib/evm-account.js'
 import { handleAmlMoneyTrail } from '../src/mcp/aml-money-trail.js'
@@ -14,7 +16,7 @@ const sender = evmAccount(from)
 const slot = { blockHash: evm, blockNumber: '0x64', transactionIndex: '0x0', from }
 const amount = 12345678901234567n
 
-async function inspect(
+function provider(
   to: string,
   payouts: string[],
   value = amount * 1000000000n,
@@ -48,30 +50,36 @@ async function inspect(
       receipt: { ...slot, to, transactionHash: tx, status: '0x1', logs: [] },
     },
   }
-  const reply = await handleAmlMoneyTrail(
-    { network: 'bittensor', tx_hash: '100-2', event_index: 0, edge_index: 0 },
-    {
-      async graphQueryBatch({ queries }) {
-        return {
-          structuredContent: {
-            facts: {
-              network: 'bittensor',
-              queries: queries.map(({ id, query }) => ({
-                id,
-                query,
-                ok: true,
-                results: query.includes(':Block')
-                  ? [block]
-                  : query.includes(':Transaction')
-                    ? [call]
-                    : transfers,
-              })),
-            },
+  const reader: TrailTransport = {
+    endpoint: 'local',
+    close: async () => {},
+    usage: async () => 1000,
+    async graphQueryBatch({ queries }) {
+      return {
+        structuredContent: {
+          facts: {
+            network: 'bittensor',
+            batch: { billed_units: 0 },
+            queries: queries.map(({ id, query }) => ({
+              id,
+              query,
+              ok: true,
+              results: query.includes(':Block')
+                ? [block]
+                : query.includes(':Transaction')
+                  ? [call]
+                  : transfers,
+            })),
           },
-        }
-      },
-    }
-  )
+        },
+      }
+    },
+  }
+  return reader
+}
+const selection = { network: 'bittensor', tx_hash: '100-2', event_index: 0, edge_index: 0 } as const
+async function inspect(...args: Parameters<typeof provider>) {
+  const reply = await handleAmlMoneyTrail(selection, provider(...args))
   return evidenceBody.parse(reply.structuredContent.body)
 }
 
@@ -109,4 +117,40 @@ it('keeps returned rao separate and cannot infer a crossing from a router refund
   expect(r.detail.handover).not.toHaveProperty('dispatch')
   expect(r.detail.crossing).toBeUndefined()
   expect((await inspect(router, [other])).detail.handover).toBeUndefined()
+})
+
+it('keeps the same next payment when rendering the sealed case and never follows a refund', async () => {
+  for (const [target, to, event] of [
+    [gateway, recipient, 3],
+    [router, sender, null],
+  ] as const) {
+    const direct = await handleAmlMoneyTrail(selection, provider(target, [to]))
+    let saved: unknown
+    const sealed = await runMoneyTrail(
+      selection,
+      async () => provider(target, [to]),
+      async (_id, fn) =>
+        fn({
+          read: async () => saved,
+          write: async (v) => {
+            saved = v
+          },
+        })
+    )
+    expect(sealed.isError).toBe(false)
+    if (event === null) {
+      expect(direct.structuredContent.next).toEqual([])
+      const detail = evidenceBody.parse(sealed.structuredContent.body).detail
+      expect(detail.state).toBe('paused')
+      expect(detail.continuation).toBeTruthy()
+      expect(sealed.structuredContent.next).toMatchObject([
+        { tool: 'aml_money_trail', arguments: { ...selection, continuation: detail.continuation } },
+      ])
+    } else {
+      expect(sealed.structuredContent.next).toEqual(direct.structuredContent.next)
+      expect(sealed.structuredContent.next).toMatchObject([
+        { tool: 'aml_money_trail', arguments: { ...selection, event_index: event } },
+      ])
+    }
+  }
 })

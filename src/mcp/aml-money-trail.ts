@@ -1,4 +1,4 @@
-import { handoverTarget, nativeHandover } from './native-handover.js'
+import { handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
 import { matchSale } from './sale-receipts.js'
 import { settlement } from './result/settlement.js'
 import { chainIds } from './bridge-coverage.js'
@@ -488,20 +488,7 @@ export async function handleAmlMoneyTrail(
               ),
             ]
           : [],
-      ...(principal && {
-        next: [
-          {
-            tool: AML_MONEY_TRAIL_TOOL,
-            arguments: {
-              network: 'bittensor_evm',
-              tx_hash: selected.evmTxHash,
-              event_index: principal.principal_event,
-              edge_index: 0,
-            },
-            why: 'Follow the verified token principal. The refund and fees are separate.',
-          },
-        ],
-      }),
+      next: handoverNext(handover, rows),
       hint:
         handover?.kind === 'gateway'
           ? 'Follow the gateway payout once. Never add the native and EVM values.'

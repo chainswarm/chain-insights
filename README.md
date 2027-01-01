@@ -92,10 +92,17 @@ The default window ends at midnight after the following UTC day.
 Look for `detail.issuances` when an event mints tokens. A mint alone
 identifies no payer.
 
-One Bittensor extrinsic can contain both native TAO and EVM token events.
-Select the native event on `bittensor`. Use `evm_tx_hash` on `bittensor_evm`
-to inspect token movements. A transfer-only estimate excludes Root staking,
-fees and opening balances. Exposure checks paths and dated contacts separately for one wallet.
+**Read `detail.handover` for Bittensor conversions.** One native extrinsic
+can also contain EVM events. Count the native debit and embedded call once.
+For a gateway, `next` selects the payout on `bittensor`. For a supported
+router, it selects the principal on `bittensor_evm`. Keep refunds and fees
+separate. A dispatch still needs a verified destination receipt.
+
+**Read `detail.sale` for a matched order.** The credit names the actual
+receiver. It can differ from the seller. Keep the two assets separate.
+
+A transfer-only estimate excludes Root staking, fees and opening balances.
+Exposure checks paths and dated contacts separately for one wallet.
 
 Money Trail uses free units only. Keep the original command and add
 `--continuation "$TOKEN"` to resume work or open a saved page. Saved pages

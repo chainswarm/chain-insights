@@ -41,6 +41,23 @@ UTC day. A longer requested interval can leave open work.
 - A reported participant can help select a unique debit. Preserve all choices
   when several debits match. Never assign roles from a hash.
 
+## Gateways, routers and sales
+
+Read `detail.handover` on native Bittensor. The native block and EVM block
+have separate hashes. The native debit and EVM call value represent one
+payment.
+
+- For a gateway, follow the exact native payout in `next`. Keep its event
+  index separate from the debit in the same extrinsic.
+- For a router, separate gross, refund, execution, charge and rounding in
+  rao. Follow only the verified token principal in `next` on `bittensor_evm`.
+  An outside route ends at the source. If dispatch proof is missing, keep
+  the branch open. Never follow a fee or refund as a bridge payment.
+- For `detail.sale`, cite the network, order ID, trade event, seller debit
+  and buyer asset credit. Follow the recorded receiver, which can differ
+  from the seller. A trade event alone cannot establish proceeds.
+  Preserve separate totals for each token contract and native asset.
+
 ## Selecting a payment
 
 For example, to select
