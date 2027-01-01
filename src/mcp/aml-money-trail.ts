@@ -790,6 +790,7 @@ export async function handleAmlMoneyTrail(
         continuation: more,
         state: more ? 'continue' : window && !trail.limited ? 'complete' : 'waiting',
         ...(window && { observations: scopeOf(window) }),
+        ...(trail.incoming?.length ? { incoming_issuances: trail.incoming } : {}),
         scope: window
           ? 'Recorded payments for one asset within the verified window. No attribution, balances, staking or fee calculation.'
           : (evm

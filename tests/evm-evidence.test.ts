@@ -140,6 +140,7 @@ function graph(
       const outgoing = query.includes(']->(b:')
       const pairs = new Map<string, number[]>()
       for (const { from_address: f, to_address: t, block_timestamp: at } of facts) {
+        if (f === '0x' + '0'.repeat(40)) continue
         if (address !== (outgoing ? f : t)) continue
         const peer = outgoing ? t : f
         pairs.set(peer, [...(pairs.get(peer) ?? []), at])
@@ -481,6 +482,36 @@ it('checks settlement debits without wallet links and leaves an unread pair open
     },
   }
   expect((await body(broken, args)).detail.state).toBe('waiting')
+})
+
+it('discovers separate incoming issuances for a reached wallet only through matching logs', async () => {
+  const network = 'ethereum'
+  const args = { network, tx_hash, event_index: 1, edge_index: 0 }
+  const zero = '0x' + '0'.repeat(40)
+  const reached = receipt(100, [sender, recipient, 4, token])
+  const issue = receipt(101, [zero, recipient, 17, sibling])
+  const reader = () => ({
+    ...graph(network, [
+      reached,
+      issue,
+      receipt(102, [zero, other, 19, sibling]),
+      receipt(103, [zero, recipient, 20, sibling]),
+    ]),
+    bridgeCoverage: async () => [],
+    receiptWindow: { start, endExclusive: start + 36000, finalHeight: 102, finalHash: word(1102) },
+  })
+  const result = await body(reader(), args)
+  expect(result.detail).toMatchObject({
+    state: 'complete',
+    incoming_issuances: [
+      { tx_id: word(101), recipient, asset_contract: sibling, raw_amount: '17', log_index: 1 },
+    ],
+  })
+  expect(result.rows).toMatchObject([{ part: 'selected', tx_id: tx_hash, raw_amount: '4' }])
+  issue.facts[0].raw_amount = '18'
+  const conflict = await body(reader(), args)
+  expect(conflict.detail.state).toBe('waiting')
+  expect(conflict.detail.incoming_issuances).toBeUndefined()
 })
 
 it('matches indexed native calls by position and both parties without a trace or a rounded amount', async () => {

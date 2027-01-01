@@ -138,6 +138,7 @@ export const evidenceBody = TradeBodySchema.extend({
     sale: saleSchema.optional(),
     handover: handoverSchema.optional(),
     issuances: z.array(issuanceSchema).optional(),
+    incoming_issuances: z.array(issuanceSchema).optional(),
     tx_hash: tx.nullable(),
     event_index: index.nullable(),
     edge_index: index.nullable(),

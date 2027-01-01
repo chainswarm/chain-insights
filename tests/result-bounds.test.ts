@@ -354,6 +354,7 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     const x = d+'.crossing', result=x+'.result', credit=result+'|0.credit'
     const sale=d+'.sale', h=d+'.handover', router=h+'|1'
     const outside=router+'.outside_route', dispatch=router+'.dispatch', mint=d+'.issuances[]'
+    const incoming=d+'.incoming_issuances[]'
     const networks=['ethereum','robinhood','bittensor_evm']
     const digest='0x'+SHA, token='0x'+'b'.repeat(40)
     const hashField=(p:string)=>matching(p,/^0x[0-9a-f]{64}$/,digest,digest.slice(0,-1))
@@ -366,10 +367,10 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     const addressField=(p:string)=>matching(p,/^0x[0-9a-f]{40}$/,token,token.slice(0,-1))
     const amountField=(p:string)=>matching(p,/^[1-9][0-9]{0,77}$/,'1'.repeat(78),'1'.repeat(79))
     const small=(p:string)=>matching(p,/^(0|[1-9][0-9]{0,19})$/,'0','1'.repeat(21))
-    for(const path of [x,sale,h,d+'.issuances',x+'.requested_end_exclusive',dispatch,outside])
+    for(const path of [x,sale,h,d+'.issuances',d+'.incoming_issuances',x+'.requested_end_exclusive',dispatch,outside])
       ROWS[path+'#optional']=COMPOSITE
     for(const path of [x,sale,credit,dispatch,outside]) ROWS[path+'#strict']=STRICT
-    for(const path of [d+'.issuances',x+'.attempts']) ROWS[path+'#array']=COMPOSITE
+    for(const path of [d+'.issuances',d+'.incoming_issuances',x+'.attempts']) ROWS[path+'#array']=COMPOSITE
     options(x+'.protocol',['ACROSS','CCIP'])
     options(x+'.destination',networks)
     options(x+'.attempts[].status',['failed','success'])
@@ -377,7 +378,7 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     hashField(x+'.message_id')
     for(const field of ['end_exclusive','requested_end_exclusive']) count(x+'.'+field)
     matching(x+'.fee_raw',/^(0|[1-9][0-9]{0,77})$/,'0','00')
-    for(const path of [x+'.source',x+'.attempts[]',result+'|0.receipt',mint]) {
+    for(const path of [x+'.source',x+'.attempts[]',result+'|0.receipt',mint,incoming]) {
       ROWS[path+'#strict']=STRICT
       options(path+'.network',networks)
       for(const field of ['block_height','block_timestamp','log_index']) count(path+'.'+field)
@@ -413,14 +414,16 @@ for (const name of ['aml_money_trail','aml_exposure']) {
       ROWS[result+'|'+i+'.state#literal']=value(state,'other')
     }
     options(result+'|2.reason',['source','coverage','receipt','conflict','credit'])
-    for(const path of [mint,credit]) {
+    for(const path of [mint,incoming,credit]) {
       for(const field of ['recipient','asset_contract'])
         matching(path+'.'+field,/^0x[a-f0-9]{40}$/,token,token+'0')
       amountField(path+'.raw_amount')
     }
     for(const field of ['event_index','edge_index','decimals']) count(credit+'.'+field)
-    ROWS[mint+'.edge_index#literal']=value(0,1)
-    ROWS[mint+'.kind#literal']=value('issuance','payment')
+    for(const path of [mint,incoming]) {
+      ROWS[path+'.edge_index#literal']=value(0,1)
+      ROWS[path+'.kind#literal']=value('issuance','payment')
+    }
     options(sale+'.network',['ethereum','robinhood'])
     hashField(sale+'.tx_id')
     hashField(sale+'.block_hash')

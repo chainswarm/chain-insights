@@ -1,4 +1,5 @@
 import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
+import { incomingIssuances } from './incoming-issuances.js'
 import { addProtocolPairs, protocolContacts } from './protocol-contacts.js'
 import { createHash } from 'node:crypto'
 import {
@@ -705,7 +706,19 @@ export async function readTrail(
     raw_amount: p.raw,
     block_timestamp: p.time,
   }))
-  const limited = partial || trail.needs.length > 0 || trail.ambiguities.length > 0
+  const { network, reader } = source
+  const wallet =
+    reader.receiptWindow &&
+    (network === 'ethereum' || network === 'robinhood') &&
+    complete.has(selected.to) &&
+    !sharedWallet(root) &&
+    !exchangeRole(root)
+  const incoming =
+    wallet &&
+    reader.receiptWindow &&
+    (await incomingIssuances(reader, network, selected.to, reader.receiptWindow))
+  const limited =
+    partial || trail.needs.length > 0 || trail.ambiguities.length > 0 || (!!wallet && !incoming)
   const page = pageOf(
     rows,
     [
@@ -716,6 +729,7 @@ export async function readTrail(
       snapshot.stakes,
       snapshot.revisions,
       ...(source.reader.receiptWindow ? [source.reader.receiptWindow] : []),
+      ...(incoming ? [incoming] : []),
       snapshot.rootIncomplete,
       trail.cluster,
       candidates,
@@ -728,6 +742,7 @@ export async function readTrail(
     kind: 'page',
     allRows: rows,
     checkedPayments: all,
+    incoming: incoming || undefined,
     ...page,
     limited,
     candidates,
