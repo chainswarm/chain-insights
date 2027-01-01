@@ -1,7 +1,8 @@
+import { displayedPayment } from '../src/mcp/payment-evidence.js'
 import { describe, it, expect } from 'vitest'
 import { encodeAbiParameters, parseAbiParameters, toEventSelector, type Hex } from 'viem'
 import { checkSource, payment } from '../src/mcp/evm-payments.js'
-import { matchSale } from '../src/mcp/sale-receipts.js'
+import { matchSale, nativeSaleCredit, saleNext } from '../src/mcp/sale-receipts.js'
 import { settlement } from '../src/mcp/result/settlement.js'
 
 const addr = (s: string) => ('0x' + s.repeat(40)) as Hex
@@ -114,4 +115,30 @@ describe('direct settlement', () => {
     list.length = 0
     expect(matchSale(c, debit, [debit])).toBeUndefined()
   })
+})
+
+it('reselects the exact native proceeds and rejects a conflicting trace, wrong call or payee', () => {
+  const { c, debit } = example(true)
+  const selected = nativeSaleCredit(c, [debit], 44)!
+  expect(selected.to).toBe(payee)
+  expect(nativeSaleCredit(c, [debit], 43)).toBeUndefined()
+  const { sale } = matchSale(c, debit, [debit])!
+  const credit = displayedPayment('observed', selected, c.block, c.time, debit.key, 1)
+  const end = '2027-01-16T00:00:00Z'
+  expect(saleNext(sale, [credit], end)).toMatchObject([
+    {
+      arguments: {
+        network: 'robinhood',
+        tx_hash: tx,
+        event_index: 44,
+        edge_index: 2,
+        bridge_end: end,
+      },
+    },
+  ])
+  expect(saleNext(sale, [{ ...credit, to_address: owner }], end)).toEqual([])
+  expect(matchSale(c, debit, [debit, { ...selected, raw: '78' }])).toBeUndefined()
+  c.source.trace_available = true
+  expect(matchSale(c, debit, [debit])).toBeUndefined()
+  expect(matchSale(c, debit, [debit, selected])?.credit).toEqual(selected)
 })

@@ -1,3 +1,4 @@
+import { saleNext } from './sale-receipts.js'
 import { handoverNext } from './native-handover.js'
 import { deliveryNext } from './bridge-reader.js'
 import { randomBytes } from 'node:crypto'
@@ -149,6 +150,7 @@ export async function runMoneyTrail(
     if (complete && !localOnly && !pause && !token && !page.saved_page && !inspecting) {
       next.push(...deliveryNext(projection.detail.crossing, selection.bridge_end))
       next.push(...handoverNext(projection.detail.handover, projection.rows))
+      next.push(...saleNext(projection.detail.sale, projection.rows, selection.bridge_end))
     }
     const visible = {
       ...projection.detail,

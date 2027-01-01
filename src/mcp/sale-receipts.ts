@@ -1,3 +1,5 @@
+import type { z } from 'zod'
+import type { PaymentRow } from './result/payments.js'
 import {
   decodeAbiParameters,
   encodeAbiParameters,
@@ -113,7 +115,26 @@ export function matchSale(c: Checked, debit: Payment, payments: Payment[]) {
     )
     if (!paid || order.payments!.filter((p) => p.call_index === paid.call_index).length !== 1)
       return
-    credit = payment(c, 'internal', paid.call_index, settlement, receiver, BigInt(trade.bought))
+    const exact = payment(
+      c,
+      'internal',
+      paid.call_index,
+      settlement,
+      receiver,
+      BigInt(trade.bought)
+    )
+    const known = payments.filter((p) => p.kind === 'internal' && p.key[2] === paid.call_index)
+    if (
+      known.length > 1 ||
+      (known.length === 1 &&
+        (known[0].proof !== exact.proof ||
+          known[0].from !== exact.from ||
+          known[0].to !== exact.to ||
+          known[0].raw !== exact.raw))
+    )
+      return
+    if (c.source.trace_available && !known.length) return
+    credit = known[0] ?? exact
   } else {
     const event = tokenLog(logs, trade.buy, settlement, receiver, trade.bought)
     credit = only(
@@ -154,4 +175,50 @@ export function matchSale(c: Checked, debit: Payment, payments: Payment[]) {
     trade_fee_raw: '0',
   })
   return { sale, credit }
+}
+
+// A native payout can be missing from the compact transaction projection.
+// Only an explicit call coordinate and a fully matched sell order recover it.
+export function nativeSaleCredit(c: Checked, payments: Payment[], event: number) {
+  if (c.source.trace_available || payments.some((p) => p.key[2] === event && p.key[3] === 2)) return
+  const sales = payments.flatMap((p) => {
+    if (p.to !== settlement || p.kind !== 'erc20') return []
+    const matched = matchSale(c, p, payments)
+    return matched ? [matched.credit] : []
+  })
+  const credit = only(sales)
+  if (credit?.kind === 'internal' && credit.key[2] === event) return credit
+}
+
+export function saleNext(
+  sale: z.infer<typeof saleSchema> | undefined,
+  rows: PaymentRow[],
+  end?: string
+) {
+  if (!sale) return []
+  const credit = only(rows.filter((r) => r.part === 'observed' && r.proof === sale.credit))
+  if (
+    !credit ||
+    credit.tx_id !== sale.tx_id ||
+    credit.network !== sale.network ||
+    credit.block_hash !== sale.block_hash ||
+    credit.to_address !== sale.receiver ||
+    credit.from_address !== sale.settlement ||
+    credit.asset_contract !== sale.buy_contract ||
+    credit.raw_amount !== sale.buy_raw
+  )
+    return []
+  return [
+    {
+      tool: 'aml_money_trail',
+      arguments: {
+        network: sale.network,
+        tx_hash: credit.tx_id,
+        event_index: credit.event_index,
+        edge_index: credit.edge_index,
+        ...(end && { bridge_end: end }),
+      },
+      why: 'Trace the verified proceeds from the recorded receiver. Keep the sale and the payment in their own assets.',
+    },
+  ]
 }
