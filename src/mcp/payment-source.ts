@@ -1,3 +1,4 @@
+import { withinWindow } from './receipt-window.js'
 import { isEvmNetwork, type PaymentNetwork } from '../investigation/payments/networks.js'
 import { checkedBlock, checkedPayments, uniquePayments, type Payment } from './payment-evidence.js'
 import { pairLimit, pairQuery, read, transferDay, type EvidenceReader } from './payment-graph.js'
@@ -170,5 +171,12 @@ function substrate(reader: EvidenceReader) {
 /** Per-request caches and the network route belong to this source only. */
 export function paymentSource(network: PaymentNetwork, reader: EvidenceReader): PaymentSource {
   const adapter = isEvmNetwork(network) ? createEvmPayments(network, reader) : substrate(reader)
-  return { network, reader, ...adapter }
+  const w = reader.receiptWindow
+  if (!w) return { network, reader, ...adapter }
+  return {
+    network,
+    reader,
+    transaction: async (tx) => withinWindow(w, await adapter.transaction(tx)),
+    pair: async (rows, from, to, day) => withinWindow(w, await adapter.pair(rows, from, to, day)),
+  }
 }

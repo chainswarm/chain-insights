@@ -15,6 +15,7 @@ export type RootHistory = {
   changes: readonly (RootStake & { netuid: 0 })[]
 }
 export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'> & {
+  receiptWindow?: import('./receipt-window.js').ReceiptWindow
   bridgeOrigin?: string
   bridgeCoverage?: () => Promise<import('./bridge-coverage.js').Coverage>
   checkedRead?: (

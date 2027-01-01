@@ -728,3 +728,65 @@ it('resumes only the bound hosted revision and reads saved pages without graph c
   expect(inquiry.revision).toBeGreaterThan(first.revision)
   await expect(hostedMoneyTrail(args, session)).rejects.toThrow()
 })
+
+it('binds a receipt window to a host and never assigns a FIFO share to a later payment', async () => {
+  const within = payment(101, recipient, other, '125')
+  const outside = payment(102, recipient, other, '151')
+  const source = example(graph([seed, within, outside]))
+  let state: unknown
+  let revision = 0
+  const window = {
+    start: seed.block_timestamp - 12000,
+    endExclusive: outside.block_timestamp,
+    finalHeight: 101,
+    finalHash: '0x' + 'b'.repeat(64),
+  }
+  const session: HostedSession = {
+    scope: {
+      owner: 'owner',
+      caseId: 'case',
+      branch: 'root',
+      parent: null,
+      direction: 'forward',
+      budget: 5000,
+      window,
+      cutoff: new Date(window.endExclusive).toISOString(),
+    },
+    load: async () => state,
+    revision,
+    connect: source.create,
+    async replace(prior, next) {
+      if (prior !== revision) return false
+      revision = next.revision
+      state = next
+      return true
+    },
+  }
+  const first = await hostedMoneyTrail(selection, session)
+  session.revision = revision
+  const initial = evidenceBody.parse(first.reply.structuredContent.body)
+  const args = { ...selection, view: 'exchanges', continuation: initial.detail.first_page }
+  const checked = await hostedMoneyTrail(args, session)
+  session.revision = revision
+  const paid = evidenceBody.parse(checked.reply.structuredContent.body)
+  expect(paid.rows.map((r) => r.raw_amount)).toEqual([seed.raw_amount, within.raw_amount])
+  expect(paid.rows[1]).toMatchObject({ part: 'observed', share_raw: null })
+  expect(paid.rows[1].allocation).toBeUndefined()
+  expect(paid.detail.observations).toEqual({
+    ...window,
+    allocation: 'unknown',
+    opening_balances: 'unknown',
+    staking: 'unknown',
+    fees: 'unknown',
+  })
+  expect(checked.reply.structuredContent.not_read).toEqual([])
+  expect(paid.detail.state).toBe('complete')
+  const reads = source.posts()
+  const saved = await hostedMoneyTrail({ ...args, view: 'saved' }, session)
+  expect(evidenceBody.parse(saved.reply.structuredContent.body)).toEqual(paid)
+  const changed = { ...session.scope, window: { ...window, finalHeight: 102 } }
+  await expect(
+    hostedMoneyTrail({ ...args, view: 'saved' }, { ...session, scope: changed })
+  ).rejects.toThrow()
+  expect(source.posts()).toBe(reads)
+})

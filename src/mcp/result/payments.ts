@@ -1,3 +1,4 @@
+import { observationSchema } from '../receipt-window.js'
 import { handoverSchema } from './handover.js'
 import { saleSchema } from './settlement.js'
 import { crossingSchema, issuanceSchema } from './crossing.js'
@@ -131,6 +132,7 @@ export type ExchangeContact = z.infer<typeof exchangeContact>
 export const evidenceBody = TradeBodySchema.extend({
   rows: z.array(paymentRow),
   detail: z.strictObject({
+    observations: observationSchema.optional(),
     crossing: crossingSchema.optional(),
     sale: saleSchema.optional(),
     handover: handoverSchema.optional(),
@@ -160,7 +162,16 @@ export const evidenceBody = TradeBodySchema.extend({
     saved_page: z.string().regex(savedPage).nullable().optional(),
     retry_after_seconds: index.optional(),
     resume_at: index.optional(),
-    state: z.enum(['paused', 'unavailable', 'choose', 'continue', 'waiting', 'caught-up', 'ended']),
+    state: z.enum([
+      'paused',
+      'unavailable',
+      'choose',
+      'continue',
+      'complete',
+      'waiting',
+      'caught-up',
+      'ended',
+    ]),
     mode: z.enum(['native-trail', 'evm-trail']).optional(),
     direction: z.literal('forward').optional(),
     sender: address.nullable().optional(),

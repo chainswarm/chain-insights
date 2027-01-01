@@ -90,6 +90,7 @@ export async function trailContacts(
 ): Promise<{ related: RelatedEvidence; conflicts: ReadonlySet<string> } | undefined> {
   const selected = rows.find((row) => row.part === 'selected')
   if (!selected) return
+  const w = local.receiptWindow
   const victim = selected.from_address
   const anchors = [...new Set(rows.map((p) => p.to_address).filter((a) => a !== victim))]
   const walletSet = new Set([victim, ...anchors])
@@ -166,7 +167,7 @@ export async function trailContacts(
       network,
       lookups.map(({ a, direction }, i) => ({
         id: 'contact' + i,
-        query: links(a, direction, undefined, onlyExchanges),
+        query: links(a, direction, undefined, onlyExchanges, w),
       }))
     )
     const verified: { a: string; pair: Link }[] = []
@@ -185,6 +186,7 @@ export async function trailContacts(
           clipped.add(tag)
           continue
         }
+        if (w && !slots(pair, undefined, w).length) continue
         const peer = direction === 'out' ? pair.to : pair.from
         mark(peer, pair.peer)
         if (!onlyExchanges || exchanges.has(peer)) verified.push({ a, pair })
@@ -273,6 +275,7 @@ export async function trailContacts(
           complete = false
           continue
         }
+        if (w && (first >= w.endExclusive || last < w.start)) continue
         const id = key(from, to)
         mark(to, { roles: ['hot_wallet'] })
         walletSet.add(to)
@@ -294,7 +297,9 @@ export async function trailContacts(
     (a, b) => a.first - b.first || (key(a.from, a.to) < key(b.from, b.to) ? -1 : 1)
   )
   const endpointDays = (pair: Link) =>
-    [...new Set([dayOf(pair.first), dayOf(pair.last)])].map((date) => slots(pair, date)[0])
+    w
+      ? slots(pair, undefined, w)
+      : [...new Set([dayOf(pair.first), dayOf(pair.last)])].map((date) => slots(pair, date)[0])
   // Check exchange contacts first. Use any remaining date slots to verify
   // the graph-only links connecting those wallets to the original branch.
   const leads = (pair: Link) => terminal(pair.from) || terminal(pair.to)
@@ -309,7 +314,7 @@ export async function trailContacts(
       !knownPairs.has(key(pair.from, pair.to))
   )
   const requested = [...pairs.filter(leads), ...missingLinks].flatMap(endpointDays)
-  if (inquiry) {
+  if (inquiry && !w) {
     const outgoing = pairs.filter(
       (pair) =>
         pair.from !== victim && pair.to !== victim && !terminal(pair.from) && exchanges.has(pair.to)

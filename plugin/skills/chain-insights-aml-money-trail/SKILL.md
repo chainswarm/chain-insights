@@ -22,6 +22,13 @@ stay unknown unless reported. A reported `victim` must match the sender
 and a reported `scammer` must match the recipient. Either or both can
 narrow the transaction. Neither changes the direction.
 
+**Read the dates in `detail.observations` when present.** A hosted case can
+request receipts from a verified start through an exclusive end. The final
+block is inclusive. A complete page covers the requested observations only.
+Keep opening balances, staking, fees and the share attributable to each
+sender unknown. A later payment by the recipient does not prove which funds
+paid for it. Keep any missing reads open.
+
 ## Bridge receipts
 
 Check the endpoint's available networks and dates. A listed peer is a lead.

@@ -1,3 +1,4 @@
+import type { ReceiptWindow } from './receipt-window.js'
 import { saleNext } from './sale-receipts.js'
 import { handoverNext } from './native-handover.js'
 import { deliveryNext } from './bridge-reader.js'
@@ -77,7 +78,8 @@ const hints: Record<Pause['reason'], string> = {
 export async function runMoneyTrail(
   args: unknown,
   create = createTrailTransport,
-  persistence = withTrailStore
+  persistence = withTrailStore,
+  window?: ReceiptWindow
 ): Promise<ToolReply> {
   const refuse = (why: string) => respond(tool, args, failedWith('invalid_tx_hash: ' + why))
   const parsed = moneyTrailRequest.safeParse(args)
@@ -160,9 +162,14 @@ export async function runMoneyTrail(
         ? 'paused'
         : page.saved_page
           ? 'continue'
-          : projection.detail.state === 'continue'
-            ? 'waiting'
-            : projection.detail.state,
+          : projection.detail.state === 'continue' &&
+              projection.detail.observations &&
+              complete &&
+              !record.not_read.length
+            ? 'complete'
+            : projection.detail.state === 'continue'
+              ? 'waiting'
+              : projection.detail.state,
       continuation: token,
       ...(pause && {
         pause_reason: pause.reason,
@@ -196,6 +203,7 @@ export async function runMoneyTrail(
       (related.links_without_receipts ||
         related.clipped_directions ||
         related.unchecked_wallets ||
+        (work.window && (related.omitted_wallets || related.missing_directions)) ||
         related.receipt_days_missing ||
         related.receipt_days_omitted ||
         related.incomplete_sweeps ||
@@ -208,6 +216,7 @@ export async function runMoneyTrail(
           'Some directions or receipts remain unchecked. A graph link alone has no verified amount.',
       })
     }
+    if (gaps.length && visible.state === 'complete') visible.state = 'waiting'
     const hint = pause ? hints[pause.reason] : complete ? record.hint : null
     return respond(
       tool,
@@ -238,7 +247,7 @@ export async function runMoneyTrail(
               binding,
               started: new Date().toISOString(),
               phase: 'working',
-              work: { checked: {}, billed: 0, budget: budget_units },
+              work: { checked: {}, billed: 0, budget: budget_units, window },
             }
         if (
           record.id !== id ||
@@ -251,6 +260,7 @@ export async function runMoneyTrail(
           record.phase === 'working'
             ? record.work
             : (record.inspection ?? { ...record.work, checked: {} })
+        if (fingerprint([window]) !== fingerprint([work.window])) return invalid()
         if (start && record.phase !== 'sealed') return invalid()
         if (view === 'saved' || work.pending || (record.phase === 'sealed' && view !== 'exchanges'))
           return render(record, work)

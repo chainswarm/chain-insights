@@ -1,3 +1,4 @@
+import { receiptWindow } from './receipt-window.js'
 import { coverageSchema } from './bridge-coverage.js'
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
@@ -22,6 +23,7 @@ export const workSchema = z.strictObject({
   inquiry_pause: pauseSchema.optional(),
   timeouts: z.array(z.string()).optional(),
   coverage: coverageSchema.optional(),
+  window: receiptWindow.optional(),
   checked: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
 })
 
@@ -87,6 +89,7 @@ function unchecked(): never {
 export function savedReader(work: TrailWork): EvidenceReader {
   return {
     graphQueryBatch: unchecked,
+    receiptWindow: work.window,
     bridgeCoverage: async () => work.coverage ?? [],
     async checkedRead(queries, ledger, onTimeout) {
       const result = new Map<string, Record<string, unknown>[]>()
@@ -255,6 +258,7 @@ export function checkpointReader(
   return {
     reader: {
       checkedRead,
+      receiptWindow: work.window,
       graphQueryBatch: unchecked,
       async bridgeCoverage() {
         if (work.coverage) return work.coverage

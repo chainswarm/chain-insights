@@ -357,6 +357,12 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     const networks=['ethereum','robinhood','bittensor_evm']
     const digest='0x'+SHA, token='0x'+'b'.repeat(40)
     const hashField=(p:string)=>matching(p,/^0x[0-9a-f]{64}$/,digest,digest.slice(0,-1))
+    const window=d+'.observations'
+    ROWS[window+'#optional']=COMPOSITE
+    ROWS[window+'#strict']=STRICT
+    for(const field of ['start','endExclusive','finalHeight'])count(window+'.'+field)
+    hashField(window+'.finalHash')
+    for(const field of ['allocation','opening_balances','staking','fees'])ROWS[window+'.'+field+'#literal']=value('unknown','known')
     const addressField=(p:string)=>matching(p,/^0x[0-9a-f]{40}$/,token,token.slice(0,-1))
     const amountField=(p:string)=>matching(p,/^[1-9][0-9]{0,77}$/,'1'.repeat(78),'1'.repeat(79))
     const small=(p:string)=>matching(p,/^(0|[1-9][0-9]{0,19})$/,'0','1'.repeat(21))
@@ -498,7 +504,7 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     matching(d+'.first_page',/^v2\.([a-f0-9]{32})\.0$/,'v2.'+'a'.repeat(32)+'.0','v2.bad.0')
     matching(d+'.collected_at',/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/,'2026-03-01T10:00:00.000Z','yesterday')
     options(d+'.pause_reason',['payment_required','rate_limit','deadline','unknown_bill','unavailable','budget','allowance','not_recorded'])
-    options(d+'.state',['paused','unavailable','choose','continue','waiting','caught-up','ended'])
+    options(d+'.state',['paused','unavailable','choose','continue','complete','waiting','caught-up','ended'])
     text(r+'.asset')
     ROWS[r+'.asset#max_length']=value('a'.repeat(128),'a'.repeat(129))
     for(const path of [r+'.raw_amount',r+'.share_raw',candidate+'.raw_amount',source+'.share_raw']) matching(path,/^[1-9][0-9]{0,77}$/,'1'.repeat(78),'1'.repeat(79))

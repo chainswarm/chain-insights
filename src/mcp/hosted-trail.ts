@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { receiptWindow } from './receipt-window.js'
 import { moneyTrailRequest } from './aml-money-trail.js'
 import { fingerprint } from './trail-batches.js'
 import { runMoneyTrail } from './trail-case.js'
@@ -15,6 +16,7 @@ const scope = z.strictObject({
   direction: z.literal('forward'),
   cutoff: z.iso.datetime(),
   budget: z.int().positive(),
+  window: receiptWindow.optional(),
 })
 const checkpoint = z.strictObject({
   version: z.literal(1),
@@ -41,6 +43,9 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
     throw new Error('Cannot open this payment revision.')
   }
   if (
+    (branch.window &&
+      (branch.window.start >= branch.window.endExclusive ||
+        branch.window.endExclusive > Date.parse(branch.cutoff))) ||
     budget_units !== undefined ||
     (selection.bridge_end && selection.bridge_end !== branch.cutoff)
   )
@@ -93,7 +98,8 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
           current = next
         },
       })
-    }
+    },
+    branch.window
   )
   if (reply.isError || !current) return stale()
   return { revision: current.revision, reply }

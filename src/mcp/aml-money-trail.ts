@@ -1,3 +1,4 @@
+import { scopeOf, beforeEnd } from './receipt-window.js'
 import { handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
 import { matchSale, nativeSaleCredit, saleNext } from './sale-receipts.js'
 import { settlement } from './result/settlement.js'
@@ -412,7 +413,15 @@ export async function handleAmlMoneyTrail(
     reader.bridgeCoverage
   ) {
     const checked = await receipt(reader, network, tx_hash)
-    if (checked && (!day || new Date(checked.time).toISOString().slice(0, 10) === day)) {
+    if (
+      checked &&
+      (!reader.receiptWindow ||
+        (beforeEnd(reader.receiptWindow, checked.time) &&
+          checked.block <= reader.receiptWindow.finalHeight &&
+          (checked.block !== reader.receiptWindow.finalHeight ||
+            checked.version === reader.receiptWindow.finalHash))) &&
+      (!day || new Date(checked.time).toISOString().slice(0, 10) === day)
+    ) {
       const issued = issuances(checked).filter(
         (i) => event_index === undefined || i.log_index === event_index
       )
@@ -655,18 +664,21 @@ export async function handleAmlMoneyTrail(
       trail.checkedPayments
     )
     const more = trail.continuation
-    const gaps = [
-      missing(
-        'allocation',
-        evm
-          ? 'FIFO shares estimate spending of this asset. Opening balances, network fees and finality of the full history are unverified.'
-          : trail.rootCoverage === 'partial'
-            ? 'Root history is incomplete or inconsistent for one or more wallets. Shares for affected paths are unavailable. Opening balances and fees remain unverified.'
-            : trail.rootCoverage === 'complete'
-              ? 'FIFO shares estimate native transfers with the supplied Root history. Opening balances and fees remain unverified.'
-              : 'Transfer-only FIFO estimate. Root staking, fees and opening balances are missing. Do not treat the shares as confirmed amounts.'
-      ),
-    ]
+    const window = reader.receiptWindow
+    const gaps = window
+      ? []
+      : [
+          missing(
+            'allocation',
+            evm
+              ? 'FIFO shares estimate spending of this asset. Opening balances, network fees and finality of the full history are unverified.'
+              : trail.rootCoverage === 'partial'
+                ? 'Root history is incomplete or inconsistent for one or more wallets. Shares for affected paths are unavailable. Opening balances and fees remain unverified.'
+                : trail.rootCoverage === 'complete'
+                  ? 'FIFO shares estimate native transfers with the supplied Root history. Opening balances and fees remain unverified.'
+                  : 'Transfer-only FIFO estimate. Root staking, fees and opening balances are missing. Do not treat the shares as confirmed amounts.'
+          ),
+        ]
     if (trail.limited)
       gaps.push(missing('transfers', 'Some branches have incomplete history or ambiguous payouts.'))
     return report({
@@ -679,18 +691,22 @@ export async function handleAmlMoneyTrail(
         mode: evm ? 'evm-trail' : 'native-trail',
         transactions: trail.transactions,
         continuation: more,
-        state: more ? 'continue' : 'waiting',
-        scope:
-          (evm
-            ? 'One EVM asset across UTC days. '
-            : 'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. ') +
-          'Up to 80 wallets and ' +
-          maxReads +
-          ' pair-day reads.',
+        state: more ? 'continue' : window && !trail.limited ? 'complete' : 'waiting',
+        ...(window && { observations: scopeOf(window) }),
+        scope: window
+          ? 'Recorded payments for one asset within the verified window. No attribution, balances, staking or fee calculation.'
+          : (evm
+              ? 'One EVM asset across UTC days. '
+              : 'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. ') +
+            'Up to 80 wallets and ' +
+            maxReads +
+            ' pair-day reads.',
         ...(!more ? { cluster: trail.cluster, candidates: trail.candidates } : {}),
       },
       next: next(more),
-      hint: 'Report receipts and FIFO estimates separately. Do not sum intermediate transfers. A cluster or a possible withdrawal does not prove common ownership.',
+      hint: window
+        ? 'Report observed amounts only. Opening inventory, staking, fees and allocation are unknown.'
+        : 'Report receipts and FIFO estimates separately. Do not sum intermediate transfers. A cluster or a possible withdrawal does not prove common ownership.',
     })
   }
   const block = {

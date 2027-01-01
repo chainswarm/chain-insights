@@ -83,6 +83,13 @@ neither role. Use `--victim` for a reported sender and `--scammer` for a
 reported recipient. Combine either or both with `--tx` to check the match.
 If several payments fit, choose one with `--event-index` and `--edge-index`.
 
+**Read the dates in `detail.observations` when present.** A hosted case can
+request receipts from a verified start through an exclusive end. The final
+block is inclusive. A complete page covers the requested observations only.
+Keep opening balances, staking, fees and the share attributable to each
+sender unknown. A later payment by the recipient does not prove which funds
+paid for it. Keep any missing reads open.
+
 **Check a bridge in `detail.crossing`.** Money Trail uses the endpoint's
 verified route history. A matching message and credit can establish delivery.
 The destination credit represents the same money. Keep fees separate.
