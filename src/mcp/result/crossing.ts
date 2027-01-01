@@ -1,0 +1,49 @@
+import * as z from 'zod'
+export const hash = z.string().regex(/^0x[0-9a-f]{64}$/)
+export const index = z.int().nonnegative()
+export const amount = z.string().regex(/^[1-9][0-9]{0,77}$/)
+const network = z.enum(['ethereum', 'robinhood', 'bittensor_evm'])
+const endpoint = z.strictObject({
+  network,
+  tx_id: hash,
+  block_height: index,
+  block_hash: hash,
+  block_timestamp: index,
+  log_index: index,
+})
+const attempt = endpoint.extend({ status: z.enum(['failed', 'success']) })
+const address = z.string().regex(/^0x[a-f0-9]{40}$/)
+const credit = z.strictObject({
+  event_index: index,
+  edge_index: index,
+  recipient: address,
+  asset_contract: address,
+  decimals: index,
+  raw_amount: amount,
+})
+export const crossingSchema = z.strictObject({
+  protocol: z.enum(['ACROSS', 'CCIP']),
+  message_namespace: z.string(),
+  message_id: hash,
+  source: endpoint,
+  destination: network,
+  attempts: z.array(attempt),
+  end_exclusive: index,
+  fee_raw: z.string().regex(/^(0|[1-9][0-9]{0,77})$/),
+  result: z.discriminatedUnion('state', [
+    z.strictObject({ state: z.literal('delivered'), receipt: endpoint, credit }),
+    z.strictObject({ state: z.literal('gap') }),
+    z.strictObject({
+      state: z.literal('open'),
+      reason: z.enum(['source', 'coverage', 'receipt', 'conflict', 'credit']),
+    }),
+  ]),
+})
+
+export const issuanceSchema = endpoint.extend({
+  asset_contract: address,
+  recipient: address,
+  raw_amount: amount,
+  edge_index: z.literal(0),
+  kind: z.literal('issuance'),
+})

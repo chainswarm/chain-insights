@@ -1,3 +1,4 @@
+import { coverageSchema } from './bridge-coverage.js'
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
 import { read, type EvidenceReader, type Query } from './payment-graph.js'
@@ -20,6 +21,7 @@ export const workSchema = z.strictObject({
   inspecting: z.boolean().optional(),
   inquiry_pause: pauseSchema.optional(),
   timeouts: z.array(z.string()).optional(),
+  coverage: coverageSchema.optional(),
   checked: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
 })
 
@@ -82,6 +84,7 @@ function unchecked(): never {
 export function savedReader(work: TrailWork): EvidenceReader {
   return {
     graphQueryBatch: unchecked,
+    bridgeCoverage: async () => work.coverage ?? [],
     async checkedRead(queries, ledger, onTimeout) {
       const result = new Map<string, Record<string, unknown>[]>()
       for (const q of queries) {
@@ -250,6 +253,22 @@ export function checkpointReader(
     reader: {
       checkedRead,
       graphQueryBatch: unchecked,
+      async bridgeCoverage() {
+        if (work.coverage) return work.coverage
+        if (!transport.bridgeCoverage) return []
+        if (pause) return stop(pause)
+        try {
+          work.coverage = await transport.bridgeCoverage()
+        } catch (error) {
+          return stop(
+            error instanceof TrailStop
+              ? { reason: error.reason, seconds: error.retryAfterSeconds }
+              : { reason: 'unavailable' }
+          )
+        }
+        await save()
+        return work.coverage
+      },
     },
     paused: () => pause,
   }

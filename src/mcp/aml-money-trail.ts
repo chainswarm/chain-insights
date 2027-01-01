@@ -1,3 +1,5 @@
+import { issuances } from './evm-payments.js'
+import { discoverDeposit, traceDelivery, receipt, deliveryNext } from './bridge-reader.js'
 import * as z from 'zod'
 import { pairLimit, pairQuery, read, type EvidenceReader } from './payment-graph.js'
 export type { EvidenceReader } from './payment-graph.js'
@@ -32,7 +34,7 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Require a message and destination receipt for a bridge delivery. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
   view: z
     .enum(['saved', 'exchanges'])
@@ -61,6 +63,12 @@ export const moneyTrailRequest = z.strictObject({
     .describe('Bittensor block-extrinsic ID or 0x transaction hash on an EVM network.'),
   victim: z.string().optional().describe('Reported sender of the selected payment.'),
   scammer: z.string().optional().describe('Reported recipient of the selected payment.'),
+  bridge_end: z.iso
+    .datetime()
+    .optional()
+    .describe(
+      'Exclusive UTC end of the bridge check. Defaults to midnight after the following UTC day. Later ends require more coverage.'
+    ),
   day: z.iso.date().optional().describe('UTC day of the selected payment.'),
   event_index: z
     .int()
@@ -301,7 +309,24 @@ export async function handleAmlMoneyTrail(
       : { network, tx_hash }
   const candidates = await source.transaction(tx_hash).catch(() => undefined)
   const payments = candidates && uniquePayments(candidates)
-  const selection = selectPayment(command, payments, (p) => fits(p, subject))
+  let selection = selectPayment(command, payments, (p) => fits(p, subject))
+  // A transaction on its own still presents all the choices. A reported
+  // role narrows the search but cannot replace the authenticated debit.
+  const directed = !!(sender || recipient)
+  const bridge =
+    evm &&
+    payments &&
+    reader.bridgeCoverage &&
+    (selection.kind === 'selected' ||
+      (selection.kind === 'choose' && directed && event_index === undefined))
+      ? await discoverDeposit(reader, network, payments, await reader.bridgeCoverage())
+      : undefined
+  if (selection.kind === 'choose' && bridge && selection.candidates.includes(bridge.selected)) {
+    const [, , event_index, edge_index] = bridge.selected.key
+    selection = selectPayment({ network, tx_hash, event_index, edge_index }, payments, (p) =>
+      fits(p, subject)
+    )
+  }
   const at = payments?.[0]?.time
   const base = {
     ...roles,
@@ -315,6 +340,42 @@ export async function handleAmlMoneyTrail(
   }
   const unavailable = () =>
     report({ rows: [], detail: { ...base, state: 'unavailable' }, not_read: [selectedGap] })
+  if (
+    evm &&
+    !sender &&
+    !recipient &&
+    !continuation &&
+    (selection.kind === 'missing' || selection.kind === 'conflict') &&
+    (event_index === undefined || edge_index === 0) &&
+    reader.bridgeCoverage
+  ) {
+    const checked = await receipt(reader, network, tx_hash)
+    if (checked && (!day || new Date(checked.time).toISOString().slice(0, 10) === day)) {
+      const issued = issuances(checked).filter(
+        (i) => event_index === undefined || i.log_index === event_index
+      )
+      if (issued.length && issued.length <= 100)
+        return report({
+          found: true,
+          rows: [],
+          detail: {
+            ...base,
+            day: new Date(checked.time).toISOString().slice(0, 10),
+            state: 'waiting',
+            transactions: 1,
+            issuances: issued,
+            scope: 'Checked token issuance in raw units. No upstream transfer is implied.',
+          },
+          not_read: [
+            missing(
+              'allocation',
+              'The issuance alone cannot establish a payer or source allocation.'
+            ),
+          ],
+          hint: 'Report issuance separately. Follow the recipient only as an observation unless a directed message proves the source.',
+        })
+    }
+  }
   if (selection.kind === 'missing') {
     // A failed reread does not make the saved selection invalid.
     if (!payments) return unavailable()
@@ -326,12 +387,48 @@ export async function handleAmlMoneyTrail(
   const { selected, later } = selection
   if (participant && !isDeepStrictEqual(participant, selected)) return unavailable()
   const indexes = { event_index: selected.key[2], edge_index: selected.key[3] }
+  const end = parsed.data.bridge_end
+    ? Date.parse(parsed.data.bridge_end)
+    : (Math.floor(selected.time / 86400000) + 2) * 86400000
+  if (parsed.data.bridge_end && (!evm || !Number.isSafeInteger(end) || end <= selected.time))
+    return refuse('The exclusive bridge end must follow the selected EVM payment.')
+  const crossing =
+    bridge?.selected === selected ? await traceDelivery(reader, bridge, end) : undefined
   const selectedDetails = {
+    ...(crossing && { crossing }),
     ...base,
     ...indexes,
     sender: selected.from,
     recipient: selected.to,
     ...(evm ? { mode: 'evm-trail' } : {}),
+  }
+  if (crossing) {
+    if (continuation) return refuse()
+    const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
+    collect?.(rows, {}, [selected])
+    const result = crossing.result
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        transactions: 1,
+        state: 'waiting',
+        scope:
+          'One dispatch and its directed message through the exclusive bridge cutoff. The destination credit belongs to the same payment.',
+      },
+      not_read:
+        result.state === 'open'
+          ? [missing('bridge', 'Incomplete bridge evidence. Keep this branch open.')]
+          : [],
+      next: deliveryNext(crossing, parsed.data.bridge_end),
+      hint:
+        result.state === 'delivered'
+          ? 'Continue only from the destination credit. Keep allocation unknown.'
+          : result.state === 'gap'
+            ? 'No matching delivery through the exclusive cutoff.'
+            : 'Do not infer a delivery or absence from unfinished reads.',
+    })
   }
   // A verified receipt can be available before token metadata and wallet
   // history. Preserve its exact units without inventing a decimal scale.
@@ -363,7 +460,14 @@ export async function handleAmlMoneyTrail(
       ? [
           {
             tool: AML_MONEY_TRAIL_TOOL,
-            arguments: { network, tx_hash, ...indexes, ...subject, continuation: token },
+            arguments: {
+              network,
+              tx_hash,
+              ...indexes,
+              ...subject,
+              ...(parsed.data.bridge_end && { bridge_end: parsed.data.bridge_end }),
+              continuation: token,
+            },
             why: 'Continue this payment on the same receipts.',
           },
         ]

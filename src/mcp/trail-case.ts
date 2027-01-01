@@ -1,3 +1,4 @@
+import { deliveryNext } from './bridge-reader.js'
 import { randomBytes } from 'node:crypto'
 import * as z from 'zod'
 import {
@@ -143,6 +144,9 @@ export async function runMoneyTrail(
         arguments: { ...selection, continuation: token, ...(inspecting && { view: 'exchanges' }) },
         why: pause ? hints[pause.reason] : 'Read the next local payment page.',
       })
+    if (complete && !localOnly && !pause && !token && !page.saved_page && !inspecting) {
+      next.push(...deliveryNext(projection.detail.crossing, selection.bridge_end))
+    }
     const visible = {
       ...projection.detail,
       ...meta,

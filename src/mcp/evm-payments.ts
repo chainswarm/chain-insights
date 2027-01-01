@@ -52,7 +52,7 @@ const sourceSchema = z.object({
   trace: z.unknown(),
 })
 type Source = z.infer<typeof sourceSchema>
-type Checked = {
+export type Checked = {
   network: EvmNetwork
   tx: string
   block: number
@@ -62,7 +62,7 @@ type Checked = {
   source: Source
 }
 
-function checkSource(network: EvmNetwork, tx: string, row: Row): Checked | undefined {
+export function checkSource(network: EvmNetwork, tx: string, row: Row): Checked | undefined {
   const parsed = sourceSchema.safeParse(row.dex_source)
   if (!parsed.success || !isEpochMs(row.block_timestamp)) return
   const source = parsed.data
@@ -96,6 +96,39 @@ function checkSource(network: EvmNetwork, tx: string, row: Row): Checked | undef
     last = log.logIndex
   }
   return { network, tx, block, position, time: row.block_timestamp, version, source }
+}
+
+// The zero address is an issuance marker, never a payer. Keep these
+// observations outside the transfer ledger and every exposure calculation.
+export function issuances(c: Checked) {
+  if (c.source.receipt.status !== '0x1') return []
+  const result = []
+  for (const log of c.source.receipt.logs) {
+    if (
+      log.topics.length !== 3 ||
+      log.topics[0] !== transfer ||
+      !/^0x0{64}$/.test(log.topics[1]) ||
+      !/^0x0{24}(?!0{40}$)[a-f0-9]{40}$/.test(log.topics[2]) ||
+      log.address === zero ||
+      !word.safeParse(log.data).success ||
+      BigInt(log.data) === 0n
+    )
+      continue
+    result.push({
+      kind: 'issuance' as const,
+      network: c.network,
+      tx_id: c.tx,
+      block_height: c.block,
+      block_hash: c.version,
+      block_timestamp: c.time,
+      log_index: log.logIndex,
+      edge_index: 0 as const,
+      asset_contract: log.address,
+      recipient: '0x' + log.topics[2].slice(-40),
+      raw_amount: BigInt(log.data).toString(),
+    })
+  }
+  return result
 }
 
 function payment(

@@ -16,11 +16,32 @@ Use `bittensor` for native TAO and a `block-extrinsic` ID. For `ethereum`,
 `robinhood` or `bittensor_evm`, use the full 0x transaction hash and
 20-byte 0x addresses. Ask which network if it is unclear.
 
-A transaction alone selects a transfer and follows the recipient's
-later spending. The sender and recipient are observed. Both roles
+A transaction alone shows the choices when several transfers fit.
+One selected transfer starts at the recipient and follows later spending. The sender and recipient are observed. Both roles
 stay unknown unless reported. A reported `victim` must match the sender
 and a reported `scammer` must match the recipient. Either or both can
 narrow the transaction. Neither changes the direction.
+
+## Bridge receipts
+
+Check the endpoint's available networks and dates. A listed peer is a lead.
+The tool can compare Across and CCIP messages when the service advertises
+verified history for both ends. Use `bridge_end` for the exclusive UTC end.
+Keep it unchanged on resume. The default covers the dispatch day and the next
+UTC day. A longer requested interval can leave open work.
+
+- For `detail.crossing.result.state=delivered`, use the destination network,
+  receipt transaction and credit event and edge from the result. Follow
+  `next` only for that receipt. Count the principal once.
+- For `gap`, cite the actual `end_exclusive`. For `open`, describe what is
+  missing and keep the branch unresolved. Never guess from a matching amount.
+- For `detail.issuances`, show the token and recipient. A zero-address mint
+  establishes no payer. Keep a separate local observation when its source is
+  unknown. Never link it to a deposit by timing.
+- A reported participant can help select a unique debit. Preserve all choices
+  when several debits match. Never assign roles from a hash.
+
+## Selecting a payment
 
 For example, to select
 event 7 and edge 0 of a transaction, use these arguments.

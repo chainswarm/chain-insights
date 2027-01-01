@@ -71,6 +71,7 @@ not identify a network.
 
 ```bash
 cia workflow aml-money-trail --network ethereum --tx "$TX"
+cia workflow aml-money-trail --network robinhood --tx "$TX" --bridge-end "$END_UTC"
 cia workflow aml-money-trail --network robinhood --victim "$SENDER" --day "$DAY"
 cia workflow aml-money-trail --network bittensor_evm --scammer "$RECIPIENT" --day "$DAY"
 cia workflow aml-money-trail --network bittensor --tx "$EXTRINSIC"
@@ -81,6 +82,16 @@ cia workflow aml-exposure --network ethereum --address "$ADDRESS"
 neither role. Use `--victim` for a reported sender and `--scammer` for a
 reported recipient. Combine either or both with `--tx` to check the match.
 If several payments fit, choose one with `--event-index` and `--edge-index`.
+
+**Check a bridge in `detail.crossing`.** Money Trail uses the endpoint's
+verified route history. A matching message and credit can establish delivery.
+The destination credit represents the same money. Keep fees separate.
+A gap applies only through the exclusive cutoff. An open check leaves the
+outcome unknown. Set `--bridge-end` to an ISO timestamp ending in `Z`.
+The default window ends at midnight after the following UTC day.
+Look for `detail.issuances` when an event mints tokens. A mint alone
+identifies no payer.
+
 One Bittensor extrinsic can contain both native TAO and EVM token events.
 Select the native event on `bittensor`. Use `evm_tx_hash` on `bittensor_evm`
 to inspect token movements. A transfer-only estimate excludes Root staking,

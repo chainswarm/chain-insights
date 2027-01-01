@@ -10,6 +10,8 @@ type BridgeRoute = {
   protocol: string
 }
 const bridges: BridgeRoute[] = [
+  { from: 'ethereum', to: 'robinhood', protocol: 'across' },
+  { from: 'robinhood', to: 'ethereum', protocol: 'across' },
   { from: 'bittensor_evm', to: 'base', protocol: 'ccip' },
   { from: 'bittensor_evm', to: 'robinhood', protocol: 'ccip' },
   ...(['robinhood', 'bittensor_evm'] as const).flatMap((network) =>

@@ -1,3 +1,4 @@
+import { crossingSchema, issuanceSchema } from './crossing.js'
 import * as z from 'zod'
 import { TradeBodySchema } from './bodies.js'
 import { digest, exposurePath, network } from './risk-v3.js'
@@ -128,6 +129,8 @@ export type ExchangeContact = z.infer<typeof exchangeContact>
 export const evidenceBody = TradeBodySchema.extend({
   rows: z.array(paymentRow),
   detail: z.strictObject({
+    crossing: crossingSchema.optional(),
+    issuances: z.array(issuanceSchema).optional(),
     tx_hash: tx.nullable(),
     event_index: index.nullable(),
     edge_index: index.nullable(),
