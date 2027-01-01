@@ -1,8 +1,8 @@
 import { isEvmNetwork, type PaymentNetwork } from '../investigation/payments/networks.js'
 import { checkedBlock, checkedPayments, uniquePayments, type Payment } from './payment-evidence.js'
-import { read, transferDay, type EvidenceReader } from './payment-graph.js'
+import { pairLimit, pairQuery, read, transferDay, type EvidenceReader } from './payment-graph.js'
 import { createEvmPayments } from './evm-payments.js'
-import { EVM_TX_INPUT } from './result/payments.js'
+import { EVM_TX_INPUT, EXTRINSIC_INPUT } from './result/payments.js'
 
 export type PaymentSource = {
   network: PaymentNetwork
@@ -36,58 +36,114 @@ function tokenSibling(row: Record<string, unknown>, block: { height: number; tim
   )
 }
 
+// This key is the position of a native transfer in the warehouse.
+// The embedded EVM transaction index is a different coordinate.
+function extrinsic(row: Record<string, unknown>) {
+  const key = row.tx_key
+  if (
+    typeof key !== 'number' ||
+    !Number.isSafeInteger(key) ||
+    key < 0 ||
+    Math.floor(key / 1048576) !== row.block_height
+  )
+    return
+  const tx = String(row.block_height) + '-' + (key % 1048576)
+  return EXTRINSIC_INPUT.test(tx) ? tx : undefined
+}
+
 function substrate(reader: EvidenceReader) {
   // A point lookup by block and extrinsic uses the exact native position.
   // Some receipts return the embedded EVM hash as tx_id instead. A pair
   // lookup alone cannot recover that position from the EVM tx index.
   const verified = new Map<string, Payment>()
   const key = (hash: string, event: unknown, edge: unknown) => JSON.stringify([hash, event, edge])
-  return {
-    async transaction(tx: string) {
-      const height = Number(tx.split('-')[0])
-      const blocks = await read(reader, [
+  async function transaction(tx: string) {
+    const height = Number(tx.split('-')[0])
+    const blocks = await read(reader, [
+      {
+        id: 'block',
+        query: `USE chain MATCH (b:Block {block_height: ${height}}) RETURN b.block_height, b.block_date, b.block_timestamp`,
+      },
+    ])
+    const block = checkedBlock(blocks.get('block'), tx)
+    if (!block) return
+    const rows = (
+      await read(reader, [
         {
-          id: 'block',
-          query: `USE chain MATCH (b:Block {block_height: ${height}}) RETURN b.block_height, b.block_date, b.block_timestamp`,
+          id: 'payment',
+          needsEcho: (row) => row.tx_id !== tx,
+          query:
+            `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "${tx}" AND ` +
+            transferDay(block.day, selectionLimit),
         },
       ])
-      const block = checkedBlock(blocks.get('block'), tx)
-      if (!block) return
-      const rows = (
-        await read(reader, [
-          {
-            id: 'payment',
-            needsEcho: (row) => row.tx_id !== tx,
-            query:
-              `USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "${tx}" AND ` +
-              transferDay(block.day, selectionLimit),
-          },
-        ])
-      ).get('payment')
-      if (!rows || rows.length >= selectionLimit) return
-      const id = rows[0]?.tx_id
-      const hash = typeof id === 'string' && EVM_TX_INPUT.test(id) ? id.toLowerCase() : undefined
-      if (rows.some((row) => row.tx_id !== id) || (rows.length && id !== tx && !hash)) return
-      const nativeRows = hash ? rows.filter((r) => !tokenSibling(r, block)) : rows
-      const payments = checkedPayments(
-        nativeRows.map((row) => ({ ...row, tx_id: tx })),
-        block.day,
-        (p) => p.key[1] === tx && p.block === block.height && p.time === block.time
-      )
-      if (!hash || !payments) return payments
-      for (const p of payments) {
-        p.evmTxHash = hash
-        verified.set(key(hash, p.key[2], p.key[3]), p)
-      }
-      return payments
-    },
+    ).get('payment')
+    if (!rows || rows.length >= selectionLimit) return
+    const id = rows[0]?.tx_id
+    const hash = typeof id === 'string' && EVM_TX_INPUT.test(id) ? id.toLowerCase() : undefined
+    if (rows.some((row) => row.tx_id !== id) || (rows.length && id !== tx && !hash)) return
+    const nativeRows = hash ? rows.filter((r) => !tokenSibling(r, block)) : rows
+    const payments = checkedPayments(
+      nativeRows.map((row) => ({ ...row, tx_id: tx })),
+      block.day,
+      (p) => p.key[1] === tx && p.block === block.height && p.time === block.time
+    )
+    if (!hash || !payments) return payments
+    for (const p of payments) {
+      p.evmTxHash = hash
+      verified.set(key(hash, p.key[2], p.key[3]), p)
+    }
+    return payments
+  }
+  return {
+    transaction,
     async pair(rows: Record<string, unknown>[], from: string, to: string, day: string) {
+      // Request the native key only for a new embedded transaction. Older
+      // readers still support ordinary pair queries and explicit selections.
+      const needsKey = rows.some(
+        (r) =>
+          typeof r.tx_id === 'string' &&
+          EVM_TX_INPUT.test(r.tx_id) &&
+          !verified.has(key(r.tx_id.toLowerCase(), r.event_index, r.edge_index))
+      )
+      let positions: Record<string, unknown>[] = []
+      if (needsKey) {
+        const query = pairQuery({ from, to }, day, false, true)
+        const extra = (await read(reader, [{ id: 'positions', query }])).get('positions')
+        if (!extra || extra.length >= pairLimit || extra.length !== rows.length) return
+        positions = extra
+      }
       const checked: Payment[] = []
       for (const row of rows) {
         const id = row.tx_id
         const hash = typeof id === 'string' && EVM_TX_INPUT.test(id) ? id.toLowerCase() : undefined
-        const known = hash && verified.get(key(hash, row.event_index, row.edge_index))
-        if (hash && !known) return
+        const coord = hash && key(hash, row.event_index, row.edge_index)
+        let known = coord ? verified.get(coord) : undefined
+        if (coord && needsKey) {
+          const points = positions.filter(
+            (r) =>
+              r.tx_id === id &&
+              r.event_index === row.event_index &&
+              r.edge_index === row.edge_index &&
+              r.from_address === from &&
+              r.to_address === to &&
+              r.raw_amount === row.raw_amount &&
+              r.block_timestamp === row.block_timestamp &&
+              r.block_height === row.block_height
+          )
+          const native = points.length === 1 && extrinsic(points[0])
+          if (!native) return
+          if (!known) {
+            const receipt = await transaction(native)
+            known = receipt?.find(
+              (p) =>
+                p.evmTxHash === hash && p.key[2] === row.event_index && p.key[3] === row.edge_index
+            )
+          }
+          if (known?.key[1] !== native) return
+        }
+        if (hash && (!known || (row.tx_key !== undefined && extrinsic(row) !== known.key[1])))
+          return
         const [p] =
           checkedPayments(
             [known ? { ...row, tx_id: known.key[1] } : row],

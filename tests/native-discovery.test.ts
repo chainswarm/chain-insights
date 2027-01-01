@@ -234,3 +234,25 @@ it('keeps the intervening payments of a sparse pair across 77 days and resumes w
   } while (continuation)
   expect(total).toBe(154n)
 })
+
+it('resolves an embedded hash from a wallet only after checking the exact native position', async () => {
+  const hash = '0x' + 'b'.repeat(64)
+  const payment = { ...seed, tx_id: hash, tx_key: seed.block_height * 1048576 + 2 }
+  const selection = { network, victim: sender, day: day(start) }
+  const ask = (pair: typeof payment, point: typeof payment) =>
+    handleAmlMoneyTrail(selection, graph([pair], undefined, { [tx_hash]: [point] }))
+  const result = await ask(payment, payment)
+  expect(evidenceBody.parse(result.structuredContent.body).rows[0]).toMatchObject({
+    tx_id: tx_hash,
+    evm_tx_hash: hash,
+    raw_amount: seed.raw_amount,
+  })
+  for (const [pair, point] of [
+    [{ ...payment, tx_key: payment.tx_key + 1 }, payment],
+    [{ ...payment, tx_key: payment.tx_key + 1048576 }, payment],
+    [payment, { ...payment, tx_id: '0x' + 'd'.repeat(64) }],
+    [payment, { ...payment, raw_amount: '1' }],
+    [payment, { ...payment, event_index: 2 }],
+  ])
+    expect((await ask(pair, point)).isError).toBe(true)
+})
