@@ -142,6 +142,12 @@ it('keeps the same next payment when rendering the sealed case and never follows
       expect(direct.structuredContent.next).toEqual([])
       const detail = evidenceBody.parse(sealed.structuredContent.body).detail
       expect(detail.state).toBe('paused')
+      expect(detail.pause_reason).toBe('unavailable')
+      expect(detail.incomplete_reason).toBeUndefined()
+      expect(sealed.structuredContent.not_read).toMatchObject([
+        { part: 'router', code: 'incomplete' },
+        { part: 'related wallets', code: 'incomplete' },
+      ])
       expect(detail.continuation).toBeTruthy()
       expect(sealed.structuredContent.next).toMatchObject([
         { tool: 'aml_money_trail', arguments: { ...selection, continuation: detail.continuation } },

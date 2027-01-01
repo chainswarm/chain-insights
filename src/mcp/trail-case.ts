@@ -197,7 +197,7 @@ export async function runMoneyTrail(
     const gaps = complete ? [...record.not_read] : []
     if (pause)
       gaps.push({
-        part: inspecting ? 'exchange contacts' : 'transfers',
+        part: pause.local ?? (inspecting ? 'exchange contacts' : 'transfers'),
         code: 'incomplete',
         reason: hints[pause.reason],
       })
@@ -338,13 +338,14 @@ export async function runMoneyTrail(
         // A missing span may be reconciled later. Keep the checked receipts,
         // re-read coverage on resume and never turn open work into a sealed gap.
         const crossing = first.detail.crossing
-        if (
-          (crossing?.result.state === 'open' && crossing.result.reason === 'coverage') ||
-          sealed.shape.not_read
-            .parse(not_read)
-            .some((gap) => gap.part === 'router' || gap.part === 'handover')
-        ) {
-          work.pause = { reason: 'unavailable' }
+        const gap = sealed.shape.not_read
+          .parse(not_read)
+          .find((g) => g.part === 'router' || g.part === 'handover')
+        if ((crossing?.result.state === 'open' && crossing.result.reason === 'coverage') || gap) {
+          work.pause = {
+            reason: 'unavailable',
+            local: gap ? (gap.part === 'router' ? 'router' : 'handover') : 'bridge coverage',
+          }
           await save()
           return render(record, work)
         }

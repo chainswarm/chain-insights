@@ -464,8 +464,9 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     small(outside+'.destination_selector')
     for(const field of ['principal_event','charge_event','execution_event']) count(dispatch+'.'+field)
     for(const field of ['principal_contract','recipient']) addressField(dispatch+'.'+field)
-    for(const field of ['principal_rao','charge_rao']) amountField(dispatch+'.'+field)
-    for(const field of ['execution_rao','rounding_rao']) small(dispatch+'.'+field)
+    ROWS[dispatch+'.charge_event#nullable']=COMPOSITE
+    amountField(dispatch+'.principal_rao')
+    for(const field of ['charge_rao','execution_rao','rounding_rao']) small(dispatch+'.'+field)
     for(const path of [r+'.after',r+'.share_raw',d+'.tx_hash',d+'.event_index',d+'.edge_index',d+'.day',d+'.continuation'])
       ROWS[path+'#nullable']=COMPOSITE
     ROWS[r+'.after#strict']=STRICT

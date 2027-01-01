@@ -10,6 +10,7 @@ import type { GraphAnswer } from './token-lookup.js'
 
 export const pauseSchema = z.strictObject({
   reason: pauseReason,
+  local: z.enum(['router', 'handover', 'bridge coverage']).optional(),
   seconds: z.int().nonnegative().optional(),
   resumeAt: z.int().nonnegative().optional(),
   incomplete: memberFailure.optional(),

@@ -51,11 +51,12 @@ export function routerAmounts(c: Checked, refund: bigint, bridge: Bridge) {
     return
   const token = word(debit.contract)
   const end = only(logs.filter((l) => l.address === router && l.topics[0] === summary))
-  const fee = only(logs.filter((l) => l.address === router && l.topics[0] === charged))
+  const fees = logs.filter((l) => l.address === router && l.topics[0] === charged)
+  const fee = only(fees)
   const gas = only(logs.filter((l) => l.address === wrappedGas && l.topics[0] === deposit))
   if (
     !end ||
-    !fee ||
+    fees.length > 1 ||
     !gas ||
     end.logIndex <= debit.dispatchLog ||
     end.topics.length !== 4 ||
@@ -66,28 +67,31 @@ export function routerAmounts(c: Checked, refund: bigint, bridge: Bridge) {
     BigInt('0x' + end.data.slice(2, 66)).toString() !== ccip.destination_selector ||
     BigInt('0x' + end.data.slice(66, 130)).toString() !== debit.raw ||
     '0x' + end.data.slice(130) !== dispatch.message.id ||
-    fee.topics.length !== 3 ||
-    fee.topics[1] !== token ||
-    !/^0x0{24}(?!0{40}$)/.test(fee.topics[2]) ||
-    fee.logIndex >= debit.dispatchLog ||
+    (fee &&
+      (fee.topics.length !== 3 ||
+        fee.topics[1] !== token ||
+        !/^0x0{24}(?!0{40}$)/.test(fee.topics[2]) ||
+        fee.logIndex >= debit.dispatchLog ||
+        !hash.safeParse(fee.data).success)) ||
     gas.logIndex >= debit.dispatchLog ||
     gas.topics.length !== 2 ||
-    !hash.safeParse(fee.data).success ||
     !hash.safeParse(gas.data).success
   )
     return
-  const charge = only(
-    logs.filter(
-      (l) =>
-        l.address === debit.contract &&
-        l.topics.length === 3 &&
-        l.topics[0] === transfer &&
-        l.topics[1] === word(router) &&
-        l.topics[2] === fee.topics[2] &&
-        l.data === fee.data &&
-        l.logIndex < fee.logIndex
+  const charge =
+    fee &&
+    only(
+      logs.filter(
+        (l) =>
+          l.address === debit.contract &&
+          l.topics.length === 3 &&
+          l.topics[0] === transfer &&
+          l.topics[1] === word(router) &&
+          l.topics[2] === fee.topics[2] &&
+          l.data === fee.data &&
+          l.logIndex < fee.logIndex
+      )
     )
-  )
   const execution = only(
     logs.filter(
       (l) =>
@@ -101,14 +105,34 @@ export function routerAmounts(c: Checked, refund: bigint, bridge: Bridge) {
         l.logIndex < debit.dispatchLog
     )
   )
-  if (!charge || !execution || charge.logIndex === selected.key[2]) return
+  if ((fee && !charge) || !execution || charge?.logIndex === selected.key[2]) return
+  // Every token outflow from the router must be explained. Without
+  // a separate charge, only the proven principal can leave the router.
+  const paid = only(
+    logs.filter(
+      (l) =>
+        l.address === debit.contract &&
+        l.topics[0] === transfer &&
+        l.topics[1] === word(router) &&
+        l.logIndex !== charge?.logIndex
+    )
+  )
+  if (
+    !paid ||
+    paid.logIndex !== selected.key[2] ||
+    paid.topics.length !== 3 ||
+    paid.topics[2] !== word(debit.receiver) ||
+    !hash.safeParse(paid.data).success ||
+    BigInt(paid.data) !== BigInt(debit.raw)
+  )
+    return
   const principal = BigInt(debit.raw),
-    cost = BigInt(fee.data),
+    cost = fee ? BigInt(fee.data) : 0n,
     gasCost = BigInt(gas.data)
   const returned = t.value - principal - cost - gasCost
   if (
     principal <= 0n ||
-    cost <= 0n ||
+    (fee && cost <= 0n) ||
     gasCost <= 0n ||
     refund <= 0n ||
     principal % scale ||
@@ -125,7 +149,7 @@ export function routerAmounts(c: Checked, refund: bigint, bridge: Bridge) {
     principal_event: selected.key[2],
     principal_contract: debit.contract,
     principal_rao: String(principal / scale),
-    charge_event: charge.logIndex,
+    charge_event: charge?.logIndex ?? null,
     charge_rao: String(cost / scale),
     execution_event: execution.logIndex,
     execution_rao: String(gasCost / scale),
