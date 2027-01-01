@@ -1,4 +1,5 @@
 import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
+import { addProtocolPairs, protocolContacts } from './protocol-contacts.js'
 import { createHash } from 'node:crypto'
 import {
   isEvmNetwork,
@@ -269,6 +270,12 @@ export async function addressPayments(
     requests.push(...slots(pair, day, reader.receiptWindow))
     if (requests.length > maxWalletDays) return
   }
+  const contacts = await protocolContacts(network, reader)
+  if (
+    !addProtocolPairs(requests, contacts, reader, address, direction, day, recipient) ||
+    requests.length > maxWalletDays
+  )
+    return
   const cache = new Map<string, Payment[] | undefined>()
   await loadPairs(provider, requests, cache)
   const payments: Payment[] = []
@@ -397,6 +404,8 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   if (!head) return
   const { height } = head
   const wallets = new Map<string, TrailWallet>()
+  const endpoints = await protocolContacts(network, reader)
+  for (const { address, role } of endpoints.values()) wallets.set(address, { roles: [role] })
   const checkedSenders = new Set<string>()
   const complete = new Set<string>()
   const visited = new Set<string>([selected.from])
@@ -413,7 +422,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
     return true
   }
   for (const p of [selected, ...later]) save(p)
-  let frontier = [selected.to]
+  let frontier = endpoints.has(selected.to) ? [] : [selected.to]
   while (frontier.length && visited.size < 81 && cache.size < maxReads) {
     const group = frontier.splice(0, Math.min(3, 81 - visited.size))
     const queries = group.flatMap((address, i) => [
@@ -492,7 +501,11 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
           } else requests.push(...days)
         }
       }
-      work.set(address, requests)
+      for (const direction of ['out', 'in'] as const) {
+        if (!addProtocolPairs(requests, endpoints, reader, address, direction)) clipped.add(address)
+      }
+      if (requests.length > maxWalletDays) clipped.add(address)
+      work.set(address, requests.slice(0, maxWalletDays))
     }
     // Date ranges can contain months of empty days. Read observed dates
     // across all branches first so a pause still preserves their receipts.

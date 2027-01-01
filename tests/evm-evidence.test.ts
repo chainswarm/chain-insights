@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { toEventSelector } from 'viem'
 import { handleAmlMoneyTrail, type EvidenceReader } from '../src/mcp/aml-money-trail.js'
 import { evidenceBody } from '../src/mcp/result/payments.js'
+import { settlement } from '../src/mcp/result/settlement.js'
 
 const networks = ['ethereum', 'robinhood', 'bittensor_evm'] as const
 const hex = (n: number) => '0x' + n.toString(16)
@@ -82,7 +83,12 @@ function receipt(block: number, ...transfers: Transfer[]) {
 }
 type Receipt = ReturnType<typeof receipt>
 
-function graph(network: string, data: Receipt[], receiptOnly = false): EvidenceReader {
+function graph(
+  network: string,
+  data: Receipt[],
+  receiptOnly = false,
+  omitPeers = false
+): EvidenceReader {
   const endpoint = network === 'bittensor_evm' ? 'bittensor' : network
   const facts = data.flatMap((r) => r.facts)
   const profile = (address: string) => {
@@ -130,6 +136,7 @@ function graph(network: string, data: Receipt[], receiptOnly = false): EvidenceR
         )
     const [address, to] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
     if (query.includes(':FLOWED_TO')) {
+      if (omitPeers) return []
       const outgoing = query.includes(']->(b:')
       const pairs = new Map<string, number[]>()
       for (const { from_address: f, to_address: t, block_timestamp: at } of facts) {
@@ -444,6 +451,36 @@ it('offers later same-token debits of an issuance recipient across midnight with
   const plain = await body({ ...reader(recipient), receiptWindow: undefined }, args)
   expect(plain.rows).toEqual([])
   expect(plain.detail.state).toBe('waiting')
+})
+
+it('checks settlement debits without wallet links and leaves an unread pair open', async () => {
+  const network = 'robinhood'
+  const args = { network, tx_hash, event_index: 1, edge_index: 0 }
+  const data = [
+    receipt(100, ['0x' + '0'.repeat(40), recipient, 17, token]),
+    receipt(101, [recipient, settlement, 11, token]),
+    receipt(102, [recipient, settlement, 6, token]),
+  ]
+  const reader = {
+    ...graph(network, data, false, true),
+    bridgeCoverage: async () => [],
+    receiptWindow: { start, endExclusive: start + 36000, finalHeight: 102, finalHash: word(1102) },
+  }
+  const result = await body(reader, args)
+  expect(result.detail.state).toBe('complete')
+  expect(result.rows).toMatchObject([
+    { part: 'choice', tx_id: word(101), to_address: settlement, raw_amount: '11' },
+    { part: 'choice', tx_id: word(102), to_address: settlement, raw_amount: '6' },
+  ])
+  const broken: EvidenceReader = {
+    ...reader,
+    graphQueryBatch: async (input) => {
+      if (input.queries.some((q) => q.query.includes(':TRANSFER') && q.query.includes(settlement)))
+        return { isError: true, content: [] }
+      return reader.graphQueryBatch(input)
+    },
+  }
+  expect((await body(broken, args)).detail.state).toBe('waiting')
 })
 
 it('matches indexed native calls by position and both parties without a trace or a rounded amount', async () => {

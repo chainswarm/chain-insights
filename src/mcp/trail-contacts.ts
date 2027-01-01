@@ -1,4 +1,5 @@
 import type { PaymentNetwork } from '../investigation/payments/networks.js'
+import { protocolContacts } from './protocol-contacts.js'
 import {
   exchangeRole,
   mergeWallet,
@@ -195,6 +196,8 @@ export async function trailContacts(
     for (const { a, pair } of verified) if (!terminal(a)) include(pair)
   }
 
+  for (const { address, role } of (await protocolContacts(network, local)).values())
+    mark(address, { roles: [role] })
   await checkProfiles(local, anchors)
   await checkDirections(local, anchors, false)
   // Prefer one-hop counterparties that forward-only discovery cannot visit.
