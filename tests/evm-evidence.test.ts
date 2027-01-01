@@ -284,7 +284,9 @@ it('follows the recipient forward and requires a unique successful movement for 
       { day: '2025-01-02' },
       { event_index: 2, edge_index: 0, scammer: recipient },
     ]) {
-      expect((await handleAmlMoneyTrail({ network, tx_hash, ...conflict }, mixed)).isError).toBe(true)
+      expect((await handleAmlMoneyTrail({ network, tx_hash, ...conflict }, mixed)).isError).toBe(
+        true
+      )
     }
     const failed = receipt(100, [sender, recipient, 12])
     failed.source.receipt.status = '0x0'
@@ -391,4 +393,55 @@ it('pins the report, ledger and block hashes and never splits a transaction acro
       (await handleAmlMoneyTrail({ ...next, network: alternate }, graph(alternate, data))).isError
     ).toBe(true)
   }
+})
+
+it('offers later same-token debits of an issuance recipient across midnight without allocation', async () => {
+  const network = 'robinhood'
+  const zero = '0x' + '0'.repeat(40)
+  const args = { network, tx_hash, event_index: 1, edge_index: 0 }
+  const reader = (to: string, unavailable = false) => ({
+    ...graph(
+      network,
+      [
+        receipt(99, [to, other, 11, token]),
+        receipt(100, [zero, to, 12, token]),
+        receipt(101, [to, other, 13, sibling]),
+        receipt(102, [to, other, 14, token]),
+        receipt(103, [to, other, 15, token]),
+      ],
+      unavailable
+    ),
+    bridgeCoverage: async () => [],
+    receiptWindow: {
+      start: start - 12000,
+      endExclusive: start + 36000,
+      finalHeight: 102,
+      finalHash: word(1102),
+    },
+  })
+  const observed = await body(reader(recipient), args)
+  expect(observed.detail).toMatchObject({
+    state: 'complete',
+    reported_victim: null,
+    reported_scammer: null,
+    sender: null,
+    recipient: null,
+    issuances: [{ recipient, raw_amount: '12' }],
+    observations: { allocation: 'unknown' },
+  })
+  expect(observed.rows).toMatchObject([
+    {
+      part: 'choice',
+      from_address: recipient,
+      tx_id: word(102),
+      raw_amount: '14',
+      share_raw: null,
+      after: null,
+    },
+  ])
+  expect((await body(reader(deposit), args)).rows).toEqual([])
+  expect((await body(reader(recipient, true), args)).detail.state).toBe('waiting')
+  const plain = await body({ ...reader(recipient), receiptWindow: undefined }, args)
+  expect(plain.rows).toEqual([])
+  expect(plain.detail.state).toBe('waiting')
 })

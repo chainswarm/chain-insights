@@ -227,17 +227,34 @@ export function fits(p: Payment, subject: Participant) {
   )
 }
 export async function participantPayments(subject: Participant, provider: PaymentSource) {
-  const { reader, network } = provider
   const address = subject.victim ?? subject.scammer
-  if (!address || (await reader.unavailable?.())) return
-  const direction = subject.victim ? 'out' : 'in'
+  if (!address) return
+  return addressPayments(
+    provider,
+    address,
+    subject.victim ? 'out' : 'in',
+    subject.day,
+    subject.scammer
+  )
+}
+
+// The address and direction describe a lookup, without assigning a role to its owner.
+export async function addressPayments(
+  provider: PaymentSource,
+  address: string,
+  direction: Direction,
+  day?: string,
+  recipient?: string
+) {
+  const { reader, network } = provider
+  if (await reader.unavailable?.()) return
   const source = (
     await read(
       reader,
       [
         {
           id: 'participant',
-          query: links(address, direction, subject.day, false, reader.receiptWindow),
+          query: links(address, direction, day, false, reader.receiptWindow),
         },
       ],
       network
@@ -248,8 +265,8 @@ export async function participantPayments(subject: Participant, provider: Paymen
   for (const row of source) {
     const pair = link(row, address, direction, network)
     if (!pair) return
-    if (subject.scammer && pair.to !== subject.scammer) continue
-    requests.push(...slots(pair, subject.day, reader.receiptWindow))
+    if (recipient && pair.to !== recipient) continue
+    requests.push(...slots(pair, day, reader.receiptWindow))
     if (requests.length > maxWalletDays) return
   }
   const cache = new Map<string, Payment[] | undefined>()
@@ -258,7 +275,14 @@ export async function participantPayments(subject: Participant, provider: Paymen
   for (const request of requests) {
     const group = cache.get(slotKey(request))
     if (!coversEndpoints(request, group)) return
-    payments.push(...group.filter((p) => fits(p, subject)))
+    payments.push(
+      ...group.filter(
+        (p) =>
+          (direction === 'out' ? p.from : p.to) === address &&
+          (!day || dayOf(p.time) === day) &&
+          (!recipient || p.to === recipient)
+      )
+    )
   }
   if (payments.length > 200) return
   return uniquePayments(payments)
@@ -328,16 +352,11 @@ function checkedRootHistory(
   return rows
 }
 
-async function discover(selected: Payment, later: Payment[], source: PaymentSource) {
-  const { network, reader } = source
+export async function coveredHead(
+  { reader, network }: PaymentSource,
+  origin: { block: number; time: number }
+) {
   const w = reader.receiptWindow
-  const readRoot =
-    !w && paymentNetworks[network].history === 'transfers-and-root'
-      ? reader.rootHistory?.bind(reader)
-      : undefined
-  const revisions: [string, string][] = []
-  const terminals = new Set<string>()
-  const payoutChecks = new Set<string>()
   const [head] =
     (
       await read(
@@ -355,12 +374,28 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   if (
     typeof height !== 'number' ||
     !Number.isSafeInteger(height) ||
-    height < selected.block ||
+    height < origin.block ||
     !validTime(head.block_timestamp) ||
-    head.block_timestamp < selected.time ||
+    head.block_timestamp < origin.time ||
     (w && (height < w.finalHeight || head.block_timestamp < w.endExclusive))
   )
     return
+  return { height, time: head.block_timestamp }
+}
+
+async function discover(selected: Payment, later: Payment[], source: PaymentSource) {
+  const { network, reader } = source
+  const w = reader.receiptWindow
+  const readRoot =
+    !w && paymentNetworks[network].history === 'transfers-and-root'
+      ? reader.rootHistory?.bind(reader)
+      : undefined
+  const revisions: [string, string][] = []
+  const terminals = new Set<string>()
+  const payoutChecks = new Set<string>()
+  const head = await coveredHead(source, selected)
+  if (!head) return
+  const { height } = head
   const wallets = new Map<string, TrailWallet>()
   const checkedSenders = new Set<string>()
   const complete = new Set<string>()
@@ -425,7 +460,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
         const history = await Promise.resolve()
           .then(() => readRoot(address, height))
           .catch(() => undefined)
-        const changes = checkedRootHistory(history, address, height, Number(head.block_timestamp))
+        const changes = checkedRootHistory(history, address, height, head.time)
         if (!changes || !history) clipped.add(address)
         else {
           revisions.push([address, history.revision])

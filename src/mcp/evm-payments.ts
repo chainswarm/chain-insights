@@ -405,7 +405,7 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     if (await reader.unavailable?.()) return
     const select = 'USE chain MATCH (t:Transaction {tx_id: "' + tx + '"}) RETURN '
     const useTrace = paymentNetworks[network].receipt === 'trace'
-    const point = reader.bridgeOrigin === tx
+    const point = reader.bridgeOrigin === tx || !!reader.receiptWindow
     const columns = point
       ? pointReceipt
       : useTrace

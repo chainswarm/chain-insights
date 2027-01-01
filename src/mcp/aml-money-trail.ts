@@ -1,3 +1,4 @@
+import { mintObservations } from './mint-observations.js'
 import { scopeOf, beforeEnd } from './receipt-window.js'
 import { handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
 import { matchSale, nativeSaleCredit, saleNext } from './sale-receipts.js'
@@ -39,7 +40,7 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Use detail.handover for native Bittensor gateway payouts and router refunds. Follow only the indicated principal event on bittensor_evm. Never add the EVM call value twice. Use detail.sale for a matched order, debit and payment to its recorded receiver. A trade alone proves no proceeds. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Use detail.handover for native Bittensor gateway payouts and router refunds. Follow only the indicated principal event on bittensor_evm. Never add the EVM call value twice. Keep detail.issuances separate from payments. Later debits by the recipient do not prove how they were funded. Use detail.sale for a matched order, debit and payment to its recorded receiver. A trade alone proves no proceeds. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
   view: z
     .enum(['saved', 'exchanges'])
@@ -425,6 +426,33 @@ export async function handleAmlMoneyTrail(
       const issued = issuances(checked).filter(
         (i) => event_index === undefined || i.log_index === event_index
       )
+      const window = reader.receiptWindow
+      if (window && issued.length === 1 && event_index !== undefined && edge_index === 0) {
+        const rows = await mintObservations(source, checked, issued[0]).catch(() => undefined)
+        return report({
+          found: true,
+          rows: rows ?? [],
+          detail: {
+            ...base,
+            day: new Date(checked.time).toISOString().slice(0, 10),
+            state: rows ? 'complete' : 'waiting',
+            transactions: new Set(rows?.map((row) => row.tx_id)).size,
+            issuances: issued,
+            observations: scopeOf(window),
+            scope:
+              'Token issuance and separate later debits by the recipient within the verified window. Stop at custody.',
+          },
+          not_read: rows
+            ? []
+            : [
+                missing(
+                  'transfers',
+                  'The recipient or its later token payments could not be checked.'
+                ),
+              ],
+          hint: 'Reopen each candidate by transaction, event and edge. The issuance has no payer and does not establish how the recipient funded a later payment.',
+        })
+      }
       if (issued.length && issued.length <= 100)
         return report({
           found: true,

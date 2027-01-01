@@ -53,9 +53,10 @@ async function lookup(reader: EvidenceReader, ledger: EvmNetwork, where: string)
 
 export async function receipt(reader: EvidenceReader, ledger: EvmNetwork, tx: string) {
   const available = await reader.bridgeCoverage?.()
-  const projection = available?.some((s) => s.chain_id === chainIds[ledger])
-    ? pointReceipt
-    : 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+  const projection =
+    reader.receiptWindow || available?.some((s) => s.chain_id === chainIds[ledger])
+      ? pointReceipt
+      : 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
   const query = 'USE chain MATCH (t:Transaction {tx_id: "' + tx + '"}) RETURN ' + projection
   const rows = (await read(reader, [{ id: 'receipt', query }], ledger)).get('receipt')
   if (rows?.length === 1) return checkSource(ledger, tx, rows[0])
