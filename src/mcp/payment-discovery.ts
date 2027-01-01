@@ -40,7 +40,7 @@ export type Link = {
   count?: number
   peer: TrailWallet
 }
-const dayMs = 86_400_000
+export const dayMs = 86_400_000
 export const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 export const maxLinks = 60
 const batchSize = 10

@@ -593,6 +593,57 @@ it('retains the middle day of a contact and stops at a hot wallet without treati
   expect(related.incomplete_sweeps).toBe(0)
 })
 
+it('checks the arrival date and the next day on a longer exchange link after a pause', async () => {
+  const arrival = payment(7300, recipient, other, '9')
+  const earlier = payment(99, other, collector, '3')
+  const sameDay = payment(7299, other, collector, '2')
+  const afterMidnight = payment(7301, other, collector, '7')
+  const last = payment(14800, other, collector, '4')
+  const provider = graph([seed, arrival, earlier, sameDay, afterMidnight, last])
+  let paused = false
+  const source = example({
+    graphQueryBatch: async (args) => {
+      if (!paused && args.queries.some((q) => q.id === 'profile0' && q.query.includes(other))) {
+        paused = true
+        throw new TrailStop('rate_limit', 1)
+      }
+      return provider.graphQueryBatch(args)
+    },
+  })
+  const before = await source.read()
+  expect(before.detail.pause_reason).toBe('rate_limit')
+  expect(before.rows.map((r) => r.tx_id)).toEqual([tx_hash, arrival.tx_id])
+  const root = before.detail.first_page!
+  const checked = await source.view(root, 'exchanges')
+  const related = checked.detail.related!
+  expect(checked.rows).toEqual(before.rows)
+  expect(related.extra_receipts.map((r) => r.tx_id)).toEqual(
+    [earlier, sameDay, afterMidnight, last].map((r) => r.tx_id)
+  )
+  expect(related.links).toContainEqual(
+    expect.objectContaining({
+      from_address: other,
+      to_address: collector,
+      to_exchange: { role: 'hot_wallet', name: 'Market' },
+      receipts: 4,
+    })
+  )
+  const dates = source.calls.filter(
+    (q) => q.includes(':TRANSFER') && q.includes(other) && q.includes(collector)
+  )
+  expect(dates.map((q) => q.match(/block_date = "([^"]+)"/)?.[1]).sort()).toEqual([
+    '2025-01-01',
+    '2025-01-02',
+    '2025-01-03',
+    '2025-01-04',
+  ])
+  expect(related.receipt_days_missing).toBe(0)
+  const posts = source.posts()
+  expect((await source.view(root, 'saved')).detail.related).toEqual(related)
+  expect((await source.view(root, 'exchanges')).detail.related).toEqual(related)
+  expect(source.posts()).toBe(posts)
+})
+
 it('does not present a partial inquiry as complete or retry its checked directions', async () => {
   const inflow = payment(99, other, recipient, '21')
   const depositPayment = payment(102, other, deposit, '18')

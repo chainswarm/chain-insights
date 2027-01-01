@@ -268,9 +268,13 @@ cia workflow aml-money-trail --network bittensor --tx "$TX" \
 
 The check prioritizes counterparties outside the forward path. It checks
 up to 40 wallets in both directions, up to 60 peers per direction and
-the first and last days of exchange links. Remaining slots verify the
-links between those counterparties and the original branch. The limit
-is 80 distinct pair days. It checks sweeps for up to 40 deposits. The search stops at a shared
+the first and last days of exchange links. It then checks links between
+those counterparties and the original branch. For longer outgoing exchange
+links with more than two transfers, it uses spare slots on the UTC day a
+wallet received a forward payment and the following day. It prioritizes
+dates near more arrivals. A checked day can include earlier payments.
+Other dates can still be missing. The limit remains 80 distinct pair days.
+It checks sweeps for up to 40 deposits. The search stops at a shared
 service. `unchecked_wallets`, `omitted_wallets`, `missing_directions`,
 `clipped_directions`, `receipt_days_missing`, `receipt_days_omitted`,
 `incomplete_sweeps` and `conflicts` record gaps. A search can miss contacts.

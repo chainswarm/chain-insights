@@ -84,7 +84,10 @@ selection and `first_page` as `continuation` with `view=exchanges`.
 This checks up to 40 wallets using the same free budget. Respect the
 pause rules and report unchecked wallets, clipped directions, missing
 receipt days and any conflicts. List the network, both addresses, time,
-amount and exact receipt coordinates for each inquiry lead.
+amount and exact receipt coordinates for each inquiry lead. A longer
+exchange link may include receipts on a traced arrival day or the next
+day. Check the actual times. Report partial receipt counts even when
+every link has at least one receipt. Timing alone cannot trace value.
 
 Treat links as leads. Activity alone cannot establish theft, custody,
 a service or a bridge. Never call an address safe. For exposure paths

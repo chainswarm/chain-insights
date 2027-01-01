@@ -9,6 +9,7 @@ import {
 import { depositSweptQuery, SWEPT_LIMIT } from './exchange-deposit-check.js'
 import {
   checkedProfile,
+  dayMs,
   dayOf,
   link,
   links,
@@ -50,6 +51,32 @@ async function groups(reader: EvidenceReader, network: PaymentNetwork, queries: 
     for (const [id, rows] of group) answers.set(id, rows)
   }
   return answers
+}
+
+// Reuse spare date slots on a known outgoing exchange link. Only a
+// forward receipt can supply a date. Separate contacts never seed more work.
+function arrivalDays(rows: PaymentRow[], pairs: Link[]): Slot[] {
+  const arrivals = new Map<string, Map<string, number>>()
+  for (const row of rows) {
+    const days = arrivals.get(row.to_address) ?? new Map<string, number>()
+    for (const at of [row.block_timestamp, row.block_timestamp + dayMs]) {
+      const day = dayOf(at)
+      days.set(day, (days.get(day) ?? 0) + 1)
+    }
+    arrivals.set(row.to_address, days)
+  }
+  const candidates: { slot: Slot; arrivals: number }[] = []
+  for (const pair of pairs) {
+    if ((pair.count ?? 0) <= 2) continue
+    const first = dayOf(pair.first)
+    const last = dayOf(pair.last)
+    for (const [day, hits] of arrivals.get(pair.from) ?? []) {
+      if (first < day && day < last) candidates.push({ slot: slots(pair, day)[0], arrivals: hits })
+    }
+  }
+  return candidates
+    .sort((a, b) => b.arrivals - a.arrivals || a.slot.day.localeCompare(b.slot.day))
+    .map((item) => item.slot)
 }
 
 // Only the optional inquiry reader may make new queries. The forward trace
@@ -282,6 +309,13 @@ export async function trailContacts(
       !knownPairs.has(key(pair.from, pair.to))
   )
   const requested = [...pairs.filter(leads), ...missingLinks].flatMap(endpointDays)
+  if (inquiry) {
+    const outgoing = pairs.filter(
+      (pair) =>
+        pair.from !== victim && pair.to !== victim && !terminal(pair.from) && exchanges.has(pair.to)
+    )
+    for (const date of arrivalDays(rows, outgoing)) requested.push(date)
+  }
   const dates = requested.slice(0, maxPairDays)
   const cache = new Map<string, Payment[] | undefined>()
   if (inquiry) await loadPairs(paymentSource(network, inquiry), dates, cache)
