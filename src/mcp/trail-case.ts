@@ -1,3 +1,4 @@
+import type { Payment } from './payment-evidence.js'
 import type { ReceiptWindow } from './receipt-window.js'
 import { saleNext } from './sale-receipts.js'
 import { handoverNext } from './native-handover.js'
@@ -276,6 +277,18 @@ export async function runMoneyTrail(
         }
         if (!view && record.phase === 'working' && work.pause) delete work.coverage
         const checkpoint = checkpointReader(transport, work, save)
+        async function inspect(rows: PaymentRow[], history: Payment[]) {
+          work.inspecting = true
+          await trailContacts(
+            rows,
+            selection.network,
+            history,
+            savedReader(work),
+            checkpoint.reader
+          ).catch((error: unknown) => {
+            if (!checkpoint.paused()) throw error
+          })
+        }
         if (view === 'exchanges') {
           const baseline = await savedView(
             selection,
@@ -285,16 +298,7 @@ export async function runMoneyTrail(
           if (!baseline?.rows.some((p) => p.part === 'selected'))
             return refuse('Resolve a single checked payment before checking related wallets.')
           if (record.phase === 'sealed') record.inspection = work
-          work.inspecting = true
-          await trailContacts(
-            baseline.rows,
-            selection.network,
-            baseline.history,
-            savedReader(work),
-            checkpoint.reader
-          ).catch((error: unknown) => {
-            if (!checkpoint.paused()) throw error
-          })
+          await inspect(baseline.rows, baseline.history)
           if (writeFailed) return invalid()
           work.inquiry_pause = checkpoint.paused()
           await save()
@@ -303,10 +307,14 @@ export async function runMoneyTrail(
         }
         if (record.phase === 'sealed') return invalid()
         delete work.inquiry_pause
-        let all: { rows: PaymentRow[]; final: object } | undefined
-        const reply = await handleAmlMoneyTrail(selection, checkpoint.reader, (rows, final) => {
-          all = { rows, final }
-        }).catch((error: unknown) => {
+        let all: { rows: PaymentRow[]; final: object; history: Payment[] } | undefined
+        const reply = await handleAmlMoneyTrail(
+          selection,
+          checkpoint.reader,
+          (rows, final, history = []) => {
+            all = { rows, final, history }
+          }
+        ).catch((error: unknown) => {
           if (!checkpoint.paused()) throw error
         })
         if (writeFailed) return invalid()
@@ -333,6 +341,18 @@ export async function runMoneyTrail(
           work.pause = { reason: 'unavailable' }
           await save()
           return render(record, work)
+        }
+        // A dated receipt case includes contacts. Resolve them before
+        // returning the first page, preserving the same budget and journal.
+        if (window && first.detail.observations && all?.rows.some((r) => r.part === 'selected')) {
+          await inspect(all.rows, all.history)
+          if (writeFailed) return invalid()
+          if (checkpoint.paused()) {
+            work.inquiry_pause = checkpoint.paused()
+            await save()
+            progressSaved()
+            return render(record, work)
+          }
         }
         const { billed, budget } = work
         delete work.pause
