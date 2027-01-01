@@ -34,9 +34,7 @@ export function withinWindow(w: ReceiptWindow, payments: Payment[] | undefined) 
   const inside = payments.filter((p) => beforeEnd(w, p.time))
   if (
     inside.some(
-      (p) =>
-        p.block > w.finalHeight ||
-        (p.block === w.finalHeight && p.version !== undefined && p.version !== w.finalHash)
+      (p) => p.block > w.finalHeight || (p.block === w.finalHeight && p.version !== w.finalHash)
     )
   )
     return

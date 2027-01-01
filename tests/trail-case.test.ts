@@ -688,6 +688,12 @@ it('resumes only the bound hosted revision and reads saved pages without graph c
       parent: null,
       direction: 'forward',
       cutoff: '2025-02-01T00:00:00Z',
+      window: {
+        start: seed.block_timestamp - 12000,
+        endExclusive: seed.block_timestamp + 12000,
+        finalHeight: 105,
+        finalHash: '0x' + 'b'.repeat(64),
+      },
       budget: 5000,
     },
     revision,

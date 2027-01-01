@@ -173,10 +173,42 @@ export function paymentSource(network: PaymentNetwork, reader: EvidenceReader): 
   const adapter = isEvmNetwork(network) ? createEvmPayments(network, reader) : substrate(reader)
   const w = reader.receiptWindow
   if (!w) return { network, reader, ...adapter }
+  const window = w
+  async function bounded(rows: Payment[] | undefined) {
+    if (network !== 'bittensor' || !rows) return withinWindow(window, rows)
+    const last = rows.find((p) => p.block === window.finalHeight)
+    if (!last) return withinWindow(window, rows)
+    const header = (
+      await read(reader, [
+        {
+          id: 'pin',
+          query:
+            'USE chain MATCH (b:Block {block_height: ' +
+            last.block +
+            '}) RETURN b.block_height, b.block_date, b.block_timestamp, b.native_block_hash',
+        },
+      ])
+    ).get('pin')
+    const block = checkedBlock(header, last.key[1])
+    if (
+      !block ||
+      header?.[0]?.native_block_hash !== window.finalHash ||
+      rows.some(
+        (p) =>
+          p.block === last.block &&
+          (p.time !== block.time || (p.version !== undefined && p.version !== window.finalHash))
+      )
+    )
+      return
+    return withinWindow(
+      window,
+      rows.map((p) => (p.block === last.block ? { ...p, version: window.finalHash } : p))
+    )
+  }
   return {
     network,
     reader,
-    transaction: async (tx) => withinWindow(w, await adapter.transaction(tx)),
-    pair: async (rows, from, to, day) => withinWindow(w, await adapter.pair(rows, from, to, day)),
+    transaction: async (tx) => bounded(await adapter.transaction(tx)),
+    pair: async (rows, from, to, day) => bounded(await adapter.pair(rows, from, to, day)),
   }
 }

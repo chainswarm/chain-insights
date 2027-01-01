@@ -16,7 +16,8 @@ const scope = z.strictObject({
   direction: z.literal('forward'),
   cutoff: z.iso.datetime(),
   budget: z.int().positive(),
-  window: receiptWindow.optional(),
+  window: receiptWindow,
+  embeddedWindow: receiptWindow.optional(),
 })
 const checkpoint = z.strictObject({
   version: z.literal(1),
@@ -43,9 +44,10 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
     throw new Error('Cannot open this payment revision.')
   }
   if (
-    (branch.window &&
-      (branch.window.start >= branch.window.endExclusive ||
-        branch.window.endExclusive > Date.parse(branch.cutoff))) ||
+    [branch.window, branch.embeddedWindow].some(
+      (w) => w && (w.start >= w.endExclusive || w.endExclusive > Date.parse(branch.cutoff))
+    ) ||
+    (branch.embeddedWindow && selection.network !== 'bittensor') ||
     budget_units !== undefined ||
     (selection.bridge_end && selection.bridge_end !== branch.cutoff)
   )
@@ -99,7 +101,8 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
         },
       })
     },
-    branch.window
+    branch.window,
+    branch.embeddedWindow
   )
   if (reply.isError || !current) return stale()
   return { revision: current.revision, reply }

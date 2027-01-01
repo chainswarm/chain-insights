@@ -81,7 +81,8 @@ export async function runMoneyTrail(
   args: unknown,
   create = createTrailTransport,
   persistence = withTrailStore,
-  window?: ReceiptWindow
+  window?: ReceiptWindow,
+  embeddedWindow?: ReceiptWindow
 ): Promise<ToolReply> {
   const refuse = (why: string) => respond(tool, args, failedWith('invalid_tx_hash: ' + why))
   const parsed = moneyTrailRequest.safeParse(args)
@@ -250,7 +251,7 @@ export async function runMoneyTrail(
               binding,
               started: new Date().toISOString(),
               phase: 'working',
-              work: { checked: {}, billed: 0, budget: budget_units, window },
+              work: { checked: {}, billed: 0, budget: budget_units, window, embeddedWindow },
             }
         if (
           record.id !== id ||
@@ -263,7 +264,10 @@ export async function runMoneyTrail(
           record.phase === 'working'
             ? record.work
             : (record.inspection ?? { ...record.work, checked: {} })
-        if (fingerprint([window]) !== fingerprint([work.window])) return invalid()
+        if (
+          fingerprint([window, embeddedWindow]) !== fingerprint([work.window, work.embeddedWindow])
+        )
+          return invalid()
         if (start && record.phase !== 'sealed') return invalid()
         if (view === 'saved' || work.pending || (record.phase === 'sealed' && view !== 'exchanges'))
           return render(record, work)

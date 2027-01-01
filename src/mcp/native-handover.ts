@@ -1,3 +1,4 @@
+import { beforeEnd } from './receipt-window.js'
 import { outsideRoute } from './ccip-receipts.js'
 import { toEventSelector } from 'viem'
 import { evmAccount } from '../lib/evm-account.js'
@@ -237,7 +238,8 @@ export async function nativeHandover(reader: EvidenceReader, payments: Payment[]
     !block ||
     block.time !== debit.time ||
     typeof pin !== 'string' ||
-    !hash.safeParse(pin).success
+    !hash.safeParse(pin).success ||
+    (reader.receiptWindow?.finalHeight === debit.block && reader.receiptWindow.finalHash !== pin)
   )
     return
   const rows = (
@@ -254,6 +256,15 @@ export async function nativeHandover(reader: EvidenceReader, payments: Payment[]
   ).get('receipt')
   const call = rows?.length === 1 ? checkSource('bittensor_evm', tx, rows[0]) : undefined
   if (!call) return
+  const side = reader.embeddedWindow
+  if (
+    reader.receiptWindow &&
+    (!side ||
+      !beforeEnd(side, call.time) ||
+      call.block > side.finalHeight ||
+      (call.block === side.finalHeight && call.version !== side.finalHash))
+  )
+    return
   const base = matchNativeCall(debit, payments, call, pin)
   if (!base || base.handover.kind === 'gateway') return base
   const coverage = (await reader.bridgeCoverage?.()) ?? []
@@ -297,9 +308,11 @@ export async function nativeHandover(reader: EvidenceReader, payments: Payment[]
       }
     }
   }
-  const tokens = await paymentSource('bittensor_evm', { ...reader, bridgeOrigin: tx }).transaction(
-    tx
-  )
+  const tokens = await paymentSource('bittensor_evm', {
+    ...reader,
+    receiptWindow: side,
+    bridgeOrigin: tx,
+  }).transaction(tx)
   const bridge = tokens && (await discoverDeposit(reader, 'bittensor_evm', tokens, coverage))
   return bridge ? matchNativeCall(debit, payments, call, pin, bridge) : base
 }

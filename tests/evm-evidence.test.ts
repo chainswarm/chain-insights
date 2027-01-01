@@ -542,6 +542,25 @@ it('keeps a token handoff separate from a prior issuance to its sender and stops
     incoming_issuances: [{ tx_id: word(101), recipient: sender }],
   })
   expect(reply.rows).toMatchObject([{ part: 'choice', tx_id: word(106) }])
+  // An inconsistent sender mint leaves the prior history open. Its
+  // recipient's separate later transfer is still a checked observation.
+  data[1].facts[0].raw_amount = '6'
+  const partial = await body(
+    {
+      ...graph(network, data),
+      bridgeCoverage: async () => [],
+      receiptWindow: {
+        start,
+        endExclusive: start + 84000,
+        finalHeight: 106,
+        finalHash: word(1106),
+      },
+    },
+    { network, tx_hash, event_index: 1, edge_index: 0 }
+  )
+  expect(partial.detail.state).toBe('waiting')
+  expect(partial.rows).toEqual(reply.rows)
+  expect(partial.detail.incoming_issuances).toBeUndefined()
 })
 
 it('discovers separate incoming issuances for a reached wallet only through matching logs', async () => {

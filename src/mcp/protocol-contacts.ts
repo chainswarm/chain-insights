@@ -31,8 +31,8 @@ export async function protocolContacts(network: PaymentNetwork, reader: Evidence
   const add = (address: string, role: Endpoint['role'], direction?: Direction) =>
     contacts.set(address, { address, role, direction })
   if (network === 'bittensor') {
+    add(evmAccount(gateway), 'bridge')
     if (covered('CCIP')) {
-      add(evmAccount(gateway), 'bridge')
       add(evmAccount(router), 'bridge')
     }
   } else {

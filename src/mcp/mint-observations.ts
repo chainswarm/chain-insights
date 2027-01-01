@@ -28,7 +28,7 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
     (await read(reader, [{ id: 'profile', query: profileQuery(address) }], network)).get('profile')
   )
   if (!profile || profile.disputed) return
-  if (sharedWallet(profile) || exchangeRole(profile)) return { rows: [] }
+  if (sharedWallet(profile) || exchangeRole(profile)) return { rows: [], issuerGap: false }
   const payments = await addressPayments(source, address, 'out')
   if (!payments) return
   const rows = []
@@ -58,8 +58,8 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
     if (precision !== p.asset.decimals) return
     rows.push(displayedPayment('choice', p, p.block, p.time))
   }
-  const context = await issuerContacts(source, mint)
-  if (context) return { rows, ...context }
+  const context = await issuerContacts(source, mint).catch(() => undefined)
+  return context ? { rows, issuerGap: false, ...context } : { rows, issuerGap: true }
 }
 
 // Other receipts of the same token are independent evidence. A sender's

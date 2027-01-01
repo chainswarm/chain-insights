@@ -24,6 +24,7 @@ export const workSchema = z.strictObject({
   timeouts: z.array(z.string()).optional(),
   coverage: coverageSchema.optional(),
   window: receiptWindow.optional(),
+  embeddedWindow: receiptWindow.optional(),
   checked: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
 })
 
@@ -90,6 +91,7 @@ export function savedReader(work: TrailWork): EvidenceReader {
   return {
     graphQueryBatch: unchecked,
     receiptWindow: work.window,
+    embeddedWindow: work.embeddedWindow,
     bridgeCoverage: async () => work.coverage ?? [],
     async checkedRead(queries, ledger, onTimeout) {
       const result = new Map<string, Record<string, unknown>[]>()
@@ -259,6 +261,7 @@ export function checkpointReader(
     reader: {
       checkedRead,
       receiptWindow: work.window,
+      embeddedWindow: work.embeddedWindow,
       graphQueryBatch: unchecked,
       async bridgeCoverage() {
         if (work.coverage) return work.coverage

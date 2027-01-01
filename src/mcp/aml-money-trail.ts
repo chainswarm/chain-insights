@@ -271,7 +271,7 @@ export async function handleAmlMoneyTrail(
     tx_hash &&
     edge_index === 2 &&
     event_index !== undefined &&
-    coverage.some((s) => s.chain_id === chainIds[network])
+    (reader.receiptWindow || coverage.some((s) => s.chain_id === chainIds[network]))
       ? await receipt(reader, network, tx_hash.toLowerCase())
       : undefined
   const payout = payoutReceipt?.source.transaction.sell_order ? payoutReceipt : undefined
@@ -376,7 +376,10 @@ export async function handleAmlMoneyTrail(
         : []
   const debits = possibleSales.filter((p) => p.kind === 'erc20' && p.to === settlement)
   const saleReceipt =
-    evm && payments && debits.length && coverage.some((s) => s.chain_id === chainIds[network])
+    evm &&
+    payments &&
+    debits.length &&
+    (reader.receiptWindow || coverage.some((s) => s.chain_id === chainIds[network]))
       ? await receipt(reader, network, tx_hash)
       : undefined
   const sales =
@@ -430,16 +433,21 @@ export async function handleAmlMoneyTrail(
       )
       const window = reader.receiptWindow
       if (window && issued.length === 1 && event_index !== undefined && edge_index === 0) {
-        const { rows, ...context } = (await mintObservations(source, checked, issued[0]).catch(
-          () => undefined
-        )) ?? { rows: undefined }
+        const {
+          rows,
+          issuerGap = false,
+          ...context
+        } = (await mintObservations(source, checked, issued[0]).catch(() => undefined)) ?? {
+          rows: undefined,
+          issuerGap: false,
+        }
         return report({
           found: true,
           rows: rows ?? [],
           detail: {
             ...base,
             day: new Date(checked.time).toISOString().slice(0, 10),
-            state: rows ? 'complete' : 'waiting',
+            state: rows && !issuerGap ? 'complete' : 'waiting',
             transactions: new Set(rows?.map((row) => row.tx_id)).size,
             issuances: issued,
             ...context,
@@ -447,14 +455,21 @@ export async function handleAmlMoneyTrail(
             scope:
               'Token issuance and separate later debits by the recipient within the verified window. Stop at custody.',
           },
-          not_read: rows
-            ? []
-            : [
+          not_read: issuerGap
+            ? [
                 missing(
-                  'transfers',
-                  'The recipient or its later token payments could not be checked.'
+                  'incoming issuances',
+                  'Earlier issuer evidence for an incoming sender could not be checked.'
                 ),
-              ],
+              ]
+            : rows
+              ? []
+              : [
+                  missing(
+                    'transfers',
+                    'The recipient or its later token payments could not be checked.'
+                  ),
+                ],
           hint: 'Reopen each candidate by transaction, event and edge. The issuance has no payer and does not establish how the recipient funded a later payment.',
         })
       }
@@ -634,7 +649,11 @@ export async function handleAmlMoneyTrail(
       hint: 'Show proceeds in their own asset. Follow the actual receiver separately and keep the trade fee separate from any service fees.',
     })
   }
-  if (selected.to === settlement && selected.kind === 'erc20' && saleReceipt) {
+  if (
+    selected.to === settlement &&
+    selected.kind === 'erc20' &&
+    (saleReceipt || reader.receiptWindow)
+  ) {
     if (continuation) return refuse()
     const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
     collect?.(rows, {}, [selected])
