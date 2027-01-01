@@ -40,6 +40,15 @@ export async function protocolContacts(network: PaymentNetwork, reader: Evidence
     if (covered('ACROSS')) {
       add(entryRouter, 'bridge', 'out')
       add(adapters[network].adapter, 'bridge', 'in')
+      for (const span of spans ?? []) {
+        if (
+          span.protocol === 'ACROSS' &&
+          span.chain_id === id &&
+          span.start < w.endExclusive &&
+          w.start < span.end_exclusive
+        )
+          add(span.emitter, 'bridge')
+      }
     }
   }
   return contacts

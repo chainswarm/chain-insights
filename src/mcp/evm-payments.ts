@@ -539,7 +539,9 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     if (!parsed.success) return
     const tx = parsed.data
     if (!cache.has(tx)) {
-      if (cache.size >= pairLimit) return
+      // The per-pair page limit still rejects clipped reads. A dated case
+      // can have many independent complete pages for different contacts.
+      if (cache.size >= (reader.receiptWindow ? 1000 : pairLimit)) return
       cache.set(tx, lookup(tx))
     }
     return cache.get(tx)

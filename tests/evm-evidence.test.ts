@@ -484,6 +484,33 @@ it('checks settlement debits without wallet links and leaves an unread pair open
   expect((await body(broken, args)).detail.state).toBe('waiting')
 })
 
+it('allows separate complete pair pages while refusing a clipped individual pair', async () => {
+  const network = 'ethereum'
+  const args = { network, tx_hash, event_index: 1, edge_index: 0 }
+  const open = receipt(100, ['0x' + '0'.repeat(40), recipient, 17, token])
+  const many = Array.from({ length: 99 }, (_, i) =>
+    receipt(101 + i, [recipient, settlement, 1, sibling])
+  )
+  const read = (to: string) =>
+    body(
+      {
+        ...graph(network, [open, ...many, receipt(200, [recipient, to, 2, token])]),
+        bridgeCoverage: async () => [],
+        receiptWindow: {
+          start,
+          endExclusive: start + 101 * 12000,
+          finalHeight: 200,
+          finalHash: word(1200),
+        },
+      },
+      args
+    )
+  const complete = await read(other)
+  expect(complete.detail.state).toBe('complete')
+  expect(complete.rows).toMatchObject([{ part: 'choice', tx_id: word(200), raw_amount: '2' }])
+  expect((await read(settlement)).detail.state).toBe('waiting')
+})
+
 it('discovers separate incoming issuances for a reached wallet only through matching logs', async () => {
   const network = 'ethereum'
   const args = { network, tx_hash, event_index: 1, edge_index: 0 }
