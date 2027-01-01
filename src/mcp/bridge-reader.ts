@@ -16,7 +16,12 @@ import { read, type EvidenceReader } from './payment-graph.js'
 
 import { hash, index, amount, type crossingSchema } from './result/crossing.js'
 const observation = z.object({
-  block_date: z.iso.date(),
+  // The graph can render a warehouse DATE as UTC midnight. Refuse a
+  // timestamp with a nonzero time or offset instead of shifting its day.
+  block_date: z
+    .string()
+    .transform((v) => v.replace(/T00:00:00(?:\.000)?Z$/, ''))
+    .pipe(z.iso.date()),
   block_height: index,
   tx_id: hash,
   source_kind: z.literal('LOG'),

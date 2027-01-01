@@ -33,6 +33,15 @@ function transfer(event: number, patch: Partial<Payment> = {}): Payment {
   }
 }
 describe('economic debit', () => {
+  it('distinguishes missing native calls from an unverified token sibling', () => {
+    const token = transfer(9, { ambiguous: true, incomplete: true, ambiguityScope: 'native-only' })
+    expect(principal([token], debit)).toBe(token)
+    expect(principal([token, transfer(8, { ambiguous: true })], debit)).toBeUndefined()
+    expect(
+      selectPayment({ network: debit.network, tx_hash: debit.transaction }, [token], () => true)
+        .kind
+    ).toBe('choose')
+  })
   it('uses the pinned parties, contract and exact integer even when another transfer is larger', () => {
     const expected = transfer(11)
     const siblings = [

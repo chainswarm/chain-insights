@@ -20,6 +20,7 @@ type Movement = TracePayment & {
   version?: string
   block: number
   ambiguous?: true
+  ambiguityScope?: 'native-only'
   kind?: 'native' | 'internal' | 'erc20'
 }
 
@@ -52,7 +53,9 @@ export function principal<T extends Movement>(payments: readonly T[], debit: Deb
   for (const p of payments) {
     const [network, transaction, event, edge] = p.key
     if (
-      p.ambiguous ||
+      // A missing native call tree cannot add an ERC-20 Transfer log.
+      // Unknown token siblings and clipped receipts remain ambiguous.
+      (p.ambiguous && p.ambiguityScope !== 'native-only') ||
       network !== debit.network ||
       p.asset.network !== network ||
       p.block !== debit.block ||

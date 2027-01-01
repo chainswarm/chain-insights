@@ -33,6 +33,7 @@ export type Payment = TracePayment & {
   kind?: 'native' | 'internal' | 'erc20'
   incomplete?: true
   ambiguous?: true
+  ambiguityScope?: 'native-only'
 }
 const index = (x: unknown): x is number => Number.isSafeInteger(x) && Number(x) >= 0
 const time = (x: unknown): x is number => index(x) && x > 0 && x < 253402300800000

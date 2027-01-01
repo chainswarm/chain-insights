@@ -350,7 +350,8 @@ function tokenDetails(p: Payment, rows: Row[]) {
 function decide(c: Checked, rows: Row[]): Payment[] | undefined {
   const result = nativeMovements(c)
   if (!result || !rows.every((row) => sameBlock(row, c))) return
-  let ambiguous = !c.source.trace_available && rows.some((row) => row.kind === 'internal')
+  const missingCalls = !c.source.trace_available && rows.some((row) => row.kind === 'internal')
+  let missingTokens = false
   for (const log of c.source.receipt.logs) {
     const [signature, a, b] = log.topics
     if (signature !== transfer || log.topics.length !== 3) continue
@@ -371,12 +372,14 @@ function decide(c: Checked, rows: Row[]): Payment[] | undefined {
     })
     const details = tokenDetails(p, rows)
     if (details === 'conflict') return
-    if (details === 'missing') ambiguous = true
+    if (details === 'missing') missingTokens = true
     else result.push({ ...p, asset: details })
   }
+  const ambiguous = missingCalls || missingTokens
   if (ambiguous && !result.length) return
   for (const movement of result) {
     if (ambiguous) movement.ambiguous = true
+    if (missingCalls && !missingTokens) movement.ambiguityScope = 'native-only'
     if (ambiguous || !c.source.trace_available) movement.incomplete = true
   }
   return result
