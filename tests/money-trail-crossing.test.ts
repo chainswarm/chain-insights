@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toEventSelector } from 'viem'
+import { keccak256, toEventSelector } from 'viem'
 import {
   decideDelivery,
   messageWindows,
@@ -145,6 +145,65 @@ describe('directed receipt evidence', () => {
     expect(decideDelivery(sent.dispatch, midnight + 86400001, reads)).toMatchObject({
       state: 'open',
     })
+  })
+  it('keeps a wrapping executor separate from the depositor and binds routed instructions to the original fill', () => {
+    const executor = addr('8')
+    const mint = {
+      address: input,
+      topics: [credit.topics[0], word(0), word(executor)],
+      data: word(88),
+    }
+    const pay = { ...mint, topics: [credit.topics[0], word(executor), word(pool)] }
+    const routed = {
+      ...deposit,
+      data: data(input, output, 88, 84, 20, 40, 30, receiver, 0, 320, 64, 100, 200),
+    }
+    const source = (logs: (typeof pay)[]) =>
+      readDeposit(
+        checked('robinhood', tx, sentAt, [...logs, routed]),
+        5 + logs.length,
+        id,
+        from,
+        'ethereum'
+      )
+    const sent = source([mint, pay])!
+    expect(sent.debit.sender).toBe(executor)
+    expect(source([pay])).toBeUndefined()
+    expect(source([mint, pay, pay])).toBeUndefined()
+    const deliver = (body: string) =>
+      readFill(
+        checked('ethereum', out, midnight, [
+          credit,
+          {
+            ...fill,
+            data: data(
+              input,
+              output,
+              88,
+              84,
+              1,
+              40,
+              30,
+              0,
+              sender,
+              receiver,
+              body,
+              receiver,
+              0,
+              84,
+              0
+            ),
+          },
+        ]),
+        6,
+        to,
+        sent
+      )
+    expect(deliver(keccak256(data(100, 200) as `0x${string}`))).toMatchObject({
+      credit: { recipient: receiver, raw: '84' },
+    })
+    expect(deliver(word(0))).toBeUndefined()
+    expect(deliver(keccak256(data(100, 201) as `0x${string}`))).toBeUndefined()
   })
   it('rejects a wrong pool, precision, recipient, unmatched quote or missing credit', () => {
     const sent = readDeposit(send, 5, id, from, 'ethereum')!

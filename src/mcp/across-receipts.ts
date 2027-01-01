@@ -1,4 +1,4 @@
-import { toEventSelector } from 'viem'
+import { keccak256, toEventSelector } from 'viem'
 import { chainIds, only, type Span } from './bridge-coverage.js'
 import type { Checked } from './evm-payments.js'
 import type { Debit } from '../investigation/payments/principal.js'
@@ -15,6 +15,13 @@ const transfer = toEventSelector('Transfer(address,address,uint256)')
 export const acrossVersion = 'spokepool-bytes32-events'
 type Log = Checked['source']['receipt']['logs'][number]
 export type Deposit = {
+  across?: {
+    depositor: string
+    messageHash: string
+    deadline: string
+    exclusivity: string
+    exclusiveRelayer: string
+  }
   ccip?: NonNullable<Span['ccip']> & { sequence: string }
   debit: Debit
   dispatch: Dispatch
@@ -71,6 +78,41 @@ function event(c: Checked, index: number, span: Span, signature: string, id: str
   }
 }
 
+const zeroWord = '0x' + '0'.repeat(64)
+
+// A routed deposit may name the order owner while a different contract
+// wraps and pays the pool. Attribute only the token debit visible in this
+// receipt. The order and its beneficiary require their own evidence.
+function fundedBy(c: Checked, pool: Log, token: string, raw: bigint) {
+  const transfers = c.source.receipt.logs.filter(
+    (l) =>
+      l.logIndex < pool.logIndex &&
+      l.address === token &&
+      l.topics.length === 3 &&
+      l.topics[0] === transfer &&
+      l.data.length === 66 &&
+      BigInt(l.data) === raw
+  )
+  const paid = only(transfers.filter((l) => address(l.topics[2]) === pool.address))
+  if (!paid) return
+  const payer = address(paid.topics[1])
+  if (!payer || payer === pool.address) return
+  const wrapped = only(
+    transfers.filter((l) => l.topics[1] === zeroWord && address(l.topics[2]) === payer)
+  )
+  if (wrapped && wrapped.logIndex < paid.logIndex) return payer
+}
+
+function payloadHash(log: Log, w: string[]) {
+  // This version supports empty instructions and the fixed two-word
+  // instruction envelope. Never discard arbitrary trailing bytes.
+  if (log.data.length !== 2 + w.length * 64 || w.length < 11 || BigInt(w[9]) !== 320n) return
+  if (w.length === 11 && w[10] === zeroWord) return zeroWord
+  if (w.length === 13 && BigInt(w[10]) === 64n) {
+    return keccak256((w[11] + w[12].slice(2)) as `0x${string}`)
+  }
+}
+
 // Only equal-scale, independently mapped tokens are admitted here. The
 // recipient and fee come from the original quote, never from the fill.
 export function readDeposit(
@@ -89,8 +131,9 @@ export function readDeposit(
     return
   const { log, evidence: source } = verified
   const w = words(log.data)
-  if (log.data.length !== 2 + 11 * 64 || BigInt(w[9]) !== 320n || BigInt(w[10]) !== 0n) return
-  const sender = address(log.topics[3]),
+  const messageHash = payloadHash(log, w)
+  if (!messageHash) return
+  const depositor = address(log.topics[3]),
     recipient = address(w[7])
   const input = address(w[0]),
     outputContract = address(w[1])
@@ -100,7 +143,7 @@ export function readDeposit(
     span.assets.filter((a) => a.input.contract === input && a.output.contract === outputContract)
   )
   if (
-    !sender ||
+    !depositor ||
     !recipient ||
     !input ||
     !outputContract ||
@@ -110,7 +153,10 @@ export function readDeposit(
     pair.input.decimals !== pair.output.decimals
   )
     return
+  const sender = messageHash === zeroWord ? depositor : fundedBy(c, log, input, gross)
+  if (!sender) return
   return {
+    across: { depositor, messageHash, deadline: w[5], exclusivity: w[6], exclusiveRelayer: w[8] },
     debit: {
       network: c.network,
       transaction: c.tx,
@@ -185,11 +231,15 @@ export function readFill(
     address(w[1]) !== outputContract ||
     BigInt(w[2]).toString() !== debit.raw ||
     BigInt(w[3]) !== net ||
-    address(w[8]) !== debit.sender ||
+    !sent.across ||
+    w[5] !== sent.across.deadline ||
+    w[6] !== sent.across.exclusivity ||
+    w[7] !== sent.across.exclusiveRelayer ||
+    address(w[8]) !== sent.across.depositor ||
     address(w[9]) !== recipient ||
     address(w[11]) !== recipient ||
-    BigInt(w[10]) !== 0n ||
-    w[10] !== w[12] ||
+    w[10] !== sent.across.messageHash ||
+    (w[12] !== zeroWord && w[12] !== w[10]) ||
     BigInt(w[13]) !== net ||
     BigInt(w[14]) > 2n ||
     !only(
