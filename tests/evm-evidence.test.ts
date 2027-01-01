@@ -511,6 +511,39 @@ it('allows separate complete pair pages while refusing a clipped individual pair
   expect((await read(settlement)).detail.state).toBe('waiting')
 })
 
+it('keeps a token handoff separate from a prior issuance to its sender and stops at custody', async () => {
+  const network = 'ethereum'
+  const zero = '0x' + '0'.repeat(40)
+  const data = [
+    receipt(100, [zero, recipient, 4, token]),
+    receipt(101, [zero, sender, 5, token]),
+    receipt(102, [sender, recipient, 2, token]),
+    receipt(103, [zero, exchange, 8, token]),
+    receipt(104, [exchange, recipient, 8, token]),
+    receipt(105, [zero, sender, 7, token]),
+    receipt(106, [recipient, other, 1, token]),
+  ]
+  const reply = await body(
+    {
+      ...graph(network, data),
+      bridgeCoverage: async () => [],
+      receiptWindow: {
+        start,
+        endExclusive: start + 84000,
+        finalHeight: 106,
+        finalHash: word(1106),
+      },
+    },
+    { network, tx_hash, event_index: 1, edge_index: 0 }
+  )
+  expect(reply.detail).toMatchObject({
+    state: 'complete',
+    related: { total_extra_receipts: 2, exchange_links: 1 },
+    incoming_issuances: [{ tx_id: word(101), recipient: sender }],
+  })
+  expect(reply.rows).toMatchObject([{ part: 'choice', tx_id: word(106) }])
+})
+
 it('discovers separate incoming issuances for a reached wallet only through matching logs', async () => {
   const network = 'ethereum'
   const args = { network, tx_hash, event_index: 1, edge_index: 0 }

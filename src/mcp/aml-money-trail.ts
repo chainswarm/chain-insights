@@ -430,7 +430,9 @@ export async function handleAmlMoneyTrail(
       )
       const window = reader.receiptWindow
       if (window && issued.length === 1 && event_index !== undefined && edge_index === 0) {
-        const rows = await mintObservations(source, checked, issued[0]).catch(() => undefined)
+        const { rows, ...context } = (await mintObservations(source, checked, issued[0]).catch(
+          () => undefined
+        )) ?? { rows: undefined }
         return report({
           found: true,
           rows: rows ?? [],
@@ -440,6 +442,7 @@ export async function handleAmlMoneyTrail(
             state: rows ? 'complete' : 'waiting',
             transactions: new Set(rows?.map((row) => row.tx_id)).size,
             issuances: issued,
+            ...context,
             observations: scopeOf(window),
             scope:
               'Token issuance and separate later debits by the recipient within the verified window. Stop at custody.',

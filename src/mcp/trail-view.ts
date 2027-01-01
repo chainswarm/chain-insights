@@ -67,7 +67,7 @@ export async function savedView(
       if (copy.reason === 'EXCHANGE' || copy.reason === 'DEPOSIT_PASSED') delete copy.reason
       return copy
     })
-  return { rows, detail, related: evidence?.related, history }
+  return { rows, detail, related: evidence?.related ?? detail.related, history }
 }
 
 // Saved pages travel only with view=saved. They never authorize a graph call.
