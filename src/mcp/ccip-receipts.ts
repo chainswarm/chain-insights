@@ -227,6 +227,21 @@ export function readDispatch(
   }
 }
 
+// A mismatch cannot certify even a window with no execution events.
+export function matchesRoute(span: Span, sent: NonNullable<Deposit['ccip']>) {
+  const route = span.ccip
+  return (
+    !!route &&
+    span.emitter === sent.off_ramp &&
+    route.off_ramp === sent.off_ramp &&
+    route.on_ramp === sent.on_ramp &&
+    route.source_pool === sent.source_pool &&
+    route.destination_pool === sent.destination_pool &&
+    route.origin_selector === sent.origin_selector &&
+    route.destination_selector === sent.destination_selector
+  )
+}
+
 export function readExecution(
   c: Checked,
   index: number,
@@ -247,13 +262,7 @@ export function readExecution(
     span.direction !== 'INBOUND' ||
     span.counterpart_chain_id !== chainIds[message.origin] ||
     c.network !== message.destination ||
-    span.emitter !== ccip.off_ramp ||
-    route.off_ramp !== span.emitter ||
-    route.on_ramp !== ccip.on_ramp ||
-    route.source_pool !== ccip.source_pool ||
-    route.destination_pool !== ccip.destination_pool ||
-    route.origin_selector !== ccip.origin_selector ||
-    route.destination_selector !== ccip.destination_selector
+    !matchesRoute(span, ccip)
   )
     return
   const { log, evidence: receipt } = verified

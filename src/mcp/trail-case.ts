@@ -260,8 +260,7 @@ export async function runMoneyTrail(
             throw error
           }
         }
-        if (!view && record.phase === 'working' && work.pause?.reason === 'unavailable')
-          delete work.coverage
+        if (!view && record.phase === 'working' && work.pause) delete work.coverage
         const checkpoint = checkpointReader(transport, work, save)
         if (view === 'exchanges') {
           const baseline = await savedView(

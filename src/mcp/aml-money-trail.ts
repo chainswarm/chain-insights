@@ -68,7 +68,7 @@ export const moneyTrailRequest = z.strictObject({
     .datetime()
     .optional()
     .describe(
-      'Exclusive UTC end of the bridge check. Defaults to midnight after the following UTC day. Later ends require more coverage.'
+      'Exclusive UTC end of the bridge check. Defaults to midnight after the following UTC day. Later requests report the two-day limit in end_exclusive and preserve requested_end_exclusive.'
     ),
   day: z.iso.date().optional().describe('UTC day of the selected payment.'),
   event_index: z
@@ -432,18 +432,25 @@ export async function handleAmlMoneyTrail(
         transactions: 1,
         state: 'waiting',
         scope:
-          'One dispatch and its directed message through the exclusive bridge cutoff. The destination credit belongs to the same payment.',
+          'One dispatch and its directed message through end_exclusive. Any later interval is unsearched. The destination credit belongs to the same payment.',
       },
       not_read:
         result.state === 'open'
           ? [missing('bridge', 'Incomplete bridge evidence. Keep this branch open.')]
-          : [],
+          : crossing.requested_end_exclusive
+            ? [
+                missing(
+                  'bridge',
+                  'The interval from end_exclusive to requested_end_exclusive was not searched.'
+                ),
+              ]
+            : [],
       next: deliveryNext(crossing, parsed.data.bridge_end),
       hint:
         result.state === 'delivered'
           ? 'Continue only from the destination credit. Keep allocation unknown.'
           : result.state === 'gap'
-            ? 'No matching delivery through the exclusive cutoff.'
+            ? 'No matching delivery through end_exclusive.'
             : 'Do not infer a delivery or absence from unfinished reads.',
     })
   }

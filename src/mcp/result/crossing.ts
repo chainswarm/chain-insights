@@ -29,6 +29,7 @@ export const crossingSchema = z.strictObject({
   destination: network,
   attempts: z.array(attempt),
   end_exclusive: index,
+  requested_end_exclusive: index.optional(),
   fee_raw: z.string().regex(/^(0|[1-9][0-9]{0,77})$/),
   result: z.discriminatedUnion('state', [
     z.strictObject({ state: z.literal('delivered'), receipt: endpoint, credit }),

@@ -6,6 +6,8 @@ import {
   type AttemptRead,
 } from '../src/investigation/payments/bridge-delivery.js'
 import { readDeposit, readFill, acrossVersion } from '../src/mcp/across-receipts.js'
+import { traceDelivery } from '../src/mcp/bridge-reader.js'
+import type { EvidenceReader } from '../src/mcp/payment-graph.js'
 import { checkSource } from '../src/mcp/evm-payments.js'
 import { coverageFromReply, spansCover, type Span } from '../src/mcp/bridge-coverage.js'
 
@@ -117,6 +119,38 @@ function checked(
 describe('directed receipt evidence', () => {
   const send = checked('robinhood', tx, sentAt, [deposit])
   const received = checked('ethereum', out, midnight, [credit, fill])
+  it('skips partial days and states the exact checked end of a long request', async () => {
+    const sent = readDeposit(send, 5, id, from, 'ethereum')!
+    const queries: string[] = []
+    const reader: EvidenceReader = {
+      graphQueryBatch: async () => {
+        throw Error('unchecked')
+      },
+      checkedRead: async (batch) => {
+        queries.push(...batch.map((q) => q.query))
+        return new Map(batch.map((q) => [q.id, []]))
+      },
+    }
+    const requested = midnight + 2 * 86400000
+    const limit = midnight + 86400000
+    const partial = await traceDelivery(reader, { sent, inbound: [to] }, requested)
+    expect(partial.result).toEqual({ state: 'open', reason: 'coverage' })
+    expect(queries).toHaveLength(1)
+    expect(queries[0]).toContain('2025-03-01')
+    const complete = await traceDelivery(
+      reader,
+      { sent, inbound: [{ ...to, end_exclusive: limit }] },
+      requested
+    )
+    expect(complete).toMatchObject({
+      result: { state: 'gap' },
+      end_exclusive: limit,
+      requested_end_exclusive: requested,
+    })
+    expect(queries.slice(1)).toHaveLength(2)
+    expect(queries[2]).toContain('2025-03-02')
+  })
+
   it('resolves a zero identifier over midnight and credits the transfer only once', () => {
     const sent = readDeposit(send, 5, id, from, 'ethereum')!
     expect(sent.dispatch.feeRaw).toBe('4')

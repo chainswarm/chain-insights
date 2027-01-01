@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encodeAbiParameters, parseAbiParameters, toEventSelector, type Hex } from 'viem'
-import { readDispatch, readExecution } from '../src/mcp/ccip-receipts.js'
+import { matchesRoute, readDispatch, readExecution } from '../src/mcp/ccip-receipts.js'
 import { checkSource, issuances } from '../src/mcp/evm-payments.js'
 import type { Span } from '../src/mcp/bridge-coverage.js'
 
@@ -134,6 +134,17 @@ const execute = (state: number) => ({
 })
 
 describe('CCIP receipts', () => {
+  it('requires the complete pinned route before interpreting an empty day', () => {
+    const sent = readDispatch(check(true, [debit, lock, dispatch]), 14, id, source)!
+    expect(matchesRoute(destination, sent.ccip!)).toBe(true)
+    for (const k of Object.keys(ccip)) {
+      const wrong = {
+        ...destination,
+        ccip: { ...ccip, [k]: k.includes('selector') ? '55' : addr('9') },
+      }
+      expect(matchesRoute(wrong, sent.ccip!)).toBe(false)
+    }
+  })
   it('records an unpaired mint without a payer or allocation', () => {
     const issued = issuances(check(false, [issue, mint]))
     expect(issued).toMatchObject([

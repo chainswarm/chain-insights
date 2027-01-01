@@ -1,4 +1,4 @@
-import { readDispatch, readExecution } from './ccip-receipts.js'
+import { matchesRoute, readDispatch, readExecution } from './ccip-receipts.js'
 import * as z from 'zod'
 import {
   decideDelivery,
@@ -136,6 +136,7 @@ export async function discoverDeposit(
       s.version === (ccip ? 'offramp-2.0.0' : acrossVersion) &&
       s.chain_id === chainIds[destination] &&
       s.counterpart_chain_id === chainIds[origin] &&
+      (!ccip || (!!sent.ccip && matchesRoute(s, sent.ccip))) &&
       s.assets.some(
         (a) =>
           a.input.contract === sent.debit.contract &&
@@ -160,8 +161,8 @@ function position(r: Execution['receipt']) {
 
 export async function traceDelivery(
   reader: EvidenceReader,
-  source: Source,
-  cutoff: number
+  source: Pick<Source, 'sent' | 'inbound'>,
+  requested: number
 ): Promise<z.infer<typeof crossingSchema>> {
   const { sent, inbound } = source
   const { dispatch } = sent
@@ -169,7 +170,9 @@ export async function traceDelivery(
   const { origin, destination } = message
   const reads: AttemptRead[] = []
   const remote = chainIds[origin]
-  for (const window of messageWindows(dispatch.source.timestamp, cutoff)) {
+  const windows = messageWindows(dispatch.source.timestamp, requested)
+  const cutoff = windows.at(-1)?.end ?? requested
+  for (const window of windows) {
     const page: AttemptRead = {
       window,
       attempts: [],
@@ -177,7 +180,7 @@ export async function traceDelivery(
       routeCovered: spansCover(inbound, window.start, window.end),
     }
     reads.push(page)
-    if (!inbound.some((s) => s.start < window.end && s.end_exclusive > window.start)) continue
+    if (!page.routeCovered) continue
     const where =
       'x.block_date = "' +
       window.day +
@@ -245,6 +248,7 @@ export async function traceDelivery(
     destination,
     fee_raw: dispatch.feeRaw,
     end_exclusive: cutoff,
+    ...(cutoff < requested && { requested_end_exclusive: requested }),
     attempts: decision.attempts.map((a) => ({ ...position(a.receipt), status: a.status })),
   }
   if (decision.state === 'delivered') {

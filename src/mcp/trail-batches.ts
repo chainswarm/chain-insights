@@ -71,7 +71,10 @@ export function billedUnits(answer: GraphAnswer, expected: string[]) {
   if (bills.every((v) => v === undefined) && units(total)) return total
 }
 
-function queryKey(ledger: string, q: Query) {
+function queryKey(ledger: string, q: Query, work: TrailWork) {
+  // A prior empty day is only meaningful against the very same reconciled route.
+  if (q.query.includes(':BRIDGE_CROSSING') && q.query.includes('x.message_id ='))
+    return fingerprint([ledger, q.query, Boolean(q.needsEcho), work.coverage])
   return fingerprint([ledger, q.query, Boolean(q.needsEcho)])
 }
 
@@ -88,7 +91,7 @@ export function savedReader(work: TrailWork): EvidenceReader {
     async checkedRead(queries, ledger, onTimeout) {
       const result = new Map<string, Record<string, unknown>[]>()
       for (const q of queries) {
-        const key = queryKey(ledger, q)
+        const key = queryKey(ledger, q, work)
         if (work.timeouts?.includes(key)) onTimeout?.()
         if (work.checked[key]) result.set(q.id, work.checked[key])
       }
@@ -152,7 +155,7 @@ export function checkpointReader(
     if (pause) return stop(pause)
     const keyed = queries.map((q) => ({
       q,
-      key: queryKey(ledger, q),
+      key: queryKey(ledger, q, work),
     }))
     for (const { key } of keyed) if (work.timeouts?.includes(key)) onTimeout?.()
     const missing = [
