@@ -97,7 +97,10 @@ A gap applies only through the exclusive cutoff. An open check leaves the
 outcome unknown. Set `--bridge-end` to an ISO timestamp ending in `Z`.
 The default window ends at midnight after the following UTC day.
 Look for `detail.issuances` when an event mints tokens. A mint alone
-identifies no payer.
+identifies no payer. In a hosted window, `detail.incoming_issuances` lists
+separate mint receipts for the selected recipient. Reopen each by network,
+transaction, log and edge. A contact's `other_asset_proofs` identify
+payments in other assets. Keep them out of the selected asset's total.
 
 **Read `detail.handover` for Bittensor conversions.** One native extrinsic
 can also contain EVM events. Count the native debit and embedded call once.

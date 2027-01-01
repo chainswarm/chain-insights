@@ -88,6 +88,7 @@ const contact = z.strictObject({
   last_seen_timestamp: index,
   tx_count: index.optional(),
   receipts: index,
+  other_asset_proofs: z.array(z.string().min(1)).optional(),
   basis: z.enum(['flow', 'transfer', 'sweep']),
   from_exchange: exchangeContact.optional(),
   to_exchange: exchangeContact.optional(),

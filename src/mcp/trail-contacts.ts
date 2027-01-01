@@ -335,6 +335,7 @@ export async function trailContacts(
   await loadPairs(paymentSource(network, local), localDays, cache)
 
   const related = decideContactEvidence({
+    window: w,
     rows,
     network,
     history,
@@ -360,6 +361,7 @@ export async function trailContacts(
 }
 
 type ContactEvidence = {
+  window?: EvidenceReader['receiptWindow']
   rows: PaymentRow[]
   network: PaymentNetwork
   history: Payment[]
@@ -407,6 +409,38 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const conflicts = new Set(input.conflicts)
   const terminal = (address: string) => exchanges.has(address) || conflicts.has(address)
   const receipts = new Map<string, Receipt>()
+  const outside = new Map<string, Set<string>>()
+  // A contact can use a different token. Preserve its checked positions
+  // separately. An unchecked day, uncertain row or scale conflict leaves
+  // the contact open. These proofs can never authorize a lead or a debit.
+  if (input.window && network !== 'bittensor') {
+    for (const [id, pair] of rawLinks) {
+      const positions = new Set<string>()
+      const complete = slots(pair, undefined, input.window).every((s) => {
+        const payments = cache.get(slotKey(s))
+        if (!payments || !s.requiredTimes.every((at) => payments.some((p) => p.time === at)))
+          return false
+        for (const p of payments) {
+          if (
+            p.ambiguous ||
+            p.incomplete ||
+            !p.version ||
+            p.asset.rawUnits ||
+            p.asset.network !== network ||
+            p.time < pair.first ||
+            p.time > pair.last ||
+            p.from !== pair.from ||
+            p.to !== pair.to ||
+            p.asset.contract === selected.asset_contract
+          )
+            return false
+          positions.add(displayedPayment('observed', p, p.block, p.time).proof)
+        }
+        return true
+      })
+      if (complete && positions.size) outside.set(id, positions)
+    }
+  }
   const forwardIds = new Set<string>()
   for (const row of rows) {
     forwardIds.add(coordinate(row))
@@ -469,6 +503,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const ordered: TrailLink[] = [...contacts].map(([id, c]) => ({
     ...c,
     receipts: counts.get(id) ?? 0,
+    ...(outside.has(id) && !counts.has(id) && { other_asset_proofs: [...outside.get(id)!].sort() }),
     from_exchange: exchanges.get(c.from_address),
     to_exchange: exchanges.get(c.to_address),
     from_service: otherService(input.wallets.get(c.from_address)),
@@ -493,7 +528,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     wallets: walletSet.size,
     total_links: ordered.length,
     total_extra_receipts: extra.length,
-    links_without_receipts: ordered.filter((c) => c.receipts === 0).length,
+    links_without_receipts: ordered.filter((c) => c.receipts === 0 && !c.other_asset_proofs?.length)
+      .length,
     exchange_links: ordered.filter(isLead).length,
     links: ordered,
     extra_receipts: extra,

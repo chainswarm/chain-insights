@@ -51,6 +51,10 @@ UTC day. A longer requested interval can leave open work.
 - For `detail.issuances`, show the token and recipient. A zero-address mint
   establishes no payer. Keep a separate local observation when its source is
   unknown. Never link it to a deposit by timing.
+- For `detail.incoming_issuances`, reopen each receipt on its network using
+  `tx_id`, `log_index` as the event and edge zero. Follow later debits
+  separately. A contact with only `other_asset_proofs` cannot confirm a
+  payment of the selected asset or an exchange deposit.
 - A reported participant can help select a unique debit. Preserve all choices
   when several debits match. Never assign roles from a hash.
 
