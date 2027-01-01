@@ -1,3 +1,4 @@
+import { saleSchema } from './settlement.js'
 import { crossingSchema, issuanceSchema } from './crossing.js'
 import * as z from 'zod'
 import { TradeBodySchema } from './bodies.js'
@@ -130,6 +131,7 @@ export const evidenceBody = TradeBodySchema.extend({
   rows: z.array(paymentRow),
   detail: z.strictObject({
     crossing: crossingSchema.optional(),
+    sale: saleSchema.optional(),
     issuances: z.array(issuanceSchema).optional(),
     tx_hash: tx.nullable(),
     event_index: index.nullable(),

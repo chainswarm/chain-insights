@@ -1,3 +1,4 @@
+import { sellOrder } from './result/settlement.js'
 import { toEventSelector } from 'viem'
 import * as z from 'zod'
 import { paymentNetworks, type EvmNetwork } from '../investigation/payments/networks.js'
@@ -40,7 +41,13 @@ const sourceSchema = z.object({
   network: z.string(),
   tx_hash: word,
   block_hash: word,
-  transaction: z.object({ ...slot, ...endpoints, hash: word, value: quantity }),
+  transaction: z.object({
+    ...slot,
+    ...endpoints,
+    hash: word,
+    value: quantity,
+    sell_order: sellOrder.optional(),
+  }),
   receipt: z.object({
     ...slot,
     ...endpoints,
@@ -131,7 +138,7 @@ export function issuances(c: Checked) {
   return result
 }
 
-function payment(
+export function payment(
   c: Omit<Checked, 'source'>,
   kind: NonNullable<Payment['kind']>,
   event: number,

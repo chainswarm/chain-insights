@@ -1,0 +1,117 @@
+import { describe, it, expect } from 'vitest'
+import { encodeAbiParameters, parseAbiParameters, toEventSelector, type Hex } from 'viem'
+import { checkSource, payment } from '../src/mcp/evm-payments.js'
+import { matchSale } from '../src/mcp/sale-receipts.js'
+import { settlement } from '../src/mcp/result/settlement.js'
+
+const addr = (s: string) => ('0x' + s.repeat(40)) as Hex
+const word = (n: number | string) => '0x' + BigInt(n).toString(16).padStart(64, '0')
+const owner = addr('1'),
+  payee = addr('2'),
+  token = addr('a'),
+  tx = word(19)
+const expiry = 2000000000
+const uid = (word(12) + owner.slice(2) + expiry.toString(16)) as Hex
+function example(native: boolean) {
+  const output = addr(native ? 'e' : 'b')
+  const transfer = toEventSelector('Transfer(address,address,uint256)')
+  const trade = toEventSelector('Trade(address,address,address,uint256,uint256,uint256,bytes)')
+  const slot = {
+    blockHash: word(100),
+    blockNumber: '0x7',
+    transactionIndex: '0x0',
+    from: addr('9'),
+    to: settlement,
+  }
+  const logs = [
+    {
+      address: settlement,
+      topics: [trade, word(owner)],
+      data: encodeAbiParameters(
+        parseAbiParameters('address,address,uint256,uint256,uint256,bytes'),
+        [token, output, 83n, 77n, 0n, uid]
+      ),
+    },
+    { address: token, topics: [transfer, word(owner), word(settlement)], data: word(83) },
+    ...(native
+      ? []
+      : [{ address: output, topics: [transfer, word(settlement), word(payee)], data: word(77) }]),
+  ]
+  const order = {
+    sell_token: token,
+    buy_token: output,
+    receiver: payee,
+    sell_raw: '83',
+    minimum_raw: '72',
+    valid_to: expiry,
+    payments: native
+      ? [{ call_index: 44, from_address: settlement, to_address: payee, raw_amount: '77' }]
+      : undefined,
+  }
+  const c = checkSource('robinhood', tx, {
+    tx_key: 7 * 1048576,
+    block_timestamp: 1800000000000,
+    dex_source: {
+      network: 'robinhood',
+      tx_hash: tx,
+      block_hash: slot.blockHash,
+      transaction: { ...slot, hash: tx, value: '0x0', sell_order: order },
+      receipt: {
+        ...slot,
+        transactionHash: tx,
+        status: '0x1',
+        logs: logs.map((l, i) => ({
+          ...slot,
+          ...l,
+          transactionHash: tx,
+          logIndex: '0x' + (i + 4).toString(16),
+          removed: false,
+        })),
+      },
+      trace_available: false,
+      trace: null,
+    },
+  })!
+  const debit = payment(c, 'erc20', 5, owner, settlement, 83n, {
+    network: 'robinhood',
+    symbol: 'A',
+    contract: token,
+    decimals: 18,
+  })
+  const payout = payment(c, 'erc20', 6, settlement, payee, 77n, {
+    network: 'robinhood',
+    symbol: 'B',
+    contract: output,
+    decimals: 6,
+  })
+  return { c, debit, payout }
+}
+
+describe('direct settlement', () => {
+  it('requires the named payee and a real credit with the order and debit', () => {
+    const { c, debit, payout } = example(false)
+    expect(matchSale(c, debit, [debit, payout])?.sale).toMatchObject({
+      trade_event: 4,
+      order_uid: uid,
+      seller: owner,
+      receiver: payee,
+      buy_raw: '77',
+      credit: payout.proof,
+    })
+    expect(matchSale(c, debit, [debit])).toBeUndefined()
+    expect(matchSale(c, debit, [{ ...payout, to: owner }])).toBeUndefined()
+    c.source.transaction.sell_order!.valid_to--
+    expect(matchSale(c, debit, [debit, payout])).toBeUndefined()
+  })
+  it('accepts a unique internal payment once and refuses ambiguous native proceeds', () => {
+    const { c, debit } = example(true)
+    const sale = matchSale(c, debit, [debit])
+    expect(sale?.credit.key).toEqual(['robinhood', tx, 44, 2])
+    expect(sale?.sale).toMatchObject({ receiver: payee, buy_contract: 'native', buy_raw: '77' })
+    const list = c.source.transaction.sell_order!.payments!
+    list.push({ ...list[0], call_index: 45 })
+    expect(matchSale(c, debit, [debit])).toBeUndefined()
+    list.length = 0
+    expect(matchSale(c, debit, [debit])).toBeUndefined()
+  })
+})

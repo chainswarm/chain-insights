@@ -1,3 +1,5 @@
+import { matchSale } from './sale-receipts.js'
+import { settlement } from './result/settlement.js'
 import { chainIds } from './bridge-coverage.js'
 import { issuances } from './evm-payments.js'
 import { discoverDeposit, traceDelivery, receipt, deliveryNext } from './bridge-reader.js'
@@ -35,7 +37,7 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Use detail.sale for a matched order, debit and payment to its recorded receiver. A trade alone proves no proceeds. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
   view: z
     .enum(['saved', 'exchanges'])
@@ -344,6 +346,33 @@ export async function handleAmlMoneyTrail(
       fits(p, subject)
     )
   }
+  // Keep the receiver distinct from the seller. A transfer to a
+  // settlement alone cannot prove a sale or a spendable output.
+  const possibleSales =
+    selection.kind === 'selected'
+      ? [selection.selected]
+      : selection.kind === 'choose' && directed && event_index === undefined
+        ? selection.candidates
+        : []
+  const debits = possibleSales.filter((p) => p.kind === 'erc20' && p.to === settlement)
+  const saleReceipt =
+    evm && payments && debits.length && coverage.some((s) => s.chain_id === chainIds[network])
+      ? await receipt(reader, network, tx_hash)
+      : undefined
+  const sales =
+    saleReceipt && payments
+      ? debits.flatMap((debit) => {
+          const sale = matchSale(saleReceipt, debit, payments)
+          return sale ? [{ ...sale, debit }] : []
+        })
+      : []
+  const verifiedSale = sales.length === 1 ? sales[0] : undefined
+  if (selection.kind === 'choose' && verifiedSale) {
+    const [, , event_index, edge_index] = verifiedSale.debit.key
+    selection = selectPayment({ network, tx_hash, event_index, edge_index }, payments, (p) =>
+      fits(p, subject)
+    )
+  }
   const at = payments?.[0]?.time
   const base = {
     ...roles,
@@ -418,6 +447,45 @@ export async function handleAmlMoneyTrail(
     sender: selected.from,
     recipient: selected.to,
     ...(evm ? { mode: 'evm-trail' } : {}),
+  }
+  if (verifiedSale && selected === verifiedSale.debit) {
+    if (continuation) return refuse()
+    const { credit, sale } = verifiedSale
+    const rows = [
+      displayedPayment('selected', selected, selected.block, selected.time),
+      displayedPayment('observed', credit, credit.block, credit.time, selected.key, 1),
+    ]
+    collect?.(rows, {}, [selected, credit])
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        sale,
+        state: 'waiting',
+        transactions: 1,
+        scope:
+          'One settled sell order with its checked seller debit and payee credit. No upstream allocation is implied.',
+      },
+      hint: 'Show proceeds in their own asset. Follow the actual receiver separately and keep the trade fee separate from any service fees.',
+    })
+  }
+  if (selected.to === settlement && selected.kind === 'erc20' && saleReceipt) {
+    if (continuation) return refuse()
+    const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
+    collect?.(rows, {}, [selected])
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        state: 'waiting',
+        transactions: 1,
+        scope: 'Transfer to a settlement contract. The sale or its payee credit is unverified.',
+      },
+      not_read: [missing('settlement', 'Order, debit and credit could not all be matched.')],
+      hint: 'Do not follow pooled settlement funds or infer proceeds.',
+    })
   }
   if (crossing) {
     if (continuation) return refuse()
