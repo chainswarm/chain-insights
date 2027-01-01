@@ -1087,8 +1087,6 @@ describe('cia mcp call - a tool error is the server answering', () => {
 })
 
 describe('cia mcp tools — the real command', () => {
-  const savedArgv = process.argv
-
   beforeEach(() => {
     vi.clearAllMocks()
     mockLoadConfig.mockResolvedValue({ graphMcpEndpoint: 'http://127.0.0.1:8012/mcp' })
@@ -1098,7 +1096,6 @@ describe('cia mcp tools — the real command', () => {
   })
 
   afterEach(() => {
-    process.argv = savedArgv
     vi.restoreAllMocks()
     vi.resetModules()
   })
@@ -1108,13 +1105,15 @@ describe('cia mcp tools — the real command', () => {
       { name: 'graph_query', description: 'Federated graph query' },
       { name: 'graph_expand', description: 'app only', _meta: { ui: { visibility: ['app'] } } },
     ])
-    process.argv = ['node', 'cia', 'mcp', 'tools']
     vi.resetModules()
-    await import('../src/cli-main.js')
-    await vi.waitFor(() => expect(mockFormatToolsTable).toHaveBeenCalledWith(
+    // The local table loads after the remote table. Await both imports
+    // through the command itself, independent of how fast the runner is.
+    const { program } = await import('../src/cli.js')
+    await program.parseAsync(['mcp', 'tools'], { from: 'user' })
+    expect(mockFormatToolsTable).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ name: 'meta_session_context' })]),
       'Local proxy tool'
-    ))
+    )
 
     expect(mockFormatToolsTable).toHaveBeenCalledWith([
       { name: 'graph_query', description: 'Federated graph query' },
