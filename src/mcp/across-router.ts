@@ -153,6 +153,7 @@ export function bindOrder(
   )
     return
   return {
+    entry_proof: p.proof,
     order_id: entry.id,
     order_log: entry.index,
     release_log: log.logIndex,

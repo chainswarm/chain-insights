@@ -1,4 +1,4 @@
-import { entryRouter } from './across-router.js'
+import { adapters, entryRouter } from './across-router.js'
 import { findOrder, orderNext } from './router-reader.js'
 import { mintObservations } from './mint-observations.js'
 import { scopeOf, beforeEnd } from './receipt-window.js'
@@ -568,7 +568,7 @@ export async function handleAmlMoneyTrail(
         ...selectedDetails,
         ...(order && { router_order: order }),
         transactions: 1,
-        state: order ? 'complete' : 'waiting',
+        state: 'waiting',
         scope:
           'One router payment. The order lookup checks the same day and the next day within 1,024 blocks and the case cutoff.',
       },
@@ -582,6 +582,30 @@ export async function handleAmlMoneyTrail(
           ],
       next: orderNext(order, parsed.data.bridge_end),
       hint: 'Follow only a matched order. Never trace pooled router funds by amount or proximity.',
+    })
+  }
+  // The receiving adapter is shared. Its token balance does not give
+  // a caller authority to trace another user's withdrawal. A separate
+  // crossing result identifies a native payout, when one can be proved.
+  if (
+    (network === 'ethereum' || network === 'robinhood') &&
+    reader.receiptWindow &&
+    selected.to === adapters[network].adapter &&
+    selected.asset.contract === adapters[network].token
+  ) {
+    if (continuation) return refuse()
+    const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
+    collect?.(rows, {}, [selected])
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        transactions: 1,
+        state: 'waiting',
+        scope: 'Token receipt at a shared adapter. This branch ends at the adapter.',
+      },
+      hint: 'A separate verified crossing must identify the native payout. Never trace the shared balance.',
     })
   }
   if (verifiedSale && selected === verifiedSale.debit) {

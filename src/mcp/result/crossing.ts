@@ -22,6 +22,7 @@ const credit = z.strictObject({
   raw_amount: amount,
 })
 export const routerOrderSchema = z.strictObject({
+  entry_proof: z.string().min(1),
   order_id: hash,
   order_log: index,
   release_log: index,

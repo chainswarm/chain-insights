@@ -384,6 +384,7 @@ for (const name of ['aml_money_trail','aml_exposure']) {
       for(const field of ['tx_id','block_hash']) hashField(path+'.'+field)
     }
     const order=d+'.router_order', payout=result+'|0.payout'
+    text(order+'.entry_proof')
     for (const path of [order,payout]) {
       ROWS[path+'#optional']=COMPOSITE
       ROWS[path+'#strict']=STRICT
