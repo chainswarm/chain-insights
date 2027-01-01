@@ -1,7 +1,7 @@
 import { adapters, entryRouter } from './across-router.js'
 import { findOrder, orderNext } from './router-reader.js'
 import { mintObservations } from './mint-observations.js'
-import { scopeOf, beforeEnd } from './receipt-window.js'
+import { scopeOf, beforeEnd, type ReceiptWindow } from './receipt-window.js'
 import { handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
 import { matchSale, nativeSaleCredit, saleNext } from './sale-receipts.js'
 import { settlement } from './result/settlement.js'
@@ -102,6 +102,14 @@ const scope =
   'Native TAO on the UTC day of the selected transaction. Up to 3 onward hops and 8 address pairs. Each page covers up to 32 transaction positions.'
 type Gap = { part: string; code: string; reason: string }
 const missing = (part: string, reason: string): Gap => ({ part, code: 'incomplete', reason })
+
+// A hosted point lookup can finish its own receipt. Its payout, delivery
+// or conversion still needs an independent selection on the next branch.
+function pointStatus(window: ReceiptWindow | undefined, gap?: Gap) {
+  return window && !gap
+    ? { state: 'complete' as const, observations: scopeOf(window) }
+    : { state: 'waiting' as const }
+}
 const selectedGap = missing(
   'payment',
   'No unique checked payment could be read. Check the transaction, event and edge, or retry when the source is available.'
@@ -526,6 +534,17 @@ export async function handleAmlMoneyTrail(
     const pair = payments && (await nativeHandover(reader, payments, selected))
     const handover = pair?.handover
     const principal = handover?.kind === 'router' ? handover.dispatch : undefined
+    const gap = !handover
+      ? missing(
+          'handover',
+          'The native call, EVM receipt or matching payment could not be verified.'
+        )
+      : handover.kind === 'router' && !handover.outside_route && !principal
+        ? missing(
+            'router',
+            'Only the native debit and refund were verified. No supported dispatch was established.'
+          )
+        : undefined
     const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
     if (pair) {
       rows.push(
@@ -540,26 +559,12 @@ export async function handleAmlMoneyTrail(
       detail: {
         ...selectedDetails,
         ...(handover && { handover }),
-        state: 'waiting',
+        ...pointStatus(reader.receiptWindow, gap),
         transactions: 1,
         scope:
           'One native call and its embedded EVM transaction. Call value and native debit represent the same funds.',
       },
-      not_read: !handover
-        ? [
-            missing(
-              'handover',
-              'The native call, EVM receipt or matching payment could not be verified.'
-            ),
-          ]
-        : handover.kind === 'router' && !handover.outside_route && !principal
-          ? [
-              missing(
-                'router',
-                'Only the native debit and refund were verified. No supported dispatch was established.'
-              ),
-            ]
-          : [],
+      not_read: gap ? [gap] : [],
       next: handoverNext(handover, rows),
       hint:
         handover?.kind === 'gateway'
@@ -577,6 +582,12 @@ export async function handleAmlMoneyTrail(
   ) {
     if (continuation) return refuse()
     const order = await findOrder(source, selected, coverage, end)
+    const gap = order
+      ? undefined
+      : missing(
+          'router',
+          'No unique order release and matching deposit were verified. Keep this branch open.'
+        )
     const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
     collect?.(rows, {}, [selected])
     return report({
@@ -586,18 +597,11 @@ export async function handleAmlMoneyTrail(
         ...selectedDetails,
         ...(order && { router_order: order }),
         transactions: 1,
-        state: 'waiting',
+        ...pointStatus(reader.receiptWindow, gap),
         scope:
           'One router payment. The order lookup checks the same day and the next day within 1,024 blocks and the case cutoff.',
       },
-      not_read: order
-        ? []
-        : [
-            missing(
-              'router',
-              'No unique order release and matching deposit were verified. Keep this branch open.'
-            ),
-          ],
+      not_read: gap ? [gap] : [],
       next: orderNext(order, parsed.data.bridge_end),
       hint: 'Follow only a matched order. Never trace pooled router funds by amount or proximity.',
     })
@@ -620,7 +624,7 @@ export async function handleAmlMoneyTrail(
       detail: {
         ...selectedDetails,
         transactions: 1,
-        state: 'waiting',
+        ...pointStatus(reader.receiptWindow),
         scope: 'Token receipt at a shared adapter. This branch ends at the adapter.',
       },
       hint: 'A separate verified crossing must identify the native payout. Never trace the shared balance.',
@@ -640,7 +644,7 @@ export async function handleAmlMoneyTrail(
       detail: {
         ...selectedDetails,
         sale,
-        state: 'waiting',
+        ...pointStatus(reader.receiptWindow),
         transactions: 1,
         scope:
           'One settled sell order with its checked seller debit and payee credit. No upstream allocation is implied.',
@@ -675,37 +679,28 @@ export async function handleAmlMoneyTrail(
     const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
     collect?.(rows, {}, [selected])
     const result = crossing.result
+    const gap =
+      result.state === 'open'
+        ? missing('bridge', 'Incomplete bridge evidence. Keep this branch open.')
+        : result.state === 'delivered' && result.action_id && !result.payout && reader.receiptWindow
+          ? missing('router', 'The token credit is verified. The native payout remains unverified.')
+          : crossing.requested_end_exclusive
+            ? missing(
+                'bridge',
+                'The interval from end_exclusive to requested_end_exclusive was not searched.'
+              )
+            : undefined
     return report({
       found: true,
       rows,
       detail: {
         ...selectedDetails,
         transactions: 1,
-        state: 'waiting',
+        ...pointStatus(reader.receiptWindow, gap),
         scope:
           'One dispatch and its directed message through end_exclusive. Any later interval is unsearched. The destination credit belongs to the same payment.',
       },
-      not_read:
-        result.state === 'open'
-          ? [missing('bridge', 'Incomplete bridge evidence. Keep this branch open.')]
-          : result.state === 'delivered' &&
-              result.action_id &&
-              !result.payout &&
-              reader.receiptWindow
-            ? [
-                missing(
-                  'router',
-                  'The token credit is verified. The native payout remains unverified.'
-                ),
-              ]
-            : crossing.requested_end_exclusive
-              ? [
-                  missing(
-                    'bridge',
-                    'The interval from end_exclusive to requested_end_exclusive was not searched.'
-                  ),
-                ]
-              : [],
+      not_read: gap ? [gap] : [],
       next: deliveryNext(crossing, parsed.data.bridge_end),
       hint:
         result.state === 'delivered'

@@ -6,7 +6,10 @@ import {
   readDispatch,
   readExecution,
 } from '../src/mcp/ccip-receipts.js'
-import { checkSource, issuances } from '../src/mcp/evm-payments.js'
+import { checkSource, issuances, payment } from '../src/mcp/evm-payments.js'
+import { displayedPayment } from '../src/mcp/payment-evidence.js'
+import { savedReader } from '../src/mcp/trail-batches.js'
+import { trailContacts } from '../src/mcp/trail-contacts.js'
 import type { Span } from '../src/mcp/bridge-coverage.js'
 
 const addr = (s: string) => ('0x' + s.repeat(40)) as Hex
@@ -139,6 +142,40 @@ const execute = (state: number) => ({
 })
 
 describe('CCIP receipts', () => {
+  it('stops at a covered source pool without recruiting its other users', async () => {
+    const tx = check(true, [debit, lock, dispatch])
+    const paid = payment(tx, 'erc20', 12, sender, pool, 83n, {
+      network: 'bittensor_evm',
+      contract: token,
+      decimals: 18,
+      symbol: 'Token',
+    })
+    const row = displayedPayment('selected', paid, tx.block, tx.time)
+    const contacts = async (span: Span) => {
+      const reader = savedReader({
+        checked: {},
+        billed: 0,
+        coverage: [span],
+        window: { start: at, endExclusive: at + 2000, finalHeight: 11, finalHash: word(8) },
+      })
+      return (await trailContacts([row], 'bittensor_evm', [paid], reader, reader))?.related
+    }
+    expect(await contacts(source)).toMatchObject({
+      unchecked_wallets: 0,
+      total_links: 1,
+      total_extra_receipts: 0,
+      links: [{ to_service: 'bridge', receipts: 1, to_address: pool }],
+    })
+    for (const other of [
+      destination,
+      { ...source, last: 9 },
+      { ...source, end_exclusive: at },
+      { ...source, ccip: { ...ccip, source_pool: remote } },
+      { ...source, assets: destination.assets.map((a) => ({ ...a, input: a.output })) },
+    ]) {
+      expect((await contacts(other))?.unchecked_wallets).toBe(1)
+    }
+  })
   it('requires the complete pinned route before interpreting an empty day', () => {
     const sent = readDispatch(check(true, [debit, lock, dispatch]), 14, id, source)!
     expect(matchesRoute(destination, sent.ccip!)).toBe(true)

@@ -1,5 +1,6 @@
 import type { PaymentNetwork } from '../investigation/payments/networks.js'
 import { protocolContacts } from './protocol-contacts.js'
+import { chainIds } from './bridge-coverage.js'
 import {
   exchangeRole,
   mergeWallet,
@@ -198,6 +199,29 @@ export async function trailContacts(
 
   for (const { address, role } of (await protocolContacts(network, local)).values())
     mark(address, { roles: [role] })
+  // A verified payment into the outbound pool terminates the local wallet
+  // search. Its recipient on the other ledger needs a separate receipt.
+  if (network === 'bittensor_evm' && w) {
+    const coverage = await local.bridgeCoverage?.()
+    if (
+      coverage?.some(
+        (span) =>
+          span.protocol === 'CCIP' &&
+          span.chain_id === chainIds.bittensor_evm &&
+          span.direction === 'OUTBOUND' &&
+          span.ccip?.source_pool === selected.to_address &&
+          span.first <= selected.block_height &&
+          selected.block_height <= span.last &&
+          span.start <= selected.block_timestamp &&
+          selected.block_timestamp < span.end_exclusive &&
+          span.assets.some(
+            ({ input }) =>
+              input.contract === selected.asset_contract && input.decimals === selected.decimals
+          )
+      )
+    )
+      mark(selected.to_address, { roles: ['bridge'] })
+  }
   await checkProfiles(local, anchors)
   await checkDirections(local, anchors, false)
   // Prefer one-hop counterparties that forward-only discovery cannot visit.

@@ -119,6 +119,32 @@ it('keeps returned rao separate and cannot infer a crossing from a router refund
   expect((await inspect(router, [other])).detail.handover).toBeUndefined()
 })
 
+it('finishes only a verified local call within both receipt windows', async () => {
+  const window = { start, endExclusive: start + 12000, finalHeight: 100, finalHash: native }
+  const read = async (target: string, payee: string, finalHash = evm) => {
+    const reply = await handleAmlMoneyTrail(selection, {
+      ...provider(target, [payee]),
+      receiptWindow: window,
+      embeddedWindow: { ...window, finalHash },
+    })
+    return { ...reply.structuredContent, body: evidenceBody.parse(reply.structuredContent.body) }
+  }
+  const local = await read(gateway, recipient)
+  expect(local.body.detail).toMatchObject({
+    state: 'complete',
+    observations: { ...window, allocation: 'unknown' },
+    handover: { kind: 'gateway' },
+  })
+  expect(local.not_read).toEqual([])
+  expect(local.next).toMatchObject([{ arguments: { event_index: 3, edge_index: 0 } }])
+  for (const partial of [await read(gateway, recipient, native), await read(router, sender)]) {
+    expect(partial.body.detail.state).toBe('waiting')
+    expect(partial.not_read).not.toEqual([])
+    expect(partial.next).toEqual([])
+  }
+  expect((await inspect(gateway, [recipient])).detail.state).toBe('waiting')
+})
+
 it('keeps the same next payment when rendering the sealed case and never follows a refund', async () => {
   for (const [target, to, event] of [
     [gateway, recipient, 3],
