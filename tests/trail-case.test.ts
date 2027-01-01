@@ -1,3 +1,4 @@
+import { hostedMoneyTrail, type HostedSession } from '../src/mcp/hosted-trail.js'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { mkdtemp, rm, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -673,4 +674,57 @@ it('does not present a partial inquiry as complete or retry its checked directio
   expect(done.detail.related?.unchecked_wallets).toBe(0)
   expect(done.detail.billed_units).toBe(source.calls.length * 5)
   expect(new Set(source.calls).size).toBe(source.calls.length)
+})
+
+it('resumes only the bound hosted revision and reads saved pages without graph calls', async () => {
+  const source = example(graph([seed]))
+  let state: unknown
+  let revision = 0
+  const session: HostedSession = {
+    scope: {
+      owner: 'first',
+      caseId: 'case',
+      branch: 'root',
+      parent: null,
+      direction: 'forward',
+      cutoff: '2025-02-01T00:00:00Z',
+      budget: 5000,
+    },
+    revision,
+    load: async () => state,
+    connect: source.create,
+    async replace(prior, next) {
+      if (revision !== prior) return false
+      revision = next.revision
+      state = next
+      return true
+    },
+  }
+  const first = await hostedMoneyTrail(selection, session)
+  const initial = evidenceBody.parse(first.reply.structuredContent.body)
+  expect(first.revision).toBe(revision)
+  expect(initial.rows[0].tx_id).toBe(tx_hash)
+  const args = { ...selection, view: 'saved', continuation: initial.detail.first_page }
+  const calls = source.posts()
+  await expect(hostedMoneyTrail(args, session)).rejects.toThrow()
+  session.revision = revision
+  for (const changed of [
+    { owner: 'other' },
+    { parent: 'foreign' },
+    { caseId: 'other' },
+    { cutoff: '2025-03-01T00:00:00Z' },
+    { budget: 9000 },
+    { branch: 'sibling' },
+  ]) {
+    await expect(
+      hostedMoneyTrail(args, { ...session, scope: { ...session.scope, ...changed } })
+    ).rejects.toThrow()
+  }
+  const page = await hostedMoneyTrail(args, session)
+  expect(evidenceBody.parse(page.reply.structuredContent.body).rows).toEqual(initial.rows)
+  expect(page.revision).toBe(first.revision)
+  expect(source.posts()).toBe(calls)
+  const inquiry = await hostedMoneyTrail({ ...args, view: 'exchanges' }, session)
+  expect(inquiry.revision).toBeGreaterThan(first.revision)
+  await expect(hostedMoneyTrail(args, session)).rejects.toThrow()
 })

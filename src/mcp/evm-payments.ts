@@ -386,23 +386,36 @@ function dayOf(time: number) {
   return new Date(time).toISOString().slice(0, 10)
 }
 
+export const pointReceipt =
+  't.receipt_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+
 export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
   const cache = new Map<string, Promise<Payment[] | undefined>>()
   async function lookup(tx: string) {
     if (await reader.unavailable?.()) return
     const select = 'USE chain MATCH (t:Transaction {tx_id: "' + tx + '"}) RETURN '
     const useTrace = paymentNetworks[network].receipt === 'trace'
-    const columns = useTrace
-      ? 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
-      : receiptColumns(false)
+    const point = reader.bridgeOrigin === tx
+    const columns = point
+      ? pointReceipt
+      : useTrace
+        ? 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+        : receiptColumns(false)
     let logs = false
     const fetch = async (projection: string, timeout?: () => void) =>
       (await read(reader, [{ id: 'receipt', query: select + projection }], network, timeout)).get(
         'receipt'
       )
-    let rows = await fetch(columns, () => {
-      logs = true
-    })
+    // The point reader already owns the single transient retry. Never
+    // restart a refused point read with a second projection.
+    let rows = await fetch(
+      columns,
+      point
+        ? undefined
+        : () => {
+            logs = true
+          }
+    )
     // A header and the successful receipt suffice for a log. This bounded
     // fallback skips the transaction body and the trace. Never retry a
     // denied, malformed, conflicting or wrong-ledger response.
@@ -426,7 +439,7 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
           network
         )
       ).get('payment')
-    if (!useTrace || logs) {
+    if ((!useTrace && !point) || logs) {
       const payments = checkedReceipt(network, tx, rows[0], logs)
       if (!payments?.length) return payments
       const facts = await lookupFacts(payments[0].time)

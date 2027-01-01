@@ -1,3 +1,4 @@
+import { chainIds } from './bridge-coverage.js'
 import { issuances } from './evm-payments.js'
 import { discoverDeposit, traceDelivery, receipt, deliveryNext } from './bridge-reader.js'
 import * as z from 'zod'
@@ -242,7 +243,19 @@ export async function handleAmlMoneyTrail(
     sender: null,
     recipient: null,
   }
-  const source = paymentSource(network, reader)
+  const coverage = evm && reader.bridgeCoverage ? await reader.bridgeCoverage() : []
+  const directed = !!(sender || recipient)
+  // Use a point receipt for the seed of an authenticated bridge search.
+  // Leave ordinary transaction exploration and exposure calls unchanged.
+  const point =
+    evm &&
+    tx_hash &&
+    (directed || parsed.data.bridge_end || event_index !== undefined) &&
+    coverage.some((s) => s.chain_id === chainIds[network] && s.direction === 'OUTBOUND')
+  const source = paymentSource(
+    network,
+    point ? { ...reader, bridgeOrigin: tx_hash?.toLowerCase() } : reader
+  )
   const report = (values: object) =>
     respond(AML_MONEY_TRAIL_TOOL, args, answered({ network, ...values }))
   const choice = (payments: Payment[], selectedDay?: string) =>
@@ -312,14 +325,13 @@ export async function handleAmlMoneyTrail(
   let selection = selectPayment(command, payments, (p) => fits(p, subject))
   // A transaction on its own still presents all the choices. A reported
   // role narrows the search but cannot replace the authenticated debit.
-  const directed = !!(sender || recipient)
   const bridge =
     evm &&
     payments &&
     reader.bridgeCoverage &&
     (selection.kind === 'selected' ||
       (selection.kind === 'choose' && directed && event_index === undefined))
-      ? await discoverDeposit(reader, network, payments, await reader.bridgeCoverage())
+      ? await discoverDeposit(reader, network, payments, coverage)
       : undefined
   if (selection.kind === 'choose' && bridge && selection.candidates.includes(bridge.selected)) {
     const [, , event_index, edge_index] = bridge.selected.key

@@ -10,7 +10,7 @@ import type { EvmNetwork } from '../investigation/payments/networks.js'
 import { principal } from '../investigation/payments/principal.js'
 import { readDeposit, readFill, acrossVersion, type Deposit } from './across-receipts.js'
 import { chainIds, only, spansCover, type Coverage, type Span } from './bridge-coverage.js'
-import { checkSource } from './evm-payments.js'
+import { checkSource, pointReceipt } from './evm-payments.js'
 import type { Payment } from './payment-evidence.js'
 import { read, type EvidenceReader } from './payment-graph.js'
 
@@ -47,10 +47,11 @@ async function lookup(reader: EvidenceReader, ledger: EvmNetwork, where: string)
 }
 
 export async function receipt(reader: EvidenceReader, ledger: EvmNetwork, tx: string) {
-  const query =
-    'USE chain MATCH (t:Transaction {tx_id: "' +
-    tx +
-    '"}) RETURN t.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+  const available = await reader.bridgeCoverage?.()
+  const projection = available?.some((s) => s.chain_id === chainIds[ledger])
+    ? pointReceipt
+    : 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+  const query = 'USE chain MATCH (t:Transaction {tx_id: "' + tx + '"}) RETURN ' + projection
   const rows = (await read(reader, [{ id: 'receipt', query }], ledger)).get('receipt')
   if (rows?.length === 1) return checkSource(ledger, tx, rows[0])
 }

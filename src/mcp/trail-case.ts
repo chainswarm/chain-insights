@@ -74,7 +74,8 @@ const hints: Record<Pause['reason'], string> = {
 
 export async function runMoneyTrail(
   args: unknown,
-  create = createTrailTransport
+  create = createTrailTransport,
+  persistence = withTrailStore
 ): Promise<ToolReply> {
   const refuse = (why: string) => respond(tool, args, failedWith('invalid_tx_hash: ' + why))
   const parsed = moneyTrailRequest.safeParse(args)
@@ -224,7 +225,7 @@ export async function runMoneyTrail(
     const transport = await create()
     try {
       const binding = fingerprint([transport.endpoint, selection])
-      return await withTrailStore(id, async (store) => {
+      return await persistence(id, async (store) => {
         const record: Case = cursor
           ? savedCase.parse(await store.read())
           : {
@@ -259,6 +260,8 @@ export async function runMoneyTrail(
             throw error
           }
         }
+        if (!view && record.phase === 'working' && work.pause?.reason === 'unavailable')
+          delete work.coverage
         const checkpoint = checkpointReader(transport, work, save)
         if (view === 'exchanges') {
           const baseline = await savedView(
@@ -305,6 +308,14 @@ export async function runMoneyTrail(
         if (reply.isError) return reply
         const { body, found, hint, not_read } = reply.structuredContent
         const first = evidenceBody.parse(body)
+        // A missing span may be reconciled later. Keep the checked receipts,
+        // re-read coverage on resume and never turn open work into a sealed gap.
+        const crossing = first.detail.crossing
+        if (crossing?.result.state === 'open' && crossing.result.reason === 'coverage') {
+          work.pause = { reason: 'unavailable' }
+          await save()
+          return render(record, work)
+        }
         const { billed, budget } = work
         delete work.pause
         const result = sealed.parse({
