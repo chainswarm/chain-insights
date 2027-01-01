@@ -1,3 +1,4 @@
+import { handoverSchema } from './handover.js'
 import { saleSchema } from './settlement.js'
 import { crossingSchema, issuanceSchema } from './crossing.js'
 import * as z from 'zod'
@@ -132,6 +133,7 @@ export const evidenceBody = TradeBodySchema.extend({
   detail: z.strictObject({
     crossing: crossingSchema.optional(),
     sale: saleSchema.optional(),
+    handover: handoverSchema.optional(),
     issuances: z.array(issuanceSchema).optional(),
     tx_hash: tx.nullable(),
     event_index: index.nullable(),

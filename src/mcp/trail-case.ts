@@ -310,7 +310,12 @@ export async function runMoneyTrail(
         // A missing span may be reconciled later. Keep the checked receipts,
         // re-read coverage on resume and never turn open work into a sealed gap.
         const crossing = first.detail.crossing
-        if (crossing?.result.state === 'open' && crossing.result.reason === 'coverage') {
+        if (
+          (crossing?.result.state === 'open' && crossing.result.reason === 'coverage') ||
+          sealed.shape.not_read
+            .parse(not_read)
+            .some((gap) => gap.part === 'router' || gap.part === 'handover')
+        ) {
           work.pause = { reason: 'unavailable' }
           await save()
           return render(record, work)

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { encodeAbiParameters, parseAbiParameters, toEventSelector, type Hex } from 'viem'
-import { matchesRoute, readDispatch, readExecution } from '../src/mcp/ccip-receipts.js'
+import {
+  outsideRoute,
+  matchesRoute,
+  readDispatch,
+  readExecution,
+} from '../src/mcp/ccip-receipts.js'
 import { checkSource, issuances } from '../src/mcp/evm-payments.js'
 import type { Span } from '../src/mcp/bridge-coverage.js'
 
@@ -178,4 +183,14 @@ describe('CCIP receipts', () => {
       })
     ).toBeUndefined()
   })
+})
+
+it('keeps a different destination selector local and requires its pinned dispatch', () => {
+  const local = check(true, [dispatch])
+  const span = { ...source, ccip: { ...ccip, destination_selector: '42' } }
+  expect(outsideRoute(local, span, sender, id, '12')).toBe(12)
+  expect(outsideRoute(local, source, sender, id, '12')).toBeUndefined()
+  expect(outsideRoute(local, span, sender, word(77), '12')).toBeUndefined()
+  expect(outsideRoute(local, span, recipient, id, '12')).toBeUndefined()
+  expect(outsideRoute(local, span, sender, id, '11')).toBeUndefined()
 })

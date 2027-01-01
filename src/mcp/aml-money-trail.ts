@@ -1,3 +1,4 @@
+import { handoverTarget, nativeHandover } from './native-handover.js'
 import { matchSale } from './sale-receipts.js'
 import { settlement } from './result/settlement.js'
 import { chainIds } from './bridge-coverage.js'
@@ -37,7 +38,7 @@ import {
 
 export const AML_MONEY_TRAIL_TOOL = 'aml_money_trail'
 export const AML_MONEY_TRAIL_DESCRIPTION =
-  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Inspect evm_tx_hash on bittensor_evm separately. Use detail.sale for a matched order, debit and payment to its recorded receiver. A trade alone proves no proceeds. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
+  'Trace a payment forward from its recipient on Bittensor (native TAO) or an EVM network (native value and ERC-20). A transaction alone assigns no roles. A reported victim must be the sender and a reported scammer must be the recipient. Give a transaction or either reported address. Narrow with a UTC day. When several movements match, ask for the transaction, event_index and edge_index. Show checked transfers on pauses. Use the same selection and continuation to resume. For local pages use first_page as continuation with view=saved and pass saved_page for later pages. Saved pages cost no units. Report related.links separately from the forward trail. Match receipts in rows or related.extra_receipts by direction and time interval. A sending exchange is not a deposit. Only a separate SWEPT record shows a sweep. When asked for related exchanges, use first_page with view=exchanges for bounded free checks. Never infer ownership. Local cases remain until removed. Never retry an unknown bill. Separate observed transfers, FIFO estimates and possible withdrawals. A transfer-only estimate excludes Root staking, fees and opening balances. Use detail.handover for native Bittensor gateway payouts and router refunds. Follow only the indicated principal event on bittensor_evm. Never add the EVM call value twice. Use detail.sale for a matched order, debit and payment to its recorded receiver. A trade alone proves no proceeds. Check detail.crossing for a bridge. Only delivered permits following the exact destination receipt. A gap ends at end_exclusive. Open work proves no absence. Never add a credit to the source total. A payment alone cannot establish theft or ownership. In any answer, never call an address safe.'
 export const moneyTrailRequest = z.strictObject({
   view: z
     .enum(['saved', 'exchanges'])
@@ -447,6 +448,67 @@ export async function handleAmlMoneyTrail(
     sender: selected.from,
     recipient: selected.to,
     ...(evm ? { mode: 'evm-trail' } : {}),
+  }
+  if (network === 'bittensor' && handoverTarget(selected)) {
+    if (continuation) return refuse()
+    const pair = payments && (await nativeHandover(reader, payments, selected))
+    const handover = pair?.handover
+    const principal = handover?.kind === 'router' ? handover.dispatch : undefined
+    const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
+    if (pair) {
+      rows.push(
+        displayedPayment('observed', pair.other, pair.other.block, pair.other.time, selected.key, 1)
+      )
+      for (const row of rows) row.block_hash = pair.handover.native_block_hash
+    }
+    collect?.(rows, {}, pair ? [selected, pair.other] : [selected])
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        ...(handover && { handover }),
+        state: 'waiting',
+        transactions: 1,
+        scope:
+          'One native call and its embedded EVM transaction. Call value and native debit represent the same funds.',
+      },
+      not_read: !handover
+        ? [
+            missing(
+              'handover',
+              'The native call, EVM receipt or matching payment could not be verified.'
+            ),
+          ]
+        : handover.kind === 'router' && !handover.outside_route && !principal
+          ? [
+              missing(
+                'router',
+                'Only the native debit and refund were verified. No supported dispatch was established.'
+              ),
+            ]
+          : [],
+      ...(principal && {
+        next: [
+          {
+            tool: AML_MONEY_TRAIL_TOOL,
+            arguments: {
+              network: 'bittensor_evm',
+              tx_hash: selected.evmTxHash,
+              event_index: principal.principal_event,
+              edge_index: 0,
+            },
+            why: 'Follow the verified token principal. The refund and fees are separate.',
+          },
+        ],
+      }),
+      hint:
+        handover?.kind === 'gateway'
+          ? 'Follow the gateway payout once. Never add the native and EVM values.'
+          : handover?.kind === 'router' && handover.outside_route
+            ? 'The observed selector is outside this route. Stop at the source. No remote delivery is established.'
+            : 'Keep gross, refund, execution, charge and principal separate. An observed debit does not establish a delivery.',
+    })
   }
   if (verifiedSale && selected === verifiedSale.debit) {
     if (continuation) return refuse()

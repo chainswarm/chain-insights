@@ -310,3 +310,38 @@ export function readExecution(
     credit: { recipient, contract: outputContract, raw: grossRaw, event: credit.logIndex, edge: 0 },
   }
 }
+
+// A different selector is a local observation only. Do not query or
+// name the other network, or infer its delivery, token or recipient.
+export function outsideRoute(
+  c: Checked,
+  span: Span,
+  payer: string,
+  message: string,
+  selector: string
+) {
+  const route = span.ccip
+  if (
+    !route ||
+    c.network !== 'bittensor_evm' ||
+    span.direction !== 'OUTBOUND' ||
+    span.counterpart_chain_id !== chainIds.robinhood ||
+    span.version !== 'onramp-2.0.0' ||
+    span.emitter !== route.on_ramp ||
+    selector === route.destination_selector ||
+    BigInt(selector) <= 0n ||
+    BigInt(selector) >= 1n << 64n
+  )
+    return
+  const log = only(
+    c.source.receipt.logs.filter((l) => l.address === route.on_ramp && l.topics[0] === sent)
+  )
+  if (
+    !log ||
+    !verifiedEvent(c, span, log.logIndex, message, sent) ||
+    uint(log.topics[1]) !== selector ||
+    part(log.topics[2]) !== payer
+  )
+    return
+  return log.logIndex
+}
