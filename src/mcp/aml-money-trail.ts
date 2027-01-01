@@ -251,7 +251,12 @@ export async function handleAmlMoneyTrail(
     evm &&
     tx_hash &&
     (directed || parsed.data.bridge_end || event_index !== undefined) &&
-    coverage.some((s) => s.chain_id === chainIds[network] && s.direction === 'OUTBOUND')
+    coverage.some(
+      (s) =>
+        s.chain_id === chainIds[network] &&
+        ((edge_index === 0 && !!parsed.data.bridge_end) ||
+          (s.direction === 'OUTBOUND' && edge_index === undefined))
+    )
   const source = paymentSource(
     network,
     point ? { ...reader, bridgeOrigin: tx_hash?.toLowerCase() } : reader
