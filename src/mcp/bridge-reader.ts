@@ -1,3 +1,4 @@
+import { readPayout, type Payout } from './across-router.js'
 import { matchesRoute, readDispatch, readExecution } from './ccip-receipts.js'
 import * as z from 'zod'
 import {
@@ -170,6 +171,7 @@ export async function traceDelivery(
   const { message } = dispatch
   const { origin, destination } = message
   const reads: AttemptRead[] = []
+  const payouts = new Map<Execution, Payout>()
   const remote = chainIds[origin]
   const windows = messageWindows(dispatch.source.timestamp, requested)
   const cutoff = windows.at(-1)?.end ?? requested
@@ -237,6 +239,10 @@ export async function traceDelivery(
         page.coverage = 'unavailable'
         continue
       }
+      if (sent.across?.action && execution.status === 'success') {
+        const payout = readPayout(c, row.source_index, sent)
+        if (payout) payouts.set(execution, payout)
+      }
       attempts.push(execution)
     }
   }
@@ -258,6 +264,10 @@ export async function traceDelivery(
       ...out,
       result: {
         state: 'delivered',
+        ...(sent.across?.action && {
+          action_id: sent.across.action,
+          payout: payouts.get(decision.delivery),
+        }),
         receipt: position(receipt),
         credit: {
           asset_contract: credit.contract,
@@ -282,7 +292,7 @@ export function deliveryNext(
   bridgeEnd?: string
 ) {
   if (!crossing || crossing.result.state !== 'delivered') return []
-  const { receipt, credit } = crossing.result
+  const { receipt, credit, payout } = crossing.result
   return [
     {
       tool: 'aml_money_trail',
@@ -295,5 +305,20 @@ export function deliveryNext(
       },
       why: 'Inspect the verified destination credit without counting the principal again.',
     },
+    ...(payout
+      ? [
+          {
+            tool: 'aml_money_trail',
+            arguments: {
+              network: crossing.destination,
+              tx_hash: receipt.tx_id,
+              event_index: payout.payout_call,
+              edge_index: 2,
+              ...(bridgeEnd && { bridge_end: bridgeEnd }),
+            },
+            why: 'Check the separate native payout from the adapter. Keep the token credit as a receipt of the same crossing.',
+          },
+        ]
+      : []),
   ]
 }

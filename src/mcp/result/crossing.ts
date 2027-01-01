@@ -21,6 +21,31 @@ const credit = z.strictObject({
   decimals: index,
   raw_amount: amount,
 })
+export const routerOrderSchema = z.strictObject({
+  order_id: hash,
+  order_log: index,
+  release_log: index,
+  release_call: index,
+  wrap_call: index,
+  execution_log: index,
+  action_id: hash,
+  deposit_id: hash,
+  deposit: endpoint,
+  debit_event: index,
+  adapter: address,
+  pool: address,
+  asset_contract: address,
+  raw_amount: amount,
+})
+export const payoutSchema = z.strictObject({
+  action_id: hash,
+  action_log: index,
+  release_log: index,
+  release_call: index,
+  payout_call: index,
+  recipient: address,
+  raw_amount: amount,
+})
 export const crossingSchema = z.strictObject({
   protocol: z.enum(['ACROSS', 'CCIP']),
   message_namespace: z.string(),
@@ -32,7 +57,13 @@ export const crossingSchema = z.strictObject({
   requested_end_exclusive: index.optional(),
   fee_raw: z.string().regex(/^(0|[1-9][0-9]{0,77})$/),
   result: z.discriminatedUnion('state', [
-    z.strictObject({ state: z.literal('delivered'), receipt: endpoint, credit }),
+    z.strictObject({
+      state: z.literal('delivered'),
+      receipt: endpoint,
+      credit,
+      action_id: hash.optional(),
+      payout: payoutSchema.optional(),
+    }),
     z.strictObject({ state: z.literal('gap') }),
     z.strictObject({
       state: z.literal('open'),

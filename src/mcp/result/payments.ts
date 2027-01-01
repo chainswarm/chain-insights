@@ -1,7 +1,7 @@
 import { observationSchema } from '../receipt-window.js'
 import { handoverSchema } from './handover.js'
 import { saleSchema } from './settlement.js'
-import { crossingSchema, issuanceSchema } from './crossing.js'
+import { crossingSchema, issuanceSchema, routerOrderSchema } from './crossing.js'
 import * as z from 'zod'
 import { TradeBodySchema } from './bodies.js'
 import { digest, exposurePath, network } from './risk-v3.js'
@@ -134,6 +134,7 @@ export const evidenceBody = TradeBodySchema.extend({
   detail: z.strictObject({
     observations: observationSchema.optional(),
     crossing: crossingSchema.optional(),
+    router_order: routerOrderSchema.optional(),
     sale: saleSchema.optional(),
     handover: handoverSchema.optional(),
     issuances: z.array(issuanceSchema).optional(),

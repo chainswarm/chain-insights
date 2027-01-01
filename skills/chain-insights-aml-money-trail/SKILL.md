@@ -39,7 +39,13 @@ UTC day. A longer requested interval can leave open work.
 
 - For `detail.crossing.result.state=delivered`, use the destination network,
   receipt transaction and credit event and edge from the result. Follow
-  `next` only for that receipt. Count the principal once.
+  `next` only for that receipt. A separate `result.payout` requires a
+  matched action, unwrap and native payment in the same receipt. Reopen
+  that payment at `payout_call` and edge 2. Count the principal once.
+- When a hosted observation window returns `detail.router_order`, follow
+  its exact deposit transaction and debit event. Keep the order ID,
+  deposit ID and action ID separate. A missing match leaves the order open.
+  Never follow a pooled balance or choose a route by amount alone.
 - For `gap`, cite the actual `end_exclusive`. For `open`, describe what is
   missing and keep the branch unresolved. Never guess from a matching amount.
 - For `detail.issuances`, show the token and recipient. A zero-address mint

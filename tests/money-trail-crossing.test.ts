@@ -8,7 +8,14 @@ import {
 import { readDeposit, readFill, acrossVersion } from '../src/mcp/across-receipts.js'
 import { traceDelivery } from '../src/mcp/bridge-reader.js'
 import type { EvidenceReader } from '../src/mcp/payment-graph.js'
-import { checkSource } from '../src/mcp/evm-payments.js'
+import { checkSource, payment } from '../src/mcp/evm-payments.js'
+import {
+  adapters,
+  entryRouter,
+  readEntry,
+  bindOrder,
+  readPayout,
+} from '../src/mcp/across-router.js'
 import { coverageFromReply, spansCover, type Span } from '../src/mcp/bridge-coverage.js'
 
 const addr = (s: string) => '0x' + s.repeat(40)
@@ -117,6 +124,120 @@ function checked(
 }
 
 describe('directed receipt evidence', () => {
+  it('binds a router order to a later deposit and distinguishes an unwrap from a native payout', () => {
+    const order = word(17),
+      action = word(18)
+    const opened = '0x5d48f46b5dc16d228768bab74bb2e371f21c82004e9fadc08ce039cfe89304c5'
+    const released = '0x3e6cc90e9cc5956a578f74eef6d3b5caabacde74296bbdd5c3eddcada1ef6d59'
+    const instruction = '0x89ae4bc75915265a3f10e926c3894a29534f1d6362ee8959cb0e5be00f3527fd'
+    const done = (id: string) => ({
+      address: '0x998d7c178a1f9607b47ea3a8e22426451b3ce707',
+      topics: ['0xbfaace7f8cacff136c141bc1e2fe47b7b4f342f392b7d21b6090ced86ad1d364', id, word(42)],
+      data: word(relayer),
+    })
+    const call = (i: number, a: string, b: string, n: number) => ({
+      call_index: i,
+      from_address: a,
+      to_address: b,
+      raw_amount: String(n),
+    })
+    const a = adapters.robinhood,
+      b = adapters.ethereum
+    const original = checked('robinhood', word(51), sentAt, [
+      { address: entryRouter, topics: [opened, order], data: data(0, 88) },
+    ])
+    Object.assign(original.source.transaction, { native_calls: [call(3, sender, entryRouter, 88)] })
+    const paid = payment(original, 'internal', 3, sender, entryRouter, 88n)
+    const entry = readEntry(original, paid)!
+    expect(readEntry(original, { ...paid, raw: '87' })).toBeUndefined()
+    const wrap = {
+      address: a.token,
+      topics: [credit.topics[0], word(0), word(a.adapter)],
+      data: word(88),
+    }
+    const receipt = checked('robinhood', tx, sentAt, [
+      { address: entryRouter, topics: [released, order], data: data(0, 88, a.adapter) },
+      wrap,
+      { ...wrap, topics: [credit.topics[0], word(a.adapter), word(pool)] },
+      {
+        ...deposit,
+        data: data(
+          a.token,
+          b.token,
+          88,
+          84,
+          20,
+          40,
+          30,
+          b.adapter,
+          0,
+          320,
+          64,
+          instruction,
+          action
+        ),
+      },
+      done(order),
+    ])
+    receipt.position = 1
+    receipt.source.transaction.native_calls = [
+      call(2, entryRouter, a.adapter, 88),
+      call(3, a.adapter, a.token, 88),
+    ]
+    const sent = readDeposit(
+      receipt,
+      8,
+      id,
+      {
+        ...from,
+        assets: [
+          {
+            input: { contract: a.token, decimals: 18 },
+            output: { contract: b.token, decimals: 18 },
+          },
+        ],
+      },
+      'ethereum'
+    )!
+    const debit = payment(receipt, 'erc20', 7, a.adapter, pool, 88n, {
+      network: 'robinhood',
+      contract: a.token,
+      symbol: 'WETH',
+      decimals: 18,
+    })
+    expect(bindOrder(entry, receipt, 2, sent, debit)).toMatchObject({
+      order_id: order,
+      action_id: action,
+      debit_event: 7,
+    })
+    expect(bindOrder({ ...entry, id: action }, receipt, 2, sent, debit)).toBeUndefined()
+    expect(bindOrder(entry, receipt, 3, sent, debit)).toBeUndefined()
+    const destination = checked('ethereum', out, midnight, [
+      {
+        address: b.token,
+        topics: [toEventSelector('Withdrawal(address,uint256)'), word(b.adapter)],
+        data: word(84),
+      },
+      done(action),
+    ])
+    const calls = [call(7, b.token, b.adapter, 84), call(9, b.adapter, sender, 84)]
+    destination.source.transaction.native_calls = calls
+    expect(readPayout(destination, 4, sent)).toMatchObject({
+      payout_call: 9,
+      action_id: action,
+      recipient: sender,
+    })
+    expect(readPayout(destination, 5, sent)).toBeUndefined()
+    for (const terminal of [
+      [],
+      [call(9, b.adapter, sender, 85)],
+      [call(9, b.adapter, receiver, 84)],
+      [calls[1], calls[1]],
+    ]) {
+      destination.source.transaction.native_calls = [calls[0], ...terminal]
+      expect(readPayout(destination, 4, sent)).toBeUndefined()
+    }
+  })
   const send = checked('robinhood', tx, sentAt, [deposit])
   const received = checked('ethereum', out, midnight, [credit, fill])
   it('skips partial days and states the exact checked end of a long request', async () => {

@@ -1,3 +1,5 @@
+import { entryRouter } from './across-router.js'
+import { findOrder, orderNext } from './router-reader.js'
 import { mintObservations } from './mint-observations.js'
 import { scopeOf, beforeEnd } from './receipt-window.js'
 import { handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
@@ -549,6 +551,39 @@ export async function handleAmlMoneyTrail(
             : 'Keep gross, refund, execution, charge and principal separate. An observed debit does not establish a delivery.',
     })
   }
+  if (
+    (network === 'ethereum' || network === 'robinhood') &&
+    reader.receiptWindow &&
+    selected.to === entryRouter &&
+    selected.asset.contract === 'native'
+  ) {
+    if (continuation) return refuse()
+    const order = await findOrder(source, selected, coverage, end)
+    const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
+    collect?.(rows, {}, [selected])
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        ...(order && { router_order: order }),
+        transactions: 1,
+        state: order ? 'complete' : 'waiting',
+        scope:
+          'One router payment. The order lookup checks the same day and the next day within 1,024 blocks and the case cutoff.',
+      },
+      not_read: order
+        ? []
+        : [
+            missing(
+              'router',
+              'No unique order release and matching deposit were verified. Keep this branch open.'
+            ),
+          ],
+      next: orderNext(order, parsed.data.bridge_end),
+      hint: 'Follow only a matched order. Never trace pooled router funds by amount or proximity.',
+    })
+  }
   if (verifiedSale && selected === verifiedSale.debit) {
     if (continuation) return refuse()
     const { credit, sale } = verifiedSale
@@ -607,14 +642,24 @@ export async function handleAmlMoneyTrail(
       not_read:
         result.state === 'open'
           ? [missing('bridge', 'Incomplete bridge evidence. Keep this branch open.')]
-          : crossing.requested_end_exclusive
+          : result.state === 'delivered' &&
+              result.action_id &&
+              !result.payout &&
+              reader.receiptWindow
             ? [
                 missing(
-                  'bridge',
-                  'The interval from end_exclusive to requested_end_exclusive was not searched.'
+                  'router',
+                  'The token credit is verified. The native payout remains unverified.'
                 ),
               ]
-            : [],
+            : crossing.requested_end_exclusive
+              ? [
+                  missing(
+                    'bridge',
+                    'The interval from end_exclusive to requested_end_exclusive was not searched.'
+                  ),
+                ]
+              : [],
       next: deliveryNext(crossing, parsed.data.bridge_end),
       hint:
         result.state === 'delivered'

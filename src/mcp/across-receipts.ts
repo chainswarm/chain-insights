@@ -12,12 +12,15 @@ const fill = toEventSelector(
   'FilledRelay(bytes32,bytes32,uint256,uint256,uint256,uint256,uint256,uint32,uint32,bytes32,bytes32,bytes32,bytes32,bytes32,(bytes32,bytes32,uint256,uint8))'
 )
 const transfer = toEventSelector('Transfer(address,address,uint256)')
+const wrap = toEventSelector('Deposit(address,uint256)')
+const instruction = '0x89ae4bc75915265a3f10e926c3894a29534f1d6362ee8959cb0e5be00f3527fd'
 export const acrossVersion = 'spokepool-bytes32-events'
 type Log = Checked['source']['receipt']['logs'][number]
 export type Deposit = {
   across?: {
     depositor: string
     messageHash: string
+    action?: string
     deadline: string
     exclusivity: string
     exclusiveRelayer: string
@@ -97,9 +100,20 @@ function fundedBy(c: Checked, pool: Log, token: string, raw: bigint) {
   if (!paid) return
   const payer = address(paid.topics[1])
   if (!payer || payer === pool.address) return
-  const wrapped = only(
-    transfers.filter((l) => l.topics[1] === zeroWord && address(l.topics[2]) === payer)
-  )
+  const wrapped = only([
+    ...transfers.filter((l) => l.topics[1] === zeroWord && address(l.topics[2]) === payer),
+    ...c.source.receipt.logs.filter(
+      (l) =>
+        c.network === 'ethereum' &&
+        l.address === token &&
+        l.topics.length === 2 &&
+        l.topics[0] === wrap &&
+        address(l.topics[1]) === payer &&
+        l.data.length === 66 &&
+        BigInt(l.data) === raw &&
+        l.logIndex < pool.logIndex
+    ),
+  ])
   if (wrapped && wrapped.logIndex < paid.logIndex) return payer
 }
 
@@ -156,7 +170,14 @@ export function readDeposit(
   const sender = messageHash === zeroWord ? depositor : fundedBy(c, log, input, gross)
   if (!sender) return
   return {
-    across: { depositor, messageHash, deadline: w[5], exclusivity: w[6], exclusiveRelayer: w[8] },
+    across: {
+      depositor,
+      messageHash,
+      deadline: w[5],
+      exclusivity: w[6],
+      exclusiveRelayer: w[8],
+      ...(w.length === 13 && w[11] === instruction && w[12] !== zeroWord && { action: w[12] }),
+    },
     debit: {
       network: c.network,
       transaction: c.tx,

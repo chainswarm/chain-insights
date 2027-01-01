@@ -383,6 +383,24 @@ for (const name of ['aml_money_trail','aml_exposure']) {
       for(const field of ['block_height','block_timestamp','log_index']) count(path+'.'+field)
       for(const field of ['tx_id','block_hash']) hashField(path+'.'+field)
     }
+    const order=d+'.router_order', payout=result+'|0.payout'
+    for (const path of [order,payout]) {
+      ROWS[path+'#optional']=COMPOSITE
+      ROWS[path+'#strict']=STRICT
+      hashField(path+'.action_id')
+      amountField(path+'.raw_amount')
+      for (const field of ['release_call','release_log']) count(path+'.'+field)
+    }
+    ROWS[result+'|0.action_id#optional']=COMPOSITE
+    hashField(result+'|0.action_id')
+    for (const field of ['action_log','payout_call']) count(payout+'.'+field)
+    const routeAddress=(path:string)=>matching(path,/^0x[a-f0-9]{40}$/,token,token+'0')
+    routeAddress(payout+'.recipient')
+    for(const field of ['order_id','deposit_id','deposit.block_hash','deposit.tx_id'])hashField(order+'.'+field)
+    for(const field of ['order_log','execution_log','wrap_call','debit_event','deposit.block_height','deposit.block_timestamp','deposit.log_index']) count(order+'.'+field)
+    for(const field of ['adapter','pool','asset_contract'])routeAddress(order+'.'+field)
+    ROWS[order+'.deposit#strict']=STRICT
+    options(order+'.deposit.network',networks)
     const delivered={
       state:'delivered',
       receipt:{network:'ethereum',tx_id:digest,block_hash:digest,block_height:1,block_timestamp:1,log_index:1},
