@@ -46,18 +46,22 @@ function reader(
             const outgoing = later.filter((p) =>
               query.includes(`a:Address {address:"${p.from_address}"}`)
             )
-            const results = query.includes(':Block')
-              ? [block]
-              : query.includes(':FLOWED_TO')
-                ? [...new Set(outgoing.map((p) => p.to_address))].map((to) => ({
-                    from_address: outgoing[0].from_address,
-                    to_address: to,
-                    first_seen_timestamp: time,
-                    last_seen_timestamp: time + 3600000,
-                  }))
-                : query.includes('t.tx_id =')
-                  ? roots
-                  : outgoing.filter((p) => query.includes(`b:Address {address:"${p.to_address}"}`))
+            const results = id.startsWith('profile')
+              ? [{ address: query.match(/address:"(\w+)"/)?.[1], roles: [] }]
+              : query.includes(':Block')
+                ? [block]
+                : query.includes(':FLOWED_TO')
+                  ? [...new Set(outgoing.map((p) => p.to_address))].map((to) => ({
+                      from_address: outgoing[0].from_address,
+                      to_address: to,
+                      first_seen_timestamp: time,
+                      last_seen_timestamp: time + 3600000,
+                    }))
+                  : query.includes('t.tx_id =')
+                    ? roots
+                    : outgoing.filter((p) =>
+                        query.includes(`b:Address {address:"${p.to_address}"}`)
+                      )
             return { id, query, ok: true, results, truncated: false, ...flags[id] }
           }),
         },
@@ -341,6 +345,22 @@ it('separates a checked first transfer from a subsequent debit in one extrinsic'
       ],
     },
   })
+})
+
+it('requires a checked ordinary sender for both same-transaction and later transfers without a head', async () => {
+  const debit = { ...row(12, wallet, next), event_index: 4 }
+  for (const results of [
+    [],
+    [{ address: wallet, roles: ['exchange_hot_wallet'] }],
+    [{ address: wallet, roles: ['service'] }],
+  ]) {
+    const { source } = reader([seed, debit], [row(13, wallet, next)], { profile0: { results } })
+    const answer = await handleAmlMoneyTrail({ ...args, event_index: 3, edge_index: 0 }, source)
+    expect(answer.structuredContent).toMatchObject({
+      body: { rows: [{ part: 'selected', to_address: wallet }] },
+    })
+    expect(JSON.stringify(answer.structuredContent.body)).not.toContain(next)
+  }
 })
 
 it('rejects a conflicting batch or member subject even with matching transfer columns', async () => {

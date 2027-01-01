@@ -4,6 +4,17 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-12-31
+
+### Added
+
+- Money Trail shows observed payments when a search pauses. Read local pages with `--view saved` and check related wallets for exchange contacts with `--view exchanges`.
+- Directed contacts distinguish exchange inflows, payments to deposits and separately recorded sweeps. Links without receipts show no amount.
+
+### Fixed
+
+- A partially successful batch preserves its checked reads and reports the confirmed allowance stop alongside a safe failure category.
+
 ## [0.133.0] - 2026-12-31
 
 ### Added

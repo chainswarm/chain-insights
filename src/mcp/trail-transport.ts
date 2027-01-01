@@ -26,6 +26,7 @@ export class TrailStop extends Error {
 export interface TrailTransport {
   endpoint: string
   usage(): Promise<number>
+  resetAt?(): number | undefined
   graphQueryBatch: EvidenceReader['graphQueryBatch']
   close(): Promise<void>
 }
@@ -36,6 +37,7 @@ const quota = z.object({
     usage: z.object({
       access_mode: z.literal('public_free'),
       remaining_units: units,
+      reset_at: z.unknown().optional(),
       free_tier: z
         .object({
           global_full: z.union([z.boolean(), z.string()]).nullish(),
@@ -109,6 +111,7 @@ export async function createTrailTransport(): Promise<TrailTransport> {
   const config = await loadConfig()
   const endpoint = resolveGraphMcpEndpoint(config)
   const client = new Client({ name: 'chain-insights-money-trail', version: '1.0' })
+  let allowanceReset: number | undefined
   let connected = false
   let busy = false
   let submitted = false
@@ -201,11 +204,14 @@ export async function createTrailTransport(): Promise<TrailTransport> {
 
   return {
     endpoint,
+    resetAt: () => allowanceReset,
     async usage() {
       const reply = await call('usage_status', {})
       const parsed = quota.safeParse(reply.structuredContent)
       if (reply.isError || !parsed.success) throw new TrailStop('unavailable')
-      const { remaining_units: left, free_tier: tier } = parsed.data.facts.usage
+      const { remaining_units: left, free_tier: tier, reset_at } = parsed.data.facts.usage
+      const reset = z.iso.datetime({ offset: true }).safeParse(reset_at)
+      allowanceReset = reset.success ? Date.parse(reset.data) : undefined
       if (tier?.global_full || tier?.spent === 'ip') return 0
       return Math.min(left, tier?.ip_units_remaining ?? left, tier?.global_units_remaining ?? left)
     },

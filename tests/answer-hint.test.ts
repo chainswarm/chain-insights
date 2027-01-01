@@ -110,6 +110,11 @@ describe('the answer format in every reply\'s hint', () => {
   })
 
   it('names the bound the setting gives, the tool\'s word, and the pointer form of the tool, never a row key or a hash', () => {
+    const trail = answerFormatSentence(null, 4, 'aml_money_trail')
+    expect(trail).toContain('at most 4 items')
+    expect(trail).toContain('every saved page')
+    expect(trail).toContain('ASCII tree when requested')
+    expect(trail).toContain('body.detail.related.links')
     const sentence = answerFormatSentence({ word: 'high', set_by: 'rules' }, 4, 'aml_address_risk')
     expect(sentence).toContain('at most 4 items')
     expect(sentence).toContain('Verdict (the tool\'s word "high", set by rules)')

@@ -36,6 +36,7 @@ function provider(graph: () => Response, remaining: unknown = 100) {
                 usage: {
                   access_mode: 'public_free',
                   remaining_units: remaining,
+                  reset_at: '2030-01-02T00:00:00Z',
                   free_tier: { ip_units_remaining: 24 },
                 },
               },
@@ -51,6 +52,7 @@ it('opens lazily, uses the smaller allowance and stops on a payment challenge', 
   const trace = await createTrailTransport()
   expect(posts).toHaveLength(0)
   expect(await trace.usage()).toBe(24)
+  expect(trace.resetAt?.()).toBe(Date.UTC(2030,0,2))
   await expect(trace.graphQueryBatch(batch)).rejects.toMatchObject({ reason: 'payment_required' })
   expect(posts).toEqual([
     'initialize',

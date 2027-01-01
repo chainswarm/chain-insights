@@ -410,7 +410,7 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     matching(d+'.case_id',/^[a-f0-9]{32}$/,'a'.repeat(32),'g'.repeat(32))
     matching(d+'.first_page',/^v2\.([a-f0-9]{32})\.0$/,'v2.'+'a'.repeat(32)+'.0','v2.bad.0')
     matching(d+'.collected_at',/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/,'2026-03-01T10:00:00.000Z','yesterday')
-    options(d+'.pause_reason',['payment_required','rate_limit','deadline','unknown_bill','unavailable','budget','allowance'])
+    options(d+'.pause_reason',['payment_required','rate_limit','deadline','unknown_bill','unavailable','budget','allowance','not_recorded'])
     options(d+'.state',['paused','unavailable','choose','continue','waiting','caught-up','ended'])
     text(r+'.asset')
     ROWS[r+'.asset#max_length']=value('a'.repeat(128),'a'.repeat(129))
@@ -418,6 +418,46 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     matching(r+'.amount',/^(0|[1-9][0-9]*)(\.[0-9]{1,255})?$/,'0.'+'1'.repeat(255),'0.'+'1'.repeat(256))
     matching(d+'.day',/^\d{4}-\d{2}-\d{2}$/,'2025-01-01','2025-1-1')
     matching(d+'.continuation',/^(?:v1\.[1-9][0-9]{0,4}\.[a-f0-9]{64}|v2\.[a-f0-9]{32}\.0)$/,'v1.32.'+SHA,'v1.0.'+SHA)
+    for (const field of ['saved_page','resume_at','related','checked_reads','incomplete_reason','saved_transactions','saved_receipts','inspecting_exchanges'])
+      ROWS[d+'.'+field+'#optional']=COMPOSITE
+    for (const field of ['checked_reads','resume_at','saved_transactions','saved_receipts']) count(d+'.'+field)
+    ROWS[d+'.saved_page#nullable']=COMPOSITE
+    matching(d+'.saved_page',/^p1\.[1-9][0-9]{0,5}\.[a-f0-9]{64}$/,'p1.1.'+SHA,'p1.0.'+SHA)
+    options(d+'.incomplete_reason',['timeout','busy','rate_limit','payment_required','incomplete'])
+    ROWS[d+'.inspecting_exchanges#boolean']=TYPE
+    const related=d+'.related', contact=related+'.links[]', extra=related+'.extra_receipts[]'
+    for(const path of [related,contact,extra]) ROWS[path+'#strict']=STRICT
+    for(const field of ['wallets','total_links','total_extra_receipts','links_without_receipts',
+        'exchange_links','checked_wallets','unchecked_wallets','omitted_wallets','missing_directions',
+        'clipped_directions','receipt_days_missing','receipt_days_omitted','incomplete_sweeps','conflicts']) count(related+'.'+field)
+    ROWS[related+'.inspection_requested#boolean']=TYPE
+    for(const field of ['links','extra_receipts']) ROWS[related+'.'+field+'#array']=COMPOSITE
+    for(const field of ['first_seen_timestamp','last_seen_timestamp','receipts','tx_count','sweep_count']) count(contact+'.'+field)
+    for(const field of ['tx_count','sweep_count']) ROWS[contact+'.'+field+'#optional']=COMPOSITE
+    options(contact+'.basis',['flow','transfer','sweep'])
+    for(const side of ['from','to']) {
+      wallet(contact+'.'+side+'_address')
+      const service=contact+'.'+side+'_service'
+      ROWS[service+'#optional']=COMPOSITE
+      options(service,['reputable_validator','reputable_subnet','mixer','bridge','service'])
+      const mark=contact+'.'+side+'_exchange'
+      ROWS[mark+'#optional']=COMPOSITE
+      ROWS[mark+'#strict']=STRICT
+      options(mark+'.role',['exchange','deposit','hot_wallet','cold_wallet','withdrawal'])
+      ROWS[mark+'.name#optional']=COMPOSITE
+      text(mark+'.name')
+      ROWS[mark+'.name#max_length']=value('a'.repeat(100),'a'.repeat(101))
+    }
+    // A contact receipt uses the same evidence fields as a payment, with no shares or path.
+    for(const field of ['tx_id','event_index','edge_index','from_address','to_address','block_height',
+        'block_timestamp','tx_position','evm_tx_hash','block_hash','network','movement_kind','asset',
+        'asset_contract','decimals','raw_units','raw_amount','amount','proof']) {
+      for(const path of Object.keys(ROWS).filter(k=>k.startsWith(r+'.'+field+'#') || k.startsWith(r+'.'+field+'|'))) {
+        const to=extra+path.slice(r.length)
+        ROWS[to]=ROWS[path]
+        if(PINS[path]) PINS[to]=PINS[path]
+      }
+    }
   } else {
     wallet(d+'.address')
     options(d+'.state',['ready','updating','unavailable'])

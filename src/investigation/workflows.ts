@@ -29,7 +29,7 @@ export const CIA_WORKFLOWS: readonly CiaWorkflow[] = [
     name: 'aml-money-trail',
     tool: 'aml_money_trail',
     network: 'robinhood',
-    description: 'Trace one payment forward from the recipient on the selected network.',
+    description: 'Trace one payment forward and check related wallets for exchange contacts.',
     command: 'cia workflow aml-money-trail',
   },
   {

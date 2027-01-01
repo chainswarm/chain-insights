@@ -5,6 +5,24 @@ import { digest, exposurePath, network } from './risk-v3.js'
 export const EXTRINSIC_INPUT = /^(0|[1-9]\d{0,9})-(0|[1-9]\d{0,5})$/
 export const localCursor = /^v2\.([a-f0-9]{32})\.0$/
 export const selectionToken = /^(?:v1\.[1-9][0-9]{0,4}\.[a-f0-9]{64}|v2\.[a-f0-9]{32}\.0)$/
+export const savedPage = /^p1\.[1-9][0-9]{0,5}\.[a-f0-9]{64}$/
+export const pauseReason = z.enum([
+  'payment_required',
+  'rate_limit',
+  'deadline',
+  'unknown_bill',
+  'unavailable',
+  'budget',
+  'allowance',
+  'not_recorded',
+])
+export const memberFailure = z.enum([
+  'timeout',
+  'busy',
+  'rate_limit',
+  'payment_required',
+  'incomplete',
+])
 export const EVM_TX_INPUT = /^0x[0-9a-fA-F]{64}$/
 const raw = z.string().regex(/^[1-9][0-9]{0,77}$/)
 const index = z.int().nonnegative()
@@ -48,6 +66,65 @@ export const paymentRow = z.strictObject({
   hops: index,
 })
 export type PaymentRow = z.infer<typeof paymentRow>
+const exchangeContact = z.strictObject({
+  role: z.enum(['exchange', 'deposit', 'hot_wallet', 'cold_wallet', 'withdrawal']),
+  name: z.string().min(1).max(100).optional(),
+})
+export const serviceRole = z.enum([
+  'reputable_validator',
+  'reputable_subnet',
+  'mixer',
+  'bridge',
+  'service',
+])
+const contact = z.strictObject({
+  from_address: address,
+  to_address: address,
+  first_seen_timestamp: index,
+  last_seen_timestamp: index,
+  tx_count: index.optional(),
+  receipts: index,
+  basis: z.enum(['flow', 'transfer', 'sweep']),
+  from_exchange: exchangeContact.optional(),
+  to_exchange: exchangeContact.optional(),
+  from_service: serviceRole.optional(),
+  to_service: serviceRole.optional(),
+  sweep_count: index.optional(),
+})
+export const extraReceipt = paymentRow.omit({
+  part: true,
+  hops: true,
+  after: true,
+  share_raw: true,
+  sources: true,
+  allocation: true,
+  exchange: true,
+  reason: true,
+})
+export const relatedEvidence = z.strictObject({
+  wallets: index,
+  total_links: index,
+  total_extra_receipts: index,
+  links_without_receipts: index,
+  exchange_links: index,
+  links: z.array(contact),
+  extra_receipts: z.array(extraReceipt),
+  inspection_requested: z.boolean(),
+  checked_wallets: index,
+  unchecked_wallets: index,
+  omitted_wallets: index,
+  missing_directions: index,
+  clipped_directions: index,
+  receipt_days_missing: index,
+  receipt_days_omitted: index,
+  incomplete_sweeps: index,
+  conflicts: index,
+})
+export type RelatedEvidence = z.infer<typeof relatedEvidence>
+export type TrailLink = z.infer<typeof contact>
+export type Receipt = z.infer<typeof extraReceipt>
+export type ExchangeContact = z.infer<typeof exchangeContact>
+
 export const evidenceBody = TradeBodySchema.extend({
   rows: z.array(paymentRow),
   detail: z.strictObject({
@@ -66,18 +143,16 @@ export const evidenceBody = TradeBodySchema.extend({
     billed_units: index.optional(),
     budget_units: index.optional(),
     over_budget_units: index.optional(),
-    pause_reason: z
-      .enum([
-        'payment_required',
-        'rate_limit',
-        'deadline',
-        'unknown_bill',
-        'unavailable',
-        'budget',
-        'allowance',
-      ])
-      .optional(),
+    pause_reason: pauseReason.optional(),
+    incomplete_reason: memberFailure.optional(),
+    checked_reads: index.optional(),
+    saved_transactions: index.optional(),
+    saved_receipts: index.optional(),
+    related: relatedEvidence.optional(),
+    inspecting_exchanges: z.boolean().optional(),
+    saved_page: z.string().regex(savedPage).nullable().optional(),
     retry_after_seconds: index.optional(),
+    resume_at: index.optional(),
     state: z.enum(['paused', 'unavailable', 'choose', 'continue', 'waiting', 'caught-up', 'ended']),
     mode: z.enum(['native-trail', 'evm-trail']).optional(),
     direction: z.literal('forward').optional(),

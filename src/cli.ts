@@ -587,11 +587,13 @@ for (const name of ['aml-money-trail', 'aml-evidence']) {
     .option('--edge-index <index>', 'Transfer edge. EVM uses 0 for a token log, 1 for root value and 2 for an internal call', paymentIndex)
     .option('--budget-units <units>', 'Stop after this many free units across calls. The final batch can cross the threshold.', paymentIndex)
     .option('--continuation <token>', 'Resume the original selection or read a saved page')
+    .option('--view <view>', 'Use saved for offline pages or exchanges for bounded free checks. Supply the original selection and first_page token.')
+    .option('--saved-page <token>', 'Read the next local evidence page with --view saved')
     .option('--json', 'Print structured results')
-    .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,budgetUnits,json})=>{
+    .action(({network,tx,txHash,victim,scammer,day,eventIndex,edgeIndex,continuation,budgetUnits,view,savedPage,json})=>{
       if (name === 'aml-evidence') console.error('Deprecated command. Use cia workflow aml-money-trail.')
       if (tx && txHash && tx !== txHash) throw new InvalidArgumentError('Choose one transaction.')
-      return runPaymentCli('aml_money_trail',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation,budget_units:budgetUnits},json)
+      return runPaymentCli('aml_money_trail',{network,tx_hash:tx ?? txHash,victim,scammer,day,event_index:eventIndex,edge_index:edgeIndex,continuation,budget_units:budgetUnits,view,saved_page:savedPage},json)
     })
 }
 

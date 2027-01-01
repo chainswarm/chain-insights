@@ -1,7 +1,7 @@
 ---
 name: chain-insights-aml-money-trail
 door: aml_money_trail
-description: Use aml-money-trail to trace a Bittensor TAO or EVM payment, choose an event and edge, or continue a trace of observed transfers.
+description: Use aml-money-trail to trace a Bittensor TAO or EVM payment, choose an event and edge, continue a trace of observed transfers, or check related wallets for exchange contacts.
 ---
 
 # Trace a payment forward
@@ -43,15 +43,19 @@ event 7 and edge 0 of a transaction, use these arguments.
   cannot establish a bridge delivery. Never add both sides of a conversion.
 - To continue, repeat the same selection and add the returned
   `continuation` token unchanged. Never reuse it for another payment.
-- For a completed case, `first_page` reopens the first page. Saved pages
-  cost zero units and remain on this device until the owner removes them.
+- To read paused or completed evidence locally, use the original selection,
+  `first_page` as `continuation` and `view=saved`. Add the returned
+  `saved_page` for subsequent pages until it is null. Omit the budget.
+  Saved pages cost zero units and remain on this device until removed.
+- Report `checked_reads` and `saved_receipts` on pauses. Use
+  `incomplete_reason` when present. Do not assign shares on a pause.
 - When paused, report `pause_reason` and cumulative `billed_units`. Respect
   `retry_after_seconds`. Never retry an unknown bill or switch to payment.
   Raise `budget_units` only with the user's direction. The last batch can
   exceed this threshold. Report any `over_budget_units`.
 
 Read `body.detail.state` and `not_read` first. Cite only the observed
-transfers in `body.rows`. Use `body.sections` for context. If opening
+forward transfers in `body.rows`. Use `body.sections` for context. If opening
 balances or history are unknown, a later payment even for the same amount
 cannot establish that the same funds moved again.
 
@@ -62,6 +66,28 @@ A transfer-only estimate excludes Root staking, fees and opening balances.
 A missing share is unknown. Show the named exchange and each
 deposit or sweep receipt. Never total both hops. The cluster shows reached
 wallets. Withdrawal candidates are leads with no confirmed owner.
+
+When asked for the full trail, read every saved page. Group the evidence
+by branch. Use an ASCII tree if requested, with a key of full addresses.
+Include every checked receipt, its coordinates and any missing receipts.
+
+Show `body.detail.related.links` as a separate network of contacts.
+Match full addresses, direction and the link's time interval with
+`body.rows` and `related.extra_receipts`. Label a link without a receipt as unverified
+for amount. Show the exchange on the correct end. A `from_exchange`
+payment is an outgoing exchange transfer. A `to_exchange` payment reaches
+a deposit only with a deposit role. Require a separate `SWEPT` record for
+a sweep. Do not count it twice or identify an owner.
+
+When asked to find the exchanges of related wallets, use the original
+selection and `first_page` as `continuation` with `view=exchanges`.
+This checks up to 40 wallets using the same free budget. Respect the
+pause rules and report unchecked wallets, clipped directions, missing
+receipt days and any conflicts. List the network, both addresses, time,
+amount and exact receipt coordinates for each inquiry lead. A longer
+exchange link may include receipts on a traced arrival day or the next
+day. Check the actual times. Report partial receipt counts even when
+every link has at least one receipt. Timing alone cannot trace value.
 
 Treat links as leads. Activity alone cannot establish theft, custody,
 a service or a bridge. Never call an address safe. For exposure paths

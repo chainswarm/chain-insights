@@ -2396,6 +2396,11 @@
                       "pattern": "^[a-f0-9]{32}$",
                       "type": "string"
                     },
+                    "checked_reads": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "cluster": {
                       "items": {
                         "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
@@ -2461,6 +2466,19 @@
                       "pattern": "^v2\\.([a-f0-9]{32})\\.0$",
                       "type": "string"
                     },
+                    "incomplete_reason": {
+                      "enum": [
+                        "timeout",
+                        "busy",
+                        "rate_limit",
+                        "payment_required",
+                        "incomplete"
+                      ],
+                      "type": "string"
+                    },
+                    "inspecting_exchanges": {
+                      "type": "boolean"
+                    },
                     "mode": {
                       "enum": [
                         "native-trail",
@@ -2481,7 +2499,8 @@
                         "unknown_bill",
                         "unavailable",
                         "budget",
-                        "allowance"
+                        "allowance",
+                        "not_recorded"
                       ],
                       "type": "string"
                     },
@@ -2495,6 +2514,352 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "related": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "checked_wallets": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "clipped_directions": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "conflicts": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "exchange_links": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "extra_receipts": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "amount": {
+                                "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,255})?$",
+                                "type": "string"
+                              },
+                              "asset": {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "asset_contract": {
+                                "pattern": "^(?:native|0x[0-9a-f]{40})$",
+                                "type": "string"
+                              },
+                              "block_hash": {
+                                "pattern": "^0x[0-9a-f]{64}$",
+                                "type": "string"
+                              },
+                              "block_height": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "block_timestamp": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "decimals": {
+                                "maximum": 255,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "edge_index": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "event_index": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "evm_tx_hash": {
+                                "pattern": "^0x[0-9a-fA-F]{64}$",
+                                "type": "string"
+                              },
+                              "from_address": {
+                                "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                                "type": "string"
+                              },
+                              "movement_kind": {
+                                "enum": [
+                                  "native",
+                                  "internal",
+                                  "erc20"
+                                ],
+                                "type": "string"
+                              },
+                              "network": {
+                                "enum": [
+                                  "robinhood",
+                                  "ethereum",
+                                  "bittensor",
+                                  "bittensor_evm"
+                                ],
+                                "type": "string"
+                              },
+                              "proof": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "raw_amount": {
+                                "pattern": "^[1-9][0-9]{0,77}$",
+                                "type": "string"
+                              },
+                              "raw_units": {
+                                "const": true,
+                                "type": "boolean"
+                              },
+                              "to_address": {
+                                "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                                "type": "string"
+                              },
+                              "tx_id": {
+                                "anyOf": [
+                                  {
+                                    "pattern": "^(0|[1-9]\\d{0,9})-(0|[1-9]\\d{0,5})$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "pattern": "^0x[0-9a-f]{64}$",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "tx_position": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "tx_id",
+                              "event_index",
+                              "edge_index",
+                              "from_address",
+                              "to_address",
+                              "block_height",
+                              "block_timestamp",
+                              "asset",
+                              "raw_amount",
+                              "amount",
+                              "proof"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "incomplete_sweeps": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "inspection_requested": {
+                          "type": "boolean"
+                        },
+                        "links": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "enum": [
+                                  "flow",
+                                  "transfer",
+                                  "sweep"
+                                ],
+                                "type": "string"
+                              },
+                              "first_seen_timestamp": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "from_address": {
+                                "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                                "type": "string"
+                              },
+                              "from_exchange": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "maxLength": 100,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "enum": [
+                                      "exchange",
+                                      "deposit",
+                                      "hot_wallet",
+                                      "cold_wallet",
+                                      "withdrawal"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "role"
+                                ],
+                                "type": "object"
+                              },
+                              "from_service": {
+                                "enum": [
+                                  "reputable_validator",
+                                  "reputable_subnet",
+                                  "mixer",
+                                  "bridge",
+                                  "service"
+                                ],
+                                "type": "string"
+                              },
+                              "last_seen_timestamp": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "receipts": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "sweep_count": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "to_address": {
+                                "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                                "type": "string"
+                              },
+                              "to_exchange": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "name": {
+                                    "maxLength": 100,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "enum": [
+                                      "exchange",
+                                      "deposit",
+                                      "hot_wallet",
+                                      "cold_wallet",
+                                      "withdrawal"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "role"
+                                ],
+                                "type": "object"
+                              },
+                              "to_service": {
+                                "enum": [
+                                  "reputable_validator",
+                                  "reputable_subnet",
+                                  "mixer",
+                                  "bridge",
+                                  "service"
+                                ],
+                                "type": "string"
+                              },
+                              "tx_count": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "from_address",
+                              "to_address",
+                              "first_seen_timestamp",
+                              "last_seen_timestamp",
+                              "receipts",
+                              "basis"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "links_without_receipts": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "missing_directions": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "omitted_wallets": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "receipt_days_missing": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "receipt_days_omitted": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "total_extra_receipts": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "total_links": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "unchecked_wallets": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "wallets": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "wallets",
+                        "total_links",
+                        "total_extra_receipts",
+                        "links_without_receipts",
+                        "exchange_links",
+                        "links",
+                        "extra_receipts",
+                        "inspection_requested",
+                        "checked_wallets",
+                        "unchecked_wallets",
+                        "omitted_wallets",
+                        "missing_directions",
+                        "clipped_directions",
+                        "receipt_days_missing",
+                        "receipt_days_omitted",
+                        "incomplete_sweeps",
+                        "conflicts"
+                      ],
+                      "type": "object"
                     },
                     "reported_scammer": {
                       "anyOf": [
@@ -2518,7 +2883,33 @@
                         }
                       ]
                     },
+                    "resume_at": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "retry_after_seconds": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "saved_page": {
+                      "anyOf": [
+                        {
+                          "pattern": "^p1\\.[1-9][0-9]{0,5}\\.[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "saved_receipts": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "saved_transactions": {
                       "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"

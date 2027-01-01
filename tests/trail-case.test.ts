@@ -1,3 +1,4 @@
+import { encodeAddress } from '@polkadot/util-crypto'
 import { mkdtemp, rm, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runMoneyTrail } from '../src/mcp/trail-case.js'
 import { TrailStop, type TrailTransport } from '../src/mcp/trail-transport.js'
 import { evidenceBody } from '../src/mcp/result/payments.js'
-import { graph, network, payment, seed, tx_hash, recipient, deposit } from './trail-fixture.js'
+import {
+  graph,
+  network,
+  payment,
+  seed,
+  tx_hash,
+  recipient,
+  deposit,
+  collector,
+  other,
+  sender,
+} from './trail-fixture.js'
 
 let home: string
 beforeEach(async () => {
@@ -19,19 +31,22 @@ afterEach(async () => {
 })
 
 const selection = { network, tx_hash }
-function example() {
+function example(providerOverride?: ReturnType<typeof graph>) {
   const transfers = Array.from({ length: 64 }, (_, i) =>
     payment(101 + i * 3600, recipient, deposit, '1')
   )
-  const provider = graph([seed, ...transfers])
+  const provider = providerOverride ?? graph([seed, ...transfers])
   const calls: string[] = []
+  const members: string[] = []
   let posts = 0
   let fail: TrailStop | undefined
   let allowances = [10000]
   let cost = 5
+  let reset: number | undefined
   const create = async (): Promise<TrailTransport> => ({
     endpoint: 'local',
     close: async () => {},
+    resetAt: () => reset,
     usage: async () => {
       posts++
       return allowances.length > 1 ? allowances.shift()! : allowances[0]
@@ -44,6 +59,7 @@ function example() {
         throw error
       }
       calls.push(...input.queries.map((q) => q.query))
+      members.push(...input.queries.map((q) => q.id.replace(/\d+$/, '')))
       const answer = await provider.graphQueryBatch(input)
       const content = answer.structuredContent as { facts: Record<string, unknown> }
       content.facts.batch = { billed_units: input.queries.length * cost }
@@ -53,15 +69,32 @@ function example() {
   return {
     posts: () => posts,
     calls,
+    members,
     create,
     limit: (first: number, ...later: number[]) => {
       allowances = [first, ...later]
+    },
+    resetAt: (at: number) => {
+      reset = at
     },
     charge: (n: number) => {
       cost = n
     },
     fail: (e: TrailStop) => {
       fail = e
+    },
+    async view(
+      continuation: string,
+      view: 'saved' | 'exchanges',
+      saved_page?: string,
+      budget_units?: number
+    ) {
+      const result = await runMoneyTrail(
+        { ...selection, continuation, view, saved_page, budget_units },
+        create
+      )
+      expect(result.isError).toBe(false)
+      return evidenceBody.parse(result.structuredContent.body)
     },
     async read(continuation?: string | null, budget_units?: number) {
       const result = await runMoneyTrail(
@@ -230,4 +263,414 @@ it('preserves partial successes and a settled receipt timeout, and blocks contra
     }
     expect(billedUnits({ structuredContent: { facts } }, ['a', 'b'])).toBeUndefined()
   }
+})
+
+it('pages paused observations offline and never lets a stale saved page become a live resume', async () => {
+  const source = example()
+  const stopped = await source.read(undefined, 125)
+  const { first_page: root, saved_page: page } = stopped.detail
+  expect(stopped.detail).toMatchObject({
+    state: 'paused',
+    pause_reason: 'budget',
+    checked_reads: 25,
+  })
+  expect(stopped.rows).toHaveLength(32)
+  expect(page).toBeTruthy()
+  const before = source.posts()
+  const tail = await source.view(root!, 'saved', page!)
+  const rows = [...stopped.rows, ...tail.rows]
+  expect(rows.length).toBeGreaterThan(32)
+  expect(new Set(rows.map((p) => p.proof)).size).toBe(stopped.detail.saved_receipts)
+  expect(rows.every((p) => p.share_raw === null && !p.sources && !p.allocation)).toBe(true)
+  expect(tail.detail).toMatchObject({ saved_page: null, continuation: null })
+  expect(tail.detail.cluster).toBeUndefined()
+  for (const change of [
+    { saved_page: page },
+    { view: 'saved' },
+    { view: 'exchanges' },
+    { view: 'saved', continuation: root, budget_units: 1 },
+    { view: 'saved', continuation: root, saved_page: page!.replace('.1.', '.2.') },
+  ])
+    expect((await runMoneyTrail({ ...selection, ...change }, source.create)).isError).toBe(true)
+  expect(source.posts()).toBe(before)
+  const done = await source.read(root, 5000)
+  expect(done.rows).toHaveLength(32)
+  const sealed = source.posts()
+  expect(
+    (
+      await runMoneyTrail(
+        { ...selection, view: 'saved', continuation: root, saved_page: page },
+        source.create
+      )
+    ).isError
+  ).toBe(true)
+  expect(source.posts()).toBe(sealed)
+  expect(source.calls.length).toBe(new Set(source.calls).size)
+})
+
+it('checks a topology-only counterparty for its deposit and keeps a separate exchange inflow and sweep', async () => {
+  const inflow = payment(93, collector, recipient, '90')
+  const linkOnly = payment(94, other, recipient, '10')
+  const paid = payment(95, other, deposit, '8')
+  const unrelated = payment(102, collector, sender, '12')
+  const facts = [seed, inflow, paid, unrelated]
+  const provider = graph(facts, [...facts, linkOnly])
+  const source = example({
+    graphQueryBatch: async (args) => {
+      const result = await provider.graphQueryBatch(args)
+      const { queries } = (
+        result.structuredContent as { facts: { queries: { query: string; results: object[] }[] } }
+      ).facts
+      for (const q of queries)
+        if (q.query.includes(':SWEPT'))
+          q.results = [
+            {
+              hot_wallet: collector,
+              hot_wallet_role: 'hot_wallet',
+              sweep_count: 2,
+              first_seen_timestamp: paid.block_timestamp,
+              last_seen_timestamp: seed.block_timestamp,
+            },
+          ]
+      return result
+    },
+  })
+  const before = await source.read()
+  expect(before.rows.map((r) => r.tx_id)).toEqual([tx_hash])
+  const known = before.detail.related!
+  expect(known.links).toContainEqual(
+    expect.objectContaining({ from_address: other, to_address: recipient, receipts: 0 })
+  )
+  expect(known.links).toContainEqual(
+    expect.objectContaining({
+      from_address: collector,
+      to_address: recipient,
+      from_exchange: { role: 'hot_wallet', name: 'Market' },
+      receipts: 1,
+    })
+  )
+  expect(known.extra_receipts.map((r) => r.tx_id)).toEqual([inflow.tx_id])
+  const root = before.detail.first_page!
+  const checked = await source.view(root, 'exchanges')
+  const more = checked.detail.related!
+  expect(checked.rows).toEqual(before.rows)
+  expect(more.links).toContainEqual(
+    expect.objectContaining({
+      from_address: other,
+      to_address: deposit,
+      to_exchange: { role: 'deposit', name: 'Market' },
+      receipts: 1,
+    })
+  )
+  expect(more.links).toContainEqual(
+    expect.objectContaining({ from_address: deposit, to_address: collector, sweep_count: 2 })
+  )
+  expect(more.extra_receipts.map((r) => [r.tx_id, r.raw_amount])).toEqual([
+    [inflow.tx_id, '90'],
+    [paid.tx_id, '8'],
+  ])
+  expect(more.extra_receipts.every((r) => !('share_raw' in r))).toBe(true)
+  expect(more.links.some((l) => l.from_address === collector && l.to_address === sender)).toBe(
+    false
+  )
+  const calls = source.posts()
+  expect((await source.view(root, 'saved')).detail.related).toEqual(more)
+  expect((await source.view(root, 'exchanges')).detail.related).toEqual(more)
+  expect(source.posts()).toBe(calls)
+})
+
+it('preserves a sealed payment cursor through inquiry charges and locks both views on an unresolved bill', async () => {
+  const source = example()
+  const first = await source.read()
+  const root = first.detail.first_page!
+  const second = await source.read(first.detail.continuation)
+  const reviewed = await source.view(root, 'exchanges')
+  expect(reviewed.detail.billed_units!).toBeGreaterThan(first.detail.billed_units!)
+  const after = await source.read(first.detail.continuation)
+  expect(after.rows).toEqual(second.rows)
+  expect(after.detail.billed_units).toEqual(reviewed.detail.billed_units)
+  expect(after.detail.continuation).toBe(second.detail.continuation)
+
+  const interrupted = example()
+  const original = await interrupted.read()
+  interrupted.fail(new TrailStop('unknown_bill'))
+  const paused = await interrupted.view(original.detail.first_page!, 'exchanges')
+  const before = interrupted.posts()
+  for (const reply of [
+    paused,
+    await interrupted.read(original.detail.first_page),
+    await interrupted.view(original.detail.first_page!, 'saved'),
+    await interrupted.view(original.detail.first_page!, 'exchanges'),
+  ])
+    expect(reply.detail).toMatchObject({
+      state: 'paused',
+      pause_reason: 'unknown_bill',
+      continuation: null,
+    })
+  expect(interrupted.posts()).toBe(before)
+})
+
+it('stops at a missing profile, keeps a settled member and explains a depleted partial batch', async () => {
+  const data = graph([seed, payment(101, recipient, other, '50')])
+  let fail = true
+  const source = example({
+    graphQueryBatch: async (args) => {
+      const result = await data.graphQueryBatch(args)
+      const { queries } = (
+        result.structuredContent as {
+          facts: { queries: { id: string; ok: boolean; error?: string; results: object[] }[] }
+        }
+      ).facts
+      for (const q of queries)
+        if (q.id === 'profile0' && fail) {
+          fail = false
+          q.results = []
+          q.ok = false
+          q.error = 'chain_busy: private response text'
+        }
+      return result
+    },
+  })
+  const now = Date.now()
+  const time = vi.spyOn(Date, 'now').mockReturnValue(now)
+  source.resetAt(now + 60000)
+  source.limit(30, 0)
+  const paused = await source.read()
+  expect(paused.detail).toMatchObject({ resume_at: now + 60000, retry_after_seconds: 60 })
+  time.mockReturnValue(now + 25000)
+  const saved = await source.view(paused.detail.first_page!, 'saved')
+  expect(saved.detail.retry_after_seconds).toBe(35)
+  time.mockRestore()
+  expect(paused.detail).toMatchObject({
+    pause_reason: 'allowance',
+    incomplete_reason: 'busy',
+    checked_reads: 5,
+    billed_units: 30,
+    related: { wallets: 2 },
+  })
+  expect(paused.rows.map((r) => r.tx_id)).toEqual([tx_hash])
+  expect(JSON.stringify(paused)).not.toContain('private response text')
+  expect(JSON.stringify(paused)).not.toContain(other)
+  source.limit(1000)
+  const done = await source.read(paused.detail.first_page)
+  expect(done.rows.map((r) => r.tx_id)).toEqual([tx_hash, '101-2'])
+  expect(
+    source.calls.filter((q) => q.includes(':FLOWED_TO') && q.includes(recipient))
+  ).toHaveLength(2)
+  expect(done.detail.billed_units).toBe(source.calls.length * 5)
+})
+
+it('pages independent contact receipts after the last forward row and reports omitted wallets', async () => {
+  const upstream = Array.from({ length: 42 }, (_, i) =>
+    payment(30 + i, encodeAddress(new Uint8Array(32).fill(i + 10), 42), recipient, String(i + 1))
+  )
+  const source = example(graph([seed, ...upstream]))
+  const first = await source.read()
+  const posts = source.posts()
+  const root = first.detail.first_page!
+  const second = await source.view(root, 'saved', first.detail.saved_page!)
+  const last = await source.view(root, 'saved', second.detail.saved_page!)
+  const pages = [first, second, last]
+  expect(pages.map((p) => p.rows.length)).toEqual([1, 0, 0])
+  expect(pages.map((p) => p.detail.related!.links.length)).toEqual([32, 11, 0])
+  expect(pages.map((p) => p.detail.related!.extra_receipts.length)).toEqual([16, 16, 10])
+  expect(last.detail.saved_page).toBeNull()
+  expect(
+    new Set(pages.flatMap((p) => p.detail.related!.extra_receipts.map((r) => r.proof))).size
+  ).toBe(42)
+  expect(source.posts()).toBe(posts)
+  const review = await source.view(root, 'exchanges')
+  expect(review.detail.related).toMatchObject({
+    wallets: 44,
+    omitted_wallets: 2,
+    inspection_requested: true,
+  })
+})
+
+it('counts skipped peers, dates and sweep anchors against independent request counts', async () => {
+  const depositors = Array.from({ length: 61 }, (_, i) =>
+    encodeAddress(new Uint8Array(32).fill(i + 10), 42)
+  )
+  const profiles = Object.fromEntries(
+    depositors.map((a) => [a, { roles: ['exchange_deposit'], name: 'Market' }])
+  )
+  const inputs = depositors.flatMap((a, i) => [
+    payment(110 + i, a, other, '1'),
+    payment(8000 + i, a, other, '2'),
+  ])
+  const source = example(
+    graph([seed, payment(95, other, recipient, '4'), ...inputs], undefined, {}, profiles)
+  )
+  const base = await source.read()
+  const before = source.members.length
+  const review = await source.view(base.detail.first_page!, 'exchanges')
+  const work = source.members.slice(before)
+  const count = (kind: string) => work.filter((k) => k === kind).length
+  expect([count('profile'), count('contact'), count('pair'), count('sweep')]).toEqual([
+    1, 2, 80, 40,
+  ])
+  const checked = review.detail.related!
+  expect(checked).toMatchObject({
+    exchange_links: 60,
+    clipped_directions: 1,
+    unchecked_wallets: 1,
+    receipt_days_missing: 0,
+    receipt_days_omitted: 40,
+    incomplete_sweeps: 20,
+    total_extra_receipts: 81,
+    links_without_receipts: 20,
+  })
+  expect(checked.exchange_links * 2 - count('pair')).toBe(checked.receipt_days_omitted)
+  expect(checked.exchange_links - count('sweep')).toBe(checked.incomplete_sweeps)
+  expect(new Set(source.calls).size).toBe(source.calls.length)
+})
+
+it('keeps the incoming proof and suppresses unchecked customers and incompatible exchange claims', async () => {
+  const debit = { ...payment(100, recipient, other, '3'), event_index: 1 }
+  for (const profile of [
+    null,
+    { roles: ['exchange_deposit', 'exchange_hot_wallet'], name: 'Disputed' },
+    { roles: ['service'] },
+  ]) {
+    const source = example(graph([seed, debit], undefined, {}, { [recipient]: profile }))
+    const request = { ...selection, event_index: 0, edge_index: 0 }
+    const answer = await runMoneyTrail(request, source.create)
+    const result = evidenceBody.parse(answer.structuredContent.body)
+    const exchange = await runMoneyTrail(
+      { ...request, continuation: result.detail.first_page, view: 'exchanges' },
+      source.create
+    )
+    for (const body of [result, evidenceBody.parse(exchange.structuredContent.body)]) {
+      expect(body.rows.map((p) => p.proof)).toEqual(['bittensor:100-2.0.0'])
+      expect(JSON.stringify(body)).not.toContain(other)
+      expect(JSON.stringify(body)).not.toContain('Disputed')
+      expect(body.detail.related!.links[0].to_service).toBe(
+        profile?.roles.includes('service') ? 'service' : undefined
+      )
+      expect(body.detail.related).toMatchObject({
+        wallets: 2,
+        exchange_links: 0,
+        conflicts: profile?.name ? 1 : 0,
+      })
+    }
+  }
+  const dated = example(
+    graph([seed], [{ ...seed, block_timestamp: seed.block_timestamp + 86400000 }])
+  )
+  const result = await dated.read()
+  expect(result.rows.map((p) => p.proof)).toEqual(['bittensor:100-2.0.0'])
+  expect(result.detail.related).toMatchObject({
+    links: [{ basis: 'flow', receipts: 0 }],
+    conflicts: 1,
+    links_without_receipts: 1,
+  })
+})
+
+it('retains the middle day of a contact and stops at a hot wallet without treating it as a deposit', async () => {
+  const unrelated = encodeAddress(new Uint8Array(32).fill(98), 42)
+  const extra = [
+    payment(110, other, recipient, '1'),
+    payment(8000, other, recipient, '2'),
+    payment(17000, other, recipient, '3'),
+  ]
+  const source = example(
+    graph([
+      seed,
+      ...extra,
+      payment(102, recipient, collector, '9'),
+      payment(103, collector, unrelated, '9'),
+    ])
+  )
+  const base = await source.read()
+  expect(base.rows.map((r) => r.tx_id)).toEqual([tx_hash, '102-2'])
+  const review = await source.view(base.detail.first_page!, 'exchanges')
+  const related = review.detail.related!
+  expect(related.extra_receipts.map((r) => r.raw_amount)).toEqual(['1', '2', '3'])
+  expect(JSON.stringify(review)).not.toContain(unrelated)
+  const hot = related.links.find((l) => l.to_address === collector)!
+  expect(hot.to_exchange).toEqual({ role: 'hot_wallet', name: 'Market' })
+  expect(hot.sweep_count).toBeUndefined()
+  expect(related.incomplete_sweeps).toBe(0)
+})
+
+it('checks the arrival date and the next day on a longer exchange link after a pause', async () => {
+  const arrival = payment(7300, recipient, other, '9')
+  const earlier = payment(99, other, collector, '3')
+  const sameDay = payment(7299, other, collector, '2')
+  const afterMidnight = payment(7301, other, collector, '7')
+  const last = payment(14800, other, collector, '4')
+  const provider = graph([seed, arrival, earlier, sameDay, afterMidnight, last])
+  let paused = false
+  const source = example({
+    graphQueryBatch: async (args) => {
+      if (!paused && args.queries.some((q) => q.id === 'profile0' && q.query.includes(other))) {
+        paused = true
+        throw new TrailStop('rate_limit', 1)
+      }
+      return provider.graphQueryBatch(args)
+    },
+  })
+  const before = await source.read()
+  expect(before.detail.pause_reason).toBe('rate_limit')
+  expect(before.rows.map((r) => r.tx_id)).toEqual([tx_hash, arrival.tx_id])
+  const root = before.detail.first_page!
+  const checked = await source.view(root, 'exchanges')
+  const related = checked.detail.related!
+  expect(checked.rows).toEqual(before.rows)
+  expect(related.extra_receipts.map((r) => r.tx_id)).toEqual(
+    [earlier, sameDay, afterMidnight, last].map((r) => r.tx_id)
+  )
+  expect(related.links).toContainEqual(
+    expect.objectContaining({
+      from_address: other,
+      to_address: collector,
+      to_exchange: { role: 'hot_wallet', name: 'Market' },
+      receipts: 4,
+    })
+  )
+  const dates = source.calls.filter(
+    (q) => q.includes(':TRANSFER') && q.includes(other) && q.includes(collector)
+  )
+  expect(dates.map((q) => q.match(/block_date = "([^"]+)"/)?.[1]).sort()).toEqual([
+    '2025-01-01',
+    '2025-01-02',
+    '2025-01-03',
+    '2025-01-04',
+  ])
+  expect(related.receipt_days_missing).toBe(0)
+  const posts = source.posts()
+  expect((await source.view(root, 'saved')).detail.related).toEqual(related)
+  expect((await source.view(root, 'exchanges')).detail.related).toEqual(related)
+  expect(source.posts()).toBe(posts)
+})
+
+it('does not present a partial inquiry as complete or retry its checked directions', async () => {
+  const inflow = payment(99, other, recipient, '21')
+  const depositPayment = payment(102, other, deposit, '18')
+  const provider = graph([seed, inflow, depositPayment])
+  const source = example(provider)
+  const base = await source.read()
+  const root = base.detail.first_page!
+  const pause = await source.view(root, 'exchanges', undefined, base.detail.billed_units! + 10)
+  expect(pause.detail).toMatchObject({
+    state: 'paused',
+    pause_reason: 'budget',
+    inspecting_exchanges: true,
+    related: { unchecked_wallets: 1 },
+  })
+  expect(pause.rows.every((row) => row.share_raw === null && !row.allocation && !row.sources)).toBe(
+    true
+  )
+  const posts = source.posts()
+  const saved = await source.view(root, 'saved')
+  expect(saved.detail.related).toEqual(pause.detail.related)
+  expect(posts).toBe(source.posts())
+  const done = await source.view(root, 'exchanges', undefined, 2000)
+  expect(done.detail.related?.extra_receipts.map((p) => p.tx_id)).toEqual([
+    inflow.tx_id,
+    depositPayment.tx_id,
+  ])
+  expect(done.detail.related?.unchecked_wallets).toBe(0)
+  expect(done.detail.billed_units).toBe(source.calls.length * 5)
+  expect(new Set(source.calls).size).toBe(source.calls.length)
 })

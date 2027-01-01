@@ -91,6 +91,13 @@ Money Trail uses free units only. Keep the original command and add
 cost zero units. [Local cases](docs/graph-tools.md#local-money-trail-cases)
 stay on this device until you remove them.
 
+To inspect a paused case, add `--view saved --continuation "$FIRST_PAGE"`
+to your original selection. Read the forward payments and the related
+wallets separately. A link can have no checked receipt. Use
+`--view exchanges --continuation "$FIRST_PAGE"` to check related wallets
+for exchange contacts using free units. The direction matters. A payment
+from an exchange provides a lead about an earlier withdrawal.
+
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 
 ```bash
