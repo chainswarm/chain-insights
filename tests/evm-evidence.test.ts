@@ -445,3 +445,57 @@ it('offers later same-token debits of an issuance recipient across midnight with
   expect(plain.rows).toEqual([])
   expect(plain.detail.state).toBe('waiting')
 })
+
+it('matches indexed native calls by position and both parties without a trace or a rounded amount', async () => {
+  const network = 'ethereum'
+  const first = receipt(100, [sender, recipient, 0])
+  const exact = {
+    call_index: 17,
+    from_address: sender,
+    to_address: recipient,
+    raw_amount: '9007199254740993123',
+  }
+  const row = first.facts[0]
+  Object.assign(row, {
+    kind: 'internal',
+    event_index: 17,
+    edge_index: 0,
+    token_standard: 'NATIVE',
+    decimals: null,
+    raw_amount: null,
+    evidence_state: 'LEGACY_NORMALIZED_ONLY',
+  })
+  Object.assign(first.source, { trace_available: false, trace: null })
+  const reader = (calls: (typeof exact)[]) => {
+    Object.assign(first.source.transaction, { native_calls: calls })
+    return {
+      ...graph(network, [first]),
+      receiptWindow: { start, endExclusive: start + 1000, finalHeight: 100, finalHash: word(1100) },
+    }
+  }
+  const input = { network, tx_hash, event_index: 17, edge_index: 2 }
+  const observed = await body(reader([exact]), input)
+  expect(observed.detail).toMatchObject({
+    state: 'complete',
+    observations: { allocation: 'unknown' },
+  })
+  expect(observed.rows).toMatchObject([
+    {
+      part: 'selected',
+      movement_kind: 'internal',
+      amount: '9.007199254740993123',
+      raw_amount: exact.raw_amount,
+    },
+  ])
+  for (const broken of [
+    [],
+    [exact, exact],
+    [{ ...exact, call_index: 18 }],
+    [{ ...exact, from_address: other }],
+    [{ ...exact, to_address: other }],
+  ]) {
+    const reply = await body(reader(broken), input)
+    expect(reply.rows).toEqual([])
+    expect(reply.detail.state).not.toBe('complete')
+  }
+})

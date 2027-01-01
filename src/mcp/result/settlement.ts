@@ -3,7 +3,7 @@ import { amount, hash, index } from './crossing.js'
 
 export const settlement = '0x9008d19f58aabd9ed0d60971565aa8510560ab41'
 const address = z.string().regex(/^0x[0-9a-f]{40}$/)
-const payment = z.strictObject({
+export const indexedCall = z.strictObject({
   call_index: z.int().positive(),
   from_address: address,
   to_address: address,
@@ -16,7 +16,7 @@ export const sellOrder = z.strictObject({
   sell_raw: amount,
   minimum_raw: amount,
   valid_to: z.int().positive().max(4294967295),
-  payments: z.array(payment).max(200).optional(),
+  payments: z.array(indexedCall).max(200).optional(),
 })
 export const saleSchema = z.strictObject({
   network: z.enum(['ethereum', 'robinhood']),

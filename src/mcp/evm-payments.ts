@@ -1,4 +1,4 @@
-import { sellOrder } from './result/settlement.js'
+import { indexedCall, sellOrder } from './result/settlement.js'
 import { toEventSelector } from 'viem'
 import * as z from 'zod'
 import { paymentNetworks, type EvmNetwork } from '../investigation/payments/networks.js'
@@ -47,6 +47,7 @@ const sourceSchema = z.object({
     hash: word,
     value: quantity,
     sell_order: sellOrder.optional(),
+    native_calls: z.array(indexedCall).max(200).optional(),
   }),
   receipt: z.object({
     ...slot,
@@ -354,10 +355,52 @@ function tokenDetails(p: Payment, rows: Row[]) {
   return { ...p.asset, decimals: r.decimals, symbol }
 }
 
-function decide(c: Checked, rows: Row[]): Payment[] | undefined {
+// A successful call is an observation at an indexed position, never a
+// reconstructed trace. Check both directions of the join. Missing or
+// conflicting calls cannot establish an exhaustive transaction.
+function checkedCalls(c: Checked, rows: Row[]) {
+  const calls = c.source.transaction.native_calls ?? []
+  const facts = rows.filter((r) => r.kind === 'internal')
+  if (calls.length !== facts.length) return
+  const result: Payment[] = []
+  let previous = 0
+  for (const call of calls) {
+    const { call_index: event, from_address: from, to_address: to, raw_amount: raw } = call
+    const matches = facts.filter((r) => r.event_index === event)
+    const [row] = matches
+    if (
+      matches.length !== 1 ||
+      event <= previous ||
+      BigInt(raw) >= 2n ** 256n ||
+      from === zero ||
+      to === zero ||
+      row.edge_index !== 0 ||
+      row.from_address !== from ||
+      row.to_address !== to ||
+      row.asset_contract !== 'native' ||
+      row.token_standard !== 'NATIVE' ||
+      (row.raw_amount != null && row.raw_amount !== raw) ||
+      (row.decimals != null && row.decimals !== 18)
+    )
+      return
+    result.push(payment(c, 'internal', event, from, to, BigInt(raw)))
+    previous = event
+  }
+  return result
+}
+
+function decide(c: Checked, rows: Row[], observed: boolean): Payment[] | undefined {
   const result = nativeMovements(c)
   if (!result || !rows.every((row) => sameBlock(row, c))) return
-  const missingCalls = !c.source.trace_available && rows.some((row) => row.kind === 'internal')
+  const calls =
+    observed && !c.source.trace_available && c.network !== 'bittensor_evm'
+      ? checkedCalls(c, rows)
+      : undefined
+  if (calls) result.push(...calls)
+  const missingCalls =
+    !c.source.trace_available &&
+    !calls &&
+    (rows.some((row) => row.kind === 'internal') || !!c.source.transaction.native_calls?.length)
   let missingTokens = false
   for (const log of c.source.receipt.logs) {
     const [signature, a, b] = log.topics
@@ -387,7 +430,7 @@ function decide(c: Checked, rows: Row[]): Payment[] | undefined {
   for (const movement of result) {
     if (ambiguous) movement.ambiguous = true
     if (missingCalls && !missingTokens) movement.ambiguityScope = 'native-only'
-    if (ambiguous || !c.source.trace_available) movement.incomplete = true
+    if (ambiguous || (!c.source.trace_available && !observed)) movement.incomplete = true
   }
   return result
 }
@@ -488,7 +531,7 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     if (c.source.receipt.status === '0x0') return []
     const facts = await lookupFacts(c.time)
     if (!facts || facts.length >= pairLimit) return
-    return decide(c, facts)
+    return decide(c, facts, !!reader.receiptWindow)
   }
 
   async function transaction(hash: string): Promise<Payment[] | undefined> {
