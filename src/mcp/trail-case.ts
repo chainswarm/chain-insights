@@ -82,12 +82,15 @@ export async function runMoneyTrail(
   create = createTrailTransport,
   persistence = withTrailStore,
   window?: ReceiptWindow,
-  embeddedWindow?: ReceiptWindow
+  embeddedWindow?: ReceiptWindow,
+  payoutOnly?: true
 ): Promise<ToolReply> {
   const refuse = (why: string) => respond(tool, args, failedWith('invalid_tx_hash: ' + why))
   const parsed = moneyTrailRequest.safeParse(args)
   if (!parsed.success) return refuse('Check the payment selection, budget and continuation.')
   const { continuation, budget_units, view, saved_page, ...selection } = parsed.data
+  if (payoutOnly && (!window || view === 'exchanges'))
+    return refuse('A payout check cannot inspect contacts.')
   if (
     (view && (!continuation || !localCursor.test(continuation))) ||
     (saved_page && view !== 'saved') ||
@@ -251,7 +254,14 @@ export async function runMoneyTrail(
               binding,
               started: new Date().toISOString(),
               phase: 'working',
-              work: { checked: {}, billed: 0, budget: budget_units, window, embeddedWindow },
+              work: {
+                checked: {},
+                billed: 0,
+                budget: budget_units,
+                window,
+                embeddedWindow,
+                payoutOnly,
+              },
             }
         if (
           record.id !== id ||
@@ -265,6 +275,7 @@ export async function runMoneyTrail(
             ? record.work
             : (record.inspection ?? { ...record.work, checked: {} })
         if (
+          payoutOnly !== work.payoutOnly ||
           fingerprint([window, embeddedWindow]) !== fingerprint([work.window, work.embeddedWindow])
         )
           return invalid()
@@ -351,7 +362,12 @@ export async function runMoneyTrail(
         }
         // A dated receipt case includes contacts. Resolve them before
         // returning the first page, preserving the same budget and journal.
-        if (window && first.detail.observations && all?.rows.some((r) => r.part === 'selected')) {
+        if (
+          window &&
+          !payoutOnly &&
+          first.detail.observations &&
+          all?.rows.some((r) => r.part === 'selected')
+        ) {
           await inspect(all.rows, all.history)
           if (writeFailed) return invalid()
           if (checkpoint.paused()) {

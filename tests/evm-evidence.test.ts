@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { toEventSelector } from 'viem'
 import { handleAmlMoneyTrail, type EvidenceReader } from '../src/mcp/aml-money-trail.js'
 import { evidenceBody } from '../src/mcp/result/payments.js'
+import { adapters, entryRouter } from '../src/mcp/across-router.js'
+import { hostedMoneyTrail, type HostedSession } from '../src/mcp/hosted-trail.js'
 import { settlement } from '../src/mcp/result/settlement.js'
 
 const networks = ['ethereum', 'robinhood', 'bittensor_evm'] as const
@@ -591,6 +593,125 @@ it('discovers separate incoming issuances for a reached wallet only through matc
   const conflict = await body(reader(), args)
   expect(conflict.detail.state).toBe('waiting')
   expect(conflict.detail.incoming_issuances).toBeUndefined()
+})
+
+it('keeps an earlier router payment separate from a forward walk and binds a payout-only revision', async () => {
+  const network = 'ethereum'
+  const wallet = recipient
+  const { adapter, token: asset } = adapters[network]
+  const prior = receipt(100, [wallet, entryRouter, 5])
+  const paid = receipt(101, [adapter, wallet, 0])
+  Object.assign(paid.source, { trace_available: false, trace: null })
+  Object.assign(paid.source.transaction, {
+    native_calls: [{ call_index: 17, from_address: adapter, to_address: wallet, raw_amount: '19' }],
+  })
+  Object.assign(paid.facts[0], {
+    kind: 'internal',
+    event_index: 17,
+    edge_index: 0,
+    token_standard: 'NATIVE',
+    raw_amount: '19',
+  })
+  const source = graph(network, [prior, paid], false, true)
+  const window = { start, endExclusive: start + 13000, finalHeight: 101, finalHash: word(1101) }
+  const selection = { network, tx_hash: word(101), event_index: 17, edge_index: 2 }
+  const queries: string[] = []
+  let state: unknown
+  const open = (point: boolean): HostedSession => ({
+    scope: {
+      owner: 'caller',
+      caseId: 'private',
+      branch: 'payout',
+      parent: 'verified-order',
+      direction: 'forward',
+      cutoff: new Date(window.endExclusive).toISOString(),
+      window,
+      budget: 5000,
+      ...(point && { payoutOnly: true as const }),
+    },
+    revision: 0,
+    load: async () => state,
+    async replace(_prior, next) {
+      state = next
+      return true
+    },
+    connect: async () => ({
+      endpoint: 'reader',
+      usage: async () => 5000,
+      close: async () => {},
+      bridgeCoverage: async () => [
+        {
+          chain_id: '1',
+          counterpart_chain_id: '4663',
+          protocol: 'ACROSS',
+          direction: 'OUTBOUND',
+          emitter: other,
+          version: 'spokepool-bytes32-events',
+          decoder_digest: word(10),
+          start,
+          end_exclusive: window.endExclusive,
+          first: 100,
+          last: 101,
+          final_height: 101,
+          final_hash: window.finalHash,
+          canonical_logs: 1,
+          matched_logs: 1,
+          reconciled: true,
+          assets: [
+            {
+              input: { contract: asset, decimals: 18 },
+              output: { contract: adapters.robinhood.token, decimals: 18 },
+            },
+          ],
+        },
+      ],
+      async graphQueryBatch(input) {
+        queries.push(...input.queries.map((q) => q.query))
+        const answer = await source.graphQueryBatch(input)
+        const facts = answer.structuredContent!.facts as Record<string, unknown>
+        facts.batch = { billed_units: 5 * input.queries.length }
+        return answer
+      },
+    }),
+  })
+  const session = open(true)
+  await expect(hostedMoneyTrail({ ...selection, payoutOnly: true }, open(false))).rejects.toThrow()
+  await expect(
+    hostedMoneyTrail(selection, { ...session, scope: { ...session.scope, parent: null } })
+  ).rejects.toThrow()
+  const first = await hostedMoneyTrail(selection, session)
+  const point = evidenceBody.parse(first.reply.structuredContent.body)
+  expect(point.detail.state).toBe('complete')
+  expect(point.detail.related).toBeUndefined()
+  expect(point.rows).toMatchObject([
+    { part: 'selected', from_address: adapter, to_address: wallet, raw_amount: '19' },
+  ])
+  expect(queries.length).toBeGreaterThan(0)
+  expect(queries.every((q) => q.includes(word(101)))).toBe(true)
+  const saved = { ...selection, view: 'saved', continuation: point.detail.first_page }
+  session.revision = first.revision
+  const count = queries.length
+  await hostedMoneyTrail(saved, session)
+  expect(queries).toHaveLength(count)
+  await expect(
+    hostedMoneyTrail(saved, { ...open(false), revision: first.revision })
+  ).rejects.toThrow()
+  await expect(hostedMoneyTrail({ ...saved, view: 'exchanges' }, session)).rejects.toThrow()
+  state = undefined
+  const normal = await hostedMoneyTrail(selection, open(false))
+  const result = evidenceBody.parse(normal.reply.structuredContent.body)
+  expect(result.rows).toMatchObject([{ part: 'selected', tx_id: word(101) }])
+  expect(result.detail.related?.extra_receipts).toMatchObject([
+    { tx_id: word(100), from_address: wallet, to_address: entryRouter, raw_amount: '5' },
+  ])
+  expect(result.detail.related?.links).toContainEqual(
+    expect.objectContaining({
+      basis: 'transfer',
+      from_address: wallet,
+      to_address: entryRouter,
+      receipts: 1,
+    })
+  )
 })
 
 it('matches indexed native calls by position and both parties without a trace or a rounded amount', async () => {

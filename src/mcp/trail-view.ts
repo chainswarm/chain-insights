@@ -26,7 +26,7 @@ export async function savedView(
   let detail = sealed?.detail
   let rows = sealed?.rows ?? []
   let history: Payment[] = []
-  if (!sealed || Object.keys(work.checked).length) {
+  if (!sealed || (!work.payoutOnly && Object.keys(work.checked).length)) {
     // A replay cannot write work, connect to the graph or spend units.
     const replay = await handleAmlMoneyTrail(selection, local, (all, _final, checked) => {
       if (!sealed) rows = all
@@ -50,6 +50,7 @@ export async function savedView(
     })
   }
   if (!detail) return
+  if (work.payoutOnly) return { rows, detail, history }
   const evidence = await trailContacts(
     rows,
     selection.network,

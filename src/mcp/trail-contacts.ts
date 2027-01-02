@@ -1,5 +1,6 @@
 import type { PaymentNetwork } from '../investigation/payments/networks.js'
 import { protocolContacts } from './protocol-contacts.js'
+import { adapters, entryRouter } from './across-router.js'
 import { chainIds } from './bridge-coverage.js'
 import {
   exchangeRole,
@@ -197,8 +198,8 @@ export async function trailContacts(
     for (const { a, pair } of verified) if (!terminal(a)) include(pair)
   }
 
-  for (const { address, role } of (await protocolContacts(network, local)).values())
-    mark(address, { roles: [role] })
+  const endpoints = await protocolContacts(network, local)
+  for (const { address, role } of endpoints.values()) mark(address, { roles: [role] })
   // A verified payment into the outbound pool terminates the local wallet
   // search. Its recipient on the other ledger needs a separate receipt.
   if (network === 'bittensor_evm' && w) {
@@ -238,8 +239,52 @@ export async function trailContacts(
     await checkDirections(inquiry, targets, true)
   }
 
+  // The reached payee may have paid a router before this payout. Shared
+  // contracts can be absent from topology. Keep an actual earlier receipt
+  // as context only, without making the router another wallet to visit.
+  const prior = new Set<Payment>()
+  if (
+    inquiry &&
+    w &&
+    (network === 'ethereum' || network === 'robinhood') &&
+    endpoints.get(entryRouter)?.direction === 'out' &&
+    selected.from_address === adapters[network].adapter &&
+    selected.movement_kind === 'internal' &&
+    selected.asset_contract === 'native' &&
+    selected.decimals === 18 &&
+    selected.block_hash &&
+    selected.edge_index === 2 &&
+    profiles.has(selected.to_address) &&
+    !terminal(selected.to_address)
+  ) {
+    for (const p of history)
+      if (
+        p.from === selected.to_address &&
+        p.to === entryRouter &&
+        p.key[0] === network &&
+        p.asset.network === network &&
+        p.asset.contract === 'native' &&
+        p.asset.decimals === 18 &&
+        !p.asset.rawUnits &&
+        !p.incomplete &&
+        !p.ambiguous &&
+        p.version &&
+        p.position !== undefined &&
+        ((p.kind === 'native' && p.key[3] === 1) || (p.kind === 'internal' && p.key[3] === 2)) &&
+        p.time >= w.start &&
+        p.time < w.endExclusive &&
+        p.time < selected.block_timestamp &&
+        p.block < selected.block_height &&
+        p.block <= w.finalHeight &&
+        (p.block !== w.finalHeight || p.version === w.finalHash)
+      )
+        prior.add(p)
+  }
   // A transfer can be known even when its topology read was interrupted.
-  for (const row of rows) {
+  for (const row of [
+    ...rows,
+    ...[...prior].map((p) => displayedPayment('observed', p, p.block, p.time)),
+  ]) {
     const { from_address: from, to_address: to, block_timestamp: at } = row
     const id = key(from, to)
     const contact = contacts.get(id)
@@ -360,6 +405,7 @@ export async function trailContacts(
 
   const related = decideContactEvidence({
     window: w,
+    prior,
     rows,
     network,
     history,
@@ -386,6 +432,7 @@ export async function trailContacts(
 
 type ContactEvidence = {
   window?: EvidenceReader['receiptWindow']
+  prior: ReadonlySet<Payment>
   rows: PaymentRow[]
   network: PaymentNetwork
   history: Payment[]
@@ -481,9 +528,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     for (const p of payments ?? []) {
       const pair = rawLinks.get(key(p.from, p.to))
       if (
-        !pair ||
-        p.time < pair.first ||
-        p.time > pair.last ||
+        (pair ? p.time < pair.first || p.time > pair.last : !input.prior.has(p)) ||
         p.ambiguous ||
         p.incomplete ||
         p.asset.contract !== selected.asset_contract ||

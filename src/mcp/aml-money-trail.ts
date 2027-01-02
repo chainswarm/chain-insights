@@ -1,4 +1,4 @@
-import { adapters, entryRouter } from './across-router.js'
+import { adapters, confirmsPayout, entryRouter } from './across-router.js'
 import { findOrder, orderNext } from './router-reader.js'
 import { mintObservations } from './mint-observations.js'
 import { scopeOf, beforeEnd, type ReceiptWindow } from './receipt-window.js'
@@ -258,7 +258,8 @@ export async function handleAmlMoneyTrail(
     sender: null,
     recipient: null,
   }
-  const coverage = evm && reader.bridgeCoverage ? await reader.bridgeCoverage() : []
+  const coverage =
+    evm && !reader.payoutOnly && reader.bridgeCoverage ? await reader.bridgeCoverage() : []
   const directed = !!(sender || recipient)
   // Use a point receipt for the seed of an authenticated bridge search.
   // Leave ordinary transaction exploration and exposure calls unchanged.
@@ -363,6 +364,7 @@ export async function handleAmlMoneyTrail(
   const bridge =
     evm &&
     payments &&
+    !reader.payoutOnly &&
     reader.bridgeCoverage &&
     (selection.kind === 'selected' ||
       (selection.kind === 'choose' && directed && event_index === undefined))
@@ -528,6 +530,31 @@ export async function handleAmlMoneyTrail(
     sender: selected.from,
     recipient: selected.to,
     ...(evm ? { mode: 'evm-trail' } : {}),
+  }
+  if (reader.payoutOnly) {
+    const window = reader.receiptWindow
+    if (
+      continuation ||
+      !window ||
+      !payoutReceipt ||
+      !confirmsPayout(payoutReceipt, selected) ||
+      !beforeEnd(window, selected.time) ||
+      selected.block > window.finalHeight ||
+      (selected.block === window.finalHeight && selected.version !== window.finalHash)
+    )
+      return refuse('The requested adapter payout cannot be verified.')
+    const rows = [displayedPayment('selected', selected, selected.block, selected.time)]
+    collect?.(rows, {}, [selected])
+    return report({
+      found: true,
+      rows,
+      detail: {
+        ...selectedDetails,
+        ...pointStatus(window),
+        transactions: 1,
+        scope: 'One earlier native payout. No onward wallet search or attribution.',
+      },
+    })
   }
   if (network === 'bittensor' && handoverTarget(selected)) {
     if (continuation) return refuse()

@@ -38,6 +38,33 @@ function call(c: Checked, from: string, to: string, raw: string) {
   )
 }
 
+// A host may need only confirmation of an earlier native payout. Its
+// parent order proves the route. This check proves the local call only.
+export function confirmsPayout(c: Checked, p: Payment) {
+  if (c.network === 'bittensor_evm') return false
+  const { adapter, token } = adapters[c.network]
+  return (
+    p.key[0] === c.network &&
+    p.key[1] === c.tx &&
+    p.key[3] === 2 &&
+    p.kind === 'internal' &&
+    !p.incomplete &&
+    !p.ambiguous &&
+    p.block === c.block &&
+    p.version === c.version &&
+    p.position === c.position &&
+    p.time === c.time &&
+    p.from === adapter &&
+    p.to !== adapter &&
+    p.to !== token &&
+    p.asset.contract === 'native' &&
+    p.asset.decimals === 18 &&
+    !p.asset.rawUnits &&
+    c.source.receipt.status === '0x1' &&
+    call(c, adapter, p.to, p.raw)?.call_index === p.key[2]
+  )
+}
+
 function action(c: Checked, id: string) {
   const log = only(
     c.source.receipt.logs.filter(

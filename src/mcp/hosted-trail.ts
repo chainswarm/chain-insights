@@ -18,6 +18,7 @@ const scope = z.strictObject({
   budget: z.int().positive(),
   window: receiptWindow,
   embeddedWindow: receiptWindow.optional(),
+  payoutOnly: z.literal(true).optional(),
 })
 const checkpoint = z.strictObject({
   version: z.literal(1),
@@ -48,6 +49,16 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
       (w) => w && (w.start >= w.endExclusive || w.endExclusive > Date.parse(branch.cutoff))
     ) ||
     (branch.embeddedWindow && selection.network !== 'bittensor') ||
+    (branch.payoutOnly &&
+      (!branch.parent ||
+        (selection.network !== 'ethereum' && selection.network !== 'robinhood') ||
+        !selection.tx_hash ||
+        !selection.event_index ||
+        selection.edge_index !== 2 ||
+        selection.victim ||
+        selection.scammer ||
+        selection.day ||
+        view === 'exchanges')) ||
     budget_units !== undefined ||
     (selection.bridge_end && selection.bridge_end !== branch.cutoff)
   )
@@ -102,7 +113,8 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
       })
     },
     branch.window,
-    branch.embeddedWindow
+    branch.embeddedWindow,
+    branch.payoutOnly
   )
   if (reply.isError || !current) return stale()
   return { revision: current.revision, reply }
