@@ -25,7 +25,7 @@ import {
   type Pause,
   type TrailWork,
 } from './trail-batches.js'
-import { withTrailStore } from './trail-store.js'
+import { withTrailStore, type TrailPersistence } from './trail-store.js'
 import { createTrailTransport } from './trail-transport.js'
 
 const identity = {
@@ -80,7 +80,7 @@ const hints: Record<Pause['reason'], string> = {
 export async function runMoneyTrail(
   args: unknown,
   create = createTrailTransport,
-  persistence = withTrailStore,
+  persistence: TrailPersistence<Case> = withTrailStore,
   window?: ReceiptWindow,
   embeddedWindow?: ReceiptWindow,
   payoutOnly?: true

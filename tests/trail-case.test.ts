@@ -715,6 +715,7 @@ it('resumes only the bound hosted revision and reads saved pages without graph c
   const source = example(graph([seed]))
   let state: unknown
   let revision = 0
+  const checkpoints: { pending?: string; billed: number; checked: Record<string, object[]> }[] = []
   const session: HostedSession = {
     scope: {
       owner: 'first',
@@ -736,12 +737,26 @@ it('resumes only the bound hosted revision and reads saved pages without graph c
     connect: source.create,
     async replace(prior, next) {
       if (revision !== prior) return false
+      const { phase, work } = next.record as { phase: string; work: (typeof checkpoints)[number] }
+      if (phase === 'working') checkpoints.push(work)
       revision = next.revision
       state = next
       return true
     },
   }
   const first = await hostedMoneyTrail(selection, session)
+  const pending = checkpoints.find((w) => w.pending && Object.keys(w.checked).length)!
+  const after = checkpoints[checkpoints.indexOf(pending) + 1]
+  expect(pending.pending).toBeTruthy()
+  expect(after.pending).toBeUndefined()
+  expect(after.billed).toBeGreaterThan(pending.billed)
+  expect(after.checked).not.toBe(pending.checked)
+  expect(Object.keys(after.checked).length).toBeGreaterThan(Object.keys(pending.checked).length)
+  const key = Object.keys(pending.checked).find((k) => pending.checked[k].length > 0)!
+  expect(after.checked[key]).toBe(pending.checked[key])
+  expect(Object.isFrozen(after.checked[key])).toBe(true)
+  expect(Object.isFrozen(after.checked[key][0])).toBe(true)
+  expect(() => Object.assign(after.checked[key][0], { block_height: 1 })).toThrow()
   const initial = evidenceBody.parse(first.reply.structuredContent.body)
   expect(first.revision).toBe(revision)
   expect(initial.rows[0].tx_id).toBe(tx_hash)

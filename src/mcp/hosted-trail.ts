@@ -3,6 +3,7 @@ import { receiptWindow } from './receipt-window.js'
 import { moneyTrailRequest } from './aml-money-trail.js'
 import { fingerprint } from './trail-batches.js'
 import { runMoneyTrail } from './trail-case.js'
+import type { TrailWork } from './trail-batches.js'
 import type { TrailTransport } from './trail-transport.js'
 
 // The authenticated host supplies this context separately from tool arguments.
@@ -35,6 +36,32 @@ export type HostedSession = {
   load(): Promise<unknown>
   replace(expected: number, next: Checkpoint): Promise<boolean>
   connect(): Promise<TrailTransport>
+}
+
+// A batch checkpoint must preserve the state before and after the call.
+// Checked graph pages are append-only. Share their immutable copies only
+// within this invocation, and keep each bill, pause and cursor detached.
+function snapshotWriter() {
+  type Rows = TrailWork['checked'][string]
+  const pages = new WeakMap<Rows, Rows>()
+  function lock(value: unknown) {
+    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return
+    Object.freeze(value)
+    for (const child of Object.values(value)) lock(child)
+  }
+  return ({ checked, ...state }: TrailWork): TrailWork => {
+    const saved: TrailWork['checked'] = {}
+    for (const [key, rows] of Object.entries(checked)) {
+      let copy = pages.get(rows)
+      if (!copy) {
+        copy = structuredClone(rows)
+        lock(copy)
+        pages.set(rows, copy)
+      }
+      saved[key] = copy
+    }
+    return { ...structuredClone(state), checked: saved }
+  }
 }
 
 export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
@@ -82,6 +109,7 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
     if ((parts[0] === 'v2' ? parts[1] : parts[2]?.slice(0, 32)) !== current.id) return stale()
   } else if (requested !== 0 || continuation || view || saved_page) return stale()
 
+  const snapshotWork = snapshotWriter()
   const reply = await runMoneyTrail(
     {
       ...selection,
@@ -105,7 +133,10 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
             binding,
             revision: prior + 1,
             id,
-            record: structuredClone(record),
+            record:
+              record.phase === 'working'
+                ? { ...record, work: snapshotWork(record.work) }
+                : structuredClone(record),
           }
           if (!(await session.replace(prior, next))) return stale()
           current = next

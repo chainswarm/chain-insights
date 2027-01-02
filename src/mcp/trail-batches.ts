@@ -231,7 +231,9 @@ export function checkpointReader(
       available -= cost
       for (const { key, q } of group) {
         const rows = checked.get(q.id)
-        if (rows) work.checked[key] = rows
+        // The transport can reuse its response buffers on the next read.
+        // Own the accepted page for the remainder of this revision.
+        if (rows) work.checked[key] = structuredClone(rows)
       }
       delete work.pending
       await save()
