@@ -80,6 +80,7 @@ export const serviceRole = z.enum([
   'mixer',
   'bridge',
   'service',
+  'shared_activity',
 ])
 const contact = z.strictObject({
   from_address: address,
@@ -89,6 +90,7 @@ const contact = z.strictObject({
   tx_count: index.optional(),
   receipts: index,
   other_asset_proofs: z.array(z.string().min(1)).optional(),
+  other_asset_facts: z.array(z.string().min(1)).optional(),
   basis: z.enum(['flow', 'transfer', 'sweep']),
   from_exchange: exchangeContact.optional(),
   to_exchange: exchangeContact.optional(),
@@ -108,6 +110,18 @@ export const extraReceipt = paymentRow.omit({
   reason: true,
 })
 export const relatedEvidence = z.strictObject({
+  shared_follow_up: z
+    .array(
+      z.strictObject({
+        wallet: address,
+        day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        recipients: index,
+        basis: z.literal('largest_native_recipient'),
+        outcome: z.enum(['deposit', 'no_deposit', 'no_unique_recipient', 'incomplete']),
+        source_attribution: z.literal('unknown'),
+      })
+    )
+    .optional(),
   wallets: index,
   total_links: index,
   total_extra_receipts: index,

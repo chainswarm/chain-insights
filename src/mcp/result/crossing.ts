@@ -47,11 +47,22 @@ export const payoutSchema = z.strictObject({
   recipient: address,
   raw_amount: amount,
 })
+export const nativeInput = z.strictObject({
+  payer: address,
+  pool: address,
+  wrapped_asset: address,
+  raw_amount: amount,
+  payment_event: index,
+  payment_edge: z.union([z.literal(1), z.literal(2)]),
+  wrap_call: z.int().positive(),
+  wrap_log: index,
+})
 export const crossingSchema = z.strictObject({
   protocol: z.enum(['ACROSS', 'CCIP']),
   message_namespace: z.string(),
   message_id: hash,
   source: endpoint,
+  native_input: nativeInput.optional(),
   destination: network,
   attempts: z.array(attempt),
   end_exclusive: index,

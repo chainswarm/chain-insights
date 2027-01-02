@@ -9,6 +9,8 @@ All notable changes to Chain Insights are recorded here.
 - Money Trail can match a directed bridge payment to its original token debit and destination receipt on covered routes. The result distinguishes delivery, a dated gap and incomplete evidence.
 - The optional `--bridge-end` sets an exclusive UTC cutoff. Saved pages retain the route evidence and exact cutoff. Token issuance is shown separately from payments.
 - Hosted Money Trail marks a verified local conversion, order, sale or bridge receipt complete within its checked window. Follow-up payments keep their own evidence and status.
+- Hosted Money Trail checks ETH paid into an Across pool against the pool's wrapping call and WETH deposit. It counts the sender's payment once.
+- A dated trail stops attribution at shared wallets. It reports subsequent exchange leads separately and distinguishes graph exclusions from checked receipts.
 
 ## [0.134.0] - 2026-12-31
 

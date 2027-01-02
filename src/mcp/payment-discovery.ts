@@ -1,4 +1,5 @@
 import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
+import { pairAssets, type AssetCheck, type OtherAsset } from './pair-assets.js'
 import { incomingIssuances } from './incoming-issuances.js'
 import { addProtocolPairs, protocolContacts } from './protocol-contacts.js'
 import { createHash } from 'node:crypto'
@@ -58,7 +59,8 @@ export function links(
   direction: Direction,
   day?: string,
   exchangesOnly = false,
-  window?: ReceiptWindow
+  window?: ReceiptWindow,
+  firstAtLeast?: number
 ) {
   const anchor = '(a:Address {address:"' + address + '"})'
   const out = direction === 'out'
@@ -86,6 +88,7 @@ export function links(
     'USE topology MATCH ' +
     pattern +
     filter +
+    (firstAtLeast === undefined ? '' : ' AND f.first_seen_timestamp >= ' + firstAtLeast) +
     ' RETURN a.address AS anchor, b.address AS peer, f.first_seen_timestamp AS first_seen_timestamp, ' +
     'f.last_seen_timestamp AS last_seen_timestamp, f.tx_count AS tx_count, b.identity AS identity, b.identity_name AS name, ' +
     'b.address_roles AS roles, b.is_exchange AS is_exchange, ' +
@@ -166,6 +169,37 @@ export function link(
   return { from, to, first, last, count: count ?? undefined, peer: wallet(row) }
 }
 export const slotKey = (s: Slot) => JSON.stringify([s.from, s.to, s.day])
+
+// This is an observed boundary, never the identity of a service. A busy
+// source, a missing direction or an invalid page cannot establish one.
+export function sharedActivity(
+  address: string,
+  network: PaymentNetwork,
+  w: ReceiptWindow | undefined,
+  incoming?: Fact[],
+  outgoing?: Fact[]
+) {
+  if (!w || !incoming || outgoing?.length !== maxLinks + 1) return false
+  if (network !== 'bittensor' && incoming.length !== maxLinks + 1) return false
+  for (const [direction, rows] of [
+    ['in', incoming],
+    ['out', outgoing],
+  ] as const) {
+    const peers = new Set<string>()
+    let active = 0
+    for (const row of rows) {
+      const pair = link(row, address, direction, network)
+      if (!pair || pair.to === pair.from || pair.first >= w.endExclusive || pair.last < w.start)
+        return false
+      const peer = direction === 'out' ? pair.to : pair.from
+      if (peers.has(peer)) return false
+      peers.add(peer)
+      if (pair.first >= w.start || pair.last < w.endExclusive) active++
+    }
+    if (active < 2) return false
+  }
+  return true
+}
 export function slots(pair: Link, day?: string, window?: ReceiptWindow): Slot[] {
   const { from, to, first, last } = pair
   const left = window ? Math.max(first, window.start) : first
@@ -191,14 +225,24 @@ export function slots(pair: Link, day?: string, window?: ReceiptWindow): Slot[] 
     list.push(slot(dayOf(at)))
   return list
 }
-export function coversEndpoints(request: Slot, rows?: Payment[]): rows is Payment[] {
-  return !!rows && request.requiredTimes.every((time) => rows.some((p) => p.time === time))
+export function coversEndpoints(
+  request: Slot,
+  rows?: Payment[],
+  other?: OtherAsset[]
+): rows is Payment[] {
+  return (
+    !!rows &&
+    request.requiredTimes.every(
+      (time) => rows.some((p) => p.time === time) || other?.some((p) => p.time === time)
+    )
+  )
 }
 export async function loadPairs(
   source: PaymentSource,
   requests: Slot[],
   cache: Map<string, Payment[] | undefined>,
-  observe?: (slot: Slot, rows: Fact[]) => void
+  observe?: (slot: Slot, rows: Fact[]) => void,
+  scope?: AssetCheck
 ) {
   const { network, reader } = source
   const distinct = new Map(requests.map((s) => [slotKey(s), s]))
@@ -214,8 +258,16 @@ export async function loadPairs(
     )
     for (const [j, s] of group.entries()) {
       const rows = answer.get('pair' + j)
-      const checked =
-        rows && rows.length < pairLimit ? await source.pair(rows, s.from, s.to, s.day) : undefined
+      const subset =
+        rows && rows.length < pairLimit
+          ? scope?.contract &&
+            reader.receiptWindow &&
+            (network === 'ethereum' || network === 'robinhood')
+            ? pairAssets(network, reader.receiptWindow, s, scope.contract, rows)
+            : { relevant: rows, other: [] }
+          : undefined
+      const checked = subset && (await source.pair(subset.relevant, s.from, s.to, s.day))
+      if (checked && subset?.other.length) scope?.other.set(slotKey(s), subset.other)
       if (checked && rows) observe?.(s, rows)
       cache.set(slotKey(s), checked)
     }
@@ -411,6 +463,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   for (const { address, role } of endpoints.values()) wallets.set(address, { roles: [role] })
   const checkedSenders = new Set<string>()
   const complete = new Set<string>()
+  const assetScope: AssetCheck = { contract: selected.asset.contract, other: new Map() }
   const visited = new Set<string>([selected.from])
   const cache = new Map<string, Payment[] | undefined>()
   const payments = new Map<string, Payment>()
@@ -445,7 +498,15 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       // Only a checked deposit payment can ask for the legacy amount-matched
       // payout candidates. The service never becomes a forward branch.
       const prior = wallets.get(address)
-      const verified = profile && mergeWallet(prior, profile)
+      let verified = profile && mergeWallet(prior, profile)
+      if (
+        verified &&
+        !verified.disputed &&
+        !exchangeRole(verified) &&
+        !sharedWallet(verified) &&
+        sharedActivity(address, network, w, results.get('in' + i), results.get('out' + i))
+      )
+        verified = mergeWallet(verified, { roles: ['shared_activity'] })
       if (verified) wallets.set(address, verified)
       if (w && verified && sharedWallet(verified) && !verified.disputed) {
         terminals.add(address)
@@ -517,7 +578,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       .sort(
         (a, b) => Number(Boolean(b.requiredTimes.length)) - Number(Boolean(a.requiredTimes.length))
       )
-    await loadPairs(source, dated, cache)
+    await loadPairs(source, dated, cache, undefined, assetScope)
     for (const [address, requests] of work) {
       const seen = new Set<string>()
       histories.set(address, seen)
@@ -525,7 +586,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       let firstFunded: number | undefined
       for (const request of requests) {
         const rows = cache.get(slotKey(request))
-        if (!coversEndpoints(request, rows)) {
+        if (!coversEndpoints(request, rows, assetScope.other.get(slotKey(request)))) {
           clipped.add(address)
           continue
         }
@@ -670,6 +731,7 @@ export async function readTrail(
   const steps = new Map(trail.steps.map((s) => [nativeTransferKey(s.payment), s]))
   const rows: PaymentRow[] = [displayedPayment('selected', selected, selected.block, selected.time)]
   const root = wallets.get(selected.to)
+  if (root?.roles.includes('shared_activity')) rows[0].reason = 'SHARED_ACTIVITY'
   if (root?.name && exchangeRole(root)) rows[0].exchange = root.name
   // Fees and other balance changes can be absent, even with complete transfer reads.
   const depths = new Map([[selected.key.slice(1).join('.'), 0]])
@@ -694,7 +756,8 @@ export async function readTrail(
       row.reason = step.reason
       row.allocation = 'estimate'
     }
-    if (exchangeRole(w) === 'deposit') row.reason ??= 'DEPOSIT_PASSED'
+    if (w?.roles.includes('shared_activity')) row.reason = 'SHARED_ACTIVITY'
+    else if (exchangeRole(w) === 'deposit') row.reason ??= 'DEPOSIT_PASSED'
     else if (exchangeService(w)) row.reason ??= 'EXCHANGE'
     if (w?.name && exchangeRole(w)) row.exchange = w.name
     rows.push(row)

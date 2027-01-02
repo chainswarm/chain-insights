@@ -1,4 +1,5 @@
 import { readPayout, type Payout } from './across-router.js'
+import { wrappedInput, type NativeInput } from './across-native.js'
 import { matchesRoute, readDispatch, readExecution } from './ccip-receipts.js'
 import * as z from 'zod'
 import {
@@ -70,7 +71,7 @@ function atBlock(spans: Span[], block: number, time: number) {
     )
   )
 }
-type Source = { selected: Payment; sent: Deposit; inbound: Span[] }
+type Source = { selected: Payment; sent: Deposit; inbound: Span[]; nativeInput?: NativeInput }
 
 // Called only after narrowing to a single transaction. An unverified
 // dispatch can never replace an explicit selection or identify a victim.
@@ -129,7 +130,21 @@ export async function discoverDeposit(
     ? readDispatch(checked, row.source_index, row.message_id, span)
     : readDeposit(checked, row.source_index, row.message_id, span, destination)
   if (!sent || sent.debit.raw !== row.amount_raw) return
-  const selected = principal(payments, sent.debit)
+  const token = principal(payments, sent.debit)
+  const native = reader.receiptWindow && wrappedInput(checked, payments, sent)
+  if (
+    sent.across &&
+    token &&
+    payments.some(
+      (p) =>
+        p.asset.contract === 'native' &&
+        p.from === sent.debit.sender &&
+        p.to === sent.debit.receiver &&
+        p.raw === sent.debit.raw
+    )
+  )
+    return
+  const selected = native?.selected ?? token
   if (!selected) return
   const inbound = coverage.filter(
     (s) =>
@@ -147,7 +162,7 @@ export async function discoverDeposit(
           a.output.decimals === sent.outputDecimals
       )
   )
-  return { selected, sent, inbound }
+  return { selected, sent, inbound, ...(native && { nativeInput: native.proof }) }
 }
 
 function position(r: Execution['receipt']) {
@@ -163,7 +178,7 @@ function position(r: Execution['receipt']) {
 
 export async function traceDelivery(
   reader: EvidenceReader,
-  source: Pick<Source, 'sent' | 'inbound'>,
+  source: Pick<Source, 'sent' | 'inbound' | 'nativeInput'>,
   requested: number
 ): Promise<z.infer<typeof crossingSchema>> {
   const { sent, inbound } = source
@@ -254,6 +269,7 @@ export async function traceDelivery(
     source: position(dispatch.source),
     destination,
     fee_raw: dispatch.feeRaw,
+    ...(source.nativeInput && { native_input: source.nativeInput }),
     end_exclusive: cutoff,
     ...(cutoff < requested && { requested_end_exclusive: requested }),
     attempts: decision.attempts.map((a) => ({ ...position(a.receipt), status: a.status })),

@@ -7,6 +7,8 @@ import {
 } from '../src/investigation/payments/bridge-delivery.js'
 import { readDeposit, readFill, acrossVersion } from '../src/mcp/across-receipts.js'
 import { traceDelivery } from '../src/mcp/bridge-reader.js'
+import { wrappedInput } from '../src/mcp/across-native.js'
+import { pairAssets } from '../src/mcp/pair-assets.js'
 import type { EvidenceReader } from '../src/mcp/payment-graph.js'
 import { checkSource, payment } from '../src/mcp/evm-payments.js'
 import {
@@ -124,6 +126,122 @@ function checked(
 }
 
 describe('directed receipt evidence', () => {
+  it.each([false, true])(
+    'binds native pool funding and its wrap to one Across deposit, self-call %s',
+    (self) => {
+      const token = adapters.robinhood.token
+      const target = adapters.ethereum.token
+      const wrap = {
+        address: token,
+        topics: [toEventSelector('Deposit(address,uint256)'), word(pool)],
+        data: word(88),
+      }
+      const c = checked('robinhood', tx, sentAt, [
+        wrap,
+        { ...deposit, data: data(token, target, 88, 84, 20, 40, 30, receiver, 0, 320, 0) },
+      ])
+      const top = self ? sender : pool
+      c.source.transaction.to = top
+      c.source.receipt.to = top
+      c.source.transaction.value = 88n
+      const debit = self
+        ? payment(c, 'internal', 2, sender, pool, 88n)
+        : payment(c, 'native', 0, sender, pool, 88n)
+      const wrapped = payment(c, 'internal', 3, pool, token, 88n)
+      const values = [debit, wrapped]
+      c.source.transaction.native_calls = values
+        .filter((p) => p.kind === 'internal')
+        .map((p) => ({
+          from_address: p.from,
+          to_address: p.to,
+          raw_amount: p.raw,
+          call_index: p.key[2],
+        }))
+      const sent = readDeposit(
+        c,
+        6,
+        id,
+        {
+          ...from,
+          assets: [
+            {
+              input: { contract: token, decimals: 18 },
+              output: { contract: target, decimals: 18 },
+            },
+          ],
+        },
+        'ethereum'
+      )!
+      expect(wrappedInput(c, values, sent)).toEqual({
+        selected: debit,
+        proof: {
+          pool,
+          payer: sender,
+          wrapped_asset: token,
+          raw_amount: '88',
+          payment_edge: self ? 2 : 1,
+          payment_event: self ? 2 : 0,
+          wrap_call: 3,
+          wrap_log: 5,
+        },
+      })
+      for (const invalid of [
+        [debit],
+        [wrapped],
+        [debit, { ...wrapped, raw: '87' }],
+        [debit, wrapped, wrapped],
+        [{ ...debit, incomplete: true }, wrapped],
+        [
+          debit,
+          wrapped,
+          payment(c, 'erc20', 1, sender, pool, 88n, { ...debit.asset, contract: token }),
+        ],
+      ])
+        expect(wrappedInput(c, invalid, sent)).toBeUndefined()
+      c.source.receipt.logs[0].topics[1] = word(sender)
+      expect(wrappedInput(c, values, sent)).toBeUndefined()
+      c.source.receipt.logs[0].topics[1] = word(pool)
+      c.source.transaction.native_calls = []
+      expect(wrappedInput(c, values, sent)).toBeUndefined()
+    }
+  )
+
+  it('uses a different token as a scoped graph exclusion only', () => {
+    const slot = { from: sender, to: pool, day: '2025-03-01' }
+    const w = { start: sentAt, endExclusive: midnight, finalHeight: 10, finalHash: word(100) }
+    const r = {
+      network: 'ethereum',
+      kind: 'token',
+      from_address: sender,
+      to_address: pool,
+      tx_id: tx,
+      event_index: 2,
+      edge_index: 0,
+      asset_contract: input,
+      block_height: 10,
+      block_hash: w.finalHash,
+      block_timestamp: sentAt,
+    }
+    const relevant = { ...r, asset_contract: output, event_index: 3 }
+    const pairs = (rows: Record<string, unknown>[]) => pairAssets('ethereum', w, slot, output, rows)
+    expect(pairs([r, relevant])).toEqual({
+      relevant: [relevant],
+      other: [{ time: sentAt, position: 'ethereum:' + tx + '.2.0' }],
+    })
+    for (const bad of [
+      { from_address: receiver },
+      { network: 'robinhood' },
+      { block_height: 11 },
+      { block_hash: word(101) },
+      { block_timestamp: midnight },
+      { asset_contract: '' },
+      { event_index: 3 },
+      { edge_index: 1 },
+    ])
+      expect(pairs([{ ...r, ...bad }, relevant])).toBeUndefined()
+    expect(pairs([r, r])).toBeUndefined()
+  })
+
   it('binds a router order to a later deposit and distinguishes an unwrap from a native payout', () => {
     const order = word(17),
       action = word(18)

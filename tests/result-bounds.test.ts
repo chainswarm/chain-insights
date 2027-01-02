@@ -398,6 +398,18 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     for (const field of ['action_log','payout_call']) count(payout+'.'+field)
     const routeAddress=(path:string)=>matching(path,/^0x[a-f0-9]{40}$/,token,token+'0')
     routeAddress(payout+'.recipient')
+    const native=x+'.native_input'
+    ROWS[native+'#optional']=COMPOSITE
+    ROWS[native+'#strict']=STRICT
+    for (const field of ['payer','pool','wrapped_asset']) routeAddress(native+'.'+field)
+    amountField(native+'.raw_amount')
+    count(native+'.wrap_log')
+    count(native+'.payment_event')
+    ROWS[native+'.wrap_call#number']=value(1,0.5)
+    ROWS[native+'.wrap_call#min']=value(1,0)
+    ROWS[native+'.payment_edge#union']={kind:'branches',samples:[1,2]}
+    ROWS[native+'.payment_edge|0#literal']=value(1,0)
+    ROWS[native+'.payment_edge|1#literal']=value(2,1)
     for(const field of ['order_id','deposit_id','deposit.block_hash','deposit.tx_id'])hashField(order+'.'+field)
     for(const field of ['order_log','execution_log','wrap_call','debit_event','deposit.block_height','deposit.block_timestamp','deposit.log_index']) count(order+'.'+field)
     for(const field of ['adapter','pool','asset_contract'])routeAddress(order+'.'+field)
@@ -547,7 +559,17 @@ for (const name of ['aml_money_trail','aml_exposure']) {
         'exchange_links','checked_wallets','unchecked_wallets','omitted_wallets','missing_directions',
         'clipped_directions','receipt_days_missing','receipt_days_omitted','incomplete_sweeps','conflicts']) count(related+'.'+field)
     ROWS[related+'.inspection_requested#boolean']=TYPE
-    for (const field of ['other_asset_proofs','sweep_receipts']) {
+    const follow=related+'.shared_follow_up'
+    ROWS[follow+'#optional']=COMPOSITE
+    ROWS[follow+'#array']=COMPOSITE
+    ROWS[follow+'[]#strict']=STRICT
+    wallet(follow+'[].wallet')
+    count(follow+'[].recipients')
+    matching(follow+'[].day',/^\d{4}-\d{2}-\d{2}$/,'2025-01-01','2025-1-1')
+    ROWS[follow+'[].basis#literal']=value('largest_native_recipient','other')
+    ROWS[follow+'[].source_attribution#literal']=value('unknown','known')
+    options(follow+'[].outcome',['deposit','no_deposit','no_unique_recipient','incomplete'])
+    for (const field of ['other_asset_proofs','other_asset_facts','sweep_receipts']) {
       ROWS[contact+'.'+field+'#optional']=COMPOSITE
       ROWS[contact+'.'+field+'#array']=COMPOSITE
       text(contact+'.'+field+'[]')
@@ -561,7 +583,7 @@ for (const name of ['aml_money_trail','aml_exposure']) {
       wallet(contact+'.'+side+'_address')
       const service=contact+'.'+side+'_service'
       ROWS[service+'#optional']=COMPOSITE
-      options(service,['reputable_validator','reputable_subnet','mixer','bridge','service'])
+      options(service,['reputable_validator','reputable_subnet','mixer','bridge','service','shared_activity'])
       const mark=contact+'.'+side+'_exchange'
       ROWS[mark+'#optional']=COMPOSITE
       ROWS[mark+'#strict']=STRICT

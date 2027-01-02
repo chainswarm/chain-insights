@@ -30,7 +30,7 @@ const zero = '0x' + word('0')
 export type RouterOrder = z.infer<typeof routerOrderSchema>
 export type Payout = z.infer<typeof payoutSchema>
 
-function call(c: Checked, from: string, to: string, raw: string) {
+export function uniqueCall(c: Checked, from: string, to: string, raw: string) {
   return only(
     c.source.transaction.native_calls?.filter(
       (v) => v.from_address === from && v.to_address === to && v.raw_amount === raw
@@ -61,7 +61,7 @@ export function confirmsPayout(c: Checked, p: Payment) {
     p.asset.decimals === 18 &&
     !p.asset.rawUnits &&
     c.source.receipt.status === '0x1' &&
-    call(c, adapter, p.to, p.raw)?.call_index === p.key[2]
+    uniqueCall(c, adapter, p.to, p.raw)?.call_index === p.key[2]
   )
 }
 
@@ -104,7 +104,7 @@ export function readEntry(c: Checked, p: Payment) {
         t.value.toString() === p.raw) ||
       (p.kind === 'internal' &&
         p.key[3] === 2 &&
-        call(c, p.from, p.to, p.raw)?.call_index === p.key[2])
+        uniqueCall(c, p.from, p.to, p.raw)?.call_index === p.key[2])
     )
   )
     return
@@ -139,8 +139,8 @@ export function bindOrder(
     )
   )
   const done = action(c, entry.id)
-  const paid = call(c, entryRouter, adapter, p.raw)
-  const wrap = call(c, adapter, token, p.raw)
+  const paid = uniqueCall(c, entryRouter, adapter, p.raw)
+  const wrap = uniqueCall(c, adapter, token, p.raw)
   if (
     !log ||
     !done ||
@@ -233,8 +233,8 @@ export function readPayout(c: Checked, index: number, sent: Deposit): Payout | u
           : l.topics.length === 3 && l.topics[0] === transfer && l.topics[2] === zero)
     )
   )
-  const release = call(c, token, adapter, raw)
-  const payout = call(c, adapter, sent.across.depositor, raw)
+  const release = uniqueCall(c, token, adapter, raw)
+  const payout = uniqueCall(c, adapter, sent.across.depositor, raw)
   if (
     !done ||
     !unwrap ||

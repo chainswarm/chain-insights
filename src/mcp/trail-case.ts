@@ -207,7 +207,8 @@ export async function runMoneyTrail(
     const related = page.related
     if (
       related &&
-      (related.links_without_receipts ||
+      (related.shared_follow_up?.some((review) => review.outcome === 'incomplete') ||
+        related.links_without_receipts ||
         related.clipped_directions ||
         related.unchecked_wallets ||
         (work.window && (related.omitted_wallets || related.missing_directions)) ||

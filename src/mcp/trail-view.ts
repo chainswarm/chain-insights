@@ -45,7 +45,9 @@ export async function savedView(
       const observed = { ...row, share_raw: null }
       delete observed.sources
       delete observed.allocation
-      delete observed.reason
+      // The boundary does not assert an allocation. A paused inspection
+      // must not reopen an already observed high-activity recipient.
+      if (row.reason !== 'SHARED_ACTIVITY') delete observed.reason
       return observed
     })
   }

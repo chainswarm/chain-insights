@@ -12,6 +12,7 @@ import {
 import { depositSweptQuery, SWEPT_LIMIT } from './exchange-deposit-check.js'
 import {
   checkedProfile,
+  coversEndpoints,
   dayMs,
   dayOf,
   link,
@@ -29,6 +30,8 @@ import {
 import { account, displayedPayment, type Payment } from './payment-evidence.js'
 import { read, type EvidenceReader, type Query } from './payment-graph.js'
 import { paymentSource } from './payment-source.js'
+import type { AssetCheck } from './pair-assets.js'
+import { inspectShared } from './shared-follow-up.js'
 import {
   extraReceipt,
   type ExchangeContact,
@@ -207,6 +210,16 @@ export async function trailContacts(
     for (const { a, pair } of verified) if (!terminal(a)) include(pair)
   }
 
+  const shared = new Map<string, number>()
+  if (w)
+    for (const row of rows) {
+      if (row.reason !== 'SHARED_ACTIVITY' || row.part === 'choice') continue
+      mark(row.to_address, { roles: ['shared_activity'] })
+      if (network !== 'bittensor' || selected.asset_contract !== 'native') continue
+      const start = Date.parse(dayOf(row.block_timestamp)) + dayMs
+      if (start < w.endExclusive)
+        shared.set(row.to_address, Math.min(start, shared.get(row.to_address) ?? Infinity))
+    }
   const endpoints = await protocolContacts(network, local)
   for (const { address, role } of endpoints.values()) mark(address, { roles: [role] })
   // A verified payment into the outbound pool terminates the local wallet
@@ -237,7 +250,17 @@ export async function trailContacts(
   // Prefer one-hop counterparties that forward-only discovery cannot visit.
   const forward = new Set(anchors)
   const eligible = [...walletSet]
-    .filter((a) => a !== victim && !terminal(a))
+    // A native payee's earlier funder is evidence of a balance. It is
+    // not another payee. Do not recruit its unrelated exchange contacts.
+    .filter(
+      (a) =>
+        a !== victim &&
+        !terminal(a) &&
+        (!w ||
+          network !== 'bittensor' ||
+          forward.has(a) ||
+          [...rawLinks.values()].some((p) => forward.has(p.from) && p.to === a))
+    )
     .sort((a, b) => Number(forward.has(a)) - Number(forward.has(b)) || (a < b ? -1 : a > b ? 1 : 0))
   const needDirection = (a: string) =>
     directions.some((side) => !seen.has(key(a, side)) || clipped.has(key(a, side)))
@@ -252,6 +275,17 @@ export async function trailContacts(
   // contracts can be absent from topology. Keep an actual earlier receipt
   // as context only, without making the router another wallet to visit.
   const prior = new Set<Payment>()
+  const reviews: NonNullable<RelatedEvidence['shared_follow_up']> = []
+  if (w && inquiry)
+    for (const [wallet, start] of shared) {
+      const { summary, paths } = await inspectShared(inquiry, wallet, w, start)
+      reviews.push(summary)
+      for (const { pair, receipts } of paths) {
+        mark(pair.to, pair.peer)
+        walletSet.add(pair.to)
+        for (const payment of receipts) prior.add(payment)
+      }
+    }
   if (
     inquiry &&
     w &&
@@ -451,7 +485,9 @@ export async function trailContacts(
   function rememberSweepPage(slot: Slot, facts: Facts) {
     if (sweeps.has(key(slot.from, slot.to))) sweepPages.set(slotKey(slot), facts)
   }
-  if (inquiry) await loadPairs(paymentSource(network, inquiry), dates, cache, rememberSweepPage)
+  const assetScope: AssetCheck = { contract: selected.asset_contract, other: new Map() }
+  if (inquiry)
+    await loadPairs(paymentSource(network, inquiry), dates, cache, rememberSweepPage, assetScope)
   const localDays: Slot[] = []
   // Reopen the original full pair page, including different assets that
   // are intentionally absent from the forward trail. Read the cache only.
@@ -466,14 +502,15 @@ export async function trailContacts(
     if (localDays.length >= 1000) break
     localDays.push(...endpointDays(pair))
   }
-  await loadPairs(paymentSource(network, local), localDays, cache, rememberSweepPage)
+  await loadPairs(paymentSource(network, local), localDays, cache, rememberSweepPage, assetScope)
 
   const related = decideContactEvidence({
+    assetScope,
     window: w,
     prior,
     rows,
     network,
-    history,
+    history: [...history, ...prior],
     selected,
     contacts,
     sweeps,
@@ -494,10 +531,12 @@ export async function trailContacts(
     inquiry: Boolean(inquiry),
     todo,
   })
+  if (reviews.length) related.shared_follow_up = reviews
   return { related, conflicts }
 }
 
 type ContactEvidence = {
+  assetScope: AssetCheck
   window?: EvidenceReader['receiptWindow']
   prior: ReadonlySet<Payment>
   rows: PaymentRow[]
@@ -635,16 +674,22 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const terminal = (address: string) => exchanges.has(address) || conflicts.has(address)
   const receipts = new Map<string, Receipt>()
   const outside = new Map<string, Set<string>>()
+  const otherFacts = new Map<string, Set<string>>()
   // A contact can use a different token. Preserve its checked positions
   // separately. An unchecked day, uncertain row or scale conflict leaves
   // the contact open. These proofs can never authorize a lead or a debit.
   if (input.window && network !== 'bittensor') {
     for (const [id, pair] of rawLinks) {
       const positions = new Set<string>()
+      const facts = new Set<string>()
       const complete = slots(pair, undefined, input.window).every((s) => {
         const payments = cache.get(slotKey(s))
-        if (!payments || !s.requiredTimes.every((at) => payments.some((p) => p.time === at)))
-          return false
+        const other = input.assetScope.other.get(slotKey(s))
+        if (!coversEndpoints(s, payments, other)) return false
+        for (const row of other ?? []) {
+          if (row.time < pair.first || row.time > pair.last || facts.has(row.position)) return false
+          facts.add(row.position)
+        }
         for (const p of payments) {
           if (
             p.ambiguous ||
@@ -664,6 +709,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
         return true
       })
       if (complete && positions.size) outside.set(id, positions)
+      if (complete && facts.size) otherFacts.set(id, facts)
     }
   }
   const forwardIds = new Set<string>()
@@ -674,8 +720,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   let missingDays = 0
   for (const s of dates) {
     const checked = cache.get(slotKey(s))
-    if (!checked || !s.requiredTimes.every((at) => checked.some((p) => p.time === at)))
-      missingDays++
+    if (!coversEndpoints(s, checked, input.assetScope.other.get(slotKey(s)))) missingDays++
   }
   // Include checked intermediate days, even if a pair spans a long interval.
   for (const payments of [history, ...cache.values()]) {
@@ -729,6 +774,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     receipts: counts.get(id) ?? 0,
     ...(input.sweeps.has(id) && { sweep_receipts: proofs.get(id) ?? [] }),
     ...(outside.has(id) && !counts.has(id) && { other_asset_proofs: [...outside.get(id)!].sort() }),
+    ...(otherFacts.has(id) &&
+      !counts.has(id) && { other_asset_facts: [...otherFacts.get(id)!].sort() }),
     from_exchange: exchanges.get(c.from_address),
     to_exchange: exchanges.get(c.to_address),
     from_service: otherService(input.wallets.get(c.from_address)),
@@ -753,8 +800,9 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     wallets: walletSet.size,
     total_links: ordered.length,
     total_extra_receipts: extra.length,
-    links_without_receipts: ordered.filter((c) => c.receipts === 0 && !c.other_asset_proofs?.length)
-      .length,
+    links_without_receipts: ordered.filter(
+      (c) => c.receipts === 0 && !c.other_asset_proofs?.length && !c.other_asset_facts?.length
+    ).length,
     exchange_links: ordered.filter(isLead).length,
     links: ordered,
     extra_receipts: extra,

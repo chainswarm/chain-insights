@@ -53,8 +53,12 @@ UTC day. A longer requested interval can leave open work.
   unknown. Never link it to a deposit by timing.
 - For `detail.incoming_issuances`, reopen each receipt on its network using
   `tx_id`, `log_index` as the event and edge zero. Follow later debits
-  separately. A contact with only `other_asset_proofs` cannot confirm a
-  payment of the selected asset or an exchange deposit.
+  separately. Keep graph exclusions in `other_asset_facts` separate from
+  checked receipts in `other_asset_proofs`. Neither establishes a payment
+  of the selected asset or an exchange deposit.
+- For `detail.crossing.native_input`, count the payer's ETH debit once.
+  The pool's wrapping call and WETH deposit log prove how it funded the
+  bridge. They add no payment. Require a separate delivery receipt.
 - A reported participant can help select a unique debit. Preserve all choices
   when several debits match. Never assign roles from a hash.
 
@@ -143,6 +147,14 @@ amount and exact receipt coordinates for each inquiry lead. A longer
 exchange link may include receipts on a traced arrival day or the next
 day. Check the actual times. Report partial receipt counts even when
 every link has at least one receipt. Timing alone cannot trace value.
+
+Stop attribution at `SHARED_ACTIVITY`. Several senders and many payees
+use this wallet. In a dated hosted case, `related.shared_follow_up`
+checks the largest recipient by total native amount on the next chain
+day through the cutoff. Show the number of recipients checked. Report
+a tie or an incomplete read. Keep later deposits and direct deposits
+to the same venue separate from the source total. These observations
+cannot identify whose funds reached the exchange.
 
 Treat links as leads. Activity alone cannot establish theft, custody,
 a service or a bridge. Never call an address safe. For exposure paths
