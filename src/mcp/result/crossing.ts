@@ -17,9 +17,17 @@ const credit = z.strictObject({
   event_index: index,
   edge_index: index,
   recipient: address,
-  asset_contract: address,
+  asset_contract: z.union([address, z.literal('native')]),
   decimals: index,
   raw_amount: amount,
+})
+const poolRelease = z.strictObject({
+  pool: address,
+  wrapped_asset: address,
+  funding_log: index,
+  release_log: index,
+  release_call: z.int().positive(),
+  payout_call: z.int().positive(),
 })
 export const routerOrderSchema = z.strictObject({
   entry_proof: z.string().min(1),
@@ -73,6 +81,7 @@ export const crossingSchema = z.strictObject({
       state: z.literal('delivered'),
       receipt: endpoint,
       credit,
+      native_output: poolRelease.optional(),
       action_id: hash.optional(),
       payout: payoutSchema.optional(),
     }),

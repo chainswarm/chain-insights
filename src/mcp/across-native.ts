@@ -6,8 +6,12 @@ import type { Checked } from './evm-payments.js'
 import type { Payment } from './payment-evidence.js'
 import type { nativeInput } from './result/crossing.js'
 import { only } from './bridge-coverage.js'
+import type { PoolRelease } from '../investigation/payments/bridge-delivery.js'
 
 const deposit = toEventSelector('Deposit(address,uint256)')
+const withdrawal = toEventSelector('Withdrawal(address,uint256)')
+const transfer = toEventSelector('Transfer(address,address,uint256)')
+const word = (s: string) => '0x' + s.slice(2).padStart(64, '0')
 export type NativeInput = z.infer<typeof nativeInput>
 
 // The caller and the pool spend native value in two different calls.
@@ -102,5 +106,122 @@ export function wrappedInput(
       wrap_call: wrap.key[2],
       wrap_log: event.logIndex,
     },
+  }
+}
+
+// For an empty instruction the pool may pay the quoted recipient in
+// native Ether. Authenticate the relayer's payment, burn or withdrawal,
+// release and final call separately. Call and log numbers are unrelated.
+export function poolRelease(
+  c: Checked,
+  fill: Checked['source']['receipt']['logs'][number],
+  sent: Deposit,
+  payments: Payment[]
+): PoolRelease | undefined {
+  const { recipient, outputContract: token, grossRaw, feeRaw, message } = sent.dispatch
+  const pool = fill.address
+  const relayer = fill.topics[3]
+  if (
+    c.network === 'bittensor_evm' ||
+    c.network !== message.destination ||
+    sent.across?.messageHash !== word('0x0') ||
+    sent.across.action ||
+    c.source.receipt.status !== '0x1' ||
+    sent.outputDecimals !== 18 ||
+    token !== adapters[c.network].token ||
+    !/^0x0{24}(?!0{40}$)[a-f0-9]{40}$/.test(relayer) ||
+    new Set([pool, token, recipient, '0x' + relayer.slice(-40)]).size !== 4 ||
+    payments.some(
+      (p) =>
+        p.incomplete ||
+        p.ambiguous ||
+        p.key[0] !== c.network ||
+        p.key[1] !== c.tx ||
+        p.time !== c.time ||
+        p.block !== c.block ||
+        p.version !== c.version ||
+        p.position !== c.position ||
+        p.asset.network !== c.network
+    )
+  )
+    return
+  const raw = (BigInt(grossRaw) - BigInt(feeRaw)).toString()
+  const logs = c.source.receipt.logs.filter(
+    (l) => l.address === token && l.data === word('0x' + BigInt(raw).toString(16))
+  )
+  const funding = only(
+    logs.filter(
+      (l) =>
+        l.topics.length === 3 &&
+        l.topics[0] === transfer &&
+        l.topics[1] === relayer &&
+        l.topics[2] === word(pool)
+    )
+  )
+  const release = only(
+    logs.filter(
+      (l) =>
+        l.topics[1] === word(pool) &&
+        (c.network === 'ethereum'
+          ? l.topics.length === 2 && l.topics[0] === withdrawal
+          : l.topics.length === 3 && l.topics[0] === transfer && l.topics[2] === word('0x0'))
+    )
+  )
+  if (
+    !funding ||
+    !release ||
+    funding.logIndex <= fill.logIndex ||
+    release.logIndex <= funding.logIndex ||
+    logs.some((l) => l.topics[0] === transfer && l.topics[2] === word(recipient))
+  )
+    return
+  const fund = only(
+    payments.filter(
+      (p) =>
+        p.kind === 'erc20' &&
+        p.asset.contract === token &&
+        p.from === '0x' + relayer.slice(-40) &&
+        p.to === pool &&
+        p.raw === raw
+    )
+  )
+  const call = (from: string, to: string) => {
+    const movement = only(
+      payments.filter(
+        (p) => p.kind === 'internal' && p.from === from && p.to === to && p.raw === raw
+      )
+    )
+    const source = uniqueCall(c, from, to, raw)
+    if (
+      source &&
+      movement &&
+      movement.key[3] === 2 &&
+      movement.key[2] === source.call_index &&
+      movement.asset.contract === 'native' &&
+      movement.asset.decimals === 18 &&
+      !movement.asset.rawUnits
+    )
+      return source.call_index
+  }
+  const unwrap = call(token, pool)
+  const payout = call(pool, recipient)
+  if (
+    !fund ||
+    fund.asset.decimals !== 18 ||
+    fund.asset.rawUnits ||
+    fund.key[3] !== 0 ||
+    fund.key[2] !== funding.logIndex ||
+    !unwrap ||
+    !payout ||
+    unwrap >= payout
+  )
+    return
+  return {
+    pool,
+    wrapped_asset: token,
+    funding_log: funding.logIndex,
+    release_log: release.logIndex,
+    release_call: unwrap,
+    payout_call: payout,
   }
 }

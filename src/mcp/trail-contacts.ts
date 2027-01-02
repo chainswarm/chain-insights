@@ -250,14 +250,13 @@ export async function trailContacts(
   // Prefer one-hop counterparties that forward-only discovery cannot visit.
   const forward = new Set(anchors)
   const eligible = [...walletSet]
-    // A native payee's earlier funder is evidence of a balance. It is
+    // A dated payee's earlier funder is evidence of a balance. It is
     // not another payee. Do not recruit its unrelated exchange contacts.
     .filter(
       (a) =>
         a !== victim &&
         !terminal(a) &&
         (!w ||
-          network !== 'bittensor' ||
           forward.has(a) ||
           [...rawLinks.values()].some((p) => forward.has(p.from) && p.to === a))
     )

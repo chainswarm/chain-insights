@@ -29,12 +29,22 @@ type Evidence = {
   emitterVerified: boolean
 }
 
+export type PoolRelease = {
+  pool: string
+  wrapped_asset: string
+  funding_log: number
+  release_log: number
+  release_call: number
+  payout_call: number
+}
+
 type Credit = {
   recipient: string
   contract: string
   raw: string
   event: number
   edge: number
+  release?: PoolRelease
 }
 
 export type Dispatch = {
@@ -178,10 +188,27 @@ export function decideDelivery(
   const delivery = successes[0]
   if (!delivery) return { state: 'gap', endExclusive, attempts }
   const c = delivery.credit
+  const release = c?.release
   if (
     !c ||
     c.recipient !== recipient ||
-    c.contract !== outputContract ||
+    (release
+      ? message.protocol !== 'ACROSS' ||
+        c.contract !== 'native' ||
+        c.edge !== 2 ||
+        c.event !== release.payout_call ||
+        release.wrapped_asset !== outputContract ||
+        !address.test(outputContract) ||
+        !address.test(release.pool) ||
+        release.pool === recipient ||
+        ![release.funding_log, release.release_log, release.release_call].every(
+          Number.isSafeInteger
+        ) ||
+        release.funding_log <= delivery.receipt.log ||
+        release.release_log <= release.funding_log ||
+        release.release_call <= 0 ||
+        release.payout_call <= release.release_call
+      : c.contract !== outputContract) ||
     !Number.isSafeInteger(c.event) ||
     c.event < 0 ||
     !Number.isSafeInteger(c.edge) ||

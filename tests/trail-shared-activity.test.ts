@@ -1,9 +1,52 @@
 import { encodeAddress } from '@polkadot/util-crypto'
 import { expect, it } from 'vitest'
-import { readTrail, dayMs, maxLinks } from '../src/mcp/payment-discovery.js'
+import { readTrail, dayMs, maxLinks, sharedActivity } from '../src/mcp/payment-discovery.js'
 import { paymentSource } from '../src/mcp/payment-source.js'
 import { trailContacts } from '../src/mcp/trail-contacts.js'
 import { graph, deposit, recipient, seed, sender, payment, other, start } from './trail-fixture.js'
+
+it('requires distinct in-window peers on both sides of a busy EVM wallet', async () => {
+  const address = (n: number) => '0x' + n.toString(16).padStart(40, '0')
+  const anchor = address(200)
+  const peer = (i: number, at: number) => ({
+    anchor,
+    peer: address(i),
+    first_seen_timestamp: at,
+    last_seen_timestamp: start + dayMs,
+  })
+  const old = Array.from({ length: maxLinks + 1 }, (_, i) => peer(i + 1, start - 1))
+  const reader = graph([])
+  reader.receiptWindow = {
+    start,
+    endExclusive: start + dayMs,
+    finalHeight: 8,
+    finalHash: '0x' + 'b'.repeat(64),
+  }
+  let probes = 0
+  let outbound = [peer(90, start), peer(91, start + 1)]
+  reader.checkedRead = async (queries, network) => {
+    probes++
+    expect(network).toBe('ethereum')
+    expect(queries).toHaveLength(2)
+    for (const { query } of queries)
+      expect(query).toContain('AND f.first_seen_timestamp >= ' + start)
+    return new Map(
+      queries.map(({ id, query }) => [
+        id,
+        query.includes(']->(b:') ? outbound : [peer(92, start), peer(93, start)],
+      ])
+    )
+  }
+  const check = () => sharedActivity(anchor, 'ethereum', reader, old, old)
+  expect(await check()).toBe(true)
+  outbound = [peer(90, start), peer(90, start + 1)]
+  expect(await check()).toBe(false)
+  outbound = [peer(90, start), peer(91, start + dayMs)]
+  expect(await check()).toBe(false)
+  expect(await sharedActivity(anchor, 'ethereum', reader, old.slice(1), old)).toBe(false)
+  expect(await sharedActivity(anchor, 'ethereum', reader, old, [...old].reverse())).toBe(false)
+  expect(probes).toBe(3)
+})
 
 const wallet = (i: number) => encodeAddress(new Uint8Array(32).fill(i), 42)
 const day = Date.UTC(2025, 0, 2)

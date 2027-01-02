@@ -12,7 +12,7 @@ import type { EvmNetwork } from '../investigation/payments/networks.js'
 import { principal } from '../investigation/payments/principal.js'
 import { readDeposit, readFill, acrossVersion, type Deposit } from './across-receipts.js'
 import { chainIds, only, spansCover, type Coverage, type Span } from './bridge-coverage.js'
-import { checkSource, pointReceipt } from './evm-payments.js'
+import { checkSource, pointReceipt, createEvmPayments } from './evm-payments.js'
 import type { Payment } from './payment-evidence.js'
 import { read, type EvidenceReader } from './payment-graph.js'
 
@@ -240,11 +240,22 @@ export async function traceDelivery(
       }
       if (c.time < window.start || c.time >= window.end) continue
       const span = atBlock(inbound, c.block, c.time)
-      const execution =
+      let execution =
         span &&
         (sent.ccip
           ? readExecution(c, row.source_index, span, sent)
           : readFill(c, row.source_index, span, sent))
+      if (
+        !execution &&
+        span &&
+        sent.across &&
+        !sent.across.action &&
+        reader.receiptWindow &&
+        c.source.transaction.native_calls?.length
+      ) {
+        const payments = await createEvmPayments(destination, reader).transaction(row.tx_id)
+        if (payments) execution = readFill(c, row.source_index, span, sent, payments)
+      }
       if (
         !execution ||
         (execution.status === 'success'
@@ -280,6 +291,7 @@ export async function traceDelivery(
       ...out,
       result: {
         state: 'delivered',
+        ...(credit.release && { native_output: credit.release }),
         ...(sent.across?.action && {
           action_id: sent.across.action,
           payout: payouts.get(decision.delivery),

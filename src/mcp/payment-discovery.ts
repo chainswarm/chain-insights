@@ -170,33 +170,73 @@ export function link(
 }
 export const slotKey = (s: Slot) => JSON.stringify([s.from, s.to, s.day])
 
-// This is an observed boundary, never the identity of a service. A busy
-// source, a missing direction or an invalid page cannot establish one.
-export function sharedActivity(
+function activePeers(
   address: string,
   network: PaymentNetwork,
-  w: ReceiptWindow | undefined,
+  w: ReceiptWindow,
+  direction: Direction,
+  rows: Fact[],
+  newOnly = false
+) {
+  if (rows.length > maxLinks + 1) return
+  const peers = new Set<string>()
+  const active = new Set<string>()
+  let previous: Link | undefined
+  for (const row of rows) {
+    const pair = link(row, address, direction, network)
+    if (!pair || pair.to === pair.from || pair.first >= w.endExclusive || pair.last < w.start)
+      return
+    if (newOnly && pair.first < w.start) return
+    const peer = direction === 'out' ? pair.to : pair.from
+    if (peers.has(peer)) return
+    if (previous && isEvmNetwork(network)) {
+      const lastPeer = direction === 'out' ? previous.to : previous.from
+      if (pair.first < previous.first || (pair.first === previous.first && peer <= lastPeer)) return
+    }
+    previous = pair
+    peers.add(peer)
+    if (pair.first >= w.start || pair.last < w.endExclusive) active.add(peer)
+  }
+  return active
+}
+
+// This is an observed boundary, never the identity of a service. A busy
+// source, a missing direction or an invalid page cannot establish one.
+export async function sharedActivity(
+  address: string,
+  network: PaymentNetwork,
+  reader: PaymentSource['reader'],
   incoming?: Fact[],
   outgoing?: Fact[]
 ) {
+  const w = reader.receiptWindow
   if (!w || !incoming || outgoing?.length !== maxLinks + 1) return false
   if (network !== 'bittensor' && incoming.length !== maxLinks + 1) return false
+  const pending = new Map<Direction, Set<string>>()
   for (const [direction, rows] of [
     ['in', incoming],
     ['out', outgoing],
   ] as const) {
-    const peers = new Set<string>()
-    let active = 0
-    for (const row of rows) {
-      const pair = link(row, address, direction, network)
-      if (!pair || pair.to === pair.from || pair.first >= w.endExclusive || pair.last < w.start)
-        return false
-      const peer = direction === 'out' ? pair.to : pair.from
-      if (peers.has(peer)) return false
-      peers.add(peer)
-      if (pair.first >= w.start || pair.last < w.endExclusive) active++
-    }
-    if (active < 2) return false
+    const active = activePeers(address, network, w, direction, rows)
+    if (!active) return false
+    if (active.size < 2) pending.set(direction, active)
+  }
+  if (!pending.size) return true
+  if (!isEvmNetwork(network)) return false
+  // The oldest contacts may span the whole window without a payment in
+  // it. Ask only for peers first seen inside it, without following them.
+  const pages = await read(
+    reader,
+    [...pending.keys()].map((direction) => ({
+      id: 'active' + direction,
+      query: links(address, direction, undefined, false, w, w.start),
+    })),
+    network
+  )
+  for (const [direction, prior] of pending) {
+    const rows = pages.get('active' + direction)
+    const peers = rows && activePeers(address, network, w, direction, rows, true)
+    if (!peers || new Set([...prior, ...peers]).size < 2) return false
   }
   return true
 }
@@ -504,7 +544,13 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
         !verified.disputed &&
         !exchangeRole(verified) &&
         !sharedWallet(verified) &&
-        sharedActivity(address, network, w, results.get('in' + i), results.get('out' + i))
+        (await sharedActivity(
+          address,
+          network,
+          reader,
+          results.get('in' + i),
+          results.get('out' + i)
+        ))
       )
         verified = mergeWallet(verified, { roles: ['shared_activity'] })
       if (verified) wallets.set(address, verified)

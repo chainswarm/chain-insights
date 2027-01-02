@@ -2590,8 +2590,16 @@
                                   "additionalProperties": false,
                                   "properties": {
                                     "asset_contract": {
-                                      "pattern": "^0x[a-f0-9]{40}$",
-                                      "type": "string"
+                                      "anyOf": [
+                                        {
+                                          "pattern": "^0x[a-f0-9]{40}$",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "native",
+                                          "type": "string"
+                                        }
+                                      ]
                                     },
                                     "decimals": {
                                       "maximum": 9007199254740991,
@@ -2624,6 +2632,48 @@
                                     "asset_contract",
                                     "decimals",
                                     "raw_amount"
+                                  ],
+                                  "type": "object"
+                                },
+                                "native_output": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "funding_log": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "payout_call": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "pool": {
+                                      "pattern": "^0x[a-f0-9]{40}$",
+                                      "type": "string"
+                                    },
+                                    "release_call": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "release_log": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "wrapped_asset": {
+                                      "pattern": "^0x[a-f0-9]{40}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "pool",
+                                    "wrapped_asset",
+                                    "funding_log",
+                                    "release_log",
+                                    "release_call",
+                                    "payout_call"
                                   ],
                                   "type": "object"
                                 },

@@ -1,6 +1,8 @@
 import { keccak256, toEventSelector } from 'viem'
 import { chainIds, only, type Span } from './bridge-coverage.js'
 import type { Checked } from './evm-payments.js'
+import { poolRelease } from './across-native.js'
+import type { Payment } from './payment-evidence.js'
 import type { Debit } from '../investigation/payments/principal.js'
 import type { Dispatch, Execution } from '../investigation/payments/bridge-delivery.js'
 import type { EvmNetwork } from '../investigation/payments/networks.js'
@@ -229,7 +231,8 @@ export function readFill(
   c: Checked,
   index: number,
   span: Span,
-  sent: Deposit
+  sent: Deposit,
+  payments?: Payment[]
 ): Execution | undefined {
   const {
     dispatch: { message, recipient, outputContract, grossRaw, feeRaw },
@@ -277,7 +280,32 @@ export function readFill(
   const paid = only(
     c.source.receipt.logs.filter((l) => matchesCredit(l, log, net, recipient, outputContract))
   )
-  if (!paid) return
+  if (!paid) {
+    const release = payments && poolRelease(c, log, sent, payments)
+    if (!release) return
+    return {
+      message,
+      receipt,
+      status: 'success',
+      credit: {
+        recipient,
+        contract: 'native',
+        raw: net.toString(),
+        event: release.payout_call,
+        edge: 2,
+        release,
+      },
+    }
+  }
+  if (
+    c.source.transaction.native_calls?.some(
+      (call) =>
+        call.from_address === log.address &&
+        call.to_address === recipient &&
+        call.raw_amount === net.toString()
+    )
+  )
+    return
   return {
     message,
     receipt,

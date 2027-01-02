@@ -5,6 +5,7 @@ import { paymentNetworks, type EvmNetwork } from '../investigation/payments/netw
 import type { Payment } from './payment-evidence.js'
 import { pairLimit, read, transferDay, type EvidenceReader } from './payment-graph.js'
 import { isEpochMs } from './timestamp-text.js'
+import { expandTransaction, type EventRange } from './transaction-ranges.js'
 
 type Row = Record<string, unknown>
 const transfer = toEventSelector('Transfer(address,address,uint256)')
@@ -475,7 +476,7 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     if (logs) rows = await fetch(receiptColumns(true))
     if (!rows?.length) return rows ? [] : undefined
     if (rows.length !== 1) return
-    const lookupFacts = async (time: number) =>
+    const lookupFacts = async (time: number, range?: EventRange) =>
       (
         await read(
           reader,
@@ -486,6 +487,13 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
                 'USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "' +
                 tx +
                 '" AND ' +
+                (range
+                  ? 't.event_index >= ' +
+                    range.start +
+                    ' AND t.event_index < ' +
+                    range.end +
+                    ' AND '
+                  : '') +
                 transferDay(dayOf(time), pairLimit, true),
             },
           ],
@@ -529,8 +537,15 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     const c = checkSource(network, tx, rows[0])
     if (!c) return
     if (c.source.receipt.status === '0x0') return []
-    const facts = await lookupFacts(c.time)
-    if (!facts || facts.length >= pairLimit) return
+    let facts = await lookupFacts(c.time)
+    if (facts?.length === pairLimit && reader.receiptWindow && network !== 'bittensor_evm') {
+      facts = await expandTransaction(
+        facts,
+        (range) => lookupFacts(c.time, range),
+        (row) => sameBlock(row, c)
+      )
+    } else if (facts && facts.length >= pairLimit) return
+    if (!facts) return
     return decide(c, facts, !!reader.receiptWindow)
   }
 

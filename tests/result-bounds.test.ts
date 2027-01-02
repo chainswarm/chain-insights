@@ -398,6 +398,15 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     for (const field of ['action_log','payout_call']) count(payout+'.'+field)
     const routeAddress=(path:string)=>matching(path,/^0x[a-f0-9]{40}$/,token,token+'0')
     routeAddress(payout+'.recipient')
+    const release=result+'|0.native_output'
+    ROWS[release+'#optional']=COMPOSITE
+    ROWS[release+'#strict']=STRICT
+    for (const field of ['pool','wrapped_asset']) routeAddress(release+'.'+field)
+    for (const field of ['funding_log','release_log']) count(release+'.'+field)
+    for (const field of ['release_call','payout_call']) {
+      ROWS[release+'.'+field+'#number']=value(1,0.5)
+      ROWS[release+'.'+field+'#min']=value(1,0)
+    }
     const native=x+'.native_input'
     ROWS[native+'#optional']=COMPOSITE
     ROWS[native+'#strict']=STRICT
@@ -427,10 +436,13 @@ for (const name of ['aml_money_trail','aml_exposure']) {
     }
     options(result+'|2.reason',['source','coverage','receipt','conflict','credit'])
     for(const path of [mint,incoming,credit]) {
-      for(const field of ['recipient','asset_contract'])
-        matching(path+'.'+field,/^0x[a-f0-9]{40}$/,token,token+'0')
+      routeAddress(path+'.recipient')
+      if(path!==credit) routeAddress(path+'.asset_contract')
       amountField(path+'.raw_amount')
     }
+    ROWS[credit+'.asset_contract#union']={kind:'branches',samples:[token,'native']}
+    routeAddress(credit+'.asset_contract|0')
+    ROWS[credit+'.asset_contract|1#literal']=value('native',token)
     for(const field of ['event_index','edge_index','decimals']) count(credit+'.'+field)
     for(const path of [mint,incoming]) {
       ROWS[path+'.edge_index#literal']=value(0,1)

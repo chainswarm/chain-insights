@@ -8,6 +8,7 @@ import {
 import { readDeposit, readFill, acrossVersion } from '../src/mcp/across-receipts.js'
 import { traceDelivery } from '../src/mcp/bridge-reader.js'
 import { wrappedInput } from '../src/mcp/across-native.js'
+import { expandTransaction } from '../src/mcp/transaction-ranges.js'
 import { pairAssets } from '../src/mcp/pair-assets.js'
 import type { EvidenceReader } from '../src/mcp/payment-graph.js'
 import { checkSource, payment } from '../src/mcp/evm-payments.js'
@@ -126,6 +127,124 @@ function checked(
 }
 
 describe('directed receipt evidence', () => {
+  it('reopens a full transaction between event indexes and checks the original observations', async () => {
+    const records = Array.from({ length: 211 }, (_, n) => ({
+      kind: 'internal',
+      event_index: Math.floor(n / 2) + 1,
+      edge_index: n % 2,
+      raw_amount: String(n + 1),
+    }))
+    const sample = records.slice(0, 100)
+    const check = (missing?: number) =>
+      expandTransaction(
+        sample,
+        async ({ start, end }) =>
+          records
+            .filter((row, i) => i !== missing && row.event_index >= start && row.event_index < end)
+            .slice(0, 100),
+        () => true
+      )
+    expect(await check()).toEqual(records)
+    expect(await check(32)).toBeUndefined()
+    expect(
+      await expandTransaction(
+        sample,
+        async () => sample,
+        () => true
+      )
+    ).toBeUndefined()
+    expect(
+      await expandTransaction(
+        sample,
+        async () => undefined,
+        () => true
+      )
+    ).toBeUndefined()
+  })
+
+  it('joins a direct fill to its wrapped funding, burn, release and native payment', () => {
+    const a = adapters.ethereum.token,
+      b = adapters.robinhood.token
+    const assets = [{ input: { contract: a, decimals: 18 }, output: { contract: b, decimals: 18 } }]
+    const start = checked('ethereum', tx, sentAt, [
+      {
+        ...deposit,
+        topics: [deposit.topics[0], word(4663), id, word(sender)],
+        data: data(a, b, 88, 84, 20, 40, 30, receiver, 0, 320, 0),
+      },
+    ])
+    const sent = readDeposit(
+      start,
+      5,
+      id,
+      { ...from, assets, chain_id: '1', counterpart_chain_id: '4663' },
+      'robinhood'
+    )!
+    const destination = { ...to, assets, chain_id: '4663', counterpart_chain_id: '1' }
+    const paid = checked('robinhood', out, midnight, [
+      {
+        ...fill,
+        topics: [fill.topics[0], word(1), id, word(relayer)],
+        data: data(a, b, 88, 84, 1, 40, 30, 0, sender, receiver, 0, receiver, 0, 84, 0),
+      },
+      { ...credit, address: b, topics: [credit.topics[0], word(relayer), word(destinationPool)] },
+      { ...credit, address: b, topics: [credit.topics[0], word(destinationPool), word(0)] },
+    ])
+    const pay = payment(paid, 'internal', 2, destinationPool, receiver, 84n)
+    const release = payment(paid, 'internal', 1, b, destinationPool, 84n)
+    const token = payment(paid, 'erc20', 6, relayer, destinationPool, 84n, {
+      ...pay.asset,
+      contract: b,
+    })
+    const facts = [release, pay, token]
+    paid.source.transaction.native_calls = [release, pay].map((p) => ({
+      call_index: p.key[2],
+      from_address: p.from,
+      to_address: p.to,
+      raw_amount: p.raw,
+    }))
+    const result = readFill(paid, 5, destination, sent, facts)!
+    expect(result).toMatchObject({
+      status: 'success',
+      credit: {
+        contract: 'native',
+        raw: '84',
+        recipient: receiver,
+        event: 2,
+        edge: 2,
+        release: {
+          wrapped_asset: b,
+          pool: destinationPool,
+          funding_log: 6,
+          release_log: 7,
+          release_call: 1,
+          payout_call: 2,
+        },
+      },
+    })
+    const end = midnight + 1000
+    expect(
+      decideDelivery(
+        sent.dispatch,
+        end,
+        messageWindows(sentAt, end).map((window, i) => ({
+          window,
+          coverage: 'complete',
+          routeCovered: true,
+          attempts: i ? [result] : [],
+        }))
+      )
+    ).toMatchObject({ state: 'delivered' })
+    for (const bad of [
+      facts.slice(1),
+      facts.slice(0, 2),
+      [...facts, pay],
+      [release, token, { ...pay, raw: '83' }],
+    ])
+      expect(readFill(paid, 5, destination, sent, bad)).toBeUndefined()
+    paid.source.receipt.logs[2].topics[2] = word(sender)
+    expect(readFill(paid, 5, destination, sent, facts)).toBeUndefined()
+  })
   it.each([false, true])(
     'binds native pool funding and its wrap to one Across deposit, self-call %s',
     (self) => {
