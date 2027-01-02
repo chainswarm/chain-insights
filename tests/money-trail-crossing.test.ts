@@ -9,7 +9,9 @@ import { readDeposit, readFill, acrossVersion } from '../src/mcp/across-receipts
 import { traceDelivery } from '../src/mcp/bridge-reader.js'
 import { wrappedInput } from '../src/mcp/across-native.js'
 import { expandTransaction } from '../src/mcp/transaction-ranges.js'
-import { pairAssets } from '../src/mcp/pair-assets.js'
+import { handoffFunding, pairAssets } from '../src/mcp/pair-assets.js'
+import { displayedPayment } from '../src/mcp/payment-evidence.js'
+import { settlement } from '../src/mcp/result/settlement.js'
 import type { EvidenceReader } from '../src/mcp/payment-graph.js'
 import { checkSource, payment } from '../src/mcp/evm-payments.js'
 import {
@@ -127,6 +129,48 @@ function checked(
 }
 
 describe('directed receipt evidence', () => {
+  it('keeps only a unique native receipt between a settlement credit and the complete token handoff', () => {
+    const w = { start: sentAt, endExclusive: midnight, finalHeight: 14, finalHash: word(100) }
+    const start = checked('robinhood', tx, sentAt, [])
+    const token = { network: 'robinhood' as const, contract: output, decimals: 6, symbol: 'TOKEN' }
+    const credit = payment(start, 'erc20', 5, settlement, receiver, 80n, token)
+    const native = payment(
+      { ...start, tx: word(90), block: 11, time: sentAt + 1 },
+      'native',
+      0,
+      sender,
+      receiver,
+      2n
+    )
+    const debit = payment(
+      { ...start, tx: out, block: 12, time: sentAt + 2 },
+      'erc20',
+      1,
+      receiver,
+      relayer,
+      80n,
+      token
+    )
+    const a = displayedPayment('selected', credit, credit.block, credit.time)
+    const b = displayedPayment('observed', debit, debit.block, debit.time)
+    expect(handoffFunding(a, [a, b], [native], w)).toBe(native)
+    for (const bad of [
+      [native, native],
+      [{ ...native, ambiguous: true as const }],
+      [{ ...native, block: 13 }],
+      [{ ...native, from: receiver }],
+    ])
+      expect(handoffFunding(a, [a, b], bad, w)).toBeUndefined()
+    for (const changed of [
+      { raw_amount: '79' },
+      { asset_contract: input },
+      { network: 'ethereum' as const },
+      { block_hash: undefined },
+    ])
+      expect(handoffFunding(a, [a, { ...b, ...changed }], [native], w)).toBeUndefined()
+    expect(handoffFunding(a, [a, b, b], [native], w)).toBeUndefined()
+  })
+
   it('reopens a full transaction between event indexes and checks the original observations', async () => {
     const records = Array.from({ length: 211 }, (_, n) => ({
       kind: 'internal',
@@ -276,21 +320,26 @@ describe('directed receipt evidence', () => {
           raw_amount: p.raw,
           call_index: p.key[2],
         }))
-      const sent = readDeposit(
-        c,
-        6,
-        id,
-        {
-          ...from,
-          assets: [
-            {
-              input: { contract: token, decimals: 18 },
-              output: { contract: target, decimals: 18 },
-            },
-          ],
-        },
-        'ethereum'
-      )!
+      const readFunding = () =>
+        readDeposit(
+          c,
+          6,
+          id,
+          {
+            ...from,
+            assets: [
+              {
+                input: { contract: token, decimals: 18 },
+                output: { contract: target, decimals: 18 },
+              },
+            ],
+          },
+          'ethereum'
+        )
+      const sent = readFunding()!
+      c.source.receipt.logs.push({ ...c.source.receipt.logs[1], logIndex: 7 })
+      expect(readFunding()).toBeUndefined()
+      c.source.receipt.logs.pop()
       expect(wrappedInput(c, values, sent)).toEqual({
         selected: debit,
         proof: {

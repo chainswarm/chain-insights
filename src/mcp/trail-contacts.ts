@@ -30,7 +30,7 @@ import {
 import { account, displayedPayment, type Payment } from './payment-evidence.js'
 import { read, type EvidenceReader, type Query } from './payment-graph.js'
 import { paymentSource } from './payment-source.js'
-import type { AssetCheck } from './pair-assets.js'
+import { handoffFunding, type AssetCheck } from './pair-assets.js'
 import { inspectShared } from './shared-follow-up.js'
 import {
   extraReceipt,
@@ -721,6 +721,22 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     const checked = cache.get(slotKey(s))
     if (!coversEndpoints(s, checked, input.assetScope.other.get(slotKey(s)))) missingDays++
   }
+  const recipient = selected.to_address
+  const complete = directions.every(
+    (side) =>
+      seen.has(key(recipient, side)) &&
+      !limited.has(key(recipient, side)) &&
+      !clipped.has(key(recipient, side))
+  )
+  const funding =
+    input.window && complete && !terminal(recipient) && !missingDays
+      ? handoffFunding(
+          selected,
+          rows,
+          [...cache.values()].flatMap((ps) => ps ?? []),
+          input.window
+        )
+      : undefined
   // Include checked intermediate days, even if a pair spans a long interval.
   for (const payments of [history, ...cache.values()]) {
     for (const p of payments ?? []) {
@@ -729,8 +745,10 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
         (pair ? p.time < pair.first || p.time > pair.last : !input.prior.has(p)) ||
         p.ambiguous ||
         p.incomplete ||
-        p.asset.contract !== selected.asset_contract ||
-        p.asset.decimals !== selected.decimals ||
+        (p !== funding &&
+          (p.asset.contract !== selected.asset_contract ||
+            p.asset.decimals !== selected.decimals)) ||
+        (p === funding && !outside.get(key(p.from, p.to))?.has(p.proof)) ||
         p.asset.rawUnits ||
         p.asset.network !== network
       )

@@ -48,11 +48,20 @@ function words(data: string) {
 }
 
 function event(c: Checked, index: number, span: Span, signature: string, id: string) {
-  const log = c.source.receipt.logs.find((l) => l.logIndex === index)
+  // The graph may have projected only one of several logs. Never let a
+  // single pool debit attest two dispatches or two fills of one message.
+  const log = only(
+    c.source.receipt.logs.filter(
+      (l) =>
+        l.address === span.emitter &&
+        l.topics[0] === signature &&
+        (signature === deposit || l.topics[2] === id)
+    )
+  )
   if (
     c.source.receipt.status !== '0x1' ||
     !log ||
-    log.address !== span.emitter ||
+    log.logIndex !== index ||
     span.chain_id !== chainIds[c.network] ||
     span.protocol !== 'ACROSS' ||
     span.version !== acrossVersion ||
@@ -63,7 +72,6 @@ function event(c: Checked, index: number, span: Span, signature: string, id: str
     c.time < span.start ||
     c.time >= span.end_exclusive ||
     log.topics.length !== 4 ||
-    log.topics[0] !== signature ||
     log.topics[2] !== id ||
     BigInt(log.topics[1]).toString() !== span.counterpart_chain_id
   )

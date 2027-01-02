@@ -1,4 +1,7 @@
 import type { PaymentNetwork } from '../investigation/payments/networks.js'
+import type { Payment } from './payment-evidence.js'
+import type { PaymentRow } from './result/payments.js'
+import { settlement } from './result/settlement.js'
 import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
 
 type Row = Record<string, unknown>
@@ -74,4 +77,81 @@ export function pairAssets(
     )
       return
   return { relevant, other }
+}
+
+// Keep a separate incoming native transfer when a settlement recipient
+// forwards the full token credit. Its use and source attribution are unknown.
+// Only already checked, complete pairs may supply this context.
+export function handoffFunding(
+  selected: PaymentRow,
+  rows: PaymentRow[],
+  candidates: Payment[],
+  window: ReceiptWindow
+): Payment | undefined {
+  const { network, to_address: wallet, asset_contract: token } = selected
+  if (
+    (network !== 'ethereum' && network !== 'robinhood') ||
+    !token ||
+    token === 'native' ||
+    selected.part !== 'selected' ||
+    selected.from_address !== settlement ||
+    selected.movement_kind !== 'erc20' ||
+    selected.edge_index !== 0 ||
+    selected.raw_units ||
+    selected.decimals === undefined ||
+    !selected.block_hash ||
+    !beforeEnd(window, selected.block_timestamp)
+  )
+    return
+  const outgoing = rows.filter((r) => r.from_address === wallet && r.asset_contract === token)
+  const [send] = outgoing
+  if (
+    outgoing.length !== 1 ||
+    send.part !== 'observed' ||
+    send.network !== network ||
+    send.to_address === wallet ||
+    send.to_address === settlement ||
+    send.raw_amount !== selected.raw_amount ||
+    send.decimals !== selected.decimals ||
+    send.raw_units ||
+    !send.block_hash ||
+    send.edge_index !== 0 ||
+    send.movement_kind !== 'erc20' ||
+    send.tx_id === selected.tx_id ||
+    !beforeEnd(window, send.block_timestamp) ||
+    send.block_height > window.finalHeight ||
+    (send.block_height === window.finalHeight && send.block_hash !== window.finalHash)
+  )
+    return
+  const incoming = candidates.filter(
+    (p) =>
+      p.to === wallet &&
+      p.key[0] === network &&
+      p.asset.contract === 'native' &&
+      p.block > selected.block_height &&
+      p.block < send.block_height
+  )
+  const [fund] = incoming
+  if (
+    incoming.length !== 1 ||
+    fund.ambiguous ||
+    fund.incomplete ||
+    !fund.version ||
+    fund.kind !== 'native' ||
+    fund.key[2] !== 0 ||
+    fund.key[3] !== 1 ||
+    fund.asset.network !== network ||
+    fund.asset.decimals !== 18 ||
+    fund.asset.rawUnits ||
+    !/^[1-9][0-9]*$/.test(fund.raw) ||
+    fund.position === undefined ||
+    fund.from === wallet ||
+    fund.from === settlement ||
+    fund.time <= selected.block_timestamp ||
+    fund.time >= send.block_timestamp ||
+    fund.key[1] === selected.tx_id ||
+    fund.key[1] === send.tx_id
+  )
+    return
+  return fund
 }
