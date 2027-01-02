@@ -4,6 +4,8 @@ import { expect, it } from 'vitest'
 import { evmAccount } from '../src/lib/evm-account.js'
 import { handleAmlMoneyTrail } from '../src/mcp/aml-money-trail.js'
 import { evidenceBody } from '../src/mcp/result/payments.js'
+import { addProtocolPairs, protocolContacts } from '../src/mcp/protocol-contacts.js'
+import type { Slot } from '../src/mcp/payment-discovery.js'
 import { day, start, payment, recipient, other } from './trail-fixture.js'
 
 const native = '0x' + 'a'.repeat(64),
@@ -121,6 +123,21 @@ it('keeps returned rao separate and cannot infer a crossing from a router refund
 
 it('finishes only a verified local call within both receipt windows', async () => {
   const window = { start, endExclusive: start + 12000, finalHeight: 100, finalHash: native }
+  const reader = {
+    ...provider(router, [sender]),
+    receiptWindow: window,
+    bridgeCoverage: async () => [],
+  }
+  const slots: Slot[] = []
+  expect(
+    addProtocolPairs(slots, await protocolContacts('bittensor', reader), reader, sender, 'out')
+  ).toBe(true)
+  expect(slots).toContainEqual({
+    from: sender,
+    to: evmAccount(router),
+    day: day(start),
+    requiredTimes: [],
+  })
   const read = async (target: string, payee: string, finalHash = evm) => {
     const reply = await handleAmlMoneyTrail(selection, {
       ...provider(target, [payee]),

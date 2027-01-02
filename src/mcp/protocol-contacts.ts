@@ -19,36 +19,26 @@ export async function protocolContacts(network: PaymentNetwork, reader: Evidence
   const contacts = new Map<string, Endpoint>()
   if (!w || network === 'bittensor_evm') return contacts
   const spans = await reader.bridgeCoverage?.()
-  const id = network === 'bittensor' ? chainIds.bittensor_evm : chainIds[network]
-  const covered = (protocol: 'ACROSS' | 'CCIP') =>
-    spans?.some(
-      (s) =>
-        s.protocol === protocol &&
-        s.chain_id === id &&
-        s.start < w.endExclusive &&
-        w.start < s.end_exclusive
-    )
   const add = (address: string, role: Endpoint['role'], direction?: Direction) =>
     contacts.set(address, { address, role, direction })
+  // A local payment into a known router is still observable while the
+  // bridge is unverified. Keep it as an open lead. Only the bridge reader
+  // can match a dispatch and establish delivery in a verified interval.
   if (network === 'bittensor') {
     add(evmAccount(gateway), 'bridge')
-    if (covered('CCIP')) {
-      add(evmAccount(router), 'bridge')
-    }
+    add(evmAccount(router), 'bridge')
   } else {
     add(settlement, 'service')
-    if (covered('ACROSS')) {
-      add(entryRouter, 'bridge', 'out')
-      add(adapters[network].adapter, 'bridge', 'in')
-      for (const span of spans ?? []) {
-        if (
-          span.protocol === 'ACROSS' &&
-          span.chain_id === id &&
-          span.start < w.endExclusive &&
-          w.start < span.end_exclusive
-        )
-          add(span.emitter, 'bridge')
-      }
+    add(entryRouter, 'bridge', 'out')
+    add(adapters[network].adapter, 'bridge', 'in')
+    for (const span of spans ?? []) {
+      if (
+        span.protocol === 'ACROSS' &&
+        span.chain_id === chainIds[network] &&
+        span.start < w.endExclusive &&
+        w.start < span.end_exclusive
+      )
+        add(span.emitter, 'bridge')
     }
   }
   return contacts
