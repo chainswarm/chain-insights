@@ -4,6 +4,8 @@ All notable changes to Chain Insights are recorded here.
 
 ## [Unreleased]
 
+## [0.135.0] - 2027-01-02
+
 ### Added
 
 - Money Trail can match a directed bridge payment to its original token debit and destination receipt on covered routes. The result distinguishes delivery, a dated gap and incomplete evidence.
