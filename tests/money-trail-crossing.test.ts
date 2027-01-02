@@ -153,22 +153,25 @@ describe('directed receipt evidence', () => {
     )
     const a = displayedPayment('selected', credit, credit.block, credit.time)
     const b = displayedPayment('observed', debit, debit.block, debit.time)
-    expect(handoffFunding(a, [a, b], [native], w)).toBe(native)
+    const mixed = [{ ...credit, from: sender }, native]
+    expect(handoffFunding(a, [a, b], [mixed], w)).toBe(native)
+    expect(handoffFunding(a, [a, b], [mixed, undefined], w)).toBeUndefined()
+    expect(handoffFunding(a, [a, b], [[native], [native]], w)).toBeUndefined()
     for (const bad of [
       [native, native],
       [{ ...native, ambiguous: true as const }],
       [{ ...native, block: 13 }],
       [{ ...native, from: receiver }],
     ])
-      expect(handoffFunding(a, [a, b], bad, w)).toBeUndefined()
+      expect(handoffFunding(a, [a, b], [bad], w)).toBeUndefined()
     for (const changed of [
       { raw_amount: '79' },
       { asset_contract: input },
       { network: 'ethereum' as const },
       { block_hash: undefined },
     ])
-      expect(handoffFunding(a, [a, { ...b, ...changed }], [native], w)).toBeUndefined()
-    expect(handoffFunding(a, [a, b, b], [native], w)).toBeUndefined()
+      expect(handoffFunding(a, [a, { ...b, ...changed }], [mixed], w)).toBeUndefined()
+    expect(handoffFunding(a, [a, b, b], [mixed], w)).toBeUndefined()
   })
 
   it('reopens a full transaction between event indexes and checks the original observations', async () => {

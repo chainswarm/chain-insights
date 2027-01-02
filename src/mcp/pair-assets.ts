@@ -85,7 +85,7 @@ export function pairAssets(
 export function handoffFunding(
   selected: PaymentRow,
   rows: PaymentRow[],
-  candidates: Payment[],
+  pairs: readonly (Payment[] | undefined)[],
   window: ReceiptWindow
 ): Payment | undefined {
   const { network, to_address: wallet, asset_contract: token } = selected
@@ -123,14 +123,22 @@ export function handoffFunding(
     (send.block_height === window.finalHeight && send.block_hash !== window.finalHash)
   )
     return
-  const incoming = candidates.filter(
-    (p) =>
-      p.to === wallet &&
-      p.key[0] === network &&
-      p.asset.contract === 'native' &&
-      p.block > selected.block_height &&
-      p.block < send.block_height
-  )
+  const incoming: Payment[] = []
+  for (const pair of pairs) {
+    // A missing or clipped day can conceal a competing payment, even
+    // when another asset on the same pair already has a verified receipt.
+    if (!pair) return
+    for (const p of pair) {
+      if (p.key[0] !== network || p.asset.network !== network || p.ambiguous || p.incomplete) return
+      if (
+        p.to === wallet &&
+        p.asset.contract === 'native' &&
+        p.block > selected.block_height &&
+        p.block < send.block_height
+      )
+        incoming.push(p)
+    }
+  }
   const [fund] = incoming
   if (
     incoming.length !== 1 ||

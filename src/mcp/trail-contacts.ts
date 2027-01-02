@@ -674,6 +674,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const receipts = new Map<string, Receipt>()
   const outside = new Map<string, Set<string>>()
   const otherFacts = new Map<string, Set<string>>()
+  const recipient = selected.to_address
+  const recipientPairs: (Payment[] | undefined)[] = []
   // A contact can use a different token. Preserve its checked positions
   // separately. An unchecked day, uncertain row or scale conflict leaves
   // the contact open. These proofs can never authorize a lead or a debit.
@@ -681,6 +683,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     for (const [id, pair] of rawLinks) {
       const positions = new Set<string>()
       const facts = new Set<string>()
+      const verified: Payment[] = []
+      let sameAsset = false
       const complete = slots(pair, undefined, input.window).every((s) => {
         const payments = cache.get(slotKey(s))
         const other = input.assetScope.other.get(slotKey(s))
@@ -700,15 +704,21 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
             p.time > pair.last ||
             p.from !== pair.from ||
             p.to !== pair.to ||
-            p.asset.contract === selected.asset_contract
+            p.key[0] !== network
           )
             return false
-          positions.add(displayedPayment('observed', p, p.block, p.time).proof)
+          verified.push(p)
+          if (p.asset.contract === selected.asset_contract) {
+            if (p.asset.decimals !== selected.decimals) return false
+            sameAsset = true
+          } else positions.add(p.proof)
         }
         return true
       })
-      if (complete && positions.size) outside.set(id, positions)
-      if (complete && facts.size) otherFacts.set(id, facts)
+      if (pair.to === recipient || pair.from === recipient)
+        recipientPairs.push(complete ? verified : undefined)
+      if (complete && !sameAsset && positions.size) outside.set(id, positions)
+      if (complete && !sameAsset && facts.size) otherFacts.set(id, facts)
     }
   }
   const forwardIds = new Set<string>()
@@ -721,7 +731,6 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     const checked = cache.get(slotKey(s))
     if (!coversEndpoints(s, checked, input.assetScope.other.get(slotKey(s)))) missingDays++
   }
-  const recipient = selected.to_address
   const complete = directions.every(
     (side) =>
       seen.has(key(recipient, side)) &&
@@ -729,13 +738,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
       !clipped.has(key(recipient, side))
   )
   const funding =
-    input.window && complete && !terminal(recipient) && !missingDays
-      ? handoffFunding(
-          selected,
-          rows,
-          [...cache.values()].flatMap((ps) => ps ?? []),
-          input.window
-        )
+    input.window && complete && !terminal(recipient) && !conflicts.size
+      ? handoffFunding(selected, rows, recipientPairs, input.window)
       : undefined
   // Include checked intermediate days, even if a pair spans a long interval.
   for (const payments of [history, ...cache.values()]) {
@@ -748,7 +752,6 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
         (p !== funding &&
           (p.asset.contract !== selected.asset_contract ||
             p.asset.decimals !== selected.decimals)) ||
-        (p === funding && !outside.get(key(p.from, p.to))?.has(p.proof)) ||
         p.asset.rawUnits ||
         p.asset.network !== network
       )
