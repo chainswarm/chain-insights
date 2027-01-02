@@ -4,6 +4,7 @@ import { handleAmlMoneyTrail, type EvidenceReader } from '../src/mcp/aml-money-t
 import { evidenceBody } from '../src/mcp/result/payments.js'
 import { adapters, entryRouter } from '../src/mcp/across-router.js'
 import { hostedMoneyTrail, type HostedSession } from '../src/mcp/hosted-trail.js'
+import { runMoneyTrail } from '../src/mcp/trail-case.js'
 import { settlement } from '../src/mcp/result/settlement.js'
 
 const networks = ['ethereum', 'robinhood', 'bittensor_evm'] as const
@@ -136,6 +137,24 @@ function graph(
                 dex_source: { ...source, network: endpoint },
               }
         )
+    if (query.includes(':SWEPT')) {
+      const last = facts.find((r) => r.from_address === deposit && r.to_address === exchange)
+      return last
+        ? [
+            {
+              hot_wallet: exchange,
+              hot_wallet_role: 'hot_wallet',
+              sweep_count: 1,
+              sweep_asset: last.asset_contract,
+              sweep_raw: last.raw_amount,
+              first_seen_height: last.block_height,
+              last_seen_height: last.block_height,
+              first_seen_timestamp: last.block_timestamp,
+              last_seen_timestamp: last.block_timestamp,
+            },
+          ]
+        : []
+    }
     const [address, to] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
     if (query.includes(':FLOWED_TO')) {
       if (omitPeers) return []
@@ -169,8 +188,10 @@ function graph(
       structuredContent: {
         facts: {
           subject: { network: endpoint },
+          batch: { billed_units: queries.length * 5 },
           queries: queries.map(({ id, query }) => ({
             id,
+            query,
             ok: requested === endpoint && (!receiptOnly || query.startsWith('USE chain')),
             results: lookup(query),
             truncated: false,
@@ -185,6 +206,45 @@ async function body(reader: EvidenceReader, args: object) {
   expect(result.isError).not.toBe(true)
   return evidenceBody.parse(result.structuredContent.body)
 }
+
+it('checks the complete transfer pair for another asset at the time of a sweep', async () => {
+  async function check(...siblings: Transfer[]) {
+    const reader = graph('ethereum', [
+      receipt(100, [sender, recipient, 100]),
+      receipt(101, [recipient, deposit, 90]),
+      receipt(102, [deposit, exchange, 80], ...siblings),
+    ])
+    let data: unknown
+    const request = (args: object) =>
+      runMoneyTrail(
+        { network: 'ethereum', tx_hash, ...args },
+        async () => ({
+          ...reader,
+          endpoint: 'reader',
+          usage: async () => 5000,
+          close: async () => {},
+        }),
+        async (_id, fn) =>
+          fn({
+            read: async () => data,
+            write: async (v) => {
+              data = v
+            },
+          }),
+        { start, endExclusive: start + 36000, finalHeight: 102, finalHash: word(1102) }
+      )
+    const base = evidenceBody.parse((await request({})).structuredContent.body)
+    const more = await request({ view: 'exchanges', continuation: base.detail.first_page })
+    const full = evidenceBody.parse(more.structuredContent.body)
+    const link = full.detail.related!.links.find(
+      (l) => l.from_address === deposit && l.to_address === exchange
+    )!
+    expect(link.receipts).toBe(1)
+    return link.sweep_receipts
+  }
+  expect(await check()).toHaveLength(1)
+  expect(await check([deposit, exchange, 80, token])).toEqual([])
+})
 
 it('retains the exact raw transfer from a receipt-only endpoint without assuming a token scale', async () => {
   const receiptOnly = graph('ethereum', [receipt(100, [sender, recipient, 7, token])], true)

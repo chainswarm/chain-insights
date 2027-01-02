@@ -222,12 +222,13 @@ export function depositNodeQuery(address: string): string {
 }
 
 /** The swept read: each hot wallet the address swept into. */
-export function depositSweptQuery(address: string): string {
+export function depositSweptQuery(address: string, payments = false): string {
   assertReadAddress(address)
   return (
     `USE topology MATCH (a:Address {address: "${address}"})-[s:SWEPT]->(h:Address) ` +
     `RETURN h.address AS hot_wallet, h.labels AS hot_wallet_labels, ${exchangeRoleRead('h')} AS hot_wallet_role, ` +
     's.sweep_count AS sweep_count, s.amount_usd_sum AS amount_usd_sum, s.paths AS paths, ' +
+    (payments ? 's.asset AS sweep_asset, s.amount_raw_sum AS sweep_raw, s.first_seen_height AS first_seen_height, s.last_seen_height AS last_seen_height, ' : '') +
     `s.first_seen_timestamp AS first_seen_timestamp, s.last_seen_timestamp AS last_seen_timestamp LIMIT ${SWEPT_LIMIT}`
   )
 }

@@ -46,7 +46,14 @@ const coordinate = (p: Receipt) => [p.tx_id, p.event_index, p.edge_index].join('
 const receipt = extraReceipt.strip()
 type Facts = Record<string, unknown>[]
 type Contact = Omit<TrailLink, 'receipts' | 'from_exchange' | 'to_exchange'>
-type Sweep = { first: number; last: number }
+type Sweep = {
+  first: number
+  last: number
+  firstHeight: number
+  lastHeight: number
+  raw: bigint
+  count: number
+}
 
 async function groups(reader: EvidenceReader, network: PaymentNetwork, queries: Query[]) {
   const answers = new Map<string, Facts>()
@@ -320,12 +327,26 @@ export async function trailContacts(
       network,
       limited.map((a, i) => ({
         id: 'sweep' + i,
-        query: depositSweptQuery(a),
+        query: depositSweptQuery(a, true),
         needsEcho: () => true,
       }))
     )
+    // Keep an old saved aggregate visible. A replay may use the previous
+    // projection from this case, but cannot make a second live request.
+    const legacy =
+      inquiry === local && local.checkedRead
+        ? await groups(
+            local,
+            network,
+            limited.flatMap((a, i) =>
+              swept.has('sweep' + i)
+                ? []
+                : [{ id: 'sweep' + i, query: depositSweptQuery(a), needsEcho: () => true }]
+            )
+          )
+        : undefined
     for (const [i, from] of limited.entries()) {
-      const result = swept.get('sweep' + i)
+      const result = swept.get('sweep' + i) ?? legacy?.get('sweep' + i)
       if (!result || result.length >= SWEPT_LIMIT) continue
       let complete = true
       const endpoints = new Map<string, Sweep>()
@@ -335,7 +356,11 @@ export async function trailContacts(
           first_seen_timestamp: first,
           last_seen_timestamp: last,
           sweep_count: count,
+          first_seen_height: firstHeight,
+          last_seen_height: lastHeight,
+          sweep_raw: total,
         } = fact
+        if (fact.sweep_asset !== undefined && fact.sweep_asset !== selected.asset_contract) continue
         if (
           !account(to, network) ||
           from === to ||
@@ -368,8 +393,23 @@ export async function trailContacts(
             last_seen_timestamp: last,
           }),
           sweep_count: count,
+          ...(fact.sweep_asset !== undefined && { sweep_receipts: [] }),
         })
-        if ((count === 1) === (first === last)) endpoints.set(id, { first, last })
+        if (
+          fact.sweep_asset &&
+          fact.sweep_asset === selected.asset_contract &&
+          typeof total === 'string' &&
+          /^[1-9][0-9]{0,95}$/.test(total) &&
+          typeof firstHeight === 'number' &&
+          Number.isSafeInteger(firstHeight) &&
+          firstHeight >= 0 &&
+          typeof lastHeight === 'number' &&
+          Number.isSafeInteger(lastHeight) &&
+          (count === 1
+            ? first === last && firstHeight === lastHeight
+            : first < last && firstHeight < lastHeight)
+        )
+          endpoints.set(id, { first, last, firstHeight, lastHeight, raw: BigInt(total), count })
       }
       if (complete) {
         incompleteSweeps--
@@ -409,6 +449,15 @@ export async function trailContacts(
   const cache = new Map<string, Payment[] | undefined>()
   if (inquiry) await loadPairs(paymentSource(network, inquiry), dates, cache)
   const localDays: Slot[] = []
+  // Reopen the original full pair page, including different assets that
+  // are intentionally absent from the forward trail. Read the cache only.
+  if (local.checkedRead)
+    for (const [id, sweep] of sweeps) {
+      const { from_address: from, to_address: to } = contacts.get(id)!
+      for (const at of [sweep.first, sweep.last])
+        if (!w || (at >= w.start && at < w.endExclusive))
+          localDays.push({ from, to, day: dayOf(at), requiredTimes: [at] })
+    }
   for (const pair of pairs) {
     if (localDays.length >= 1000) break
     localDays.push(...endpointDays(pair))
@@ -476,7 +525,7 @@ function sweepProofs(
   conflicts: ReadonlySet<string>,
   receipts: ReadonlyMap<string, Receipt>
 ) {
-  const candidates = new Map<string, Map<number, string | null>>()
+  const candidates = new Map<string, Map<number, Receipt | null>>()
   for (const [id, r] of receipts) {
     const { from_address: from, to_address: to, block_timestamp: at } = r
     const pair = key(from, to)
@@ -484,6 +533,18 @@ function sweepProofs(
     const contact = input.contacts.get(pair)
     if (!sweep || !contact || (at !== sweep.first && at !== sweep.last)) continue
     if (at < contact.first_seen_timestamp || at > contact.last_seen_timestamp) continue
+    if (r.block_height !== (at === sweep.first ? sweep.firstHeight : sweep.lastHeight)) continue
+    const day = input.cache.get(slotKey({ from, to, day: dayOf(at), requiredTimes: [] }))
+    const matches = day?.filter((p) => p.time === at)
+    if (
+      matches?.length !== 1 ||
+      matches[0].proof !== r.proof ||
+      matches[0].incomplete ||
+      matches[0].ambiguous ||
+      matches[0].asset.contract !== r.asset_contract ||
+      matches[0].raw !== r.raw_amount
+    )
+      continue
     const w = input.window
     if (w && (at < w.start || at >= w.endExclusive || r.block_height > w.finalHeight)) continue
     const source = input.exchanges.get(from)
@@ -498,19 +559,19 @@ function sweepProofs(
       conflicts.has(to)
     )
       continue
-    const times = candidates.get(pair) ?? new Map<number, string | null>()
-    times.set(at, times.has(at) || conflicts.has(id) ? null : r.proof)
+    const times = candidates.get(pair) ?? new Map<number, Receipt | null>()
+    times.set(at, times.has(at) || conflicts.has(id) ? null : r)
     candidates.set(pair, times)
   }
-  return new Map(
-    [...candidates].map(
-      ([pair, times]) =>
-        [
-          pair,
-          [...times.values()].filter((proof): proof is string => proof !== null).sort(),
-        ] as const
-    )
-  )
+  const proofs = new Map<string, string[]>()
+  for (const [pair, times] of candidates) {
+    const { raw, count } = input.sweeps.get(pair)!
+    const rows = [...times.values()].filter((r): r is Receipt => r !== null)
+    const remaining = raw - rows.reduce((sum, r) => sum + BigInt(r.raw_amount), 0n)
+    if (rows.length === count ? remaining === 0n : remaining >= BigInt(count - rows.length))
+      proofs.set(pair, rows.map((r) => r.proof).sort())
+  }
+  return proofs
 }
 
 // The evidence decision has no access to the reader or case store.
@@ -631,7 +692,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const ordered: TrailLink[] = [...contacts].map(([id, c]) => ({
     ...c,
     receipts: counts.get(id) ?? 0,
-    ...(c.sweep_count && { sweep_receipts: proofs.get(id) ?? [] }),
+    ...(input.sweeps.has(id) && { sweep_receipts: proofs.get(id) ?? [] }),
     ...(outside.has(id) && !counts.has(id) && { other_asset_proofs: [...outside.get(id)!].sort() }),
     from_exchange: exchanges.get(c.from_address),
     to_exchange: exchanges.get(c.to_address),
