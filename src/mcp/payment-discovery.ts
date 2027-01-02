@@ -2,6 +2,7 @@ import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
 import {
   assetCheck,
   conflictingSlots,
+  tokenPosition,
   pairAssets,
   type AssetCheck,
   type OtherAsset,
@@ -519,7 +520,12 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   for (const { address, role } of endpoints.values()) wallets.set(address, { roles: [role] })
   const checkedSenders = new Set<string>()
   const complete = new Set<string>()
-  const assetScope = assetCheck(selected.asset.contract)
+  const assetScope = assetCheck(
+    selected.asset.contract,
+    [selected, ...later]
+      .filter((p) => p.kind === 'erc20' && p.asset.contract === selected.asset.contract)
+      .map((p) => tokenPosition(...p.key))
+  )
   const visited = new Set<string>([selected.from])
   const cache = new Map<string, Payment[] | undefined>()
   const payments = new Map<string, Payment>()

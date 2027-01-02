@@ -30,7 +30,7 @@ import {
 import { account, displayedPayment, type Payment } from './payment-evidence.js'
 import { read, type EvidenceReader, type Query } from './payment-graph.js'
 import { paymentSource } from './payment-source.js'
-import { assetCheck, handoffFunding, type AssetCheck } from './pair-assets.js'
+import { assetCheck, handoffFunding, tokenPosition, type AssetCheck } from './pair-assets.js'
 import { inspectShared } from './shared-follow-up.js'
 import {
   extraReceipt,
@@ -484,7 +484,12 @@ export async function trailContacts(
   function rememberSweepPage(slot: Slot, facts: Facts) {
     if (sweeps.has(key(slot.from, slot.to))) sweepPages.set(slotKey(slot), facts)
   }
-  const assetScope = assetCheck(selected.asset_contract)
+  const assetScope = assetCheck(
+    selected.asset_contract,
+    rows
+      .filter((r) => r.movement_kind === 'erc20' && r.asset_contract === selected.asset_contract)
+      .map((r) => tokenPosition(network, r.tx_id, r.event_index, r.edge_index))
+  )
   if (inquiry)
     await loadPairs(paymentSource(network, inquiry), dates, cache, rememberSweepPage, assetScope)
   const localDays: Slot[] = []

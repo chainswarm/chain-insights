@@ -598,6 +598,8 @@ it('keeps a mint open when another contact claims the same token position', asyn
   const debit = receipt(101, [recipient, settlement, 10, token])
   const point = graph(network, [mint, debit])
   for (const otherPair of [
+    receipt(100, [recipient, other, 11, sibling]),
+    receipt(100, [other, recipient, 11, sibling]),
     receipt(101, [recipient, other, 11, sibling]),
     receipt(101, [other, recipient, 11, sibling]),
   ]) {

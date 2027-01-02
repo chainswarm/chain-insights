@@ -10,10 +10,15 @@ export type AssetCheck = {
   contract: string | undefined
   other: Map<string, OtherAsset[]>
   slots: Map<string, string>
+  verified: Set<string>
 }
 
-export function assetCheck(contract: string | undefined): AssetCheck {
-  return { contract, other: new Map(), slots: new Map() }
+export function tokenPosition(network: Payment['key'][0], tx: string, event: number, edge: number) {
+  return network + ':' + tx + '.' + event + '.' + edge
+}
+
+export function assetCheck(contract: string | undefined, verified: string[] = []): AssetCheck {
+  return { contract, other: new Map(), slots: new Map(), verified: new Set(verified) }
 }
 
 // A token log has only one pair of endpoints. Other token contracts can
@@ -33,10 +38,12 @@ export function conflictingSlots(
   }
   for (const p of checked) {
     if (p.kind !== 'erc20') continue
-    const [network, tx, event, edge] = p.key
-    claim(network + ':' + tx + '.' + event + '.' + edge)
+    claim(tokenPosition(...p.key))
   }
-  for (const row of other) claim(row.position)
+  for (const row of other) {
+    if (scope.verified.has(row.position)) conflicts.add(slot)
+    claim(row.position)
+  }
   return conflicts
 }
 
@@ -88,7 +95,7 @@ export function pairAssets(
       (row.network != null && row.network !== network)
     )
       return
-    const position = network + ':' + tx + '.' + event + '.0'
+    const position = tokenPosition(network, tx, event, 0)
     if (seen.has(position)) return
     seen.add(position)
     if (!beforeEnd(w, time)) continue
@@ -102,7 +109,7 @@ export function pairAssets(
   for (const r of relevant)
     if (
       r.kind === 'token' &&
-      seen.has(network + ':' + String(r.tx_id) + '.' + String(r.event_index) + '.0')
+      seen.has(tokenPosition(network, String(r.tx_id), Number(r.event_index), 0))
     )
       return
   return { relevant, other }

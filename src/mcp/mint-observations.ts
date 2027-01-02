@@ -1,6 +1,6 @@
 import type { Checked, issuances } from './evm-payments.js'
 import { incomingIssuances } from './incoming-issuances.js'
-import { assetCheck, type AssetCheck } from './pair-assets.js'
+import { assetCheck, tokenPosition, type AssetCheck } from './pair-assets.js'
 import { protocolContacts } from './protocol-contacts.js'
 import {
   extraReceipt,
@@ -30,7 +30,11 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
   )
   if (!profile || profile.disputed) return
   if (sharedWallet(profile) || exchangeRole(profile)) return { rows: [], issuerGap: false }
-  const scope = assetCheck(mint.asset_contract)
+  // The zero-address mint is never part of a wallet pair lookup.
+  // Reserve its verified log before either direction can claim it.
+  const scope = assetCheck(mint.asset_contract, [
+    tokenPosition(mint.network, mint.tx_id, mint.log_index, mint.edge_index),
+  ])
   const payments = await addressPayments(source, address, 'out', { scope })
   if (!payments) return
   const rows = []
