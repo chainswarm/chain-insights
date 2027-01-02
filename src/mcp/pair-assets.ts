@@ -9,6 +9,35 @@ export type OtherAsset = { time: number; position: string }
 export type AssetCheck = {
   contract: string | undefined
   other: Map<string, OtherAsset[]>
+  slots: Map<string, string>
+}
+
+export function assetCheck(contract: string | undefined): AssetCheck {
+  return { contract, other: new Map(), slots: new Map() }
+}
+
+// A token log has only one pair of endpoints. Other token contracts can
+// explain a contact timestamp, but cannot claim a verified payment's log
+// on another pair or day. Check both lookup orders and both directions.
+export function conflictingSlots(
+  scope: AssetCheck,
+  slot: string,
+  checked: Payment[],
+  other: OtherAsset[]
+) {
+  const conflicts = new Set<string>()
+  function claim(position: string) {
+    const previous = scope.slots.get(position)
+    if (previous !== undefined && previous !== slot) conflicts.add(previous)
+    else scope.slots.set(position, slot)
+  }
+  for (const p of checked) {
+    if (p.kind !== 'erc20') continue
+    const [network, tx, event, edge] = p.key
+    claim(network + ':' + tx + '.' + event + '.' + edge)
+  }
+  for (const row of other) claim(row.position)
+  return conflicts
 }
 
 // A complete pair page can rule out an unrelated token without a node

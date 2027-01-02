@@ -1,5 +1,6 @@
 import type { Checked, issuances } from './evm-payments.js'
 import { incomingIssuances } from './incoming-issuances.js'
+import { assetCheck, type AssetCheck } from './pair-assets.js'
 import { protocolContacts } from './protocol-contacts.js'
 import {
   extraReceipt,
@@ -29,7 +30,8 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
   )
   if (!profile || profile.disputed) return
   if (sharedWallet(profile) || exchangeRole(profile)) return { rows: [], issuerGap: false }
-  const payments = await addressPayments(source, address, 'out', { contract: mint.asset_contract })
+  const scope = assetCheck(mint.asset_contract)
+  const payments = await addressPayments(source, address, 'out', { scope })
   if (!payments) return
   const rows = []
   let precision: number | undefined
@@ -58,19 +60,17 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
     if (precision !== p.asset.decimals) return
     rows.push(displayedPayment('choice', p, p.block, p.time))
   }
-  const context = await issuerContacts(source, mint).catch(() => undefined)
+  const context = await issuerContacts(source, mint, scope).catch(() => undefined)
   return context ? { rows, issuerGap: false, ...context } : { rows, issuerGap: true }
 }
 
 // Other receipts of the same token are independent evidence. A sender's
 // earlier mint is a separate observation, never an allocation to its payment.
-async function issuerContacts(source: PaymentSource, mint: Mint) {
+async function issuerContacts(source: PaymentSource, mint: Mint, scope: AssetCheck) {
   const { network, reader } = source
   const w = reader.receiptWindow
   if (!w || network !== mint.network) return
-  const transfers = await addressPayments(source, mint.recipient, 'in', {
-    contract: mint.asset_contract,
-  })
+  const transfers = await addressPayments(source, mint.recipient, 'in', { scope })
   if (!transfers) return
   const contacts = await protocolContacts(network, reader)
   const credits: Receipt[] = []

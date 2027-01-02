@@ -1,5 +1,11 @@
 import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
-import { pairAssets, type AssetCheck, type OtherAsset } from './pair-assets.js'
+import {
+  assetCheck,
+  conflictingSlots,
+  pairAssets,
+  type AssetCheck,
+  type OtherAsset,
+} from './pair-assets.js'
 import { incomingIssuances } from './incoming-issuances.js'
 import { addProtocolPairs, protocolContacts } from './protocol-contacts.js'
 import { createHash } from 'node:crypto'
@@ -285,6 +291,10 @@ export async function loadPairs(
   scope?: AssetCheck
 ) {
   const { network, reader } = source
+  const window =
+    scope?.contract && (network === 'ethereum' || network === 'robinhood')
+      ? reader.receiptWindow
+      : undefined
   const distinct = new Map(requests.map((s) => [slotKey(s), s]))
   const todo = [...distinct.values()]
     .filter((s) => !cache.has(slotKey(s)))
@@ -300,16 +310,23 @@ export async function loadPairs(
       const rows = answer.get('pair' + j)
       const subset =
         rows && rows.length < pairLimit
-          ? scope?.contract &&
-            reader.receiptWindow &&
-            (network === 'ethereum' || network === 'robinhood')
-            ? pairAssets(network, reader.receiptWindow, s, scope.contract, rows)
+          ? window && scope?.contract
+            ? pairAssets(network, window, s, scope.contract, rows)
             : { relevant: rows, other: [] }
           : undefined
       const checked = subset && (await source.pair(subset.relevant, s.from, s.to, s.day))
-      if (checked && subset?.other.length) scope?.other.set(slotKey(s), subset.other)
+      const key = slotKey(s)
+      if (checked && subset && scope && window) {
+        const conflicts = conflictingSlots(scope, key, checked, subset.other)
+        if (conflicts.size) {
+          for (const prior of conflicts) cache.set(prior, undefined)
+          cache.set(key, undefined)
+          continue
+        }
+        if (subset.other.length) scope.other.set(key, subset.other)
+      }
       if (checked && rows) observe?.(s, rows)
-      cache.set(slotKey(s), checked)
+      cache.set(key, checked)
     }
   }
 }
@@ -336,7 +353,7 @@ export async function addressPayments(
   provider: PaymentSource,
   address: string,
   direction: Direction,
-  { day, recipient, contract }: { day?: string; recipient?: string; contract?: string } = {}
+  { day, recipient, scope }: { day?: string; recipient?: string; scope?: AssetCheck } = {}
 ) {
   const { reader, network } = provider
   if (await reader.unavailable?.()) return
@@ -371,7 +388,6 @@ export async function addressPayments(
   // An issuance fixes the token contract. Other token positions can
   // explain a contact timestamp but must never become mint payments.
   // A standalone address search still needs every asset.
-  const scope: AssetCheck | undefined = contract ? { contract, other: new Map() } : undefined
   await loadPairs(provider, requests, cache, undefined, scope)
   const payments: Payment[] = []
   for (const request of requests) {
@@ -503,7 +519,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   for (const { address, role } of endpoints.values()) wallets.set(address, { roles: [role] })
   const checkedSenders = new Set<string>()
   const complete = new Set<string>()
-  const assetScope: AssetCheck = { contract: selected.asset.contract, other: new Map() }
+  const assetScope = assetCheck(selected.asset.contract)
   const visited = new Set<string>([selected.from])
   const cache = new Map<string, Payment[] | undefined>()
   const payments = new Map<string, Payment>()

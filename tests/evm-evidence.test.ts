@@ -592,6 +592,52 @@ it('allows separate complete pair pages while refusing a clipped individual pair
   expect((await read(settlement)).detail.state).toBe('waiting')
 })
 
+it('keeps a mint open when another contact claims the same token position', async () => {
+  const network = 'ethereum'
+  const mint = receipt(100, ['0x' + '0'.repeat(40), recipient, 17, token])
+  const debit = receipt(101, [recipient, settlement, 10, token])
+  const point = graph(network, [mint, debit])
+  for (const otherPair of [
+    receipt(101, [recipient, other, 11, sibling]),
+    receipt(101, [other, recipient, 11, sibling]),
+  ]) {
+    for (const contacts of [
+      [debit, otherPair],
+      [otherPair, debit],
+    ]) {
+      const pairs = graph(network, contacts)
+      const read = () =>
+        body(
+          {
+            ...point,
+            graphQueryBatch(input) {
+              // Only the pair index disagrees. The full transaction and
+              // the receipt both prove the single settlement debit.
+              const index = input.queries.some(
+                ({ query }) =>
+                  query.includes(':FLOWED_TO') ||
+                  (query.includes(':TRANSFER') && query.includes('address:"'))
+              )
+              return (index ? pairs : point).graphQueryBatch(input)
+            },
+            bridgeCoverage: async () => [],
+            receiptWindow: {
+              start,
+              endExclusive: start + 24000,
+              finalHeight: 101,
+              finalHash: word(1101),
+            },
+          },
+          { network, tx_hash, event_index: 1, edge_index: 0 }
+        )
+      otherPair.facts[0].event_index = 1
+      expect((await read()).detail.state).toBe('waiting')
+      otherPair.facts[0].event_index = 2
+      expect((await read()).detail.state).toBe('complete')
+    }
+  }
+})
+
 it('keeps a token handoff separate from a prior issuance to its sender and stops at custody', async () => {
   const network = 'ethereum'
   const zero = '0x' + '0'.repeat(40)
