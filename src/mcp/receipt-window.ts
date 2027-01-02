@@ -1,5 +1,7 @@
 import * as z from 'zod'
 import type { Payment } from './payment-evidence.js'
+import type { EvidenceReader } from './payment-graph.js'
+import type { PaymentNetwork } from '../investigation/payments/networks.js'
 
 // A case host can request observations within its verified ledger window.
 // Neither a caller-supplied graph query nor a payment amount can set this.
@@ -28,6 +30,22 @@ export function scopeOf(w: ReceiptWindow) {
 }
 export function beforeEnd(w: ReceiptWindow, time: number) {
   return w.start <= time && time < w.endExclusive
+}
+
+// In a dated wallet investigation the host can authorize extra time to
+// verify delivery or a sweep. A same-day EVM debit does not start a search
+// for unrelated wallet activity on the next day. Preserve the final pin.
+export function activityReader(reader: EvidenceReader, network: PaymentNetwork, time: number) {
+  const w = reader.receiptWindow
+  if (!w || !reader.activityDay || (network !== 'ethereum' && network !== 'robinhood'))
+    return reader
+  const start = Date.parse(reader.activityDay)
+  const end = start + 86_400_000
+  if (!Number.isFinite(start) || time < start || time >= end || !beforeEnd(w, time)) return reader
+  const startAt = Math.max(start, w.start)
+  const endExclusive = Math.min(end, w.endExclusive)
+  if (startAt === w.start && endExclusive === w.endExclusive) return reader
+  return { ...reader, receiptWindow: { ...w, start: startAt, endExclusive } }
 }
 export function withinWindow(w: ReceiptWindow, payments: Payment[] | undefined) {
   if (!payments) return

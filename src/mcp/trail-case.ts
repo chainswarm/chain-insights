@@ -83,7 +83,8 @@ export async function runMoneyTrail(
   persistence: TrailPersistence<Case> = withTrailStore,
   window?: ReceiptWindow,
   embeddedWindow?: ReceiptWindow,
-  payoutOnly?: true
+  payoutOnly?: true,
+  activityDay?: string
 ): Promise<ToolReply> {
   const refuse = (why: string) => respond(tool, args, failedWith('invalid_tx_hash: ' + why))
   const parsed = moneyTrailRequest.safeParse(args)
@@ -261,6 +262,7 @@ export async function runMoneyTrail(
                 budget: budget_units,
                 window,
                 embeddedWindow,
+                activityDay,
                 payoutOnly,
               },
             }
@@ -277,6 +279,7 @@ export async function runMoneyTrail(
             : (record.inspection ?? { ...record.work, checked: {} })
         if (
           payoutOnly !== work.payoutOnly ||
+          activityDay !== work.activityDay ||
           fingerprint([window, embeddedWindow]) !== fingerprint([work.window, work.embeddedWindow])
         )
           return invalid()

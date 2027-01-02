@@ -16,6 +16,7 @@ export type RootHistory = {
 }
 export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'> & {
   receiptWindow?: import('./receipt-window.js').ReceiptWindow
+  activityDay?: string
   embeddedWindow?: import('./receipt-window.js').ReceiptWindow
   payoutOnly?: true
   bridgeOrigin?: string

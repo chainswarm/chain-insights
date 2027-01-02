@@ -5,7 +5,7 @@ import { settlement } from './result/settlement.js'
 import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
 
 type Row = Record<string, unknown>
-export type OtherAsset = { time: number; position: string }
+export type OtherAsset = { time: number; position: string; zero?: true }
 export type AssetCheck = {
   contract: string | undefined
   other: Map<string, OtherAsset[]>
@@ -55,7 +55,8 @@ export function pairAssets(
   w: ReceiptWindow,
   slot: { from: string; to: string; day: string },
   contract: string,
-  rows: Row[]
+  rows: Row[],
+  checkedZeros?: ReadonlySet<Row>
 ) {
   const relevant: Row[] = []
   const other: OtherAsset[] = []
@@ -68,7 +69,8 @@ export function pairAssets(
       tx_id: tx,
       event_index: event,
     } = row
-    if (row.kind !== 'token' || asset === contract) {
+    const zero = checkedZeros?.has(row) && asset === contract && row.raw_amount === '0'
+    if (row.kind !== 'token' || (asset === contract && !zero)) {
       relevant.push(row)
       continue
     }
@@ -79,7 +81,7 @@ export function pairAssets(
       !/^0x[0-9a-f]{64}$/.test(tx) ||
       typeof asset !== 'string' ||
       !/^0x(?!0{40}$)[a-f0-9]{40}$/.test(asset) ||
-      asset === contract.toLowerCase() ||
+      (!zero && asset === contract.toLowerCase()) ||
       typeof height !== 'number' ||
       !Number.isSafeInteger(height) ||
       height < 0 ||
@@ -104,7 +106,7 @@ export function pairAssets(
       (row.block_hash != null && height === w.finalHeight && row.block_hash !== w.finalHash)
     )
       return
-    other.push({ time, position })
+    other.push({ time, position, ...(zero && { zero: true as const }) })
   }
   for (const r of relevant)
     if (

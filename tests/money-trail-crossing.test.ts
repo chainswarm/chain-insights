@@ -10,6 +10,7 @@ import { traceDelivery } from '../src/mcp/bridge-reader.js'
 import { wrappedInput } from '../src/mcp/across-native.js'
 import { expandTransaction } from '../src/mcp/transaction-ranges.js'
 import { handoffFunding, pairAssets } from '../src/mcp/pair-assets.js'
+import { activityReader } from '../src/mcp/receipt-window.js'
 import { displayedPayment } from '../src/mcp/payment-evidence.js'
 import { settlement } from '../src/mcp/result/settlement.js'
 import type { EvidenceReader } from '../src/mcp/payment-graph.js'
@@ -28,6 +29,30 @@ const word = (n: number | string) => '0x' + BigInt(n).toString(16).padStart(64, 
 const data = (...fields: (number | string)[]) => '0x' + fields.map((n) => word(n).slice(2)).join('')
 const midnight = Date.UTC(2025, 2, 2)
 const sentAt = midnight - 1000
+it('keeps the host pin and later delivery checks separate from the dated wallet search', () => {
+  const w = {
+    start: midnight - 86400000,
+    endExclusive: midnight + 86400000,
+    finalHeight: 99,
+    finalHash: word(52),
+  }
+  const reader: EvidenceReader = {
+    receiptWindow: w,
+    activityDay: '2025-03-01',
+    graphQueryBatch: async () => {
+      throw new Error()
+    },
+  }
+  expect(activityReader(reader, 'ethereum', sentAt).receiptWindow).toEqual({
+    ...w,
+    endExclusive: midnight,
+  })
+  expect(activityReader(reader, 'robinhood', midnight)).toBe(reader)
+  expect(activityReader(reader, 'bittensor', sentAt)).toBe(reader)
+  expect(
+    activityReader({ ...reader, activityDay: undefined }, 'ethereum', sentAt).receiptWindow
+  ).toBe(w)
+})
 const sender = addr('1'),
   receiver = addr('2'),
   relayer = addr('3'),

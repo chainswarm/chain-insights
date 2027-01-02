@@ -30,6 +30,7 @@ import {
 import { account, displayedPayment, type Payment } from './payment-evidence.js'
 import { read, type EvidenceReader, type Query } from './payment-graph.js'
 import { paymentSource } from './payment-source.js'
+import { activityReader } from './receipt-window.js'
 import { assetCheck, handoffFunding, tokenPosition, type AssetCheck } from './pair-assets.js'
 import { inspectShared } from './shared-follow-up.js'
 import {
@@ -104,6 +105,8 @@ export async function trailContacts(
 ): Promise<{ related: RelatedEvidence; conflicts: ReadonlySet<string> } | undefined> {
   const selected = rows.find((row) => row.part === 'selected')
   if (!selected) return
+  local = activityReader(local, network, selected.block_timestamp)
+  if (inquiry) inquiry = activityReader(inquiry, network, selected.block_timestamp)
   const w = local.receiptWindow
   const victim = selected.from_address
   const anchors = [...new Set(rows.map((p) => p.to_address).filter((a) => a !== victim))]
@@ -679,6 +682,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
   const receipts = new Map<string, Receipt>()
   const outside = new Map<string, Set<string>>()
   const otherFacts = new Map<string, Set<string>>()
+  const zeroOnly = new Set<string>()
   const recipient = selected.to_address
   const recipientPairs: (Payment[] | undefined)[] = []
   // A contact can use a different token. Preserve its checked positions
@@ -688,6 +692,7 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     for (const [id, pair] of rawLinks) {
       const positions = new Set<string>()
       const facts = new Set<string>()
+      let nonMoving = false
       const verified: Payment[] = []
       let sameAsset = false
       const complete = slots(pair, undefined, input.window).every((s) => {
@@ -696,7 +701,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
         if (!coversEndpoints(s, payments, other)) return false
         for (const row of other ?? []) {
           if (row.time < pair.first || row.time > pair.last || facts.has(row.position)) return false
-          facts.add(row.position)
+          if (row.zero) nonMoving = true
+          else facts.add(row.position)
         }
         for (const p of payments) {
           if (
@@ -724,6 +730,8 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
         recipientPairs.push(complete ? verified : undefined)
       if (complete && !sameAsset && positions.size) outside.set(id, positions)
       if (complete && !sameAsset && facts.size) otherFacts.set(id, facts)
+      if (complete && nonMoving && !verified.length && !facts.size && !input.sweeps.has(id))
+        zeroOnly.add(id)
     }
   }
   const forwardIds = new Set<string>()
@@ -794,18 +802,21 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
     if (!forwardIds.has(id)) extra.push(r)
   }
   const proofs = sweepProofs(input, conflicts, receipts)
-  const ordered: TrailLink[] = [...contacts].map(([id, c]) => ({
-    ...c,
-    receipts: counts.get(id) ?? 0,
-    ...(input.sweeps.has(id) && { sweep_receipts: proofs.get(id) ?? [] }),
-    ...(outside.has(id) && !counts.has(id) && { other_asset_proofs: [...outside.get(id)!].sort() }),
-    ...(otherFacts.has(id) &&
-      !counts.has(id) && { other_asset_facts: [...otherFacts.get(id)!].sort() }),
-    from_exchange: exchanges.get(c.from_address),
-    to_exchange: exchanges.get(c.to_address),
-    from_service: otherService(input.wallets.get(c.from_address)),
-    to_service: otherService(input.wallets.get(c.to_address)),
-  }))
+  const ordered: TrailLink[] = [...contacts]
+    .filter(([id]) => !zeroOnly.has(id) || counts.has(id))
+    .map(([id, c]) => ({
+      ...c,
+      receipts: counts.get(id) ?? 0,
+      ...(input.sweeps.has(id) && { sweep_receipts: proofs.get(id) ?? [] }),
+      ...(outside.has(id) &&
+        !counts.has(id) && { other_asset_proofs: [...outside.get(id)!].sort() }),
+      ...(otherFacts.has(id) &&
+        !counts.has(id) && { other_asset_facts: [...otherFacts.get(id)!].sort() }),
+      from_exchange: exchanges.get(c.from_address),
+      to_exchange: exchanges.get(c.to_address),
+      from_service: otherService(input.wallets.get(c.from_address)),
+      to_service: otherService(input.wallets.get(c.to_address)),
+    }))
   const isLead = (c: TrailLink) => Boolean(c.from_exchange || c.to_exchange)
   ordered.sort(
     (a, b) =>

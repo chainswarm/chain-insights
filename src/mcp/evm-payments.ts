@@ -6,6 +6,7 @@ import type { Payment } from './payment-evidence.js'
 import { pairLimit, read, transferDay, type EvidenceReader } from './payment-graph.js'
 import { isEpochMs } from './timestamp-text.js'
 import { expandTransaction, type EventRange } from './transaction-ranges.js'
+import { swapContacts } from './swap-contacts.js'
 
 type Row = Record<string, unknown>
 const transfer = toEventSelector('Transfer(address,address,uint256)')
@@ -105,6 +106,34 @@ export function checkSource(network: EvmNetwork, tx: string, row: Row): Checked 
     last = log.logIndex
   }
   return { network, tx, block, position, time: row.block_timestamp, version, source }
+}
+
+// A zero-value Transfer can account for a topology timestamp. The graph
+// amount alone cannot remove a payment from an investigation.
+export function zeroTokenLog(c: Checked, row: Row) {
+  if (
+    !sameBlock(row, c) ||
+    c.source.receipt.status !== '0x1' ||
+    row.kind !== 'token' ||
+    row.token_standard !== 'ERC20' ||
+    row.raw_amount !== '0' ||
+    (row.token_id != null && row.token_id !== '') ||
+    row.edge_index !== 0 ||
+    row.evidence_state !== 'RAW_CAPTURED_V1'
+  )
+    return false
+  const log = c.source.receipt.logs.find((l) => l.logIndex === row.event_index)
+  const endpoint = (topic: string, value: unknown) =>
+    topic.startsWith('0x' + '0'.repeat(24)) && '0x' + topic.slice(-40) === value && value !== zero
+  return (
+    !!log &&
+    log.address === row.asset_contract &&
+    log.topics.length === 3 &&
+    log.topics[0] === transfer &&
+    endpoint(log.topics[1], row.from_address) &&
+    endpoint(log.topics[2], row.to_address) &&
+    log.data === '0x' + '0'.repeat(64)
+  )
 }
 
 // The zero address is an issuance marker, never a payer. Keep these
@@ -445,6 +474,7 @@ export const pointReceipt =
 
 export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
   const cache = new Map<string, Promise<Payment[] | undefined>>()
+  const swaps = new Map<string, Map<string, Set<string>>>()
   async function lookup(tx: string) {
     if (await reader.unavailable?.()) return
     const select = 'USE chain MATCH (t:Transaction {tx_id: "' + tx + '"}) RETURN '
@@ -546,7 +576,12 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
       )
     } else if (facts && facts.length >= pairLimit) return
     if (!facts) return
-    return decide(c, facts, !!reader.receiptWindow)
+    const checked = decide(c, facts, !!reader.receiptWindow)
+    if (checked && reader.receiptWindow && network !== 'bittensor_evm') {
+      const contacts = swapContacts(c, checked)
+      if (contacts.size) swaps.set(tx, contacts)
+    }
+    return checked
   }
 
   async function transaction(hash: string): Promise<Payment[] | undefined> {
@@ -603,5 +638,9 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     }
     return results
   }
-  return { transaction, pair }
+  return {
+    transaction,
+    pair,
+    swapPeers: (p: Payment) => swaps.get(p.key[1])?.get(p.asset.contract),
+  }
 }

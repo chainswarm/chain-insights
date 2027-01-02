@@ -8,6 +8,8 @@ import {
   type OtherAsset,
 } from './pair-assets.js'
 import { incomingIssuances } from './incoming-issuances.js'
+import { receipt } from './bridge-reader.js'
+import { zeroTokenLog } from './evm-payments.js'
 import { addProtocolPairs, protocolContacts } from './protocol-contacts.js'
 import { createHash } from 'node:crypto'
 import {
@@ -309,10 +311,39 @@ export async function loadPairs(
     )
     for (const [j, s] of group.entries()) {
       const rows = answer.get('pair' + j)
+      const zeros = new Set<Record<string, unknown>>()
+      if (rows && rows.length < pairLimit && window && isEvmNetwork(network)) {
+        for (const row of rows) {
+          if (
+            row.kind !== 'token' ||
+            row.asset_contract !== scope?.contract ||
+            row.raw_amount !== '0' ||
+            typeof row.tx_id !== 'string' ||
+            !/^0x[0-9a-f]{64}$/.test(row.tx_id)
+          )
+            continue
+          const point = await receipt(reader, network, row.tx_id)
+          if (
+            point &&
+            zeroTokenLog(point, row) &&
+            (point.block !== window.finalHeight || point.version === window.finalHash)
+          )
+            zeros.add(row)
+        }
+      }
+      const invalidZero =
+        !!window &&
+        rows?.some(
+          (row) =>
+            row.kind === 'token' &&
+            row.asset_contract === scope?.contract &&
+            row.raw_amount === '0' &&
+            !zeros.has(row)
+        )
       const subset =
-        rows && rows.length < pairLimit
+        rows && rows.length < pairLimit && !invalidZero
           ? window && scope?.contract
-            ? pairAssets(network, window, s, scope.contract, rows)
+            ? pairAssets(network, window, s, scope.contract, rows, zeros)
             : { relevant: rows, other: [] }
           : undefined
       const checked = subset && (await source.pair(subset.relevant, s.from, s.to, s.day))
@@ -354,7 +385,12 @@ export async function addressPayments(
   provider: PaymentSource,
   address: string,
   direction: Direction,
-  { day, recipient, scope }: { day?: string; recipient?: string; scope?: AssetCheck } = {}
+  {
+    day,
+    recipient,
+    scope,
+    pools,
+  }: { day?: string; recipient?: string; scope?: AssetCheck; pools?: ReadonlySet<string> } = {}
 ) {
   const { reader, network } = provider
   if (await reader.unavailable?.()) return
@@ -380,6 +416,10 @@ export async function addressPayments(
     if (requests.length > maxWalletDays) return
   }
   const contacts = await protocolContacts(network, reader)
+  if (direction === 'in' && scope?.contract && reader.receiptWindow)
+    for (const peer of pools ?? [])
+      if (!contacts.has(peer))
+        contacts.set(peer, { address: peer, role: 'service', direction: 'in' })
   if (
     !addProtocolPairs(requests, contacts, reader, address, direction, day, recipient) ||
     requests.length > maxWalletDays

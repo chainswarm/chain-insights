@@ -1,8 +1,8 @@
 import { adapters, confirmsPayout, entryRouter } from './across-router.js'
 import { findOrder, orderNext } from './router-reader.js'
 import { mintObservations } from './mint-observations.js'
-import { scopeOf, beforeEnd, type ReceiptWindow } from './receipt-window.js'
-import { handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
+import { activityReader, scopeOf, beforeEnd, type ReceiptWindow } from './receipt-window.js'
+import { grossRouterCall, handoverNext, handoverTarget, nativeHandover } from './native-handover.js'
 import { matchSale, nativeSaleCredit, saleNext } from './sale-receipts.js'
 import { settlement } from './result/settlement.js'
 import { chainIds } from './bridge-coverage.js'
@@ -295,9 +295,13 @@ export async function handleAmlMoneyTrail(
     network,
     point || payout ? { ...reader, bridgeOrigin: tx_hash?.toLowerCase() } : reader
   )
+  const activitySource = (time: number) => {
+    const daily = activityReader(source.reader, network, time)
+    return daily === source.reader ? source : paymentSource(network, daily)
+  }
   const report = (values: object) =>
     respond(AML_MONEY_TRAIL_TOOL, args, answered({ network, ...values }))
-  const choice = (payments: Payment[], selectedDay?: string) =>
+  const choice = (payments: Payment[], selectedDay?: string, gross?: Payment) =>
     report({
       rows: payments.map((p) => displayedPayment('choice', p, p.block, p.time)),
       detail: {
@@ -309,7 +313,11 @@ export async function handleAmlMoneyTrail(
         day: selectedDay ?? null,
         transactions: 0,
         continuation: null,
-        scope: 'Checked transfers matching the requested payment or reported participants.',
+        scope: gross
+          ? 'Token legs of the router call. The gross call value (' +
+            gross.raw +
+            ' raw units, event 0, edge 1) funds these legs. Do not add it again.'
+          : 'Checked transfers matching the requested payment or reported participants.',
       },
       ...(payments.some((p) => p.ambiguous)
         ? {
@@ -374,10 +382,21 @@ export async function handleAmlMoneyTrail(
     !reader.payoutOnly &&
     reader.bridgeCoverage &&
     (selection.kind === 'selected' ||
-      (selection.kind === 'choose' && directed && event_index === undefined))
+      (selection.kind === 'choose' &&
+        (directed || network === 'bittensor_evm') &&
+        event_index === undefined))
       ? await discoverDeposit(reader, network, payments, coverage)
       : undefined
   if (selection.kind === 'choose' && bridge && selection.candidates.includes(bridge.selected)) {
+    if (!directed && network === 'bittensor_evm') {
+      const call = await receipt(reader, network, tx_hash)
+      const gross = call && grossRouterCall(call, bridge, selection.candidates)
+      return choice(
+        selection.candidates.filter((p) => p !== gross),
+        day,
+        gross
+      )
+    }
     const [, , event_index, edge_index] = bridge.selected.key
     selection = selectPayment({ network, tx_hash, event_index, edge_index }, payments, (p) =>
       fits(p, subject)
@@ -454,7 +473,9 @@ export async function handleAmlMoneyTrail(
           rows,
           issuerGap = false,
           ...context
-        } = (await mintObservations(source, checked, issued[0]).catch(() => undefined)) ?? {
+        } = (await mintObservations(activitySource(checked.time), checked, issued[0]).catch(
+          () => undefined
+        )) ?? {
           rows: undefined,
           issuerGap: false,
         }
@@ -802,7 +823,8 @@ export async function handleAmlMoneyTrail(
           ],
           hint: 'Use the selected receipt. Leave later amounts unknown.',
         })
-  const trail = await readTrail(selected, later, source, subject, continuation)
+  const daily = activitySource(selected.time)
+  const trail = await readTrail(selected, later, daily, subject, continuation)
   if (trail?.kind === 'precision') return precisionGap()
   if (trail?.kind === 'invalid') return continuation ? refuse() : unavailable()
   if (trail) {
@@ -843,7 +865,11 @@ export async function handleAmlMoneyTrail(
         ...(window && { observations: scopeOf(window) }),
         ...(trail.incoming?.length ? { incoming_issuances: trail.incoming } : {}),
         scope: window
-          ? 'Recorded payments for one asset within the verified window. No attribution, balances, staking or fee calculation.'
+          ? daily !== source
+            ? 'Wallet payments for ' +
+              reader.activityDay +
+              ' UTC. Separate bridge and exchange checks can use the full verified window. No attribution.'
+            : 'Recorded payments for one asset within the verified window. No attribution, balances, staking or fee calculation.'
           : (evm
               ? 'One EVM asset across UTC days. '
               : 'Native TAO across UTC days. FIFO estimates hold back the newest 300 blocks. ') +

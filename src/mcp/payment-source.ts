@@ -8,6 +8,7 @@ import { EVM_TX_INPUT, EXTRINSIC_INPUT } from './result/payments.js'
 export type PaymentSource = {
   network: PaymentNetwork
   reader: EvidenceReader
+  swapPeers?(payment: Payment): ReadonlySet<string> | undefined
   transaction(tx: string): Promise<Payment[] | undefined>
   pair(
     rows: Record<string, unknown>[],
@@ -208,6 +209,7 @@ export function paymentSource(network: PaymentNetwork, reader: EvidenceReader): 
   return {
     network,
     reader,
+    ...adapter,
     transaction: async (tx) => bounded(await adapter.transaction(tx)),
     pair: async (rows, from, to, day) => bounded(await adapter.pair(rows, from, to, day)),
   }

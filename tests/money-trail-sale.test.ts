@@ -1,7 +1,8 @@
 import { displayedPayment } from '../src/mcp/payment-evidence.js'
 import { describe, it, expect } from 'vitest'
 import { encodeAbiParameters, parseAbiParameters, toEventSelector, type Hex } from 'viem'
-import { checkSource, payment } from '../src/mcp/evm-payments.js'
+import { checkSource, payment, zeroTokenLog } from '../src/mcp/evm-payments.js'
+import { swapContacts } from '../src/mcp/swap-contacts.js'
 import { matchSale, nativeSaleCredit, saleNext } from '../src/mcp/sale-receipts.js'
 import { settlement } from '../src/mcp/result/settlement.js'
 
@@ -95,6 +96,58 @@ function example(native: boolean) {
   })
   return { c, debit, payout }
 }
+
+it('uses a swap emitter only as a pair lookup for the sold token', () => {
+  const { c, debit, payout } = example(false)
+  const pool = addr('8')
+  const logs = c.source.receipt.logs
+  const swapped = toEventSelector(
+    'Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)'
+  )
+  logs.push({
+    ...logs[1],
+    address: pool,
+    logIndex: 7,
+    topics: [swapped, word(1), word(owner)],
+    data: '0x' + '1'.repeat(320),
+  })
+  expect(swapContacts(c, [debit]).size).toBe(0)
+  logs.push({ ...logs[1], logIndex: 8, topics: [logs[1].topics[0], word(settlement), word(pool)] })
+  expect(swapContacts(c, [debit, payout]).get(token)).toEqual(new Set([pool]))
+  expect(swapContacts(c, [payout]).size).toBe(0)
+  logs[4].data = word(0)
+  expect(swapContacts(c, [debit]).size).toBe(0)
+})
+
+it('requires a checked zero transfer at the exact graph position before excluding it', () => {
+  const { c } = example(true)
+  const row = {
+    kind: 'token',
+    token_standard: 'ERC20',
+    raw_amount: '0',
+    edge_index: 0,
+    event_index: 5,
+    evidence_state: 'RAW_CAPTURED_V1',
+    from_address: owner,
+    to_address: settlement,
+    asset_contract: token,
+    tx_id: c.tx,
+    block_height: c.block,
+    block_timestamp: c.time,
+  }
+  expect(zeroTokenLog(c, row)).toBe(false)
+  c.source.receipt.logs[1].data = word(0)
+  expect(zeroTokenLog(c, row)).toBe(true)
+  for (const change of [
+    { event_index: 4 },
+    { to_address: payee },
+    { block_hash: word(44) },
+    { asset_contract: owner },
+  ])
+    expect(zeroTokenLog(c, { ...row, ...change })).toBe(false)
+  c.source.receipt.status = '0x0'
+  expect(zeroTokenLog(c, row)).toBe(false)
+})
 
 describe('direct settlement', () => {
   it('requires the named payee and a real credit with the order and debit', () => {

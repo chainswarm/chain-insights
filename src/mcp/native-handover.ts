@@ -26,6 +26,32 @@ type Bridge = NonNullable<Awaited<ReturnType<typeof discoverDeposit>>>
 // A shared recipient, repeated amount or the order of the logs alone is
 // insufficient to identify the principal or the refund.
 export function routerAmounts(c: Checked, refund: bigint, bridge: Bridge) {
+  return routerLegs(c, bridge, refund)
+}
+
+// An undirected transaction offers the actual token legs. Keep the gross
+// call selectable by its exact coordinate but do not count it a second time.
+export function grossRouterCall(c: Checked, bridge: Bridge, choices: Payment[]) {
+  const { transaction: t, receipt: r } = c.source
+  const gross = only(choices.filter((p) => p.kind === 'native' && p.key[2] === 0 && p.key[3] === 1))
+  if (
+    !gross ||
+    gross.key[0] !== c.network ||
+    gross.key[1] !== c.tx ||
+    gross.version !== c.version ||
+    gross.raw !== String(t.value) ||
+    gross.from !== t.from ||
+    gross.to !== t.to ||
+    r.status !== '0x1' ||
+    !choices.includes(bridge.selected) ||
+    choices.filter((p) => p.kind === 'erc20').length < 2 ||
+    !routerLegs(c, bridge)
+  )
+    return
+  return gross
+}
+
+function routerLegs(c: Checked, bridge: Bridge, nativeRefund?: bigint) {
   const { selected, sent } = bridge
   const {
     transaction: t,
@@ -130,6 +156,7 @@ export function routerAmounts(c: Checked, refund: bigint, bridge: Bridge) {
     cost = fee ? BigInt(fee.data) : 0n,
     gasCost = BigInt(gas.data)
   const returned = t.value - principal - cost - gasCost
+  const refund = nativeRefund ?? returned / scale
   if (
     principal <= 0n ||
     (fee && cost <= 0n) ||
@@ -290,7 +317,30 @@ export async function nativeHandover(reader: EvidenceReader, payments: Payment[]
   )
     return
   const base = matchNativeCall(debit, payments, call, pin)
-  if (!base || base.handover.kind === 'gateway') return base
+  if (!base) return
+  const embedded = () =>
+    paymentSource('bittensor_evm', {
+      ...reader,
+      receiptWindow: side,
+      bridgeOrigin: tx,
+    }).transaction(tx)
+  if (base.handover.kind === 'gateway') {
+    if (!reader.receiptWindow) return base
+    const legs = await embedded()
+    const gross =
+      legs && only(legs.filter((p) => p.kind === 'native' && p.key[2] === 0 && p.key[3] === 1))
+    if (
+      !gross ||
+      gross.version !== call.version ||
+      gross.block !== call.block ||
+      gross.time !== call.time ||
+      gross.from !== call.source.transaction.from ||
+      gross.to !== gateway ||
+      gross.raw !== String(call.source.transaction.value)
+    )
+      return
+    return base
+  }
   const coverage = (await reader.bridgeCoverage?.()) ?? []
   const span = only(
     coverage.filter(
@@ -332,11 +382,7 @@ export async function nativeHandover(reader: EvidenceReader, payments: Payment[]
       }
     }
   }
-  const tokens = await paymentSource('bittensor_evm', {
-    ...reader,
-    receiptWindow: side,
-    bridgeOrigin: tx,
-  }).transaction(tx)
+  const tokens = await embedded()
   const bridge = tokens && (await discoverDeposit(reader, 'bittensor_evm', tokens, coverage))
   return bridge ? matchNativeCall(debit, payments, call, pin, bridge) : base
 }

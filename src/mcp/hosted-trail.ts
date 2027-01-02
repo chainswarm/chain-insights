@@ -18,6 +18,7 @@ const scope = z.strictObject({
   cutoff: z.iso.datetime(),
   budget: z.int().positive(),
   window: receiptWindow,
+  activityDay: z.iso.date().optional(),
   embeddedWindow: receiptWindow.optional(),
   payoutOnly: z.literal(true).optional(),
 })
@@ -145,7 +146,8 @@ export async function hostedMoneyTrail(args: unknown, session: HostedSession) {
     },
     branch.window,
     branch.embeddedWindow,
-    branch.payoutOnly
+    branch.payoutOnly,
+    branch.activityDay
   )
   if (reply.isError || !current) return stale()
   return { revision: current.revision, reply }

@@ -8,7 +8,14 @@ import {
   type TrailLink,
   type Receipt,
 } from './result/payments.js'
-import { addressPayments, checkedProfile, coveredHead, profileQuery } from './payment-discovery.js'
+import {
+  addressPayments,
+  checkedProfile,
+  coveredHead,
+  maxLinks,
+  profileQuery,
+} from './payment-discovery.js'
+import { settlement } from './result/settlement.js'
 import { displayedPayment } from './payment-evidence.js'
 import { read } from './payment-graph.js'
 import type { PaymentSource } from './payment-source.js'
@@ -38,12 +45,17 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
   const payments = await addressPayments(source, address, 'out', { scope })
   if (!payments) return
   const rows = []
+  const pools = new Set<string>()
   let precision: number | undefined
   for (const p of payments) {
     // A missing native call cannot change the order of validated ERC-20 logs.
     if (p.ambiguous && p.ambiguityScope !== 'native-only') return
     if (p.kind !== 'erc20' || p.asset.contract !== mint.asset_contract) continue
     if (p.asset.rawUnits || !p.version || p.position === undefined) return
+    if (p.from === address && p.to === settlement) {
+      for (const peer of source.swapPeers?.(p) ?? []) if (peer !== address) pools.add(peer)
+      if (pools.size > maxLinks) return
+    }
     if (p.block < origin.block) {
       if (p.time > origin.time || p.key[1] === origin.tx) return
       continue
@@ -64,17 +76,22 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
     if (precision !== p.asset.decimals) return
     rows.push(displayedPayment('choice', p, p.block, p.time))
   }
-  const context = await issuerContacts(source, mint, scope).catch(() => undefined)
+  const context = await issuerContacts(source, mint, scope, pools).catch(() => undefined)
   return context ? { rows, issuerGap: false, ...context } : { rows, issuerGap: true }
 }
 
 // Other receipts of the same token are independent evidence. A sender's
 // earlier mint is a separate observation, never an allocation to its payment.
-async function issuerContacts(source: PaymentSource, mint: Mint, scope: AssetCheck) {
+async function issuerContacts(
+  source: PaymentSource,
+  mint: Mint,
+  scope: AssetCheck,
+  pools: ReadonlySet<string>
+) {
   const { network, reader } = source
   const w = reader.receiptWindow
   if (!w || network !== mint.network) return
-  const transfers = await addressPayments(source, mint.recipient, 'in', { scope })
+  const transfers = await addressPayments(source, mint.recipient, 'in', { scope, pools })
   if (!transfers) return
   const contacts = await protocolContacts(network, reader)
   const credits: Receipt[] = []
@@ -110,7 +127,8 @@ async function issuerContacts(source: PaymentSource, mint: Mint, scope: AssetChe
       link.from_service = contacts.get(sender)!.role
       continue
     }
-    if (sender === mint.recipient) continue
+    // A swap emitter is a search boundary, never a new wallet to attribute.
+    if (sender === mint.recipient || pools.has(sender)) continue
     const profile = checkedProfile(
       sender,
       (await read(reader, [{ id: 'sender', query: profileQuery(sender) }], network)).get('sender')
