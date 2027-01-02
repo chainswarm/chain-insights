@@ -109,12 +109,23 @@ it('uses a swap emitter only as a pair lookup for the sold token', () => {
     address: pool,
     logIndex: 7,
     topics: [swapped, word(1), word(owner)],
-    data: '0x' + '1'.repeat(320),
+    data: encodeAbiParameters(parseAbiParameters('int128,int128,uint160,uint128,int24,uint24'), [
+      -83n,
+      77n,
+      1n << 96n,
+      100000n,
+      -5,
+      3000,
+    ]),
   })
   expect(swapContacts(c, [debit]).size).toBe(0)
   logs.push({ ...logs[1], logIndex: 8, topics: [logs[1].topics[0], word(settlement), word(pool)] })
   expect(swapContacts(c, [debit, payout]).get(token)).toEqual(new Set([pool]))
   expect(swapContacts(c, [payout]).size).toBe(0)
+  const data = logs[3].data
+  logs[3].data = data.slice(0, -64)
+  expect(swapContacts(c, [debit]).size).toBe(0)
+  logs[3].data = data
   logs[4].data = word(0)
   expect(swapContacts(c, [debit]).size).toBe(0)
 })
