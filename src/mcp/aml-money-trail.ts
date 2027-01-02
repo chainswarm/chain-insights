@@ -273,7 +273,7 @@ export async function handleAmlMoneyTrail(
         ((edge_index === 0 && !!parsed.data.bridge_end) ||
           (s.direction === 'OUTBOUND' && edge_index === undefined))
     )
-  // Read a typed order only for an explicitly selected internal payment.
+  // Read settlement evidence only for an explicitly selected internal payment.
   // Keep the normal transaction reader for unrelated calls.
   const payoutReceipt =
     evm &&
@@ -283,7 +283,14 @@ export async function handleAmlMoneyTrail(
     (reader.receiptWindow || coverage.some((s) => s.chain_id === chainIds[network]))
       ? await receipt(reader, network, tx_hash.toLowerCase())
       : undefined
-  const payout = payoutReceipt?.source.transaction.sell_order ? payoutReceipt : undefined
+  const payoutTx = payoutReceipt?.source.transaction
+  const payout =
+    payoutTx?.sell_order ||
+    payoutTx?.native_calls?.some(
+      (call) => call.from_address === settlement && call.call_index === event_index
+    )
+      ? payoutReceipt
+      : undefined
   const source = paymentSource(
     network,
     point || payout ? { ...reader, bridgeOrigin: tx_hash?.toLowerCase() } : reader

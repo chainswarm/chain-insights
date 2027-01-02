@@ -13,6 +13,17 @@ const owner = addr('1'),
   tx = word(19)
 const expiry = 2000000000
 const uid = (word(12) + owner.slice(2) + expiry.toString(16)) as Hex
+function tradeData(output: Hex, id: Hex, bought = 77n, fee = 0n) {
+  return encodeAbiParameters(parseAbiParameters('address,address,uint256,uint256,uint256,bytes'), [
+    token,
+    output,
+    83n,
+    bought,
+    fee,
+    id,
+  ])
+}
+
 function example(native: boolean) {
   const output = addr(native ? 'e' : 'b')
   const transfer = toEventSelector('Transfer(address,address,uint256)')
@@ -28,10 +39,7 @@ function example(native: boolean) {
     {
       address: settlement,
       topics: [trade, word(owner)],
-      data: encodeAbiParameters(
-        parseAbiParameters('address,address,uint256,uint256,uint256,bytes'),
-        [token, output, 83n, 77n, 0n, uid]
-      ),
+      data: tradeData(output, uid),
     },
     { address: token, topics: [transfer, word(owner), word(settlement)], data: word(83) },
     ...(native
@@ -141,4 +149,77 @@ it('reselects the exact native proceeds and rejects a conflicting trace, wrong c
   c.source.trace_available = true
   expect(matchSale(c, debit, [debit])).toBeUndefined()
   expect(matchSale(c, debit, [debit, selected])?.credit).toEqual(selected)
+})
+
+function withoutOrder() {
+  const { c, debit } = example(true)
+  const t = c.source.transaction
+  const order = t.sell_order!
+  delete t.sell_order
+  t.native_calls = [{ ...order.payments![0], to_address: owner }]
+  return { c, debit, t, order, calls: t.native_calls, logs: c.source.receipt.logs }
+}
+
+const otherUid = (word(13) + payee.slice(2) + expiry.toString(16)) as Hex
+function batch() {
+  const receipt = withoutOrder()
+  const { logs, calls, c } = receipt
+  logs.push(
+    {
+      ...logs[0],
+      logIndex: 6,
+      topics: [logs[0].topics[0], word(payee)],
+      data: tradeData(addr('e'), otherUid, 99n),
+    },
+    { ...logs[1], logIndex: 7, topics: [logs[1].topics[0], word(payee), word(settlement)] }
+  )
+  calls.push({ ...calls[0], call_index: 48, to_address: payee, raw_amount: '99' })
+  const other = payment(c, 'erc20', 7, payee, settlement, 83n, receipt.debit.asset)
+  return { ...receipt, other }
+}
+
+it('selects each seller by exact payout position in the same batch', () => {
+  const { c, debit, other, logs } = batch()
+  const rows = [debit, other]
+  expect(nativeSaleCredit(c, rows, 44)).toMatchObject({ to: owner, raw: '77' })
+  expect(nativeSaleCredit(c, rows, 48)).toMatchObject({ to: payee, raw: '99' })
+  expect(nativeSaleCredit(c, rows, 46)).toBeUndefined()
+  logs[2].data = tradeData(addr('e'), otherUid, 99n, 1n)
+  expect(matchSale(c, debit, rows)?.sale).toMatchObject({
+    seller: owner,
+    receiver: owner,
+    trade_event: 4,
+  })
+  expect(matchSale(c, other, rows)).toBeUndefined()
+})
+
+it('requires a routed call for a single trade without terms and never overrides an order', () => {
+  const { c, debit, t, order, calls } = withoutOrder()
+  expect(matchSale(c, debit, [debit])).toBeUndefined()
+  t.to = c.source.receipt.to = addr('8')
+  expect(matchSale(c, debit, [debit])?.credit.to).toBe(owner)
+  t.sell_order = order
+  expect(matchSale(c, debit, [debit])).toBeUndefined()
+  delete t.sell_order
+  calls[0].to_address = payee
+  expect(matchSale(c, debit, [debit])).toBeUndefined()
+})
+
+it('refuses ambiguous batch amounts, malformed or repeated trades and conflicting calls', () => {
+  const { c, debit, calls, logs } = batch()
+  const select = () => matchSale(c, debit, [debit])
+  const original = logs[2]
+  logs[2] = { ...original, data: tradeData(addr('e'), otherUid) }
+  expect(select()).toBeUndefined()
+  logs[2].data = '0x'
+  expect(select()).toBeUndefined()
+  logs.push({ ...original, logIndex: 8 })
+  logs[2] = original
+  expect(select()).toBeUndefined()
+  logs.pop()
+  calls.push({ ...calls[0], call_index: 50, to_address: payee })
+  expect(select()).toBeUndefined()
+  calls.pop()
+  calls[1].call_index = calls[0].call_index
+  expect(select()).toBeUndefined()
 })
