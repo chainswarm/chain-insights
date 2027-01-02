@@ -29,7 +29,7 @@ export async function mintObservations(source: PaymentSource, origin: Checked, m
   )
   if (!profile || profile.disputed) return
   if (sharedWallet(profile) || exchangeRole(profile)) return { rows: [], issuerGap: false }
-  const payments = await addressPayments(source, address, 'out')
+  const payments = await addressPayments(source, address, 'out', { contract: mint.asset_contract })
   if (!payments) return
   const rows = []
   let precision: number | undefined
@@ -68,7 +68,9 @@ async function issuerContacts(source: PaymentSource, mint: Mint) {
   const { network, reader } = source
   const w = reader.receiptWindow
   if (!w || network !== mint.network) return
-  const transfers = await addressPayments(source, mint.recipient, 'in')
+  const transfers = await addressPayments(source, mint.recipient, 'in', {
+    contract: mint.asset_contract,
+  })
   if (!transfers) return
   const contacts = await protocolContacts(network, reader)
   const credits: Receipt[] = []

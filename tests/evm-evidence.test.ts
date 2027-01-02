@@ -561,10 +561,19 @@ it('allows separate complete pair pages while refusing a clipped individual pair
   const many = Array.from({ length: 99 }, (_, i) =>
     receipt(101 + i, [recipient, settlement, 1, sibling])
   )
-  const read = (to: string) =>
-    body(
+  const opened = new Set<string>()
+  const read = (to: string) => {
+    const source = graph(network, [open, ...many, receipt(200, [recipient, to, 2, token])])
+    return body(
       {
-        ...graph(network, [open, ...many, receipt(200, [recipient, to, 2, token])]),
+        ...source,
+        graphQueryBatch(input) {
+          for (const { query } of input.queries) {
+            if (query.includes(':Transaction'))
+              for (const [hash] of query.matchAll(/0x[0-9a-f]{64}/g)) opened.add(hash)
+          }
+          return source.graphQueryBatch(input)
+        },
         bridgeCoverage: async () => [],
         receiptWindow: {
           start,
@@ -575,8 +584,10 @@ it('allows separate complete pair pages while refusing a clipped individual pair
       },
       args
     )
+  }
   const complete = await read(other)
   expect(complete.detail.state).toBe('complete')
+  expect(opened).toEqual(new Set([word(100), word(200)]))
   expect(complete.rows).toMatchObject([{ part: 'choice', tx_id: word(200), raw_amount: '2' }])
   expect((await read(settlement)).detail.state).toBe('waiting')
 })

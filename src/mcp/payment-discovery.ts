@@ -325,13 +325,10 @@ export function fits(p: Payment, subject: Participant) {
 export async function participantPayments(subject: Participant, provider: PaymentSource) {
   const address = subject.victim ?? subject.scammer
   if (!address) return
-  return addressPayments(
-    provider,
-    address,
-    subject.victim ? 'out' : 'in',
-    subject.day,
-    subject.scammer
-  )
+  return addressPayments(provider, address, subject.victim ? 'out' : 'in', {
+    day: subject.day,
+    recipient: subject.scammer,
+  })
 }
 
 // The address and direction describe a lookup, without assigning a role to its owner.
@@ -339,8 +336,7 @@ export async function addressPayments(
   provider: PaymentSource,
   address: string,
   direction: Direction,
-  day?: string,
-  recipient?: string
+  { day, recipient, contract }: { day?: string; recipient?: string; contract?: string } = {}
 ) {
   const { reader, network } = provider
   if (await reader.unavailable?.()) return
@@ -372,11 +368,15 @@ export async function addressPayments(
   )
     return
   const cache = new Map<string, Payment[] | undefined>()
-  await loadPairs(provider, requests, cache)
+  // An issuance fixes the token contract. Other token positions can
+  // explain a contact timestamp but must never become mint payments.
+  // A standalone address search still needs every asset.
+  const scope: AssetCheck | undefined = contract ? { contract, other: new Map() } : undefined
+  await loadPairs(provider, requests, cache, undefined, scope)
   const payments: Payment[] = []
   for (const request of requests) {
     const group = cache.get(slotKey(request))
-    if (!coversEndpoints(request, group)) return
+    if (!coversEndpoints(request, group, scope?.other.get(slotKey(request)))) return
     payments.push(
       ...group.filter(
         (p) =>
