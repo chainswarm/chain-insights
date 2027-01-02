@@ -46,6 +46,7 @@ const coordinate = (p: Receipt) => [p.tx_id, p.event_index, p.edge_index].join('
 const receipt = extraReceipt.strip()
 type Facts = Record<string, unknown>[]
 type Contact = Omit<TrailLink, 'receipts' | 'from_exchange' | 'to_exchange'>
+type Sweep = { first: number; last: number }
 
 async function groups(reader: EvidenceReader, network: PaymentNetwork, queries: Query[]) {
   const answers = new Map<string, Facts>()
@@ -102,6 +103,7 @@ export async function trailContacts(
   const exchanges = new Map<string, ExchangeContact>()
   const conflicts = new Set<string>()
   const contacts = new Map<string, Contact>()
+  const sweeps = new Map<string, Sweep>()
   const seen = new Set<string>()
   const clipped = new Set<string>()
   const limited = new Set<string>()
@@ -326,6 +328,7 @@ export async function trailContacts(
       const result = swept.get('sweep' + i)
       if (!result || result.length >= SWEPT_LIMIT) continue
       let complete = true
+      const endpoints = new Map<string, Sweep>()
       for (const fact of result) {
         const {
           hot_wallet: to,
@@ -349,6 +352,11 @@ export async function trailContacts(
         }
         if (w && (first >= w.endExclusive || last < w.start)) continue
         const id = key(from, to)
+        if (contacts.get(id)?.sweep_count !== undefined) {
+          conflicts.add(id)
+          complete = false
+          continue
+        }
         mark(to, { roles: ['hot_wallet'] })
         walletSet.add(to)
         contacts.set(id, {
@@ -361,8 +369,12 @@ export async function trailContacts(
           }),
           sweep_count: count,
         })
+        if ((count === 1) === (first === last)) endpoints.set(id, { first, last })
       }
-      if (complete) incompleteSweeps--
+      if (complete) {
+        incompleteSweeps--
+        for (const [id, range] of endpoints) sweeps.set(id, range)
+      }
     }
   }
   const pairs = [...rawLinks.values()].sort(
@@ -411,6 +423,7 @@ export async function trailContacts(
     history,
     selected,
     contacts,
+    sweeps,
     rawLinks,
     conflicts,
     exchanges,
@@ -438,6 +451,7 @@ type ContactEvidence = {
   history: Payment[]
   selected: PaymentRow
   contacts: ReadonlyMap<string, Contact>
+  sweeps: ReadonlyMap<string, Sweep>
   rawLinks: ReadonlyMap<string, Link>
   conflicts: ReadonlySet<string>
   exchanges: ReadonlyMap<string, ExchangeContact>
@@ -453,6 +467,50 @@ type ContactEvidence = {
   incompleteSweeps: number
   inquiry: boolean
   todo: string[]
+}
+
+// A sweep count describes an interval. Only its observed endpoints can
+// identify a receipt, and two payments at one endpoint leave it unresolved.
+function sweepProofs(
+  input: ContactEvidence,
+  conflicts: ReadonlySet<string>,
+  receipts: ReadonlyMap<string, Receipt>
+) {
+  const candidates = new Map<string, Map<number, string | null>>()
+  for (const [id, r] of receipts) {
+    const { from_address: from, to_address: to, block_timestamp: at } = r
+    const pair = key(from, to)
+    const sweep = input.sweeps.get(pair)
+    const contact = input.contacts.get(pair)
+    if (!sweep || !contact || (at !== sweep.first && at !== sweep.last)) continue
+    if (at < contact.first_seen_timestamp || at > contact.last_seen_timestamp) continue
+    const w = input.window
+    if (w && (at < w.start || at >= w.endExclusive || r.block_height > w.finalHeight)) continue
+    const source = input.exchanges.get(from)
+    const target = input.exchanges.get(to)
+    if (
+      source?.role !== 'deposit' ||
+      target?.role !== 'hot_wallet' ||
+      !source.name?.trim() ||
+      source.name !== target.name ||
+      conflicts.has(pair) ||
+      conflicts.has(from) ||
+      conflicts.has(to)
+    )
+      continue
+    const times = candidates.get(pair) ?? new Map<number, string | null>()
+    times.set(at, times.has(at) || conflicts.has(id) ? null : r.proof)
+    candidates.set(pair, times)
+  }
+  return new Map(
+    [...candidates].map(
+      ([pair, times]) =>
+        [
+          pair,
+          [...times.values()].filter((proof): proof is string => proof !== null).sort(),
+        ] as const
+    )
+  )
 }
 
 // The evidence decision has no access to the reader or case store.
@@ -569,9 +627,11 @@ function decideContactEvidence(input: ContactEvidence): RelatedEvidence {
       counts.set(pair, (counts.get(pair) ?? 0) + 1)
     if (!forwardIds.has(id)) extra.push(r)
   }
+  const proofs = sweepProofs(input, conflicts, receipts)
   const ordered: TrailLink[] = [...contacts].map(([id, c]) => ({
     ...c,
     receipts: counts.get(id) ?? 0,
+    ...(c.sweep_count && { sweep_receipts: proofs.get(id) ?? [] }),
     ...(outside.has(id) && !counts.has(id) && { other_asset_proofs: [...outside.get(id)!].sort() }),
     from_exchange: exchanges.get(c.from_address),
     to_exchange: exchanges.get(c.to_address),

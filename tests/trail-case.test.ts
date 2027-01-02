@@ -309,14 +309,8 @@ it('pages paused observations offline and never lets a stale saved page become a
   expect(source.calls.length).toBe(new Set(source.calls).size)
 })
 
-it('checks a topology-only counterparty for its deposit and keeps a separate exchange inflow and sweep', async () => {
-  const inflow = payment(93, collector, recipient, '90')
-  const linkOnly = payment(94, other, recipient, '10')
-  const paid = payment(95, other, deposit, '8')
-  const unrelated = payment(102, collector, sender, '12')
-  const facts = [seed, inflow, paid, unrelated]
-  const provider = graph(facts, [...facts, linkOnly])
-  const source = example({
+function withSweep(provider: ReturnType<typeof graph>, first: number, last: number, count: number) {
+  return example({
     graphQueryBatch: async (args) => {
       const result = await provider.graphQueryBatch(args)
       const { queries } = (
@@ -328,14 +322,51 @@ it('checks a topology-only counterparty for its deposit and keeps a separate exc
             {
               hot_wallet: collector,
               hot_wallet_role: 'hot_wallet',
-              sweep_count: 2,
-              first_seen_timestamp: paid.block_timestamp,
-              last_seen_timestamp: seed.block_timestamp,
+              sweep_count: count,
+              first_seen_timestamp: first,
+              last_seen_timestamp: last,
             },
           ]
       return result
     },
   })
+}
+
+it('retains the specific sweep on an existing transfer only for an unambiguous exchange and time', async () => {
+  const sweep = payment(102, deposit, collector, '7')
+  const at = sweep.block_timestamp
+  const facts = [seed, payment(101, recipient, deposit, '8'), sweep]
+  async function check(provider: ReturnType<typeof graph>, count = 1) {
+    const source = withSweep(provider, at, at, count)
+    const base = await source.read()
+    const page = await source.view(base.detail.first_page!, 'exchanges')
+    return page.detail.related!.links.find((l) => l.from_address === deposit)!
+  }
+  expect(await check(graph(facts))).toMatchObject({
+    basis: 'transfer',
+    sweep_count: 1,
+    sweep_receipts: ['bittensor:102-2.0.0'],
+  })
+  expect((await check(graph(facts), 2)).sweep_receipts).toEqual([])
+  const changed = graph(
+    facts,
+    facts,
+    {},
+    {
+      [collector]: { roles: ['exchange_hot_wallet'], name: 'Another exchange' },
+    }
+  )
+  expect((await check(changed)).sweep_receipts).toEqual([])
+})
+
+it('checks a topology-only counterparty for its deposit and keeps a separate exchange inflow and sweep', async () => {
+  const inflow = payment(93, collector, recipient, '90')
+  const linkOnly = payment(94, other, recipient, '10')
+  const paid = payment(95, other, deposit, '8')
+  const unrelated = payment(102, collector, sender, '12')
+  const facts = [seed, inflow, paid, unrelated]
+  const provider = graph(facts, [...facts, linkOnly])
+  const source = withSweep(provider, paid.block_timestamp, seed.block_timestamp, 2)
   const before = await source.read()
   expect(before.rows.map((r) => r.tx_id)).toEqual([tx_hash])
   const known = before.detail.related!

@@ -95,6 +95,7 @@ const contact = z.strictObject({
   from_service: serviceRole.optional(),
   to_service: serviceRole.optional(),
   sweep_count: index.optional(),
+  sweep_receipts: z.array(z.string().min(1)).max(2).optional(),
 })
 export const extraReceipt = paymentRow.omit({
   part: true,

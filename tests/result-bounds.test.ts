@@ -547,9 +547,12 @@ for (const name of ['aml_money_trail','aml_exposure']) {
         'exchange_links','checked_wallets','unchecked_wallets','omitted_wallets','missing_directions',
         'clipped_directions','receipt_days_missing','receipt_days_omitted','incomplete_sweeps','conflicts']) count(related+'.'+field)
     ROWS[related+'.inspection_requested#boolean']=TYPE
-    ROWS[contact+'.other_asset_proofs#optional']=COMPOSITE
-    ROWS[contact+'.other_asset_proofs#array']=COMPOSITE
-    text(contact+'.other_asset_proofs[]')
+    for (const field of ['other_asset_proofs','sweep_receipts']) {
+      ROWS[contact+'.'+field+'#optional']=COMPOSITE
+      ROWS[contact+'.'+field+'#array']=COMPOSITE
+      text(contact+'.'+field+'[]')
+    }
+    ROWS[contact+'.sweep_receipts#max_length']=value(['first','last'],['first','middle','last'])
     for(const field of ['links','extra_receipts']) ROWS[related+'.'+field+'#array']=COMPOSITE
     for(const field of ['first_seen_timestamp','last_seen_timestamp','receipts','tx_count','sweep_count']) count(contact+'.'+field)
     for(const field of ['tx_count','sweep_count']) ROWS[contact+'.'+field+'#optional']=COMPOSITE

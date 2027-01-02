@@ -307,12 +307,13 @@ function contactLines(d: JsonRecord, forward: JsonRecord[]): string[] {
     const elsewhere = Number(link.receipts) - matches.length
     return [
       ...matches.map((r) =>
-        '|   '+paymentTime(r.block_timestamp)+'  '+displayValue(r.amount)+' '+displayValue(r.asset)+'  '+displayValue(r.proof)),
+        '|   '+paymentTime(r.block_timestamp)+'  '+displayValue(r.amount)+' '+displayValue(r.asset)+'  '+displayValue(r.proof)+
+        (Array.isArray(link.sweep_receipts) && link.sweep_receipts.includes(r.proof) ? '  [deposit sweep]' : '')),
       ...(elsewhere > 0 ? ['|   '+elsewhere+' checked receipt(s) on other saved pages'] : []),
     ]
   }
   const flow = (link: JsonRecord) => {
-    if (link.sweep_count) return 'Separate deposit sweep record'
+    if (link.sweep_count) return 'Deposit link with recorded sweeps'
     if (link.from_exchange && link.to_exchange) return 'Between exchange wallets'
     if (link.from_exchange) return 'Sent by an exchange wallet'
     return isRecord(link.to_exchange) && link.to_exchange.role === 'deposit'

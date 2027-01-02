@@ -125,6 +125,10 @@ wallets separately. A link can have no checked receipt. Use
 `--view exchanges --continuation "$FIRST_PAGE"` to check related wallets
 for exchange contacts using free units. The direction matters. A payment
 from an exchange provides a lead about an earlier withdrawal.
+On a deposit link, `sweep_count` counts transfers recorded by the graph.
+`sweep_receipts` lists the checked payments that uniquely match a recorded
+first or last sweep into the same exchange's hot wallet. An empty list
+leaves the individual payments unconfirmed as sweeps. Stop at custody.
 
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 
