@@ -156,14 +156,16 @@ function graph(
         : []
     }
     const [address, to] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
-    if (query.includes(':FLOWED_TO')) {
-      if (omitPeers) return []
+    const contracts = query.includes(':TRANSFERRED') && query.includes('b:Contract')
+    if (contracts || query.includes(':FLOWED_TO')) {
+      if (omitPeers && !contracts) return []
       const outgoing = query.includes(']->(b:')
       const pairs = new Map<string, number[]>()
       for (const { from_address: f, to_address: t, block_timestamp: at } of facts) {
         if (f === '0x' + '0'.repeat(40)) continue
         if (address !== (outgoing ? f : t)) continue
         const peer = outgoing ? t : f
+        if (contracts && peer !== router) continue
         pairs.set(peer, [...(pairs.get(peer) ?? []), at])
       }
       return [...pairs].map(([peer, times]) => ({
@@ -304,6 +306,27 @@ it('retains the exact raw transfer from a receipt-only endpoint without assuming
       edge_index: menu.rows[0].edge_index,
     })
     expect(exact.detail).toMatchObject({ state: 'waiting', sender, recipient })
+  }
+})
+
+it('finds a contract debit by its dated transfer link and counts the receipt once', async () => {
+  for (const network of ['robinhood', 'ethereum']) {
+    const paid = receipt(100, [sender, router, 200])
+    Object.assign(paid.facts[0], { raw_amount: null, evidence_state: 'LEGACY_NORMALIZED_ONLY' })
+    for (const omitPeers of [true, false]) {
+      const read = graph(network, [paid], false, omitPeers)
+      const result = await body(read, { network, victim: sender, day: '2025-01-01' })
+      expect(result.rows).toHaveLength(1)
+      expect(result.rows[0]).toMatchObject({
+        from_address: sender,
+        to_address: router,
+        tx_id: tx_hash,
+        event_index: 0,
+        edge_index: 1,
+        raw_amount: '200',
+      })
+      expect(result.detail.crossing).toBeUndefined()
+    }
   }
 })
 

@@ -69,13 +69,13 @@ export function links(
   day?: string,
   exchangesOnly = false,
   window?: ReceiptWindow,
-  firstAtLeast?: number
+  firstAtLeast?: number,
+  relation: 'FLOWED_TO' | 'TRANSFERRED' = 'FLOWED_TO'
 ) {
   const anchor = '(a:Address {address:"' + address + '"})'
   const out = direction === 'out'
-  const pattern = out
-    ? anchor + '-[f:FLOWED_TO]->(b:Address)'
-    : '(b:Address)-[f:FLOWED_TO]->' + anchor
+  const edge = '-[f:' + relation + ']->'
+  const pattern = out ? anchor + edge + '(b:Address)' : '(b:Address)' + edge + anchor
   const start = day ? Date.parse(day) : 0
   const filter = window
     ? ' WHERE f.first_seen_timestamp < ' +
@@ -97,6 +97,7 @@ export function links(
     'USE topology MATCH ' +
     pattern +
     filter +
+    (relation === 'TRANSFERRED' ? (filter ? ' AND ' : ' WHERE ') + 'b:Contract' : '') +
     (firstAtLeast === undefined ? '' : ' AND f.first_seen_timestamp >= ' + firstAtLeast) +
     ' RETURN a.address AS anchor, b.address AS peer, f.first_seen_timestamp AS first_seen_timestamp, ' +
     'f.last_seen_timestamp AS last_seen_timestamp, f.tx_count AS tx_count, b.identity AS identity, b.identity_name AS name, ' +
@@ -394,26 +395,29 @@ export async function addressPayments(
 ) {
   const { reader, network } = provider
   if (await reader.unavailable?.()) return
-  const source = (
-    await read(
-      reader,
-      [
-        {
-          id: 'participant',
-          query: links(address, direction, day, false, reader.receiptWindow),
-        },
-      ],
-      network
-    )
-  ).get('participant')
-  if (!source || source.length > maxLinks) return
+  const queries = [
+    { id: 'participant', query: links(address, direction, day, false, reader.receiptWindow) },
+  ]
+  // FLOWED_TO can omit contract calls. On a dated EVM wallet search,
+  // use the per-asset links to locate those pairs too. Neither graph
+  // supplies the payment amount or a bridge match.
+  if (day && !scope && (network === 'ethereum' || network === 'robinhood'))
+    queries.push({
+      id: 'contracts',
+      query: links(address, direction, day, false, reader.receiptWindow, undefined, 'TRANSFERRED'),
+    })
+  const results = await read(reader, queries, network)
   const requests: Slot[] = []
-  for (const row of source) {
-    const pair = link(row, address, direction, network)
-    if (!pair) return
-    if (recipient && pair.to !== recipient) continue
-    requests.push(...slots(pair, day, reader.receiptWindow))
-    if (requests.length > maxWalletDays) return
+  for (const { id } of queries) {
+    const source = results.get(id)
+    if (!source || source.length > maxLinks) return
+    for (const row of source) {
+      const pair = link(row, address, direction, network)
+      if (!pair) return
+      if (recipient && pair.to !== recipient) continue
+      requests.push(...slots(pair, day, reader.receiptWindow))
+      if (requests.length > maxWalletDays) return
+    }
   }
   const contacts = await protocolContacts(network, reader)
   if (direction === 'in' && scope?.contract && reader.receiptWindow)
@@ -430,12 +434,16 @@ export async function addressPayments(
   // explain a contact timestamp but must never become mint payments.
   // A standalone address search still needs every asset.
   await loadPairs(provider, requests, cache, undefined, scope)
-  const payments: Payment[] = []
+  const payments = new Map<string, Payment[]>()
   for (const request of requests) {
-    const group = cache.get(slotKey(request))
-    if (!coversEndpoints(request, group, scope?.other.get(slotKey(request)))) return
-    payments.push(
-      ...group.filter(
+    const key = slotKey(request)
+    const group = cache.get(key)
+    // Both layers may name the same pair. Check every time bound and
+    // count its verified payments only once.
+    if (!coversEndpoints(request, group, scope?.other.get(key))) return
+    payments.set(
+      key,
+      group.filter(
         (p) =>
           (direction === 'out' ? p.from : p.to) === address &&
           (!day || dayOf(p.time) === day) &&
@@ -443,8 +451,9 @@ export async function addressPayments(
       )
     )
   }
-  if (payments.length > 200) return
-  return uniquePayments(payments)
+  const candidates = [...payments.values()].flat()
+  if (candidates.length > 200) return
+  return uniquePayments(candidates)
 }
 
 function movement(p: Payment): NativeTransfer {
