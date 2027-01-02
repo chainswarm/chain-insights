@@ -66,11 +66,14 @@ const ledger = [
   payment(203, lead, deposit, '23'),
   payment(204, deposit, sender, '4'),
 ]
-async function review(missing?: number, tie = false) {
+async function review(missing?: number, tie = false, unnamed?: string) {
   const transfers = ledger.map((p) =>
     tie && p.block_height === 103 ? { ...p, raw_amount: value } : p
   )
-  const profiles = { [secondDeposit]: { roles: ['exchange_deposit'], name: 'Market' } }
+  const profiles = {
+    [secondDeposit]: { roles: ['exchange_deposit'], name: 'Market' },
+    ...(unnamed ? { [unnamed]: { roles: ['exchange_deposit'] } } : {}),
+  }
   const provider = graph(transfers, transfers, {}, profiles)
   provider.receiptWindow = {
     start: start - 1000,
@@ -131,4 +134,12 @@ it('does not rank partial or tied follow-up payments', async () => {
   const tied = await review(undefined, true)
   expect(tied.shared_follow_up?.[0].outcome).toBe('no_unique_recipient')
   expect(tied.extra_receipts).toEqual([])
+})
+
+it('keeps an unnamed direct or onward deposit unresolved', async () => {
+  for (const address of [lead, secondDeposit, deposit]) {
+    const info = await review(undefined, false, address)
+    expect(info.shared_follow_up?.[0].outcome).toBe('incomplete')
+    expect(info.extra_receipts).toEqual([])
+  }
 })

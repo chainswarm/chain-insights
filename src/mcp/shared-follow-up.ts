@@ -127,6 +127,8 @@ export function largestRecipient(days: Day[]): Day | undefined {
 }
 
 const deposit = (d: Day) => exchangeRole(d.pair.peer) === 'deposit' && d.pair.peer.name
+const unnamedDeposit = (d: Day) =>
+  exchangeRole(d.pair.peer) === 'deposit' && !d.pair.peer.name?.trim()
 
 export function depositPaths(direct: Day[], first: Day, next: Day[]) {
   // Supporting receipts must precede the lead. Retain all chronological
@@ -187,7 +189,16 @@ export async function inspectShared(
     sharedWallet(verified) || exchangeRole(verified)
       ? []
       : await datedPayments(reader, window, address)
-  if (!next) return incomplete
+  // An unnamed deposit is a lead. It cannot prove a venue or support a
+  // negative finding. Ignore onward payments that predate this path.
+  if (
+    !next ||
+    direct.some(unnamedDeposit) ||
+    next.some(
+      (d) => unnamedDeposit(d) && d.receipts.some((r) => comparePayments(first.receipts[0], r) < 0)
+    )
+  )
+    return incomplete
   const paths = depositPaths(direct, first, next)
   return { summary: { ...summary, outcome: paths.length ? 'deposit' : 'no_deposit' }, paths }
 }
