@@ -36,7 +36,7 @@ function receipt(block: number, ...transfers: Transfer[]) {
     from_address: from,
     to_address: to,
     event_index: asset ? i + 1 : 0,
-    edge_index: asset ? 0 : 1,
+    edge_index: 0,
     raw_amount: String(n),
     kind: asset ? 'token' : 'native',
     asset_contract: asset ?? 'native',
@@ -208,11 +208,11 @@ async function body(reader: EvidenceReader, args: object) {
 }
 
 it('checks the complete transfer pair for another asset at the time of a sweep', async () => {
-  async function check(...siblings: Transfer[]) {
+  async function check(pair: Receipt) {
     const reader = graph('ethereum', [
       receipt(100, [sender, recipient, 100]),
       receipt(101, [recipient, deposit, 90]),
-      receipt(102, [deposit, exchange, 80], ...siblings),
+      pair,
     ])
     let data: unknown
     const request = (args: object) =>
@@ -242,8 +242,13 @@ it('checks the complete transfer pair for another asset at the time of a sweep',
     expect(link.receipts).toBe(1)
     return link.sweep_receipts
   }
-  expect(await check()).toHaveLength(1)
-  expect(await check([deposit, exchange, 80, token])).toEqual([])
+  const coin: Transfer = [deposit, exchange, 80]
+  const other: Transfer = [deposit, exchange, 80, token]
+  expect(await check(receipt(102, coin))).toHaveLength(1)
+  expect(await check(receipt(102, coin, other))).toEqual([])
+  const incomplete = receipt(102, coin, other)
+  incomplete.source.receipt.logs = []
+  expect(await check(incomplete)).toEqual([])
 })
 
 it('retains the exact raw transfer from a receipt-only endpoint without assuming a token scale', async () => {
@@ -281,8 +286,8 @@ it('retains the exact raw transfer from a receipt-only endpoint without assuming
       to_address: other,
       asset_contract: 'native',
       event_index: 2,
-      edge_index: 2,
-      token_standard: '',
+      edge_index: 0,
+      token_standard: 'NATIVE',
       decimals: 18,
     })
     const reader = graph('ethereum', [transfer])
@@ -290,10 +295,13 @@ it('retains the exact raw transfer from a receipt-only endpoint without assuming
     const menu = await body(reader, args)
     expect(menu.detail.state).toBe('choose')
     expect(menu.rows).toHaveLength(1)
+    // Select the receipt position offered to the caller. The warehouse
+    // uses edge zero for both an ordinary token transfer and native value.
+    expect(menu.rows[0].edge_index).toBe(leg.kind === 'native' ? 1 : 0)
     const exact = await body(reader, {
       ...args,
       event_index: leg.event_index,
-      edge_index: leg.edge_index,
+      edge_index: menu.rows[0].edge_index,
     })
     expect(exact.detail).toMatchObject({ state: 'waiting', sender, recipient })
   }

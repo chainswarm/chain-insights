@@ -197,7 +197,8 @@ export function coversEndpoints(request: Slot, rows?: Payment[]): rows is Paymen
 export async function loadPairs(
   source: PaymentSource,
   requests: Slot[],
-  cache: Map<string, Payment[] | undefined>
+  cache: Map<string, Payment[] | undefined>,
+  observe?: (slot: Slot, rows: Fact[]) => void
 ) {
   const { network, reader } = source
   const distinct = new Map(requests.map((s) => [slotKey(s), s]))
@@ -215,6 +216,7 @@ export async function loadPairs(
       const rows = answer.get('pair' + j)
       const checked =
         rows && rows.length < pairLimit ? await source.pair(rows, s.from, s.to, s.day) : undefined
+      if (checked && rows) observe?.(s, rows)
       cache.set(slotKey(s), checked)
     }
   }

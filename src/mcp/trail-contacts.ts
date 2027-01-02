@@ -447,7 +447,11 @@ export async function trailContacts(
   }
   const dates = requested.slice(0, maxPairDays)
   const cache = new Map<string, Payment[] | undefined>()
-  if (inquiry) await loadPairs(paymentSource(network, inquiry), dates, cache)
+  const sweepPages = new Map<string, Facts>()
+  function rememberSweepPage(slot: Slot, facts: Facts) {
+    if (sweeps.has(key(slot.from, slot.to))) sweepPages.set(slotKey(slot), facts)
+  }
+  if (inquiry) await loadPairs(paymentSource(network, inquiry), dates, cache, rememberSweepPage)
   const localDays: Slot[] = []
   // Reopen the original full pair page, including different assets that
   // are intentionally absent from the forward trail. Read the cache only.
@@ -462,7 +466,7 @@ export async function trailContacts(
     if (localDays.length >= 1000) break
     localDays.push(...endpointDays(pair))
   }
-  await loadPairs(paymentSource(network, local), localDays, cache)
+  await loadPairs(paymentSource(network, local), localDays, cache, rememberSweepPage)
 
   const related = decideContactEvidence({
     window: w,
@@ -473,6 +477,7 @@ export async function trailContacts(
     selected,
     contacts,
     sweeps,
+    sweepPages,
     rawLinks,
     conflicts,
     exchanges,
@@ -501,6 +506,7 @@ type ContactEvidence = {
   selected: PaymentRow
   contacts: ReadonlyMap<string, Contact>
   sweeps: ReadonlyMap<string, Sweep>
+  sweepPages: ReadonlyMap<string, Facts>
   rawLinks: ReadonlyMap<string, Link>
   conflicts: ReadonlySet<string>
   exchanges: ReadonlyMap<string, ExchangeContact>
@@ -516,6 +522,33 @@ type ContactEvidence = {
   incompleteSweeps: number
   inquiry: boolean
   todo: string[]
+}
+
+// The receipt decoder can omit a transfer it cannot interpret. A second
+// row on the original page still prevents a unique payment match.
+function uniqueSweepFact(network: PaymentNetwork, facts: Facts | undefined, r: Receipt) {
+  const raw = facts?.filter((f) => f.block_timestamp === r.block_timestamp)
+  if (raw?.length !== 1) return false
+  const [f] = raw
+  if (
+    f.from_address !== r.from_address ||
+    f.to_address !== r.to_address ||
+    f.block_height !== r.block_height ||
+    f.tx_id !== (r.evm_tx_hash ?? r.tx_id) ||
+    f.event_index !== r.event_index ||
+    f.asset_contract !== r.asset_contract ||
+    f.decimals !== r.decimals ||
+    f.raw_amount !== r.raw_amount
+  )
+    return false
+  if (network === 'bittensor') return f.edge_index === r.edge_index
+  // The graph uses edge zero for these transfers. A receipt splits the
+  // same event into token, root value and internal call positions.
+  return (
+    f.edge_index === 0 &&
+    r.edge_index <= 2 &&
+    f.kind === ['token', 'native', 'internal'][r.edge_index]
+  )
 }
 
 // A sweep count describes an interval. Only its observed endpoints can
@@ -534,7 +567,9 @@ function sweepProofs(
     if (!sweep || !contact || (at !== sweep.first && at !== sweep.last)) continue
     if (at < contact.first_seen_timestamp || at > contact.last_seen_timestamp) continue
     if (r.block_height !== (at === sweep.first ? sweep.firstHeight : sweep.lastHeight)) continue
-    const day = input.cache.get(slotKey({ from, to, day: dayOf(at), requiredTimes: [] }))
+    const slot = slotKey({ from, to, day: dayOf(at), requiredTimes: [] })
+    if (!uniqueSweepFact(input.network, input.sweepPages.get(slot), r)) continue
+    const day = input.cache.get(slot)
     const matches = day?.filter((p) => p.time === at)
     if (
       matches?.length !== 1 ||
