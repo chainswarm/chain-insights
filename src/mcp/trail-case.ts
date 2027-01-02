@@ -1,3 +1,9 @@
+import type { Payment } from './payment-evidence.js'
+import type { ReceiptWindow } from './receipt-window.js'
+import { orderNext } from './router-reader.js'
+import { saleNext } from './sale-receipts.js'
+import { handoverNext } from './native-handover.js'
+import { deliveryNext } from './bridge-reader.js'
 import { randomBytes } from 'node:crypto'
 import * as z from 'zod'
 import {
@@ -19,7 +25,7 @@ import {
   type Pause,
   type TrailWork,
 } from './trail-batches.js'
-import { withTrailStore } from './trail-store.js'
+import { withTrailStore, type TrailPersistence } from './trail-store.js'
 import { createTrailTransport } from './trail-transport.js'
 
 const identity = {
@@ -73,12 +79,19 @@ const hints: Record<Pause['reason'], string> = {
 
 export async function runMoneyTrail(
   args: unknown,
-  create = createTrailTransport
+  create = createTrailTransport,
+  persistence: TrailPersistence<Case> = withTrailStore,
+  window?: ReceiptWindow,
+  embeddedWindow?: ReceiptWindow,
+  payoutOnly?: true,
+  activityDay?: string
 ): Promise<ToolReply> {
   const refuse = (why: string) => respond(tool, args, failedWith('invalid_tx_hash: ' + why))
   const parsed = moneyTrailRequest.safeParse(args)
   if (!parsed.success) return refuse('Check the payment selection, budget and continuation.')
   const { continuation, budget_units, view, saved_page, ...selection } = parsed.data
+  if (payoutOnly && (!window || view === 'exchanges'))
+    return refuse('A payout check cannot inspect contacts.')
   if (
     (view && (!continuation || !localCursor.test(continuation))) ||
     (saved_page && view !== 'saved') ||
@@ -143,6 +156,12 @@ export async function runMoneyTrail(
         arguments: { ...selection, continuation: token, ...(inspecting && { view: 'exchanges' }) },
         why: pause ? hints[pause.reason] : 'Read the next local payment page.',
       })
+    if (complete && !localOnly && !pause && !token && !page.saved_page && !inspecting) {
+      next.push(...deliveryNext(projection.detail.crossing, selection.bridge_end))
+      next.push(...orderNext(projection.detail.router_order, selection.bridge_end))
+      next.push(...handoverNext(projection.detail.handover, projection.rows))
+      next.push(...saleNext(projection.detail.sale, projection.rows, selection.bridge_end))
+    }
     const visible = {
       ...projection.detail,
       ...meta,
@@ -151,9 +170,14 @@ export async function runMoneyTrail(
         ? 'paused'
         : page.saved_page
           ? 'continue'
-          : projection.detail.state === 'continue'
-            ? 'waiting'
-            : projection.detail.state,
+          : projection.detail.state === 'continue' &&
+              projection.detail.observations &&
+              complete &&
+              !record.not_read.length
+            ? 'complete'
+            : projection.detail.state === 'continue'
+              ? 'waiting'
+              : projection.detail.state,
       continuation: token,
       ...(pause && {
         pause_reason: pause.reason,
@@ -177,16 +201,18 @@ export async function runMoneyTrail(
     const gaps = complete ? [...record.not_read] : []
     if (pause)
       gaps.push({
-        part: inspecting ? 'exchange contacts' : 'transfers',
+        part: pause.local ?? (inspecting ? 'exchange contacts' : 'transfers'),
         code: 'incomplete',
         reason: hints[pause.reason],
       })
     const related = page.related
     if (
       related &&
-      (related.links_without_receipts ||
+      (related.shared_follow_up?.some((review) => review.outcome === 'incomplete') ||
+        related.links_without_receipts ||
         related.clipped_directions ||
         related.unchecked_wallets ||
+        (work.window && (related.omitted_wallets || related.missing_directions)) ||
         related.receipt_days_missing ||
         related.receipt_days_omitted ||
         related.incomplete_sweeps ||
@@ -199,6 +225,7 @@ export async function runMoneyTrail(
           'Some directions or receipts remain unchecked. A graph link alone has no verified amount.',
       })
     }
+    if (gaps.length && visible.state === 'complete') visible.state = 'waiting'
     const hint = pause ? hints[pause.reason] : complete ? record.hint : null
     return respond(
       tool,
@@ -220,7 +247,7 @@ export async function runMoneyTrail(
     const transport = await create()
     try {
       const binding = fingerprint([transport.endpoint, selection])
-      return await withTrailStore(id, async (store) => {
+      return await persistence(id, async (store) => {
         const record: Case = cursor
           ? savedCase.parse(await store.read())
           : {
@@ -229,7 +256,15 @@ export async function runMoneyTrail(
               binding,
               started: new Date().toISOString(),
               phase: 'working',
-              work: { checked: {}, billed: 0, budget: budget_units },
+              work: {
+                checked: {},
+                billed: 0,
+                budget: budget_units,
+                window,
+                embeddedWindow,
+                activityDay,
+                payoutOnly,
+              },
             }
         if (
           record.id !== id ||
@@ -242,6 +277,12 @@ export async function runMoneyTrail(
           record.phase === 'working'
             ? record.work
             : (record.inspection ?? { ...record.work, checked: {} })
+        if (
+          payoutOnly !== work.payoutOnly ||
+          activityDay !== work.activityDay ||
+          fingerprint([window, embeddedWindow]) !== fingerprint([work.window, work.embeddedWindow])
+        )
+          return invalid()
         if (start && record.phase !== 'sealed') return invalid()
         if (view === 'saved' || work.pending || (record.phase === 'sealed' && view !== 'exchanges'))
           return render(record, work)
@@ -255,7 +296,20 @@ export async function runMoneyTrail(
             throw error
           }
         }
+        if (!view && record.phase === 'working' && work.pause) delete work.coverage
         const checkpoint = checkpointReader(transport, work, save)
+        async function inspect(rows: PaymentRow[], history: Payment[]) {
+          work.inspecting = true
+          await trailContacts(
+            rows,
+            selection.network,
+            history,
+            savedReader(work),
+            checkpoint.reader
+          ).catch((error: unknown) => {
+            if (!checkpoint.paused()) throw error
+          })
+        }
         if (view === 'exchanges') {
           const baseline = await savedView(
             selection,
@@ -265,16 +319,7 @@ export async function runMoneyTrail(
           if (!baseline?.rows.some((p) => p.part === 'selected'))
             return refuse('Resolve a single checked payment before checking related wallets.')
           if (record.phase === 'sealed') record.inspection = work
-          work.inspecting = true
-          await trailContacts(
-            baseline.rows,
-            selection.network,
-            baseline.history,
-            savedReader(work),
-            checkpoint.reader
-          ).catch((error: unknown) => {
-            if (!checkpoint.paused()) throw error
-          })
+          await inspect(baseline.rows, baseline.history)
           if (writeFailed) return invalid()
           work.inquiry_pause = checkpoint.paused()
           await save()
@@ -283,10 +328,14 @@ export async function runMoneyTrail(
         }
         if (record.phase === 'sealed') return invalid()
         delete work.inquiry_pause
-        let all: { rows: PaymentRow[]; final: object } | undefined
-        const reply = await handleAmlMoneyTrail(selection, checkpoint.reader, (rows, final) => {
-          all = { rows, final }
-        }).catch((error: unknown) => {
+        let all: { rows: PaymentRow[]; final: object; history: Payment[] } | undefined
+        const reply = await handleAmlMoneyTrail(
+          selection,
+          checkpoint.reader,
+          (rows, final, history = []) => {
+            all = { rows, final, history }
+          }
+        ).catch((error: unknown) => {
           if (!checkpoint.paused()) throw error
         })
         if (writeFailed) return invalid()
@@ -301,6 +350,37 @@ export async function runMoneyTrail(
         if (reply.isError) return reply
         const { body, found, hint, not_read } = reply.structuredContent
         const first = evidenceBody.parse(body)
+        // A missing span may be reconciled later. Keep the checked receipts,
+        // re-read coverage on resume and never turn open work into a sealed gap.
+        const crossing = first.detail.crossing
+        const gap = sealed.shape.not_read
+          .parse(not_read)
+          .find((g) => g.part === 'router' || g.part === 'handover')
+        if ((crossing?.result.state === 'open' && crossing.result.reason === 'coverage') || gap) {
+          work.pause = {
+            reason: 'unavailable',
+            local: gap ? (gap.part === 'router' ? 'router' : 'handover') : 'bridge coverage',
+          }
+          await save()
+          return render(record, work)
+        }
+        // A dated receipt case includes contacts. Resolve them before
+        // returning the first page, preserving the same budget and journal.
+        if (
+          window &&
+          !payoutOnly &&
+          first.detail.observations &&
+          all?.rows.some((r) => r.part === 'selected')
+        ) {
+          await inspect(all.rows, all.history)
+          if (writeFailed) return invalid()
+          if (checkpoint.paused()) {
+            work.inquiry_pause = checkpoint.paused()
+            await save()
+            progressSaved()
+            return render(record, work)
+          }
+        }
         const { billed, budget } = work
         delete work.pause
         const result = sealed.parse({

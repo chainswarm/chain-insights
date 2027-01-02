@@ -40,6 +40,15 @@ function graph(
     const [address, to] = [...query.matchAll(/address:"(\w+)"/g)].map((m) => m[1])
     if (query.includes(':Head'))
       return [{ block_height: 1200000, block_timestamp: start + 1199900 * 12000 }]
+    if (query.includes('b.native_block_hash') && query.includes('block_height: 101}'))
+      return [
+        {
+          block_height: 101,
+          block_timestamp: start + 12000,
+          block_date: day(start + 12000),
+          native_block_hash: '0x' + 'b'.repeat(64),
+        },
+      ]
     if (query.includes(':Block'))
       return [{ block_height: 100, block_timestamp: start, block_date: day(start) }]
     if (query.includes(':FLOWED_TO')) {

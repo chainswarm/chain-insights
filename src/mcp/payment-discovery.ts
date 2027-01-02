@@ -1,3 +1,16 @@
+import { beforeEnd, type ReceiptWindow } from './receipt-window.js'
+import {
+  assetCheck,
+  conflictingSlots,
+  tokenPosition,
+  pairAssets,
+  type AssetCheck,
+  type OtherAsset,
+} from './pair-assets.js'
+import { incomingIssuances } from './incoming-issuances.js'
+import { receipt } from './bridge-reader.js'
+import { zeroTokenLog } from './evm-payments.js'
+import { addProtocolPairs, protocolContacts } from './protocol-contacts.js'
 import { createHash } from 'node:crypto'
 import {
   isEvmNetwork,
@@ -50,25 +63,42 @@ const maxWalletDays = 720
 export const maxReads = 1000
 export const validTime = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n < 253402300800000
-export function links(address: string, direction: Direction, day?: string, exchangesOnly = false) {
+export function links(
+  address: string,
+  direction: Direction,
+  day?: string,
+  exchangesOnly = false,
+  window?: ReceiptWindow,
+  firstAtLeast?: number,
+  relation: 'FLOWED_TO' | 'TRANSFERRED' = 'FLOWED_TO'
+) {
   const anchor = '(a:Address {address:"' + address + '"})'
   const out = direction === 'out'
-  const pattern = out
-    ? anchor + '-[f:FLOWED_TO]->(b:Address)'
-    : '(b:Address)-[f:FLOWED_TO]->' + anchor
+  const edge = '-[f:' + relation + ']->'
+  const pattern = out ? anchor + edge + '(b:Address)' : '(b:Address)' + edge + anchor
   const start = day ? Date.parse(day) : 0
-  const filter = day
+  const filter = window
     ? ' WHERE f.first_seen_timestamp < ' +
-      (start + dayMs) +
+      Math.min(day ? start + dayMs : Infinity, window.endExclusive) +
       ' AND f.last_seen_timestamp >= ' +
-      start
-    : exchangesOnly
-      ? ' WHERE b.is_exchange IS NOT NULL OR ' + exchangeRoleRead('b') + ' IS NOT NULL'
-      : ''
+      Math.max(start, window.start) +
+      (exchangesOnly
+        ? ' AND (b.is_exchange IS NOT NULL OR ' + exchangeRoleRead('b') + ' IS NOT NULL)'
+        : '')
+    : day
+      ? ' WHERE f.first_seen_timestamp < ' +
+        (start + dayMs) +
+        ' AND f.last_seen_timestamp >= ' +
+        start
+      : exchangesOnly
+        ? ' WHERE b.is_exchange IS NOT NULL OR ' + exchangeRoleRead('b') + ' IS NOT NULL'
+        : ''
   return (
     'USE topology MATCH ' +
     pattern +
     filter +
+    (relation === 'TRANSFERRED' ? (filter ? ' AND ' : ' WHERE ') + 'b:Contract' : '') +
+    (firstAtLeast === undefined ? '' : ' AND f.first_seen_timestamp >= ' + firstAtLeast) +
     ' RETURN a.address AS anchor, b.address AS peer, f.first_seen_timestamp AS first_seen_timestamp, ' +
     'f.last_seen_timestamp AS last_seen_timestamp, f.tx_count AS tx_count, b.identity AS identity, b.identity_name AS name, ' +
     'b.address_roles AS roles, b.is_exchange AS is_exchange, ' +
@@ -149,35 +179,126 @@ export function link(
   return { from, to, first, last, count: count ?? undefined, peer: wallet(row) }
 }
 export const slotKey = (s: Slot) => JSON.stringify([s.from, s.to, s.day])
-export function slots(pair: Link, day?: string): Slot[] {
+
+function activePeers(
+  address: string,
+  network: PaymentNetwork,
+  w: ReceiptWindow,
+  direction: Direction,
+  rows: Fact[],
+  newOnly = false
+) {
+  if (rows.length > maxLinks + 1) return
+  const peers = new Set<string>()
+  const active = new Set<string>()
+  let previous: Link | undefined
+  for (const row of rows) {
+    const pair = link(row, address, direction, network)
+    if (!pair || pair.to === pair.from || pair.first >= w.endExclusive || pair.last < w.start)
+      return
+    if (newOnly && pair.first < w.start) return
+    const peer = direction === 'out' ? pair.to : pair.from
+    if (peers.has(peer)) return
+    if (previous && isEvmNetwork(network)) {
+      const lastPeer = direction === 'out' ? previous.to : previous.from
+      if (pair.first < previous.first || (pair.first === previous.first && peer <= lastPeer)) return
+    }
+    previous = pair
+    peers.add(peer)
+    if (pair.first >= w.start || pair.last < w.endExclusive) active.add(peer)
+  }
+  return active
+}
+
+// This is an observed boundary, never the identity of a service. A busy
+// source, a missing direction or an invalid page cannot establish one.
+export async function sharedActivity(
+  address: string,
+  network: PaymentNetwork,
+  reader: PaymentSource['reader'],
+  incoming?: Fact[],
+  outgoing?: Fact[]
+) {
+  const w = reader.receiptWindow
+  if (!w || !incoming || outgoing?.length !== maxLinks + 1) return false
+  if (network !== 'bittensor' && incoming.length !== maxLinks + 1) return false
+  const pending = new Map<Direction, Set<string>>()
+  for (const [direction, rows] of [
+    ['in', incoming],
+    ['out', outgoing],
+  ] as const) {
+    const active = activePeers(address, network, w, direction, rows)
+    if (!active) return false
+    if (active.size < 2) pending.set(direction, active)
+  }
+  if (!pending.size) return true
+  if (!isEvmNetwork(network)) return false
+  // The oldest contacts may span the whole window without a payment in
+  // it. Ask only for peers first seen inside it, without following them.
+  const pages = await read(
+    reader,
+    [...pending.keys()].map((direction) => ({
+      id: 'active' + direction,
+      query: links(address, direction, undefined, false, w, w.start),
+    })),
+    network
+  )
+  for (const [direction, prior] of pending) {
+    const rows = pages.get('active' + direction)
+    const peers = rows && activePeers(address, network, w, direction, rows, true)
+    if (!peers || new Set([...prior, ...peers]).size < 2) return false
+  }
+  return true
+}
+export function slots(pair: Link, day?: string, window?: ReceiptWindow): Slot[] {
   const { from, to, first, last } = pair
+  const left = window ? Math.max(first, window.start) : first
+  const right = window ? Math.min(last, window.endExclusive - 1) : last
+  if (left > right) return []
   const slot = (date: string): Slot => ({
     from,
     to,
     day: date,
-    requiredTimes: [first, last].filter((time) => dayOf(time) === date),
+    requiredTimes: [first, last].filter(
+      (time) => dayOf(time) === date && (!window || beforeEnd(window, time))
+    ),
   })
-  if (day) return [slot(day)]
+  if (day) return window && (day < dayOf(left) || day > dayOf(right)) ? [] : [slot(day)]
   if (pair.count === 2 && dayOf(first) !== dayOf(last))
-    return [slot(dayOf(first)), slot(dayOf(last))]
+    return [first, last].filter((t) => !window || beforeEnd(window, t)).map((t) => slot(dayOf(t)))
   const list: Slot[] = []
   for (
-    let at = Math.floor(first / dayMs) * dayMs;
-    at <= last && list.length <= maxReads;
+    let at = Math.floor(left / dayMs) * dayMs;
+    at <= right && list.length <= maxReads;
     at += dayMs
   )
     list.push(slot(dayOf(at)))
   return list
 }
-export function coversEndpoints(request: Slot, rows?: Payment[]): rows is Payment[] {
-  return !!rows && request.requiredTimes.every((time) => rows.some((p) => p.time === time))
+export function coversEndpoints(
+  request: Slot,
+  rows?: Payment[],
+  other?: OtherAsset[]
+): rows is Payment[] {
+  return (
+    !!rows &&
+    request.requiredTimes.every(
+      (time) => rows.some((p) => p.time === time) || other?.some((p) => p.time === time)
+    )
+  )
 }
 export async function loadPairs(
   source: PaymentSource,
   requests: Slot[],
-  cache: Map<string, Payment[] | undefined>
+  cache: Map<string, Payment[] | undefined>,
+  observe?: (slot: Slot, rows: Fact[]) => void,
+  scope?: AssetCheck
 ) {
   const { network, reader } = source
+  const window =
+    scope?.contract && (network === 'ethereum' || network === 'robinhood')
+      ? reader.receiptWindow
+      : undefined
   const distinct = new Map(requests.map((s) => [slotKey(s), s]))
   const todo = [...distinct.values()]
     .filter((s) => !cache.has(slotKey(s)))
@@ -191,9 +312,54 @@ export async function loadPairs(
     )
     for (const [j, s] of group.entries()) {
       const rows = answer.get('pair' + j)
-      const checked =
-        rows && rows.length < pairLimit ? await source.pair(rows, s.from, s.to, s.day) : undefined
-      cache.set(slotKey(s), checked)
+      const zeros = new Set<Record<string, unknown>>()
+      if (rows && rows.length < pairLimit && window && isEvmNetwork(network)) {
+        for (const row of rows) {
+          if (
+            row.kind !== 'token' ||
+            row.asset_contract !== scope?.contract ||
+            row.raw_amount !== '0' ||
+            typeof row.tx_id !== 'string' ||
+            !/^0x[0-9a-f]{64}$/.test(row.tx_id)
+          )
+            continue
+          const point = await receipt(reader, network, row.tx_id)
+          if (
+            point &&
+            zeroTokenLog(point, row) &&
+            (point.block !== window.finalHeight || point.version === window.finalHash)
+          )
+            zeros.add(row)
+        }
+      }
+      const invalidZero =
+        !!window &&
+        rows?.some(
+          (row) =>
+            row.kind === 'token' &&
+            row.asset_contract === scope?.contract &&
+            row.raw_amount === '0' &&
+            !zeros.has(row)
+        )
+      const subset =
+        rows && rows.length < pairLimit && !invalidZero
+          ? window && scope?.contract
+            ? pairAssets(network, window, s, scope.contract, rows, zeros)
+            : { relevant: rows, other: [] }
+          : undefined
+      const checked = subset && (await source.pair(subset.relevant, s.from, s.to, s.day))
+      const key = slotKey(s)
+      if (checked && subset && scope && window) {
+        const conflicts = conflictingSlots(scope, key, checked, subset.other)
+        if (conflicts.size) {
+          for (const prior of conflicts) cache.set(prior, undefined)
+          cache.set(key, undefined)
+          continue
+        }
+        if (subset.other.length) scope.other.set(key, subset.other)
+      }
+      if (checked && rows) observe?.(s, rows)
+      cache.set(key, checked)
     }
   }
 }
@@ -207,36 +373,87 @@ export function fits(p: Payment, subject: Participant) {
   )
 }
 export async function participantPayments(subject: Participant, provider: PaymentSource) {
-  const { reader, network } = provider
   const address = subject.victim ?? subject.scammer
-  if (!address || (await reader.unavailable?.())) return
-  const direction = subject.victim ? 'out' : 'in'
-  const source = (
-    await read(
-      reader,
-      [{ id: 'participant', query: links(address, direction, subject.day) }],
-      network
-    )
-  ).get('participant')
-  if (!source || source.length > maxLinks) return
+  if (!address) return
+  return addressPayments(provider, address, subject.victim ? 'out' : 'in', {
+    day: subject.day,
+    recipient: subject.scammer,
+  })
+}
+
+// The address and direction describe a lookup, without assigning a role to its owner.
+export async function addressPayments(
+  provider: PaymentSource,
+  address: string,
+  direction: Direction,
+  {
+    day,
+    recipient,
+    scope,
+    pools,
+  }: { day?: string; recipient?: string; scope?: AssetCheck; pools?: ReadonlySet<string> } = {}
+) {
+  const { reader, network } = provider
+  if (await reader.unavailable?.()) return
+  const queries = [
+    { id: 'participant', query: links(address, direction, day, false, reader.receiptWindow) },
+  ]
+  // FLOWED_TO can omit contract calls. On a dated EVM wallet search,
+  // use the per-asset links to locate those pairs too. Neither graph
+  // supplies the payment amount or a bridge match.
+  if (day && !scope && (network === 'ethereum' || network === 'robinhood'))
+    queries.push({
+      id: 'contracts',
+      query: links(address, direction, day, false, reader.receiptWindow, undefined, 'TRANSFERRED'),
+    })
+  const results = await read(reader, queries, network)
   const requests: Slot[] = []
-  for (const row of source) {
-    const pair = link(row, address, direction, network)
-    if (!pair) return
-    if (subject.scammer && pair.to !== subject.scammer) continue
-    requests.push(...slots(pair, subject.day))
-    if (requests.length > maxWalletDays) return
+  for (const { id } of queries) {
+    const source = results.get(id)
+    if (!source || source.length > maxLinks) return
+    for (const row of source) {
+      const pair = link(row, address, direction, network)
+      if (!pair) return
+      if (recipient && pair.to !== recipient) continue
+      requests.push(...slots(pair, day, reader.receiptWindow))
+      if (requests.length > maxWalletDays) return
+    }
   }
+  const contacts = await protocolContacts(network, reader)
+  if (direction === 'in' && scope?.contract && reader.receiptWindow)
+    for (const peer of pools ?? [])
+      if (!contacts.has(peer))
+        contacts.set(peer, { address: peer, role: 'service', direction: 'in' })
+  if (
+    !addProtocolPairs(requests, contacts, reader, address, direction, day, recipient) ||
+    requests.length > maxWalletDays
+  )
+    return
   const cache = new Map<string, Payment[] | undefined>()
-  await loadPairs(provider, requests, cache)
-  const payments: Payment[] = []
+  // An issuance fixes the token contract. Other token positions can
+  // explain a contact timestamp but must never become mint payments.
+  // A standalone address search still needs every asset.
+  await loadPairs(provider, requests, cache, undefined, scope)
+  const payments = new Map<string, Payment[]>()
   for (const request of requests) {
-    const group = cache.get(slotKey(request))
-    if (!coversEndpoints(request, group)) return
-    payments.push(...group.filter((p) => fits(p, subject)))
+    const key = slotKey(request)
+    const group = cache.get(key)
+    // Both layers may name the same pair. Check every time bound and
+    // count its verified payments only once.
+    if (!coversEndpoints(request, group, scope?.other.get(key))) return
+    payments.set(
+      key,
+      group.filter(
+        (p) =>
+          (direction === 'out' ? p.from : p.to) === address &&
+          (!day || dayOf(p.time) === day) &&
+          (!recipient || p.to === recipient)
+      )
+    )
   }
-  if (payments.length > 200) return
-  return uniquePayments(payments)
+  const candidates = [...payments.values()].flat()
+  if (candidates.length > 200) return
+  return uniquePayments(candidates)
 }
 
 function movement(p: Payment): NativeTransfer {
@@ -303,15 +520,11 @@ function checkedRootHistory(
   return rows
 }
 
-async function discover(selected: Payment, later: Payment[], source: PaymentSource) {
-  const { network, reader } = source
-  const readRoot =
-    paymentNetworks[network].history === 'transfers-and-root'
-      ? reader.rootHistory?.bind(reader)
-      : undefined
-  const revisions: [string, string][] = []
-  const terminals = new Set<string>()
-  const payoutChecks = new Set<string>()
+export async function coveredHead(
+  { reader, network }: PaymentSource,
+  origin: { block: number; time: number }
+) {
+  const w = reader.receiptWindow
   const [head] =
     (
       await read(
@@ -329,14 +542,39 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
   if (
     typeof height !== 'number' ||
     !Number.isSafeInteger(height) ||
-    height < selected.block ||
+    height < origin.block ||
     !validTime(head.block_timestamp) ||
-    head.block_timestamp < selected.time
+    head.block_timestamp < origin.time ||
+    (w && (height < w.finalHeight || head.block_timestamp < w.endExclusive))
   )
     return
+  return { height, time: head.block_timestamp }
+}
+
+async function discover(selected: Payment, later: Payment[], source: PaymentSource) {
+  const { network, reader } = source
+  const w = reader.receiptWindow
+  const readRoot =
+    !w && paymentNetworks[network].history === 'transfers-and-root'
+      ? reader.rootHistory?.bind(reader)
+      : undefined
+  const revisions: [string, string][] = []
+  const terminals = new Set<string>()
+  const payoutChecks = new Set<string>()
+  const head = await coveredHead(source, selected)
+  if (!head) return
+  const { height } = head
   const wallets = new Map<string, TrailWallet>()
+  const endpoints = await protocolContacts(network, reader)
+  for (const { address, role } of endpoints.values()) wallets.set(address, { roles: [role] })
   const checkedSenders = new Set<string>()
   const complete = new Set<string>()
+  const assetScope = assetCheck(
+    selected.asset.contract,
+    [selected, ...later]
+      .filter((p) => p.kind === 'erc20' && p.asset.contract === selected.asset.contract)
+      .map((p) => tokenPosition(...p.key))
+  )
   const visited = new Set<string>([selected.from])
   const cache = new Map<string, Payment[] | undefined>()
   const payments = new Map<string, Payment>()
@@ -351,7 +589,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
     return true
   }
   for (const p of [selected, ...later]) save(p)
-  let frontier = [selected.to]
+  let frontier = endpoints.has(selected.to) ? [] : [selected.to]
   while (frontier.length && visited.size < 81 && cache.size < maxReads) {
     const group = frontier.splice(0, Math.min(3, 81 - visited.size))
     const queries = group.flatMap((address, i) => [
@@ -359,8 +597,8 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
         id: 'profile' + i,
         query: profileQuery(address),
       },
-      { id: 'out' + i, query: links(address, 'out') },
-      { id: 'in' + i, query: links(address, 'in') },
+      { id: 'out' + i, query: links(address, 'out', undefined, false, w) },
+      { id: 'in' + i, query: links(address, 'in', undefined, false, w) },
     ])
     const results = await read(reader, queries, network)
     const work = new Map<string, Slot[]>()
@@ -371,8 +609,26 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       // Only a checked deposit payment can ask for the legacy amount-matched
       // payout candidates. The service never becomes a forward branch.
       const prior = wallets.get(address)
-      const verified = profile && mergeWallet(prior, profile)
+      let verified = profile && mergeWallet(prior, profile)
+      if (
+        verified &&
+        !verified.disputed &&
+        !exchangeRole(verified) &&
+        !sharedWallet(verified) &&
+        (await sharedActivity(
+          address,
+          network,
+          reader,
+          results.get('in' + i),
+          results.get('out' + i)
+        ))
+      )
+        verified = mergeWallet(verified, { roles: ['shared_activity'] })
       if (verified) wallets.set(address, verified)
+      if (w && verified && sharedWallet(verified) && !verified.disputed) {
+        terminals.add(address)
+        continue
+      }
       const canMatch =
         payoutChecks.has(address) &&
         exchangeService(profile) &&
@@ -394,7 +650,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
         const history = await Promise.resolve()
           .then(() => readRoot(address, height))
           .catch(() => undefined)
-        const changes = checkedRootHistory(history, address, height, Number(head.block_timestamp))
+        const changes = checkedRootHistory(history, address, height, head.time)
         if (!changes || !history) clipped.add(address)
         else {
           revisions.push([address, history.revision])
@@ -416,16 +672,21 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
             clipped.add(address)
             break
           }
-          const days = slots(pair)
+          const days = slots(pair, undefined, w)
+          if (!days.length) continue
           // Reserve capacity for other branches. Keep both dated endpoints
           // as observations when the full interval will not fit.
           if (days.length + requests.length > maxWalletDays) {
             clipped.add(address)
-            requests.push(days[0], ...slots(pair, dayOf(pair.last)))
+            requests.push(days[0], ...slots(pair, dayOf(pair.last), w))
           } else requests.push(...days)
         }
       }
-      work.set(address, requests)
+      for (const direction of ['out', 'in'] as const) {
+        if (!addProtocolPairs(requests, endpoints, reader, address, direction)) clipped.add(address)
+      }
+      if (requests.length > maxWalletDays) clipped.add(address)
+      work.set(address, requests.slice(0, maxWalletDays))
     }
     // Date ranges can contain months of empty days. Read observed dates
     // across all branches first so a pause still preserves their receipts.
@@ -434,7 +695,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       .sort(
         (a, b) => Number(Boolean(b.requiredTimes.length)) - Number(Boolean(a.requiredTimes.length))
       )
-    await loadPairs(source, dated, cache)
+    await loadPairs(source, dated, cache, undefined, assetScope)
     for (const [address, requests] of work) {
       const seen = new Set<string>()
       histories.set(address, seen)
@@ -442,7 +703,7 @@ async function discover(selected: Payment, later: Payment[], source: PaymentSour
       let firstFunded: number | undefined
       for (const request of requests) {
         const rows = cache.get(slotKey(request))
-        if (!coversEndpoints(request, rows)) {
+        if (!coversEndpoints(request, rows, assetScope.other.get(slotKey(request)))) {
           clipped.add(address)
           continue
         }
@@ -572,19 +833,22 @@ export async function readTrail(
     )
   )
   if (!input) return { kind: 'invalid' } as const
-  const trail = decidePaymentTrail({
-    asset: selected.asset,
-    head: height,
-    stakes: snapshot.stakes,
-    seed: { kind: 'report', drain: movement(selected) },
-    transfers: all.map(movement),
-    wallets,
-    complete,
-  })
+  const trail = source.reader.receiptWindow
+    ? { steps: [], candidates: [], cluster: [], needs: [], ambiguities: [], historyRejected: false }
+    : decidePaymentTrail({
+        asset: selected.asset,
+        head: height,
+        stakes: snapshot.stakes,
+        seed: { kind: 'report', drain: movement(selected) },
+        transfers: all.map(movement),
+        wallets,
+        complete,
+      })
   const stops = new Set([...wallets].filter(([, w]) => sharedWallet(w)).map(([address]) => address))
   const steps = new Map(trail.steps.map((s) => [nativeTransferKey(s.payment), s]))
   const rows: PaymentRow[] = [displayedPayment('selected', selected, selected.block, selected.time)]
   const root = wallets.get(selected.to)
+  if (root?.roles.includes('shared_activity')) rows[0].reason = 'SHARED_ACTIVITY'
   if (root?.name && exchangeRole(root)) rows[0].exchange = root.name
   // Fees and other balance changes can be absent, even with complete transfer reads.
   const depths = new Map([[selected.key.slice(1).join('.'), 0]])
@@ -609,7 +873,8 @@ export async function readTrail(
       row.reason = step.reason
       row.allocation = 'estimate'
     }
-    if (exchangeRole(w) === 'deposit') row.reason ??= 'DEPOSIT_PASSED'
+    if (w?.roles.includes('shared_activity')) row.reason = 'SHARED_ACTIVITY'
+    else if (exchangeRole(w) === 'deposit') row.reason ??= 'DEPOSIT_PASSED'
     else if (exchangeService(w)) row.reason ??= 'EXCHANGE'
     if (w?.name && exchangeRole(w)) row.exchange = w.name
     rows.push(row)
@@ -623,7 +888,19 @@ export async function readTrail(
     raw_amount: p.raw,
     block_timestamp: p.time,
   }))
-  const limited = partial || trail.needs.length > 0 || trail.ambiguities.length > 0
+  const { network, reader } = source
+  const wallet =
+    reader.receiptWindow &&
+    (network === 'ethereum' || network === 'robinhood') &&
+    complete.has(selected.to) &&
+    !sharedWallet(root) &&
+    !exchangeRole(root)
+  const incoming =
+    wallet &&
+    reader.receiptWindow &&
+    (await incomingIssuances(reader, network, selected.to, reader.receiptWindow))
+  const limited =
+    partial || trail.needs.length > 0 || trail.ambiguities.length > 0 || (!!wallet && !incoming)
   const page = pageOf(
     rows,
     [
@@ -633,6 +910,8 @@ export async function readTrail(
       all,
       snapshot.stakes,
       snapshot.revisions,
+      ...(source.reader.receiptWindow ? [source.reader.receiptWindow] : []),
+      ...(incoming ? [incoming] : []),
       snapshot.rootIncomplete,
       trail.cluster,
       candidates,
@@ -645,6 +924,7 @@ export async function readTrail(
     kind: 'page',
     allRows: rows,
     checkedPayments: all,
+    incoming: incoming || undefined,
     ...page,
     limited,
     candidates,

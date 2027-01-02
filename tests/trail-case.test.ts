@@ -1,3 +1,4 @@
+import { hostedMoneyTrail, type HostedSession } from '../src/mcp/hosted-trail.js'
 import { encodeAddress } from '@polkadot/util-crypto'
 import { mkdtemp, rm, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -308,14 +309,8 @@ it('pages paused observations offline and never lets a stale saved page become a
   expect(source.calls.length).toBe(new Set(source.calls).size)
 })
 
-it('checks a topology-only counterparty for its deposit and keeps a separate exchange inflow and sweep', async () => {
-  const inflow = payment(93, collector, recipient, '90')
-  const linkOnly = payment(94, other, recipient, '10')
-  const paid = payment(95, other, deposit, '8')
-  const unrelated = payment(102, collector, sender, '12')
-  const facts = [seed, inflow, paid, unrelated]
-  const provider = graph(facts, [...facts, linkOnly])
-  const source = example({
+function withSweep(provider: ReturnType<typeof graph>, first: number, last: number, count: number) {
+  return example({
     graphQueryBatch: async (args) => {
       const result = await provider.graphQueryBatch(args)
       const { queries } = (
@@ -327,14 +322,55 @@ it('checks a topology-only counterparty for its deposit and keeps a separate exc
             {
               hot_wallet: collector,
               hot_wallet_role: 'hot_wallet',
-              sweep_count: 2,
-              first_seen_timestamp: paid.block_timestamp,
-              last_seen_timestamp: seed.block_timestamp,
+              sweep_count: count,
+              sweep_asset: 'native',
+              sweep_raw: '7',
+              first_seen_height: 102,
+              last_seen_height: 102,
+              first_seen_timestamp: first,
+              last_seen_timestamp: last,
             },
           ]
       return result
     },
   })
+}
+
+it('retains the specific sweep on an existing transfer only for an unambiguous exchange and time', async () => {
+  const sweep = payment(102, deposit, collector, '7')
+  const at = sweep.block_timestamp
+  const facts = [seed, payment(101, recipient, deposit, '8'), sweep]
+  async function check(provider: ReturnType<typeof graph>, count = 1) {
+    const source = withSweep(provider, at, at, count)
+    const base = await source.read()
+    const page = await source.view(base.detail.first_page!, 'exchanges')
+    return page.detail.related!.links.find((l) => l.from_address === deposit)!
+  }
+  expect(await check(graph(facts))).toMatchObject({
+    basis: 'transfer',
+    sweep_count: 1,
+    sweep_receipts: ['bittensor:102-2.0.0'],
+  })
+  expect((await check(graph(facts), 2)).sweep_receipts).toEqual([])
+  const changed = graph(
+    facts,
+    facts,
+    {},
+    {
+      [collector]: { roles: ['exchange_hot_wallet'], name: 'Another exchange' },
+    }
+  )
+  expect((await check(changed)).sweep_receipts).toEqual([])
+})
+
+it('checks a topology-only counterparty for its deposit and keeps a separate exchange inflow and sweep', async () => {
+  const inflow = payment(93, collector, recipient, '90')
+  const linkOnly = payment(94, other, recipient, '10')
+  const paid = payment(95, other, deposit, '8')
+  const unrelated = payment(102, collector, sender, '12')
+  const facts = [seed, inflow, paid, unrelated]
+  const provider = graph(facts, [...facts, linkOnly])
+  const source = withSweep(provider, paid.block_timestamp, seed.block_timestamp, 2)
   const before = await source.read()
   expect(before.rows.map((r) => r.tx_id)).toEqual([tx_hash])
   const known = before.detail.related!
@@ -673,4 +709,140 @@ it('does not present a partial inquiry as complete or retry its checked directio
   expect(done.detail.related?.unchecked_wallets).toBe(0)
   expect(done.detail.billed_units).toBe(source.calls.length * 5)
   expect(new Set(source.calls).size).toBe(source.calls.length)
+})
+
+it('resumes only the bound hosted revision and reads saved pages without graph calls', async () => {
+  const source = example(graph([seed]))
+  let state: unknown
+  let revision = 0
+  const checkpoints: { pending?: string; billed: number; checked: Record<string, object[]> }[] = []
+  const session: HostedSession = {
+    scope: {
+      owner: 'first',
+      caseId: 'case',
+      branch: 'root',
+      parent: null,
+      direction: 'forward',
+      cutoff: '2025-02-01T00:00:00Z',
+      window: {
+        start: seed.block_timestamp - 12000,
+        endExclusive: seed.block_timestamp + 12000,
+        finalHeight: 105,
+        finalHash: '0x' + 'b'.repeat(64),
+      },
+      budget: 5000,
+    },
+    revision,
+    load: async () => state,
+    connect: source.create,
+    async replace(prior, next) {
+      if (revision !== prior) return false
+      const { phase, work } = next.record as { phase: string; work: (typeof checkpoints)[number] }
+      if (phase === 'working') checkpoints.push(work)
+      revision = next.revision
+      state = next
+      return true
+    },
+  }
+  const first = await hostedMoneyTrail(selection, session)
+  const pending = checkpoints.find((w) => w.pending && Object.keys(w.checked).length)!
+  const after = checkpoints[checkpoints.indexOf(pending) + 1]
+  expect(pending.pending).toBeTruthy()
+  expect(after.pending).toBeUndefined()
+  expect(after.billed).toBeGreaterThan(pending.billed)
+  expect(after.checked).not.toBe(pending.checked)
+  expect(Object.keys(after.checked).length).toBeGreaterThan(Object.keys(pending.checked).length)
+  const key = Object.keys(pending.checked).find((k) => pending.checked[k].length > 0)!
+  expect(after.checked[key]).toBe(pending.checked[key])
+  expect(Object.isFrozen(after.checked[key])).toBe(true)
+  expect(Object.isFrozen(after.checked[key][0])).toBe(true)
+  expect(() => Object.assign(after.checked[key][0], { block_height: 1 })).toThrow()
+  const initial = evidenceBody.parse(first.reply.structuredContent.body)
+  expect(first.revision).toBe(revision)
+  expect(initial.rows[0].tx_id).toBe(tx_hash)
+  const args = { ...selection, view: 'saved', continuation: initial.detail.first_page }
+  const calls = source.posts()
+  await expect(hostedMoneyTrail(args, session)).rejects.toThrow()
+  session.revision = revision
+  for (const changed of [
+    { owner: 'other' },
+    { parent: 'foreign' },
+    { caseId: 'other' },
+    { cutoff: '2025-03-01T00:00:00Z' },
+    { budget: 9000 },
+    { branch: 'sibling' },
+  ]) {
+    await expect(
+      hostedMoneyTrail(args, { ...session, scope: { ...session.scope, ...changed } })
+    ).rejects.toThrow()
+  }
+  const page = await hostedMoneyTrail(args, session)
+  expect(evidenceBody.parse(page.reply.structuredContent.body).rows).toEqual(initial.rows)
+  expect(page.revision).toBe(first.revision)
+  expect(source.posts()).toBe(calls)
+  const inquiry = await hostedMoneyTrail({ ...args, view: 'exchanges' }, session)
+  expect(inquiry.revision).toBeGreaterThan(first.revision)
+  await expect(hostedMoneyTrail(args, session)).rejects.toThrow()
+})
+
+it('binds a receipt window to a host and never assigns a FIFO share to a later payment', async () => {
+  const within = payment(101, recipient, other, '125')
+  const outside = payment(102, recipient, other, '151')
+  const source = example(graph([seed, within, outside]))
+  let state: unknown
+  let revision = 0
+  const window = {
+    start: seed.block_timestamp - 12000,
+    endExclusive: outside.block_timestamp,
+    finalHeight: 101,
+    finalHash: '0x' + 'b'.repeat(64),
+  }
+  const session: HostedSession = {
+    scope: {
+      owner: 'owner',
+      caseId: 'case',
+      branch: 'root',
+      parent: null,
+      direction: 'forward',
+      budget: 5000,
+      window,
+      cutoff: new Date(window.endExclusive).toISOString(),
+    },
+    load: async () => state,
+    revision,
+    connect: source.create,
+    async replace(prior, next) {
+      if (prior !== revision) return false
+      revision = next.revision
+      state = next
+      return true
+    },
+  }
+  const first = await hostedMoneyTrail(selection, session)
+  session.revision = revision
+  const initial = evidenceBody.parse(first.reply.structuredContent.body)
+  const args = { ...selection, view: 'exchanges', continuation: initial.detail.first_page }
+  const checked = await hostedMoneyTrail(args, session)
+  session.revision = revision
+  const paid = evidenceBody.parse(checked.reply.structuredContent.body)
+  expect(paid.rows.map((r) => r.raw_amount)).toEqual([seed.raw_amount, within.raw_amount])
+  expect(paid.rows[1]).toMatchObject({ part: 'observed', share_raw: null })
+  expect(paid.rows[1].allocation).toBeUndefined()
+  expect(paid.detail.observations).toEqual({
+    ...window,
+    allocation: 'unknown',
+    opening_balances: 'unknown',
+    staking: 'unknown',
+    fees: 'unknown',
+  })
+  expect(checked.reply.structuredContent.not_read).toEqual([])
+  expect(paid.detail.state).toBe('complete')
+  const reads = source.posts()
+  const saved = await hostedMoneyTrail({ ...args, view: 'saved' }, session)
+  expect(evidenceBody.parse(saved.reply.structuredContent.body)).toEqual(paid)
+  const changed = { ...session.scope, window: { ...window, finalHeight: 102 } }
+  await expect(
+    hostedMoneyTrail({ ...args, view: 'saved' }, { ...session, scope: changed })
+  ).rejects.toThrow()
+  expect(source.posts()).toBe(reads)
 })

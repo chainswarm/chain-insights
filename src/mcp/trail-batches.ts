@@ -1,3 +1,5 @@
+import { receiptWindow } from './receipt-window.js'
+import { coverageSchema } from './bridge-coverage.js'
 import { createHash } from 'node:crypto'
 import * as z from 'zod'
 import { read, type EvidenceReader, type Query } from './payment-graph.js'
@@ -8,6 +10,7 @@ import type { GraphAnswer } from './token-lookup.js'
 
 export const pauseSchema = z.strictObject({
   reason: pauseReason,
+  local: z.enum(['router', 'handover', 'bridge coverage']).optional(),
   seconds: z.int().nonnegative().optional(),
   resumeAt: z.int().nonnegative().optional(),
   incomplete: memberFailure.optional(),
@@ -20,6 +23,11 @@ export const workSchema = z.strictObject({
   inspecting: z.boolean().optional(),
   inquiry_pause: pauseSchema.optional(),
   timeouts: z.array(z.string()).optional(),
+  coverage: coverageSchema.optional(),
+  window: receiptWindow.optional(),
+  activityDay: z.iso.date().optional(),
+  embeddedWindow: receiptWindow.optional(),
+  payoutOnly: z.literal(true).optional(),
   checked: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
 })
 
@@ -69,7 +77,10 @@ export function billedUnits(answer: GraphAnswer, expected: string[]) {
   if (bills.every((v) => v === undefined) && units(total)) return total
 }
 
-function queryKey(ledger: string, q: Query) {
+function queryKey(ledger: string, q: Query, work: TrailWork) {
+  // A prior empty day is only meaningful against the very same reconciled route.
+  if (q.query.includes(':BRIDGE_CROSSING') && q.query.includes('x.message_id ='))
+    return fingerprint([ledger, q.query, Boolean(q.needsEcho), work.coverage])
   return fingerprint([ledger, q.query, Boolean(q.needsEcho)])
 }
 
@@ -82,10 +93,15 @@ function unchecked(): never {
 export function savedReader(work: TrailWork): EvidenceReader {
   return {
     graphQueryBatch: unchecked,
+    receiptWindow: work.window,
+    activityDay: work.activityDay,
+    payoutOnly: work.payoutOnly,
+    embeddedWindow: work.embeddedWindow,
+    bridgeCoverage: async () => work.coverage ?? [],
     async checkedRead(queries, ledger, onTimeout) {
       const result = new Map<string, Record<string, unknown>[]>()
       for (const q of queries) {
-        const key = queryKey(ledger, q)
+        const key = queryKey(ledger, q, work)
         if (work.timeouts?.includes(key)) onTimeout?.()
         if (work.checked[key]) result.set(q.id, work.checked[key])
       }
@@ -149,7 +165,7 @@ export function checkpointReader(
     if (pause) return stop(pause)
     const keyed = queries.map((q) => ({
       q,
-      key: queryKey(ledger, q),
+      key: queryKey(ledger, q, work),
     }))
     for (const { key } of keyed) if (work.timeouts?.includes(key)) onTimeout?.()
     const missing = [
@@ -217,7 +233,9 @@ export function checkpointReader(
       available -= cost
       for (const { key, q } of group) {
         const rows = checked.get(q.id)
-        if (rows) work.checked[key] = rows
+        // The transport can reuse its response buffers on the next read.
+        // Own the accepted page for the remainder of this revision.
+        if (rows) work.checked[key] = structuredClone(rows)
       }
       delete work.pending
       await save()
@@ -249,7 +267,27 @@ export function checkpointReader(
   return {
     reader: {
       checkedRead,
+      receiptWindow: work.window,
+      activityDay: work.activityDay,
+      payoutOnly: work.payoutOnly,
+      embeddedWindow: work.embeddedWindow,
       graphQueryBatch: unchecked,
+      async bridgeCoverage() {
+        if (work.coverage) return work.coverage
+        if (!transport.bridgeCoverage) return []
+        if (pause) return stop(pause)
+        try {
+          work.coverage = await transport.bridgeCoverage()
+        } catch (error) {
+          return stop(
+            error instanceof TrailStop
+              ? { reason: error.reason, seconds: error.retryAfterSeconds }
+              : { reason: 'unavailable' }
+          )
+        }
+        await save()
+        return work.coverage
+      },
     },
     paused: () => pause,
   }

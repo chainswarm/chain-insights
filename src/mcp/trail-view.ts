@@ -26,7 +26,7 @@ export async function savedView(
   let detail = sealed?.detail
   let rows = sealed?.rows ?? []
   let history: Payment[] = []
-  if (!sealed || Object.keys(work.checked).length) {
+  if (!sealed || (!work.payoutOnly && Object.keys(work.checked).length)) {
     // A replay cannot write work, connect to the graph or spend units.
     const replay = await handleAmlMoneyTrail(selection, local, (all, _final, checked) => {
       if (!sealed) rows = all
@@ -45,11 +45,14 @@ export async function savedView(
       const observed = { ...row, share_raw: null }
       delete observed.sources
       delete observed.allocation
-      delete observed.reason
+      // The boundary does not assert an allocation. A paused inspection
+      // must not reopen an already observed high-activity recipient.
+      if (row.reason !== 'SHARED_ACTIVITY') delete observed.reason
       return observed
     })
   }
   if (!detail) return
+  if (work.payoutOnly) return { rows, detail, history }
   const evidence = await trailContacts(
     rows,
     selection.network,
@@ -67,7 +70,7 @@ export async function savedView(
       if (copy.reason === 'EXCHANGE' || copy.reason === 'DEPOSIT_PASSED') delete copy.reason
       return copy
     })
-  return { rows, detail, related: evidence?.related, history }
+  return { rows, detail, related: evidence?.related ?? detail.related, history }
 }
 
 // Saved pages travel only with view=saved. They never authorize a graph call.

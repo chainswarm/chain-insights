@@ -2423,6 +2423,462 @@
                         }
                       ]
                     },
+                    "crossing": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attempts": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "block_hash": {
+                                "pattern": "^0x[0-9a-f]{64}$",
+                                "type": "string"
+                              },
+                              "block_height": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "block_timestamp": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "log_index": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "network": {
+                                "enum": [
+                                  "ethereum",
+                                  "robinhood",
+                                  "bittensor_evm"
+                                ],
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "failed",
+                                  "success"
+                                ],
+                                "type": "string"
+                              },
+                              "tx_id": {
+                                "pattern": "^0x[0-9a-f]{64}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "network",
+                              "tx_id",
+                              "block_height",
+                              "block_hash",
+                              "block_timestamp",
+                              "log_index",
+                              "status"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "destination": {
+                          "enum": [
+                            "ethereum",
+                            "robinhood",
+                            "bittensor_evm"
+                          ],
+                          "type": "string"
+                        },
+                        "end_exclusive": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "fee_raw": {
+                          "pattern": "^(0|[1-9][0-9]{0,77})$",
+                          "type": "string"
+                        },
+                        "message_id": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "message_namespace": {
+                          "type": "string"
+                        },
+                        "native_input": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "payer": {
+                              "pattern": "^0x[a-f0-9]{40}$",
+                              "type": "string"
+                            },
+                            "payment_edge": {
+                              "anyOf": [
+                                {
+                                  "const": 1,
+                                  "type": "number"
+                                },
+                                {
+                                  "const": 2,
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            "payment_event": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "pool": {
+                              "pattern": "^0x[a-f0-9]{40}$",
+                              "type": "string"
+                            },
+                            "raw_amount": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            },
+                            "wrap_call": {
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "type": "integer"
+                            },
+                            "wrap_log": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "wrapped_asset": {
+                              "pattern": "^0x[a-f0-9]{40}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "payer",
+                            "pool",
+                            "wrapped_asset",
+                            "raw_amount",
+                            "payment_event",
+                            "payment_edge",
+                            "wrap_call",
+                            "wrap_log"
+                          ],
+                          "type": "object"
+                        },
+                        "protocol": {
+                          "enum": [
+                            "ACROSS",
+                            "CCIP"
+                          ],
+                          "type": "string"
+                        },
+                        "requested_end_exclusive": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "result": {
+                          "oneOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "action_id": {
+                                  "pattern": "^0x[0-9a-f]{64}$",
+                                  "type": "string"
+                                },
+                                "credit": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "asset_contract": {
+                                      "anyOf": [
+                                        {
+                                          "pattern": "^0x[a-f0-9]{40}$",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "native",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "decimals": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "edge_index": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "event_index": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "raw_amount": {
+                                      "pattern": "^[1-9][0-9]{0,77}$",
+                                      "type": "string"
+                                    },
+                                    "recipient": {
+                                      "pattern": "^0x[a-f0-9]{40}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "event_index",
+                                    "edge_index",
+                                    "recipient",
+                                    "asset_contract",
+                                    "decimals",
+                                    "raw_amount"
+                                  ],
+                                  "type": "object"
+                                },
+                                "native_output": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "funding_log": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "payout_call": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "pool": {
+                                      "pattern": "^0x[a-f0-9]{40}$",
+                                      "type": "string"
+                                    },
+                                    "release_call": {
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "type": "integer"
+                                    },
+                                    "release_log": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "wrapped_asset": {
+                                      "pattern": "^0x[a-f0-9]{40}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "pool",
+                                    "wrapped_asset",
+                                    "funding_log",
+                                    "release_log",
+                                    "release_call",
+                                    "payout_call"
+                                  ],
+                                  "type": "object"
+                                },
+                                "payout": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "action_id": {
+                                      "pattern": "^0x[0-9a-f]{64}$",
+                                      "type": "string"
+                                    },
+                                    "action_log": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "payout_call": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "raw_amount": {
+                                      "pattern": "^[1-9][0-9]{0,77}$",
+                                      "type": "string"
+                                    },
+                                    "recipient": {
+                                      "pattern": "^0x[a-f0-9]{40}$",
+                                      "type": "string"
+                                    },
+                                    "release_call": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "release_log": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "action_id",
+                                    "action_log",
+                                    "release_log",
+                                    "release_call",
+                                    "payout_call",
+                                    "recipient",
+                                    "raw_amount"
+                                  ],
+                                  "type": "object"
+                                },
+                                "receipt": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "block_hash": {
+                                      "pattern": "^0x[0-9a-f]{64}$",
+                                      "type": "string"
+                                    },
+                                    "block_height": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "block_timestamp": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "log_index": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "network": {
+                                      "enum": [
+                                        "ethereum",
+                                        "robinhood",
+                                        "bittensor_evm"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "tx_id": {
+                                      "pattern": "^0x[0-9a-f]{64}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "network",
+                                    "tx_id",
+                                    "block_height",
+                                    "block_hash",
+                                    "block_timestamp",
+                                    "log_index"
+                                  ],
+                                  "type": "object"
+                                },
+                                "state": {
+                                  "const": "delivered",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "receipt",
+                                "credit"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "state": {
+                                  "const": "gap",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "reason": {
+                                  "enum": [
+                                    "source",
+                                    "coverage",
+                                    "receipt",
+                                    "conflict",
+                                    "credit"
+                                  ],
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "const": "open",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "reason"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        "source": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "block_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "block_height": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "block_timestamp": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "log_index": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "network": {
+                              "enum": [
+                                "ethereum",
+                                "robinhood",
+                                "bittensor_evm"
+                              ],
+                              "type": "string"
+                            },
+                            "tx_id": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "network",
+                            "tx_id",
+                            "block_height",
+                            "block_hash",
+                            "block_timestamp",
+                            "log_index"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "protocol",
+                        "message_namespace",
+                        "message_id",
+                        "source",
+                        "destination",
+                        "attempts",
+                        "end_exclusive",
+                        "fee_raw",
+                        "result"
+                      ],
+                      "type": "object"
+                    },
                     "day": {
                       "anyOf": [
                         {
@@ -2466,6 +2922,319 @@
                       "pattern": "^v2\\.([a-f0-9]{32})\\.0$",
                       "type": "string"
                     },
+                    "handover": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "debit": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "evm_block_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "evm_sender": {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            },
+                            "evm_target": {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            },
+                            "evm_tx_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "evm_value_raw": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            },
+                            "gross_rao": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "gateway",
+                              "type": "string"
+                            },
+                            "native_block_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "payout": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "native_block_hash",
+                            "evm_block_hash",
+                            "evm_tx_hash",
+                            "evm_sender",
+                            "evm_target",
+                            "evm_value_raw",
+                            "debit",
+                            "gross_rao",
+                            "kind",
+                            "payout"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "debit": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "dispatch": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "charge_event": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "charge_rao": {
+                                  "pattern": "^(0|[1-9][0-9]{0,19})$",
+                                  "type": "string"
+                                },
+                                "dispatch_event": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "execution_event": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "execution_rao": {
+                                  "pattern": "^(0|[1-9][0-9]{0,19})$",
+                                  "type": "string"
+                                },
+                                "message_id": {
+                                  "pattern": "^0x[0-9a-f]{64}$",
+                                  "type": "string"
+                                },
+                                "principal_contract": {
+                                  "pattern": "^0x[0-9a-f]{40}$",
+                                  "type": "string"
+                                },
+                                "principal_event": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "principal_rao": {
+                                  "pattern": "^[1-9][0-9]{0,77}$",
+                                  "type": "string"
+                                },
+                                "recipient": {
+                                  "pattern": "^0x[0-9a-f]{40}$",
+                                  "type": "string"
+                                },
+                                "rounding_rao": {
+                                  "pattern": "^(0|[1-9][0-9]{0,19})$",
+                                  "type": "string"
+                                },
+                                "router_event": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "message_id",
+                                "router_event",
+                                "dispatch_event",
+                                "principal_event",
+                                "principal_contract",
+                                "principal_rao",
+                                "charge_event",
+                                "charge_rao",
+                                "execution_event",
+                                "execution_rao",
+                                "rounding_rao",
+                                "recipient"
+                              ],
+                              "type": "object"
+                            },
+                            "evm_block_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "evm_sender": {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            },
+                            "evm_target": {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            },
+                            "evm_tx_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "evm_value_raw": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            },
+                            "gross_rao": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "router",
+                              "type": "string"
+                            },
+                            "native_block_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "net_rao": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            },
+                            "outside_route": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "destination_selector": {
+                                  "pattern": "^(0|[1-9][0-9]{0,19})$",
+                                  "type": "string"
+                                },
+                                "dispatch_event": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "message_id": {
+                                  "pattern": "^0x[0-9a-f]{64}$",
+                                  "type": "string"
+                                },
+                                "router_event": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "message_id",
+                                "destination_selector",
+                                "router_event",
+                                "dispatch_event"
+                              ],
+                              "type": "object"
+                            },
+                            "refund": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "refund_rao": {
+                              "pattern": "^[1-9][0-9]{0,77}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "native_block_hash",
+                            "evm_block_hash",
+                            "evm_tx_hash",
+                            "evm_sender",
+                            "evm_target",
+                            "evm_value_raw",
+                            "debit",
+                            "gross_rao",
+                            "kind",
+                            "refund",
+                            "refund_rao",
+                            "net_rao"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "incoming_issuances": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "asset_contract": {
+                            "pattern": "^0x[a-f0-9]{40}$",
+                            "type": "string"
+                          },
+                          "block_hash": {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "block_height": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "block_timestamp": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "edge_index": {
+                            "const": 0,
+                            "type": "number"
+                          },
+                          "kind": {
+                            "const": "issuance",
+                            "type": "string"
+                          },
+                          "log_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "network": {
+                            "enum": [
+                              "ethereum",
+                              "robinhood",
+                              "bittensor_evm"
+                            ],
+                            "type": "string"
+                          },
+                          "raw_amount": {
+                            "pattern": "^[1-9][0-9]{0,77}$",
+                            "type": "string"
+                          },
+                          "recipient": {
+                            "pattern": "^0x[a-f0-9]{40}$",
+                            "type": "string"
+                          },
+                          "tx_id": {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "network",
+                          "tx_id",
+                          "block_height",
+                          "block_hash",
+                          "block_timestamp",
+                          "log_index",
+                          "asset_contract",
+                          "recipient",
+                          "raw_amount",
+                          "edge_index",
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "incomplete_reason": {
                       "enum": [
                         "timeout",
@@ -2479,12 +3248,136 @@
                     "inspecting_exchanges": {
                       "type": "boolean"
                     },
+                    "issuances": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "asset_contract": {
+                            "pattern": "^0x[a-f0-9]{40}$",
+                            "type": "string"
+                          },
+                          "block_hash": {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          },
+                          "block_height": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "block_timestamp": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "edge_index": {
+                            "const": 0,
+                            "type": "number"
+                          },
+                          "kind": {
+                            "const": "issuance",
+                            "type": "string"
+                          },
+                          "log_index": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "network": {
+                            "enum": [
+                              "ethereum",
+                              "robinhood",
+                              "bittensor_evm"
+                            ],
+                            "type": "string"
+                          },
+                          "raw_amount": {
+                            "pattern": "^[1-9][0-9]{0,77}$",
+                            "type": "string"
+                          },
+                          "recipient": {
+                            "pattern": "^0x[a-f0-9]{40}$",
+                            "type": "string"
+                          },
+                          "tx_id": {
+                            "pattern": "^0x[0-9a-f]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "network",
+                          "tx_id",
+                          "block_height",
+                          "block_hash",
+                          "block_timestamp",
+                          "log_index",
+                          "asset_contract",
+                          "recipient",
+                          "raw_amount",
+                          "edge_index",
+                          "kind"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "mode": {
                       "enum": [
                         "native-trail",
                         "evm-trail"
                       ],
                       "type": "string"
+                    },
+                    "observations": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "allocation": {
+                          "const": "unknown",
+                          "type": "string"
+                        },
+                        "endExclusive": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "fees": {
+                          "const": "unknown",
+                          "type": "string"
+                        },
+                        "finalHash": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "finalHeight": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "opening_balances": {
+                          "const": "unknown",
+                          "type": "string"
+                        },
+                        "staking": {
+                          "const": "unknown",
+                          "type": "string"
+                        },
+                        "start": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "endExclusive",
+                        "finalHeight",
+                        "finalHash",
+                        "allocation",
+                        "opening_balances",
+                        "staking",
+                        "fees"
+                      ],
+                      "type": "object"
                     },
                     "over_budget_units": {
                       "maximum": 9007199254740991,
@@ -2719,7 +3612,8 @@
                                   "reputable_subnet",
                                   "mixer",
                                   "bridge",
-                                  "service"
+                                  "service",
+                                  "shared_activity"
                                 ],
                                 "type": "string"
                               },
@@ -2727,6 +3621,20 @@
                                 "maximum": 9007199254740991,
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "other_asset_facts": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "other_asset_proofs": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               },
                               "receipts": {
                                 "maximum": 9007199254740991,
@@ -2737,6 +3645,14 @@
                                 "maximum": 9007199254740991,
                                 "minimum": 0,
                                 "type": "integer"
+                              },
+                              "sweep_receipts": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "maxItems": 2,
+                                "type": "array"
                               },
                               "to_address": {
                                 "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
@@ -2772,7 +3688,8 @@
                                   "reputable_subnet",
                                   "mixer",
                                   "bridge",
-                                  "service"
+                                  "service",
+                                  "shared_activity"
                                 ],
                                 "type": "string"
                               },
@@ -2818,6 +3735,53 @@
                           "maximum": 9007199254740991,
                           "minimum": 0,
                           "type": "integer"
+                        },
+                        "shared_follow_up": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "const": "largest_native_recipient",
+                                "type": "string"
+                              },
+                              "day": {
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                "type": "string"
+                              },
+                              "outcome": {
+                                "enum": [
+                                  "deposit",
+                                  "no_deposit",
+                                  "no_unique_recipient",
+                                  "incomplete"
+                                ],
+                                "type": "string"
+                              },
+                              "recipients": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "source_attribution": {
+                                "const": "unknown",
+                                "type": "string"
+                              },
+                              "wallet": {
+                                "pattern": "^(?:5[1-9A-HJ-NP-Za-km-z]{47}|0x[0-9a-f]{40})$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "wallet",
+                              "day",
+                              "recipients",
+                              "basis",
+                              "outcome",
+                              "source_attribution"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "total_extra_receipts": {
                           "maximum": 9007199254740991,
@@ -2893,6 +3857,231 @@
                       "minimum": 0,
                       "type": "integer"
                     },
+                    "router_order": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "action_id": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "adapter": {
+                          "pattern": "^0x[a-f0-9]{40}$",
+                          "type": "string"
+                        },
+                        "asset_contract": {
+                          "pattern": "^0x[a-f0-9]{40}$",
+                          "type": "string"
+                        },
+                        "debit_event": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "deposit": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "block_hash": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            },
+                            "block_height": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "block_timestamp": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "log_index": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "network": {
+                              "enum": [
+                                "ethereum",
+                                "robinhood",
+                                "bittensor_evm"
+                              ],
+                              "type": "string"
+                            },
+                            "tx_id": {
+                              "pattern": "^0x[0-9a-f]{64}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "network",
+                            "tx_id",
+                            "block_height",
+                            "block_hash",
+                            "block_timestamp",
+                            "log_index"
+                          ],
+                          "type": "object"
+                        },
+                        "deposit_id": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "entry_proof": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "execution_log": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "order_id": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "order_log": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "pool": {
+                          "pattern": "^0x[a-f0-9]{40}$",
+                          "type": "string"
+                        },
+                        "raw_amount": {
+                          "pattern": "^[1-9][0-9]{0,77}$",
+                          "type": "string"
+                        },
+                        "release_call": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "release_log": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "wrap_call": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "entry_proof",
+                        "order_id",
+                        "order_log",
+                        "release_log",
+                        "release_call",
+                        "wrap_call",
+                        "execution_log",
+                        "action_id",
+                        "deposit_id",
+                        "deposit",
+                        "debit_event",
+                        "adapter",
+                        "pool",
+                        "asset_contract",
+                        "raw_amount"
+                      ],
+                      "type": "object"
+                    },
+                    "sale": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "block_hash": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        },
+                        "buy_contract": {
+                          "anyOf": [
+                            {
+                              "const": "native",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^0x[0-9a-f]{40}$",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "buy_raw": {
+                          "pattern": "^[1-9][0-9]{0,77}$",
+                          "type": "string"
+                        },
+                        "credit": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "debit": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "network": {
+                          "enum": [
+                            "ethereum",
+                            "robinhood"
+                          ],
+                          "type": "string"
+                        },
+                        "order_uid": {
+                          "pattern": "^0x[0-9a-f]{112}$",
+                          "type": "string"
+                        },
+                        "receiver": {
+                          "pattern": "^0x[0-9a-f]{40}$",
+                          "type": "string"
+                        },
+                        "sell_contract": {
+                          "pattern": "^0x[0-9a-f]{40}$",
+                          "type": "string"
+                        },
+                        "sell_raw": {
+                          "pattern": "^[1-9][0-9]{0,77}$",
+                          "type": "string"
+                        },
+                        "seller": {
+                          "pattern": "^0x[0-9a-f]{40}$",
+                          "type": "string"
+                        },
+                        "settlement": {
+                          "const": "0x9008d19f58aabd9ed0d60971565aa8510560ab41",
+                          "type": "string"
+                        },
+                        "trade_event": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "trade_fee_raw": {
+                          "const": "0",
+                          "type": "string"
+                        },
+                        "tx_id": {
+                          "pattern": "^0x[0-9a-f]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "network",
+                        "tx_id",
+                        "block_hash",
+                        "settlement",
+                        "order_uid",
+                        "trade_event",
+                        "seller",
+                        "receiver",
+                        "debit",
+                        "credit",
+                        "sell_contract",
+                        "sell_raw",
+                        "buy_contract",
+                        "buy_raw",
+                        "trade_fee_raw"
+                      ],
+                      "type": "object"
+                    },
                     "saved_page": {
                       "anyOf": [
                         {
@@ -2935,6 +4124,7 @@
                         "unavailable",
                         "choose",
                         "continue",
+                        "complete",
                         "waiting",
                         "caught-up",
                         "ended"

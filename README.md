@@ -71,6 +71,7 @@ not identify a network.
 
 ```bash
 cia workflow aml-money-trail --network ethereum --tx "$TX"
+cia workflow aml-money-trail --network robinhood --tx "$TX" --bridge-end "$END_UTC"
 cia workflow aml-money-trail --network robinhood --victim "$SENDER" --day "$DAY"
 cia workflow aml-money-trail --network bittensor_evm --scammer "$RECIPIENT" --day "$DAY"
 cia workflow aml-money-trail --network bittensor --tx "$EXTRINSIC"
@@ -81,10 +82,37 @@ cia workflow aml-exposure --network ethereum --address "$ADDRESS"
 neither role. Use `--victim` for a reported sender and `--scammer` for a
 reported recipient. Combine either or both with `--tx` to check the match.
 If several payments fit, choose one with `--event-index` and `--edge-index`.
-One Bittensor extrinsic can contain both native TAO and EVM token events.
-Select the native event on `bittensor`. Use `evm_tx_hash` on `bittensor_evm`
-to inspect token movements. A transfer-only estimate excludes Root staking,
-fees and opening balances. Exposure checks paths and dated contacts separately for one wallet.
+
+**Read the dates in `detail.observations` when present.** A hosted case can
+request receipts from a verified start through an exclusive end. The final
+block is inclusive. A complete page covers the requested observations only.
+Keep opening balances, staking, fees and the share attributable to each
+sender unknown. A later payment by the recipient does not prove which funds
+paid for it. Keep any missing reads open.
+
+**Check a bridge in `detail.crossing`.** Money Trail uses the endpoint's
+verified route history. A matching message and credit can establish delivery.
+The destination credit represents the same money. Keep fees separate.
+A gap applies only through the exclusive cutoff. An open check leaves the
+outcome unknown. Set `--bridge-end` to an ISO timestamp ending in `Z`.
+The default window ends at midnight after the following UTC day.
+Look for `detail.issuances` when an event mints tokens. A mint alone
+identifies no payer. In a hosted window, `detail.incoming_issuances` lists
+separate mint receipts for the selected recipient. Reopen each by network,
+transaction, log and edge. A contact's `other_asset_proofs` identify
+payments in other assets. Keep them out of the selected asset's total.
+
+**Read `detail.handover` for Bittensor conversions.** One native extrinsic
+can also contain EVM events. Count the native debit and embedded call once.
+For a gateway, `next` selects the payout on `bittensor`. For a supported
+router, it selects the principal on `bittensor_evm`. Keep refunds and fees
+separate. A dispatch still needs a verified destination receipt.
+
+**Read `detail.sale` for a matched order.** The credit names the actual
+receiver. It can differ from the seller. Keep the two assets separate.
+
+A transfer-only estimate excludes Root staking, fees and opening balances.
+Exposure checks paths and dated contacts separately for one wallet.
 
 Money Trail uses free units only. Keep the original command and add
 `--continuation "$TOKEN"` to resume work or open a saved page. Saved pages
@@ -97,6 +125,12 @@ wallets separately. A link can have no checked receipt. Use
 `--view exchanges --continuation "$FIRST_PAGE"` to check related wallets
 for exchange contacts using free units. The direction matters. A payment
 from an exchange provides a lead about an earlier withdrawal.
+On a deposit link, `sweep_count` counts transfers recorded by the graph.
+`sweep_receipts` lists payments that match the asset, amount evidence,
+block and time of a first or last sweep into the same exchange's hot
+wallet. Two payments at that time leave the match open, even if they
+use different tokens. A missing or empty list confirms no individual
+sweep. Stop at custody.
 
 For Bittensor, ask “What moved KubeTEE over the last day?” or run:
 

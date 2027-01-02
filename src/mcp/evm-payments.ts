@@ -1,9 +1,12 @@
+import { indexedCall, sellOrder } from './result/settlement.js'
 import { toEventSelector } from 'viem'
 import * as z from 'zod'
 import { paymentNetworks, type EvmNetwork } from '../investigation/payments/networks.js'
 import type { Payment } from './payment-evidence.js'
 import { pairLimit, read, transferDay, type EvidenceReader } from './payment-graph.js'
 import { isEpochMs } from './timestamp-text.js'
+import { expandTransaction, type EventRange } from './transaction-ranges.js'
+import { swapContacts } from './swap-contacts.js'
 
 type Row = Record<string, unknown>
 const transfer = toEventSelector('Transfer(address,address,uint256)')
@@ -40,7 +43,14 @@ const sourceSchema = z.object({
   network: z.string(),
   tx_hash: word,
   block_hash: word,
-  transaction: z.object({ ...slot, ...endpoints, hash: word, value: quantity }),
+  transaction: z.object({
+    ...slot,
+    ...endpoints,
+    hash: word,
+    value: quantity,
+    sell_order: sellOrder.optional(),
+    native_calls: z.array(indexedCall).max(200).optional(),
+  }),
   receipt: z.object({
     ...slot,
     ...endpoints,
@@ -52,7 +62,7 @@ const sourceSchema = z.object({
   trace: z.unknown(),
 })
 type Source = z.infer<typeof sourceSchema>
-type Checked = {
+export type Checked = {
   network: EvmNetwork
   tx: string
   block: number
@@ -62,7 +72,7 @@ type Checked = {
   source: Source
 }
 
-function checkSource(network: EvmNetwork, tx: string, row: Row): Checked | undefined {
+export function checkSource(network: EvmNetwork, tx: string, row: Row): Checked | undefined {
   const parsed = sourceSchema.safeParse(row.dex_source)
   if (!parsed.success || !isEpochMs(row.block_timestamp)) return
   const source = parsed.data
@@ -98,7 +108,68 @@ function checkSource(network: EvmNetwork, tx: string, row: Row): Checked | undef
   return { network, tx, block, position, time: row.block_timestamp, version, source }
 }
 
-function payment(
+// A zero-value Transfer can account for a topology timestamp. The graph
+// amount alone cannot remove a payment from an investigation.
+export function zeroTokenLog(c: Checked, row: Row) {
+  if (
+    !sameBlock(row, c) ||
+    c.source.receipt.status !== '0x1' ||
+    row.kind !== 'token' ||
+    row.token_standard !== 'ERC20' ||
+    row.raw_amount !== '0' ||
+    (row.token_id != null && row.token_id !== '') ||
+    row.edge_index !== 0 ||
+    row.evidence_state !== 'RAW_CAPTURED_V1'
+  )
+    return false
+  const log = c.source.receipt.logs.find((l) => l.logIndex === row.event_index)
+  const endpoint = (topic: string, value: unknown) =>
+    topic.startsWith('0x' + '0'.repeat(24)) && '0x' + topic.slice(-40) === value && value !== zero
+  return (
+    !!log &&
+    log.address === row.asset_contract &&
+    log.topics.length === 3 &&
+    log.topics[0] === transfer &&
+    endpoint(log.topics[1], row.from_address) &&
+    endpoint(log.topics[2], row.to_address) &&
+    log.data === '0x' + '0'.repeat(64)
+  )
+}
+
+// The zero address is an issuance marker, never a payer. Keep these
+// observations outside the transfer ledger and every exposure calculation.
+export function issuances(c: Checked) {
+  if (c.source.receipt.status !== '0x1') return []
+  const result = []
+  for (const log of c.source.receipt.logs) {
+    if (
+      log.topics.length !== 3 ||
+      log.topics[0] !== transfer ||
+      !/^0x0{64}$/.test(log.topics[1]) ||
+      !/^0x0{24}(?!0{40}$)[a-f0-9]{40}$/.test(log.topics[2]) ||
+      log.address === zero ||
+      !word.safeParse(log.data).success ||
+      BigInt(log.data) === 0n
+    )
+      continue
+    result.push({
+      kind: 'issuance' as const,
+      network: c.network,
+      tx_id: c.tx,
+      block_height: c.block,
+      block_hash: c.version,
+      block_timestamp: c.time,
+      log_index: log.logIndex,
+      edge_index: 0 as const,
+      asset_contract: log.address,
+      recipient: '0x' + log.topics[2].slice(-40),
+      raw_amount: BigInt(log.data).toString(),
+    })
+  }
+  return result
+}
+
+export function payment(
   c: Omit<Checked, 'source'>,
   kind: NonNullable<Payment['kind']>,
   event: number,
@@ -314,10 +385,53 @@ function tokenDetails(p: Payment, rows: Row[]) {
   return { ...p.asset, decimals: r.decimals, symbol }
 }
 
-function decide(c: Checked, rows: Row[]): Payment[] | undefined {
+// A successful call is an observation at an indexed position, never a
+// reconstructed trace. Check both directions of the join. Missing or
+// conflicting calls cannot establish an exhaustive transaction.
+function checkedCalls(c: Checked, rows: Row[]) {
+  const calls = c.source.transaction.native_calls ?? []
+  const facts = rows.filter((r) => r.kind === 'internal')
+  if (calls.length !== facts.length) return
+  const result: Payment[] = []
+  let previous = 0
+  for (const call of calls) {
+    const { call_index: event, from_address: from, to_address: to, raw_amount: raw } = call
+    const matches = facts.filter((r) => r.event_index === event)
+    const [row] = matches
+    if (
+      matches.length !== 1 ||
+      event <= previous ||
+      BigInt(raw) >= 2n ** 256n ||
+      from === zero ||
+      to === zero ||
+      row.edge_index !== 0 ||
+      row.from_address !== from ||
+      row.to_address !== to ||
+      row.asset_contract !== 'native' ||
+      row.token_standard !== 'NATIVE' ||
+      (row.raw_amount != null && row.raw_amount !== raw) ||
+      (row.decimals != null && row.decimals !== 18)
+    )
+      return
+    result.push(payment(c, 'internal', event, from, to, BigInt(raw)))
+    previous = event
+  }
+  return result
+}
+
+function decide(c: Checked, rows: Row[], observed: boolean): Payment[] | undefined {
   const result = nativeMovements(c)
   if (!result || !rows.every((row) => sameBlock(row, c))) return
-  let ambiguous = !c.source.trace_available && rows.some((row) => row.kind === 'internal')
+  const calls =
+    observed && !c.source.trace_available && c.network !== 'bittensor_evm'
+      ? checkedCalls(c, rows)
+      : undefined
+  if (calls) result.push(...calls)
+  const missingCalls =
+    !c.source.trace_available &&
+    !calls &&
+    (rows.some((row) => row.kind === 'internal') || !!c.source.transaction.native_calls?.length)
+  let missingTokens = false
   for (const log of c.source.receipt.logs) {
     const [signature, a, b] = log.topics
     if (signature !== transfer || log.topics.length !== 3) continue
@@ -338,13 +452,15 @@ function decide(c: Checked, rows: Row[]): Payment[] | undefined {
     })
     const details = tokenDetails(p, rows)
     if (details === 'conflict') return
-    if (details === 'missing') ambiguous = true
+    if (details === 'missing') missingTokens = true
     else result.push({ ...p, asset: details })
   }
+  const ambiguous = missingCalls || missingTokens
   if (ambiguous && !result.length) return
   for (const movement of result) {
     if (ambiguous) movement.ambiguous = true
-    if (ambiguous || !c.source.trace_available) movement.incomplete = true
+    if (missingCalls && !missingTokens) movement.ambiguityScope = 'native-only'
+    if (ambiguous || (!c.source.trace_available && !observed)) movement.incomplete = true
   }
   return result
 }
@@ -353,30 +469,44 @@ function dayOf(time: number) {
   return new Date(time).toISOString().slice(0, 10)
 }
 
+export const pointReceipt =
+  't.receipt_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+
 export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
   const cache = new Map<string, Promise<Payment[] | undefined>>()
+  const swaps = new Map<string, Map<string, Set<string>>>()
   async function lookup(tx: string) {
     if (await reader.unavailable?.()) return
     const select = 'USE chain MATCH (t:Transaction {tx_id: "' + tx + '"}) RETURN '
     const useTrace = paymentNetworks[network].receipt === 'trace'
-    const columns = useTrace
-      ? 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
-      : receiptColumns(false)
+    const point = reader.bridgeOrigin === tx || !!reader.receiptWindow
+    const columns = point
+      ? pointReceipt
+      : useTrace
+        ? 't.dex_source AS dex_source, t.tx_key AS tx_key, t.block_timestamp AS block_timestamp'
+        : receiptColumns(false)
     let logs = false
     const fetch = async (projection: string, timeout?: () => void) =>
       (await read(reader, [{ id: 'receipt', query: select + projection }], network, timeout)).get(
         'receipt'
       )
-    let rows = await fetch(columns, () => {
-      logs = true
-    })
+    // The point reader already owns the single transient retry. Never
+    // restart a refused point read with a second projection.
+    let rows = await fetch(
+      columns,
+      point
+        ? undefined
+        : () => {
+            logs = true
+          }
+    )
     // A header and the successful receipt suffice for a log. This bounded
     // fallback skips the transaction body and the trace. Never retry a
     // denied, malformed, conflicting or wrong-ledger response.
     if (logs) rows = await fetch(receiptColumns(true))
     if (!rows?.length) return rows ? [] : undefined
     if (rows.length !== 1) return
-    const lookupFacts = async (time: number) =>
+    const lookupFacts = async (time: number, range?: EventRange) =>
       (
         await read(
           reader,
@@ -387,13 +517,20 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
                 'USE facts MATCH (a:Address)-[t:TRANSFER]->(b:Address) WHERE t.tx_id = "' +
                 tx +
                 '" AND ' +
+                (range
+                  ? 't.event_index >= ' +
+                    range.start +
+                    ' AND t.event_index < ' +
+                    range.end +
+                    ' AND '
+                  : '') +
                 transferDay(dayOf(time), pairLimit, true),
             },
           ],
           network
         )
       ).get('payment')
-    if (!useTrace || logs) {
+    if ((!useTrace && !point) || logs) {
       const payments = checkedReceipt(network, tx, rows[0], logs)
       if (!payments?.length) return payments
       const facts = await lookupFacts(payments[0].time)
@@ -430,9 +567,21 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     const c = checkSource(network, tx, rows[0])
     if (!c) return
     if (c.source.receipt.status === '0x0') return []
-    const facts = await lookupFacts(c.time)
-    if (!facts || facts.length >= pairLimit) return
-    return decide(c, facts)
+    let facts = await lookupFacts(c.time)
+    if (facts?.length === pairLimit && reader.receiptWindow && network !== 'bittensor_evm') {
+      facts = await expandTransaction(
+        facts,
+        (range) => lookupFacts(c.time, range),
+        (row) => sameBlock(row, c)
+      )
+    } else if (facts && facts.length >= pairLimit) return
+    if (!facts) return
+    const checked = decide(c, facts, !!reader.receiptWindow)
+    if (checked && reader.receiptWindow && network !== 'bittensor_evm') {
+      const contacts = swapContacts(c, checked)
+      if (contacts.size) swaps.set(tx, contacts)
+    }
+    return checked
   }
 
   async function transaction(hash: string): Promise<Payment[] | undefined> {
@@ -440,7 +589,9 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     if (!parsed.success) return
     const tx = parsed.data
     if (!cache.has(tx)) {
-      if (cache.size >= pairLimit) return
+      // The per-pair page limit still rejects clipped reads. A dated case
+      // can have many independent complete pages for different contacts.
+      if (cache.size >= (reader.receiptWindow ? 1000 : pairLimit)) return
       cache.set(tx, lookup(tx))
     }
     return cache.get(tx)
@@ -487,5 +638,9 @@ export function createEvmPayments(network: EvmNetwork, reader: EvidenceReader) {
     }
     return results
   }
-  return { transaction, pair }
+  return {
+    transaction,
+    pair,
+    swapPeers: (p: Payment) => swaps.get(p.key[1])?.get(p.asset.contract),
+  }
 }

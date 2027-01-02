@@ -15,6 +15,12 @@ export type RootHistory = {
   changes: readonly (RootStake & { netuid: 0 })[]
 }
 export type EvidenceReader = Pick<TokenToolDependencies, 'graphQueryBatch' | 'unavailable'> & {
+  receiptWindow?: import('./receipt-window.js').ReceiptWindow
+  activityDay?: string
+  embeddedWindow?: import('./receipt-window.js').ReceiptWindow
+  payoutOnly?: true
+  bridgeOrigin?: string
+  bridgeCoverage?: () => Promise<import('./bridge-coverage.js').Coverage>
   checkedRead?: (
     queries: Query[],
     ledger: PaymentNetwork,
@@ -122,18 +128,20 @@ const columns =
 // A transaction or a pair plus the day selects a bounded read. Filtering
 // on the asset here prevents that lookup. Keep all asset fields so
 // checkedPayments can verify native TAO after checking the full page size.
-export function transferDay(day: string, limit: number, evm = false) {
+export function transferDay(day: string, limit: number, evm = false, position = false) {
   const extra = evm
     ? ', t.kind AS kind, t.token_standard AS token_standard, t.token_id AS token_id, t.evidence_state AS evidence_state'
-    : ''
+    : position
+      ? ', t.tx_key AS tx_key'
+      : ''
   return `t.block_date = "${day}" RETURN ${columns}${extra} LIMIT ${limit}`
 }
 
 export const pairLimit = 100
 type Pair = { from: string; to: string }
-export function pairQuery({ from, to }: Pair, day: string, evm = false): string {
+export function pairQuery({ from, to }: Pair, day: string, evm = false, position = false): string {
   return (
     `USE facts MATCH (a:Address {address:"${from}"})-[t:TRANSFER]->(b:Address {address:"${to}"}) ` +
-    `WHERE ${transferDay(day, pairLimit, evm)}`
+    `WHERE ${transferDay(day, pairLimit, evm, position)}`
   )
 }

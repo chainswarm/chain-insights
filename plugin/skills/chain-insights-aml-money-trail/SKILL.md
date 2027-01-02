@@ -16,11 +16,70 @@ Use `bittensor` for native TAO and a `block-extrinsic` ID. For `ethereum`,
 `robinhood` or `bittensor_evm`, use the full 0x transaction hash and
 20-byte 0x addresses. Ask which network if it is unclear.
 
-A transaction alone selects a transfer and follows the recipient's
-later spending. The sender and recipient are observed. Both roles
+A transaction alone shows the choices when several transfers fit.
+One selected transfer starts at the recipient and follows later spending. The sender and recipient are observed. Both roles
 stay unknown unless reported. A reported `victim` must match the sender
 and a reported `scammer` must match the recipient. Either or both can
 narrow the transaction. Neither changes the direction.
+
+**Read the dates in `detail.observations` when present.** A hosted case can
+request receipts from a verified start through an exclusive end. The final
+block is inclusive. A complete page covers the requested observations only.
+Keep opening balances, staking, fees and the share attributable to each
+sender unknown. A later payment by the recipient does not prove which funds
+paid for it. Keep any missing reads open.
+
+## Bridge receipts
+
+Check the endpoint's available networks and dates. A listed peer is a lead.
+The tool can compare Across and CCIP messages when the service advertises
+verified history for both ends. Use `bridge_end` for the exclusive UTC end.
+Keep it unchanged on resume. The default covers the dispatch day and the next
+UTC day. A longer requested interval can leave open work.
+
+- For `detail.crossing.result.state=delivered`, use the destination network,
+  receipt transaction and credit event and edge from the result. Follow
+  `next` only for that receipt. A separate `result.payout` requires a
+  matched action, unwrap and native payment in the same receipt. Reopen
+  that payment at `payout_call` and edge 2. Count the principal once.
+- When a hosted observation window returns `detail.router_order`, follow
+  its exact deposit transaction and debit event. Keep the order ID,
+  deposit ID and action ID separate. A missing match leaves the order open.
+  Never follow a pooled balance or choose a route by amount alone.
+- For `gap`, cite the actual `end_exclusive`. For `open`, describe what is
+  missing and keep the branch unresolved. Never guess from a matching amount.
+- For `detail.issuances`, show the token and recipient. A zero-address mint
+  establishes no payer. Keep a separate local observation when its source is
+  unknown. Never link it to a deposit by timing.
+- For `detail.incoming_issuances`, reopen each receipt on its network using
+  `tx_id`, `log_index` as the event and edge zero. Follow later debits
+  separately. Keep graph exclusions in `other_asset_facts` separate from
+  checked receipts in `other_asset_proofs`. Neither establishes a payment
+  of the selected asset or an exchange deposit.
+- For `detail.crossing.native_input`, count the payer's ETH debit once.
+  The pool's wrapping call and WETH deposit log prove how it funded the
+  bridge. They add no payment. Require a separate delivery receipt.
+- A reported participant can help select a unique debit. Preserve all choices
+  when several debits match. Never assign roles from a hash.
+
+## Gateways, routers and sales
+
+Read `detail.handover` on native Bittensor. The native block and EVM block
+have separate hashes. The native debit and EVM call value represent one
+payment.
+
+- For a gateway, follow the exact native payout in `next`. Keep its event
+  index separate from the debit in the same extrinsic.
+- For a router, separate gross, refund, execution, charge and rounding in
+  rao. Follow only the verified token principal in `next` on `bittensor_evm`.
+  An outside route ends at the source. If dispatch proof is missing, keep
+  the branch open. Never follow a fee or refund as a bridge payment.
+- For `detail.sale`, cite the network, order ID, trade event, seller debit
+  and buyer asset credit. Follow the recorded receiver, which can differ
+  from the seller. A trade event alone cannot establish proceeds.
+  Preserve separate totals for each token contract and native asset.
+
+## Selecting a payment
 
 For example, to select
 event 7 and edge 0 of a transaction, use these arguments.
@@ -88,6 +147,14 @@ amount and exact receipt coordinates for each inquiry lead. A longer
 exchange link may include receipts on a traced arrival day or the next
 day. Check the actual times. Report partial receipt counts even when
 every link has at least one receipt. Timing alone cannot trace value.
+
+Stop attribution at `SHARED_ACTIVITY`. Several senders and many payees
+use this wallet. In a dated hosted case, `related.shared_follow_up`
+checks the largest recipient by total native amount on the next chain
+day through the cutoff. Show the number of recipients checked. Report
+a tie or an incomplete read. Keep later deposits and direct deposits
+to the same venue separate from the source total. These observations
+cannot identify whose funds reached the exchange.
 
 Treat links as leads. Activity alone cannot establish theft, custody,
 a service or a bridge. Never call an address safe. For exposure paths

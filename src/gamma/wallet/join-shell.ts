@@ -1,5 +1,5 @@
-import { hexToU8a, stringToU8a, u8aConcat } from '@polkadot/util'
-import { blake2AsU8a, encodeAddress } from '@polkadot/util-crypto'
+import { evmAccount } from '../../lib/evm-account.js'
+export { evmAccount }
 import type { Account } from 'viem'
 import { CURRENT_PUBLISHER, isWalletEndpoint } from '../identity.js'
 import { request, type Reply } from '../service.js'
@@ -71,11 +71,6 @@ async function walletBaseKey(): Promise<BaseKey | null> {
   if (!(await isWalletConfigured())) return null
   const { paymentAccount } = await import('../../wallet/free-key-link.js')
   return paymentAccount().catch(() => null)
-}
-
-/** The account the service books for an EVM wallet: SS58 (42) of blake2b-256("evm:" + its 20 bytes). */
-export function evmAccount(address: string) {
-  return encodeAddress(blake2AsU8a(u8aConcat(stringToU8a('evm:'), hexToU8a(address.toLowerCase())), 256), 42)
 }
 
 /** The service's answer as the decision reads it. Null when it gave none. */

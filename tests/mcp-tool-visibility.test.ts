@@ -6,8 +6,15 @@ import {
   assertPublicMcpToolName,
   formatMcpCallError,
   isHiddenRemoteToolName,
+  validatePublicMcpToolArguments,
   visibleRemoteTools,
 } from '../src/mcp/tool-visibility.js'
+
+it('allows a bridge cutoff for a money trail only', () => {
+  const args = { network: 'ethereum', bridge_end: '2025-03-01T00:00:00Z' }
+  expect(() => validatePublicMcpToolArguments('aml_money_trail', args)).not.toThrow()
+  expect(() => validatePublicMcpToolArguments('aml_exposure', args)).toThrow(/bridge_end/)
+})
 
 describe('aml_address_risk is a local tool of the proxy, and address_risk stays hidden', () => {
   it('is no hidden name; the retired remote address_risk still is', () => {

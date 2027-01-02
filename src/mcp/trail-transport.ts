@@ -1,3 +1,4 @@
+import { coverageFromReply } from './bridge-coverage.js'
 import { beginRateWait, toolSignal } from './tool-progress.js'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -25,6 +26,7 @@ export class TrailStop extends Error {
 
 export interface TrailTransport {
   endpoint: string
+  bridgeCoverage?: EvidenceReader['bridgeCoverage']
   usage(): Promise<number>
   resetAt?(): number | undefined
   graphQueryBatch: EvidenceReader['graphQueryBatch']
@@ -137,7 +139,9 @@ export async function createTrailTransport(): Promise<TrailTransport> {
       try {
         for (;;) {
           const dispatchBy = post
-            ? await pace(deadline, undefined, () => { endWait ??= beginRateWait() })
+            ? await pace(deadline, undefined, () => {
+                endWait ??= beginRateWait()
+              })
             : deadline
           const signal = AbortSignal.any([request.signal, AbortSignal.timeout(remaining())])
           signal.throwIfAborted()
@@ -214,6 +218,9 @@ export async function createTrailTransport(): Promise<TrailTransport> {
       allowanceReset = reset.success ? Date.parse(reset.data) : undefined
       if (tier?.global_full || tier?.spent === 'ip') return 0
       return Math.min(left, tier?.ip_units_remaining ?? left, tier?.global_units_remaining ?? left)
+    },
+    async bridgeCoverage() {
+      return coverageFromReply(await call('network_capabilities', {}))
     },
     graphQueryBatch: (args) => call('graph_query_batch', args),
     close: () => client.close(),

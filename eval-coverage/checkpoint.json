@@ -1,6 +1,6 @@
 {
   "schema": "eval-coverage.checkpoint.v1",
-  "digest": "912ce57df5ad81f279c9137b15389129de79125a2481f62cbe7934f2c7056c8d",
+  "digest": "96c0dc15616e6a9186c2ae9fe8aa04d22e60c9dda7a5c58b310d07b9b483b246",
   "steps": {
     "inventory": {
       "state": "done"
@@ -9,12 +9,11 @@
       "state": "done"
     },
     "judge": {
-      "state": "not_run",
-      "reason": "hotfix"
+      "state": "done"
     },
     "close_gaps": {
-      "state": "not_run",
-      "reason": "hotfix"
+      "state": "could_not_run",
+      "reason": "recording_refused"
     },
     "dependents": {
       "state": "done"
@@ -35,5 +34,11 @@
     "tools_without_output_schema": 0,
     "tools_without_family": 0
   },
-  "judged": null
+  "judged": {
+    "rules": 1362,
+    "covered": 704,
+    "uncovered": 398,
+    "doubts": 1656,
+    "unjudged": 0
+  }
 }

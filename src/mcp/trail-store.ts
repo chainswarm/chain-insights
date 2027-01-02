@@ -6,10 +6,14 @@ import { lock } from 'proper-lockfile'
 import { chainInsightsHome } from './cache-location.js'
 
 const maxBytes = 64 * 1024 * 1024
-type TrailStore = {
+type TrailStore<V = unknown> = {
   read(): Promise<unknown | undefined>
-  write(data: unknown): Promise<void>
+  write(data: V): Promise<void>
 }
+export type TrailPersistence<V> = <T>(
+  id: string,
+  fn: (store: TrailStore<V>) => Promise<T>
+) => Promise<T>
 
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Cannot safely open this local money trail.')

@@ -1,7 +1,7 @@
 {
   "name": "chain-insights",
   "displayName": "Chain Insights",
-  "version": "0.134.0",
+  "version": "0.135.0",
   "description": "Trace money flows on the networks listed by Chain Insights Graph through the local Chain Insights MCP proxy.",
   "author": {
     "name": "Chainswarm Technology",
